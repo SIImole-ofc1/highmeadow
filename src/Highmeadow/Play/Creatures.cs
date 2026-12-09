@@ -170,6 +170,7 @@ public sealed class Slime : IActor
 public sealed class MerchantActor : IActor
 {
     readonly MerchantVisit _visit;
+    readonly WorldLayout _layout;
     readonly Appearance _look;
     float _anim;
     public Vector2 WagonPos { get; private set; }
@@ -178,9 +179,10 @@ public sealed class MerchantActor : IActor
     public bool Visible { get; private set; }
     bool _facingLeft;
 
-    public MerchantActor(MerchantVisit visit)
+    public MerchantActor(MerchantVisit visit, WorldLayout layout)
     {
         _visit = visit;
+        _layout = layout;
         _look = Appearance.Random(new Random(visit.LookSeed));
     }
 
@@ -191,11 +193,12 @@ public sealed class MerchantActor : IActor
     public void Update(float dt, int minutes)
     {
         _anim += dt;
-        var stop = new Vector2(WorldGen.MerchantStop.X * 16 + 8, (WorldGen.MerchantStop.Y + 1) * 16 + 4);
+        var stop = new Vector2(_layout.MerchantStopX * 16 + 8, (_layout.MerchantStopY + 1) * 16 + 4);
         float arriveStart = MerchantVisit.Arrives - 60, leaveEnd = MerchantVisit.Leaves + 60;
         Visible = minutes >= arriveStart && minutes < leaveEnd;
         Parked = minutes >= MerchantVisit.Arrives && minutes < MerchantVisit.Leaves;
-        float startX = -60, endX = WorldGen.Width * 16 + 60;
+        // The wagon comes along the road from far to the west and goes on to the east.
+        float startX = stop.X - 70 * 16, endX = stop.X + 70 * 16;
         if (minutes < MerchantVisit.Arrives)
         {
             float t = (minutes - arriveStart) / 60f;
@@ -209,7 +212,18 @@ public sealed class MerchantActor : IActor
             _facingLeft = false;
         }
         else WagonPos = stop;
+        if (!Parked) WagonPos = new Vector2(WagonPos.X, RoadY(WagonPos.X));
         KeeperPos = WagonPos + new Vector2(-34, -6);
+    }
+
+    /// <summary>Where the wheels run at this x: in the middle of the road, which winds up and down.</summary>
+    float RoadY(float x)
+    {
+        float col = x / 16 - 0.5f;
+        int c = (int)MathF.Floor(col);
+        float f = col - c;
+        float a = (_layout.RoadAt(c) + 1) * 16 + 4, b = (_layout.RoadAt(c + 1) + 1) * 16 + 4;
+        return MathHelper.Lerp(a, b, MathHelper.SmoothStep(0, 1, f));
     }
 
     /// <summary>True when the farmer is close enough to talk to the merchant.</summary>

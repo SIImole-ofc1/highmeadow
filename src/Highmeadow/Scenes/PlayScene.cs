@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land }
 
     const float ImpactDelay = 0.13f;
 
@@ -76,6 +76,7 @@ public sealed partial class PlayScene : IScene
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
         SyncAnimals(force: true);
+        SyncVillagers();
         SnapCamera();
         _view.Ambient.Reset(_cam);
     }
@@ -104,6 +105,7 @@ public sealed partial class PlayScene : IScene
             $"Welcome to {name}! The little cabin under the peaks is yours now, along with the meadow around it.",
             "The soil next to the cabin is already tilled. Plant your radish seeds there, then hold E or C with the watering can to water every patch that's dry.",
             "Bruno sells seeds at his stall down the path to the east, from 9 am to 6 pm. Merchants with wagons pass along the road too.",
+            "The road runs the whole length of the valley, past villages and lone cottages. Say hello to the folk there: they trade, and each village elder sells land if you need more room to farm.",
             "Press Tab for your backpack: craft torches, furniture and fences, plan new buildings, and change your clothes.",
             "Fires burn on the mountains at night and the dark gets deep. Keep a torch close: night slimes stay away from the light.",
             "And say hello to Pebble the goat. She loves a scratch behind the ears. Enjoy the mountain air!");
@@ -140,7 +142,7 @@ public sealed partial class PlayScene : IScene
             }
         }
         _s.GoOutside();
-        _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
+        _player.PlaceAt(_s.Outdoors.Layout.CabinDoorFront.X, _s.Outdoors.Layout.CabinDoorFront.Y, 0);
     }
 
     /// <summary>A scene set up from the command line, for screenshots and testing. Never saves.</summary>
@@ -195,6 +197,16 @@ public sealed partial class PlayScene : IScene
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
+            case "villager":
+            case "land":
+                if (scene._villagerActors.Where(v => d.Menu == "villager" || v.Data.Role == VillagerRole.Elder)
+                        .OrderBy(v => Vector2.Distance(v.Pos, scene._player.Pos)).FirstOrDefault() is { } va)
+                {
+                    va.ComeOut();
+                    scene.TalkTo(va);
+                    if (d.Menu == "land") scene.StartLand();
+                }
+                break;
             case "backpack": scene.OpenBackpack(Backpack.Tab.Bag, near); break;
             case "craft":
                 near.Add(Station.Workbench);
@@ -236,7 +248,7 @@ public sealed partial class PlayScene : IScene
     {
         var w = s.Outdoors;
         var crops = CropDb.All.Where(c => c.GrowsIn(s.Clock.Season)).ToList();
-        var f = WorldGen.FarmRect;
+        var f = w.Farm;
         for (int y = f.Y + 1; y <= f.Y + 4; y++)
             for (int x = f.X + 2; x <= f.X + 15; x++)
             {
@@ -256,7 +268,7 @@ public sealed partial class PlayScene : IScene
     static void DevFarm(GameState s)
     {
         var w = s.Outdoors;
-        var f = WorldGen.FarmRect;
+        var f = w.Farm;
         var coop = new Building(BuildingKind.Coop, f.X + 17, f.Y + 1, 3, 2);
         var barn = new Building(BuildingKind.Barn, f.X + 17, f.Y + 5, 4, 3);
         foreach (var b in new[] { coop, barn })
@@ -332,8 +344,23 @@ public sealed partial class PlayScene : IScene
                 break;
             case Mode.Shop:
                 Idle(dt);
-                if (!_shop.Update(dt, In, _s, _ev, Sfx)) _mode = Mode.Playing;
+                if (!_shop.Update(dt, In, _s, _ev, Sfx))
+                {
+                    if (_shopFromVillager) ReturnToVillager(_shopTraded || _ev.Count > 0);
+                    else _mode = Mode.Playing;
+                    _shopTraded = false;
+                }
+                else if (_ev.Count > 0) _shopTraded = true;
                 HandleEvents();
+                break;
+            case Mode.Villager:
+                Idle(dt);
+                _s.Clock.Advance(dt * 0.25f); // time runs slowly while you chat
+                UpdateVillagerTalk(dt);
+                break;
+            case Mode.Land:
+                Idle(dt);
+                UpdateLand(dt);
                 break;
             case Mode.Backpack:
                 Idle(dt);
@@ -486,7 +513,7 @@ public sealed partial class PlayScene : IScene
         {
             _s.GoOutside();
             if (b != null) _player.PlaceAt(b.DoorFront.X, b.DoorFront.Y, 0);
-            else _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
+            else _player.PlaceAt(_s.Outdoors.Layout.CabinDoorFront.X, _s.Outdoors.Layout.CabinDoorFront.Y, 0);
             SnapCamera();
             _view.Ambient.Reset(_cam);
         });
@@ -621,7 +648,7 @@ public sealed partial class PlayScene : IScene
         if (home == null)
         {
             _s.GoOutside();
-            _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
+            _player.PlaceAt(_s.Outdoors.Layout.CabinDoorFront.X, _s.Outdoors.Layout.CabinDoorFront.Y, 0);
             return;
         }
         _s.Enter(home);
@@ -706,7 +733,7 @@ public sealed partial class PlayScene : IScene
         var w = _s.World;
         var (vw, vh) = WorldView;
         float worldW = w.Width * World.Tile, worldH = w.Height * World.Tile;
-        var focus = _mode == Mode.Building ? GhostCenter : _player.Pos;
+        var focus = _mode switch { Mode.Building => GhostCenter, Mode.Land => LandCenter, _ => _player.Pos };
 
         if (w.IsInterior)
         {
@@ -776,7 +803,14 @@ public sealed partial class PlayScene : IScene
         }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
-        if (_mode is not (Mode.Summary or Mode.Backpack)) _hud.Draw(sb, _s, t);
+        if (_mode is not (Mode.Summary or Mode.Backpack))
+        {
+            // The tips step aside while a banner or a conversation needs the room.
+            bool tips = _hud.ShowTips;
+            if (_mode is Mode.Building or Mode.Land or Mode.Villager) _hud.ShowTips = false;
+            _hud.Draw(sb, _s, t);
+            _hud.ShowTips = tips;
+        }
         if (_fishing.State == FishingGame.Stage.Reeling)
             _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
         switch (_mode)
@@ -792,6 +826,12 @@ public sealed partial class PlayScene : IScene
                 break;
             case Mode.Building:
                 DrawBuildingBanner(sb, t);
+                break;
+            case Mode.Villager:
+                _villagerPanel.Draw(sb, t);
+                break;
+            case Mode.Land:
+                DrawLandBanner(sb);
                 break;
             case Mode.Pause:
                 _choice.Draw(sb, t, 0.5f);
@@ -824,7 +864,12 @@ public sealed partial class PlayScene : IScene
     void DrawOverlay(SpriteBatch sb, Vector2 cam, float t)
     {
         if (_fishing.Active) _fishing.DrawWorld(sb, cam, _player.RodTip, t);
-        if (_mode == Mode.Building) DrawGhost(sb, cam, t);
+        if (_mode == Mode.Building)
+        {
+            DrawOwnedLand(sb, cam, t);
+            DrawGhost(sb, cam, t);
+        }
+        else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
     }
 }

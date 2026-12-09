@@ -1,166 +1,506 @@
 namespace Highmeadow.Core;
 
 /// <summary>
-/// Builds the valley. It is wide and shallow, so the mountains stay in sight:
-/// Whisperwood and its lake in the west, the farm in the middle, the flower meadows and
-/// the lookout hill, then the highlands and the quarry in the east, with a road along the bottom.
-/// The layout is hand-placed; trees, flowers, rocks and ores are scattered from the seed.
+/// Grows a valley from a seed. It is long and shallow: 600 tiles from west to east and 50 from
+/// the mountains at the top to the forest at the bottom. Along its length run stretches of
+/// meadow, woods, lakes, flower fields and highlands; terraces climb toward the peaks, a winding
+/// road runs the whole way, and villages and lone cottages sit beside it. The farm is near the
+/// middle. Every seed makes a different valley.
 /// </summary>
 public static class WorldGen
 {
-    public const int Width = 200;
-    public const int Height = 26;
+    public const int Width = 600;
+    public const int Height = 50;
     public const int Horizon = 4;
 
-    /// <summary>The valley road: two rows of path running the whole width.</summary>
-    public const int RoadY = 20;
+    /// <summary>The widest valley there is, for sizing the mountain backdrop.</summary>
+    public const int MaxWidth = 600;
 
-    /// <summary>Tile just below the cabin door.</summary>
-    public static readonly (int X, int Y) CabinDoorFront = (42, 9);
-
-    public static readonly TileRect FarmRect = new(49, 8, 24, 10);
-    public static readonly TileRect PreTilled = new(51, 9, 5, 3);
-
-    // Raised ground. The cliff face runs along the row below each rectangle.
-    public static readonly TileRect WestRidge = new(3, Horizon, 28, 5);
-    public static readonly TileRect Lookout = new(88, Horizon, 10, 4);
-    public static readonly TileRect Highlands = new(122, Horizon, 55, 9);
-    public static readonly TileRect Quarry = new(140, Horizon, 31, 4);
-
-    /// <summary>Where the travelling merchants park their wagon.</summary>
-    public static readonly (int X, int Y) MerchantStop = (93, RoadY);
+    const int FarmW = 24, FarmH = 10;
 
     public static World Create(int seed)
     {
         var rng = new Random(seed);
-        var w = new World(Width, Height, Horizon) { Farm = FarmRect };
-
+        var w = new World(Width, Height, Horizon);
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
                 w.SetGround(x, y, y < Horizon ? Ground.Backdrop : Ground.Grass);
 
-        Plateau(w, rng, WestRidge, 1, 6);
-        Plateau(w, rng, Lookout, 1, 92);
-        Plateau(w, rng, Highlands, 1, 130, 166);
-        Plateau(w, rng, Quarry, 2, 151);
+        int home = Width / 2 + rng.Next(-40, 41);
+        var biomes = PlanBiomes(rng, home);
+        w.Layout.Biomes = biomes.Select(b => (byte)b).ToArray();
+        var (d1, d2) = PlanTerraces(rng, biomes, home);
+        var road = PlanRoad(rng, d1, home);
+        w.Layout.Road = road;
+        var stairs = Terraces(w, rng, d1, d2);
+        CarveRoad(w, road);
+        foreach (var (sx, sy) in stairs) PathDown(w, sx, sy + 1);
         Gravel(w, rng);
-
-        Pond(w, rng, 20.5, 14.2, 8.6, 3.4);   // Whisperwood lake
-        Pond(w, rng, 104.5, 12.4, 5.2, 2.7);  // meadow pond
-        CarvePaths(w);
-
-        w.AddBuilding(new Building(BuildingKind.Cabin, 40, 6, 4, 3));
-        w.AddBuilding(new Building(BuildingKind.ShippingBin, 45, 8, 1, 1));
-        w.AddBuilding(new Building(BuildingKind.Well, 46, 6, 2, 1));
-        w.AddBuilding(new Building(BuildingKind.Stall, 80, 17, 3, 2));
-
-        // Lanterns along the road and by the cabin, benches by the pond and on the lookout.
-        for (int x = 36; x < Width - 8; x += 14)
-            if (w.IsClear(x, RoadY - 1) && w.GroundAt(x, RoadY - 1) == Ground.Grass)
-                w.ObjectAt(x, RoadY - 1) = WorldObject.Of(ObjType.Lantern);
-        w.ObjectAt(44, 11) = WorldObject.Of(ObjType.Lantern);
-        Bench(w, 100, 16);
-        Bench(w, 91, 5);
-
+        Lakes(w, rng, biomes, d1, home);
+        PlaceHome(w, home);
+        PlaceVillages(w, rng, biomes, home);
+        PlaceLanterns(w);
         PlaceHorizonEdge(w, rng);
         PlaceBorderForest(w, rng);
         PlaceWaterPlants(w, rng);
-
-        for (int y = PreTilled.Y; y < PreTilled.Y + PreTilled.H; y++)
-            for (int x = PreTilled.X; x < PreTilled.X + PreTilled.W; x++)
-                w.SetGround(x, y, Ground.Tilled);
-
         ScatterFarmDebris(w, rng);
         ScatterWilds(w, rng);
         return w;
     }
 
+    // ───────────────────────── Planning the valley ─────────────────────────
+
+    static readonly (Biome Kind, int Weight)[] BiomeWeights =
+    {
+        (Biome.Meadow, 2), (Biome.PineForest, 3), (Biome.BirchGrove, 2), (Biome.OakWood, 2),
+        (Biome.Lakeland, 2), (Biome.Flowerfield, 2), (Biome.Highlands, 2), (Biome.Quarry, 2),
+    };
+
+    /// <summary>Stretches of each biome along the valley. The farm sits in a meadow, with highlands a short walk away.</summary>
+    static Biome[] PlanBiomes(Random rng, int home)
+    {
+        var b = new Biome[Width];
+        int left = home - 36, right = home + 44;
+        for (int x = Math.Max(0, left); x < Math.Min(Width, right); x++) b[x] = Biome.Meadow;
+        var nearOres = new[] { Biome.Flowerfield, Biome.Highlands, Biome.Quarry };
+        bool east = rng.Next(2) == 0;
+        Fill(b, rng, right, +1, east ? nearOres : Array.Empty<Biome>());
+        Fill(b, rng, left - 1, -1, east ? Array.Empty<Biome>() : nearOres);
+        return b;
+    }
+
+    static void Fill(Biome[] b, Random rng, int from, int dir, Biome[] first)
+    {
+        int x = from, i = 0;
+        var prev = Biome.Meadow;
+        while (x >= 0 && x < Width)
+        {
+            var kind = i < first.Length ? first[i] : Pick(rng, prev);
+            int len = kind switch
+            {
+                Biome.Quarry => rng.Next(32, 46),
+                Biome.Flowerfield when i == 0 && first.Length > 0 => rng.Next(16, 24),
+                _ => rng.Next(42, 82),
+            };
+            for (int k = 0; k < len && x >= 0 && x < Width; k++, x += dir) b[x] = kind;
+            prev = kind;
+            i++;
+        }
+    }
+
+    static Biome Pick(Random rng, Biome prev)
+    {
+        int total = BiomeWeights.Sum(w => w.Weight);
+        for (int tries = 0; ; tries++)
+        {
+            int r = rng.Next(total);
+            foreach (var (kind, weight) in BiomeWeights)
+            {
+                if ((r -= weight) >= 0) continue;
+                // A quarry is the top of the highlands, so it only follows them.
+                bool ok = kind != prev && (kind != Biome.Quarry || prev == Biome.Highlands);
+                if (ok || tries > 20) return kind;
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// How many rows of raised ground stand below the horizon in each column: level 1 (d1) and
+    /// level 2 (d2). High in the highlands and the quarry, low in the meadows, almost flat by the farm.
+    /// </summary>
+    static (int[] D1, int[] D2) PlanTerraces(Random rng, Biome[] b, int home)
+    {
+        var t1 = new int[Width];
+        var t2 = new int[Width];
+        for (int x = 0; x < Width;)
+        {
+            int run = rng.Next(6, 13);
+            int target = b[x] switch
+            {
+                Biome.Highlands => rng.Next(8, 13),
+                Biome.Quarry => rng.Next(12, 16),
+                Biome.PineForest => rng.Next(2, 7),
+                Biome.OakWood => rng.Next(1, 6),
+                Biome.BirchGrove => rng.Next(0, 5),
+                Biome.Flowerfield or Biome.Lakeland => rng.Next(0, 3),
+                _ => rng.Next(0, 4),
+            };
+            if (Math.Abs(x - home) < 40) target = Math.Min(target, 2);
+            if (target == 1) target = 0; // a one-row terrace looks like a kerb
+            int high = b[x] == Biome.Quarry ? rng.Next(5, target - 3) : 0;
+            for (int k = 0; k < run && x < Width; k++, x++)
+            {
+                t1[x] = target;
+                t2[x] = high;
+            }
+        }
+        var d1 = Ramp(t1);
+        var d2 = Ramp(t2);
+        for (int x = 0; x < Width; x++)
+        {
+            d2[x] = Math.Min(d2[x], d1[x] - 4);
+            if (d2[x] < 3) d2[x] = 0;
+        }
+        return (d1, d2);
+    }
+
+    /// <summary>
+    /// Smooths a staircase of targets into cliffs that step one row at a time, a row every two
+    /// columns at most. Each slope stays on the higher side of a change, so a highland never
+    /// spills its cliffs into the meadow beside it.
+    /// </summary>
+    static int[] Ramp(int[] target)
+    {
+        int[] Pass(int start, int end, int step)
+        {
+            var d = new int[Width];
+            int cur = target[start], since = 9;
+            for (int x = start; x != end; x += step)
+            {
+                since++;
+                if (cur > target[x] && since >= 2) { cur--; since = 0; }
+                else if (cur < target[x]) { cur = target[x]; since = 0; }
+                d[x] = cur;
+            }
+            return d;
+        }
+        var fwd = Pass(0, Width, 1);
+        var back = Pass(Width - 1, -1, -1);
+        var o = new int[Width];
+        for (int x = 0; x < Width; x++) o[x] = Math.Min(fwd[x], back[x]);
+        return o;
+    }
+
+    /// <summary>The road's top row in each column: it winds gently, and runs straight past the farm.</summary>
+    static byte[] PlanRoad(Random rng, int[] d1, int home)
+    {
+        var r = new byte[Width];
+        double p1 = rng.NextDouble() * 10, p2 = rng.NextDouble() * 10;
+        int cur = -1, since = 99;
+        for (int x = 0; x < Width; x++)
+        {
+            double wave = 31 + 3.4 * Math.Sin(x * 0.012 + p1) + 1.9 * Math.Sin(x * 0.037 + p2);
+            if (Math.Abs(x - home) < 48) wave = 30;
+            int lowest = Horizon + d1[x] + 6;
+            int t = Math.Clamp((int)Math.Round(wave), lowest, Height - 10);
+            if (cur < 0) cur = t;
+            since++;
+            if (t != cur && since >= 4)
+            {
+                cur += Math.Sign(t - cur);
+                since = 0;
+            }
+            cur = Math.Max(cur, lowest);
+            r[x] = (byte)cur;
+        }
+        return r;
+    }
+
     // ───────────────────────── Shaping the land ─────────────────────────
 
-    /// <summary>Raises a rectangle to a level, with a cliff face along the bottom and stairs up it.</summary>
-    static void Plateau(World w, Random rng, TileRect r, int level, params int[] stairsX)
+    /// <summary>Raises the terraces, with a cliff along the bottom of each and stairs up them. Returns the stairs on the valley floor.</summary>
+    static List<(int X, int Y)> Terraces(World w, Random rng, int[] d1, int[] d2)
     {
-        var bottom = new int[r.W];
-        int dip = 0;
-        for (int i = 0; i < r.W; i++)
+        var floorStairs = new List<(int, int)>();
+        for (int x = 0; x < Width; x++)
         {
-            if (i % 4 == 0 && i > 1 && i < r.W - 2 && rng.NextDouble() < 0.55) dip = rng.Next(2);
-            bottom[i] = r.Y + r.H - 1 + dip;
+            for (int y = Horizon; y < Horizon + d1[x]; y++) w.Level[w.Idx(x, y)] = 1;
+            for (int y = Horizon; y < Horizon + d2[x]; y++) w.Level[w.Idx(x, y)] = 2;
+            if (d1[x] > 0) w.SetGround(x, Horizon + d1[x], Ground.Cliff);
+            if (d2[x] > 0) w.SetGround(x, Horizon + d2[x], Ground.Cliff);
+            if (d2[x] > 0) w.Level[w.Idx(x, Horizon + d2[x])] = 1;
         }
-        foreach (int sx in stairsX)
-            for (int i = sx - r.X - 2; i <= sx - r.X + 3; i++)
-                if (i >= 0 && i < r.W) bottom[i] = r.Y + r.H - 1;
 
-        for (int i = 0; i < r.W; i++)
+        void Stairs(int[] d, int level, List<(int, int)>? record)
         {
-            int x = r.X + i;
-            for (int y = r.Y; y <= bottom[i]; y++) w.Level[w.Idx(x, y)] = (byte)level;
-            int cy = bottom[i] + 1;
-            w.SetGround(x, cy, Ground.Cliff);
-            w.Level[w.Idx(x, cy)] = (byte)(level - 1);
-        }
-        foreach (int sx in stairsX)
-            for (int dx = 0; dx < 2; dx++)
+            int last = -999;
+            for (int x = 3; x < Width - 5; x++)
             {
-                int cy = r.Y + r.H;
-                w.SetGround(sx + dx, cy, Ground.Stairs);
-                w.Level[w.Idx(sx + dx, cy)] = (byte)(level - 1);
+                if (d[x] == 0) { last = -999; continue; }
+                bool flat = d[x - 1] == d[x] && d[x + 1] == d[x] && d[x + 2] == d[x];
+                if (!flat || x - last < 34 + rng.Next(22)) continue;
+                int cy = Horizon + d[x];
+                for (int dx = 0; dx < 2; dx++)
+                {
+                    w.SetGround(x + dx, cy, Ground.Stairs);
+                    w.Level[w.Idx(x + dx, cy)] = (byte)(level - 1);
+                }
+                // Some stairs get a path down to the road; the others are for finding.
+                if (rng.NextDouble() < 0.45) record?.Add((x, cy));
+                last = x;
+            }
+        }
+        Stairs(d1, 1, floorStairs);
+        Stairs(d2, 2, null);
+        return floorStairs;
+    }
+
+    static void CarveRoad(World w, byte[] road)
+    {
+        for (int x = 0; x < Width; x++)
+        {
+            int a = road[x], b = x > 0 ? road[x - 1] : a;
+            for (int y = Math.Min(a, b); y <= Math.Max(a, b) + 1; y++) w.SetGround(x, y, Ground.Path);
+        }
+    }
+
+    /// <summary>A two-wide path from the foot of some stairs down to the road.</summary>
+    static void PathDown(World w, int x, int fromY)
+    {
+        for (int y = fromY; y < w.Layout.RoadAt(x); y++)
+            for (int dx = 0; dx < 2; dx++)
+                if (w.GroundAt(x + dx, y) == Ground.Grass) w.SetGround(x + dx, y, Ground.Path);
+    }
+
+    /// <summary>Bare stony ground up in the quarry and on the highland tops.</summary>
+    static void Gravel(World w, Random rng)
+    {
+        for (int y = Horizon; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                if (w.GroundAt(x, y) != Ground.Grass || w.LevelAt(x, y) == 0) continue;
+                var b = w.Layout.BiomeAt(x);
+                if (b is not (Biome.Highlands or Biome.Quarry)) continue;
+                double n = Math.Sin(x * 0.37 + y * 0.61) + Math.Sin(x * 0.13 - y * 0.29) + rng.NextDouble() * 0.6;
+                double cut = w.LevelAt(x, y) == 2 ? -0.9 : b == Biome.Quarry ? 0.3 : 0.95;
+                if (n > cut) w.SetGround(x, y, Ground.Sand);
             }
     }
 
-    /// <summary>Bare stony ground up in the quarry.</summary>
-    static void Gravel(World w, Random rng)
+    static void Lakes(World w, Random rng, Biome[] b, int[] d1, int home)
     {
-        for (int y = Horizon; y < Highlands.Y + Highlands.H; y++)
-            for (int x = Highlands.X; x < Highlands.X + Highlands.W; x++)
+        for (int x = 0; x < Width;)
+        {
+            int end = x;
+            while (end < Width && b[end] == b[x]) end++;
+            int count = b[x] switch
             {
-                if (w.GroundAt(x, y) != Ground.Grass) continue;
-                bool quarry = w.LevelAt(x, y) == 2;
-                double n = Math.Sin(x * 0.37 + y * 0.61) + Math.Sin(x * 0.13 - y * 0.29) + rng.NextDouble() * 0.6;
-                if (quarry ? n > -0.9 : x > 136 && n > 0.95) w.SetGround(x, y, Ground.Sand);
+                Biome.Lakeland => rng.Next(2, 4),
+                Biome.Highlands or Biome.Quarry => 0,
+                _ => rng.NextDouble() < 0.55 ? 1 : 0,
+            };
+            for (int i = 0; i < count && end - x > 14; i++)
+            {
+                int cx = rng.Next(x + 7, end - 7);
+                if (Math.Abs(cx - home) < 46) continue;
+                int r = w.Layout.RoadAt(cx);
+                double rx = rng.Next(4, b[x] == Biome.Lakeland ? 10 : 7) + 0.6, ry = rng.Next(2, 4) + 0.4;
+                bool north = rng.Next(2) == 0;
+                double cy = north ? Horizon + d1[cx] + 3 + ry + rng.Next(3) : r + 4 + ry + rng.Next(4);
+                if (north ? cy + ry > r - 2 : cy + ry > Height - 5) continue;
+                Pond(w, rng, cx + 0.5, cy, rx, ry);
             }
+            x = end;
+        }
     }
 
     static void Pond(World w, Random rng, double cx, double cy, double rx, double ry)
     {
-        for (int y = Horizon + 1; y < RoadY - 1; y++)
+        for (int y = (int)(cy - ry - 1); y <= (int)(cy + ry + 1); y++)
             for (int x = (int)(cx - rx - 1); x <= (int)(cx + rx + 1); x++)
             {
+                if (y <= Horizon || y >= Height - 4 || x < 3 || x >= Width - 3) continue;
                 if (w.GroundAt(x, y) != Ground.Grass || w.LevelAt(x, y) != 0) continue;
                 if (w.GroundAt(x, y - 1) is Ground.Cliff or Ground.Stairs) continue;
+                if (w.IsNearBuildingOrPath(x, y, 1)) continue;
                 double dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
                 double wobble = Math.Sin(x * 1.7 + y * 0.9) * 0.08 + rng.NextDouble() * 0.05;
                 if (dx * dx + dy * dy <= 1.0 - wobble) w.SetGround(x, y, Ground.Water);
             }
     }
 
-    static void CarvePaths(World w)
+    // ───────────────────────── The farm ─────────────────────────
+
+    /// <summary>The cabin, the well, the shipping bin, the farm field and Bruno's stall by the road.</summary>
+    static void PlaceHome(World w, int home)
     {
-        for (int x = 0; x < Width; x++)
+        var l = w.Layout;
+        int road = l.RoadAt(home);
+        var farm = new TileRect(home - 8, road - 12, FarmW, FarmH);
+        int cabX = farm.X - 9, cabY = farm.Y - 2, stallX = farm.X + 31;
+
+        // Clear, level ground for the whole homestead.
+        for (int y = cabY - 2; y < road; y++)
+            for (int x = cabX - 3; x <= stallX + 4; x++)
+            {
+                if (y <= Horizon) continue;
+                w.SetGround(x, y, Ground.Grass);
+                w.Level[w.Idx(x, y)] = 0;
+                w.ObjectAt(x, y) = default;
+            }
+
+        w.Farm = farm;
+        w.AddBuilding(new Building(BuildingKind.Cabin, cabX, cabY, 4, 3));
+        w.AddBuilding(new Building(BuildingKind.ShippingBin, cabX + 5, cabY + 2, 1, 1));
+        w.AddBuilding(new Building(BuildingKind.Well, cabX + 6, cabY, 2, 1));
+        w.AddBuilding(new Building(BuildingKind.Stall, stallX, road - 3, 3, 2));
+        for (int x = stallX; x <= stallX + 2; x++) w.SetGround(x, road - 1, Ground.Path);
+
+        l.CabinDoorX = cabX + 2;
+        l.CabinDoorY = cabY + 3;
+        for (int y = l.CabinDoorY; y < road; y++)
         {
-            w.SetGround(x, RoadY, Ground.Path);
-            w.SetGround(x, RoadY + 1, Ground.Path);
+            w.SetGround(cabX + 2, y, Ground.Path);
+            w.SetGround(cabX + 3, y, Ground.Path);
         }
-        // Cabin door down to the road.
-        for (int y = CabinDoorFront.Y; y < RoadY; y++)
-        {
-            w.SetGround(42, y, Ground.Path);
-            w.SetGround(43, y, Ground.Path);
-        }
-        // In front of the stall.
-        for (int x = 80; x <= 82; x++) w.SetGround(x, 19, Ground.Path);
-        // Up to the lookout, the highlands and the quarry: a path leads to each staircase.
-        PathDown(w, 92, Lookout.Y + Lookout.H + 1);
-        PathDown(w, 130, Highlands.Y + Highlands.H + 1);
-        PathDown(w, 166, Highlands.Y + Highlands.H + 1);
-        PathDown(w, 6, WestRidge.Y + WestRidge.H + 1);
+        w.ObjectAt(cabX + 4, cabY + 5) = WorldObject.Of(ObjType.Lantern);
+
+        l.PreTilled = new TileRect(farm.X + 2, farm.Y + 1, 5, 3);
+        for (int y = l.PreTilled.Y; y < l.PreTilled.Y + l.PreTilled.H; y++)
+            for (int x = l.PreTilled.X; x < l.PreTilled.X + l.PreTilled.W; x++)
+                w.SetGround(x, y, Ground.Tilled);
+
+        l.MerchantStopX = stallX + 13;
+        l.MerchantStopY = road;
+        l.Owned.Add(new TileRect(cabX - 2, cabY - 1, farm.X + farm.W - (cabX - 2), farm.Y + farm.H - (cabY - 1)));
     }
 
-    static void PathDown(World w, int x, int fromY)
+    // ───────────────────────── Villages ─────────────────────────
+
+    static readonly string[] NameStart =
     {
-        for (int y = fromY; y < RoadY; y++)
-            for (int dx = 0; dx < 2; dx++)
-                if (w.GroundAt(x + dx, y) == Ground.Grass) w.SetGround(x + dx, y, Ground.Path);
+        "Ash", "Birch", "Bram", "Cold", "Elder", "Fern", "Frost", "Glen", "Hazel", "Juniper", "Larch",
+        "Moss", "Oaken", "Pine", "Rowan", "Stone", "Thistle", "Willow", "Wren", "Yarrow", "Heather", "Lark",
+    };
+    static readonly string[] NameEnd = { "brook", "by", "dale", "fold", "ford", "hollow", "lea", "mere", "stead", "wick", "holm", "crest" };
+
+    static void PlaceVillages(World w, Random rng, Biome[] b, int home)
+    {
+        var l = w.Layout;
+        var used = new HashSet<string>();
+        string Name()
+        {
+            for (int i = 0; ; i++)
+            {
+                string n = NameStart[rng.Next(NameStart.Length)] + NameEnd[rng.Next(NameEnd.Length)];
+                if (used.Add(n) || i > 30) return n;
+            }
+        }
+
+        for (int x = 34; x < Width - 34;)
+        {
+            if (Math.Abs(x - home) < 78 || b[x] is Biome.Highlands or Biome.Quarry)
+            {
+                x += 6;
+                continue;
+            }
+            var site = TryVillage(w, rng, x, rng.Next(3, 8), Name());
+            if (site != null)
+            {
+                l.Villages.Add(site);
+                x += rng.Next(70, 110);
+            }
+            else x += 8;
+        }
+
+        // Lone cottages in the woods, up a little path from the road.
+        for (int i = 0; i < 10; i++)
+        {
+            int cx = rng.Next(24, Width - 24);
+            if (Math.Abs(cx - home) < 60 || l.Villages.Any(v => Math.Abs(v.X - cx) < 34)) continue;
+            if (b[cx] is not (Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.Lakeland)) continue;
+            var site = TryCottage(w, rng, cx, Name());
+            if (site != null) l.Villages.Add(site);
+        }
+    }
+
+    /// <summary>
+    /// Houses above the road with their doors facing it: a front row, and for bigger villages a
+    /// second row behind, whose paths run down between the front houses. Lanterns stand at either end.
+    /// </summary>
+    static VillageSite? TryVillage(World w, Random rng, int cx, int count, string name)
+    {
+        int front = Math.Min(count, 4), back = count - front;
+        int span = front * 4 + (front - 1) * 3;
+        int x0 = cx - span / 2;
+        var spots = new List<(int X, int Y)>();
+        for (int i = 0; i < front; i++)
+        {
+            int hx = x0 + i * 7;
+            int hy = w.Layout.RoadAt(hx + 2) - 5;
+            if (SiteFree(w, hx - 1, hy - 1, 6, 6)) spots.Add((hx, hy));
+        }
+        if (spots.Count < 2) return null;
+        // The back row sits behind the gaps, so its paths pass between the front houses.
+        for (int i = 0; i < back && i < front - 1; i++)
+        {
+            int hx = x0 + i * 7 + 3;
+            int road = w.Layout.RoadAt(hx + 2);
+            int hy = road - 12;
+            bool lane = true;
+            for (int y = hy + 3; y < road && lane; y++)
+                lane = w.GroundAt(hx + 2, y) is Ground.Grass or Ground.Path && w.LevelAt(hx + 2, y) == 0 && w.BuildingAt(hx + 2, y) == null;
+            if (lane && SiteFree(w, hx - 1, hy - 1, 6, 5)) spots.Add((hx, hy));
+        }
+
+        var site = new VillageSite { Name = name, X = cx, Y = w.Layout.RoadAt(cx) };
+        foreach (var (hx, hy) in spots) site.Houses.Add(House(w, rng, hx, hy));
+
+        int left = x0 - 2, right = x0 + span + 1;
+        foreach (int lx in new[] { left, right })
+        {
+            int ly = w.Layout.RoadAt(lx) - 1;
+            if (w.GroundAt(lx, ly) == Ground.Grass && w.IsClear(lx, ly)) w.ObjectAt(lx, ly) = WorldObject.Of(ObjType.Lantern);
+        }
+        // A village well and a bench across the road.
+        int wy = w.Layout.RoadAt(cx) + 3;
+        if (spots.Count >= 3 && SiteFree(w, cx - 2, wy - 1, 5, 3))
+        {
+            Clear(w, cx - 2, wy - 1, 5, 3);
+            w.AddBuilding(new Building(BuildingKind.Well, cx - 1, wy, 2, 1));
+            for (int y = wy - 2; y < wy; y++) w.SetGround(cx, y, Ground.Path);
+        }
+        int by = w.Layout.RoadAt(cx + 5) + 3;
+        if (SiteFree(w, cx + 4, by, 2, 1)) Bench(w, cx + 4, by);
+        return site;
+    }
+
+    /// <summary>A cottage on its own, set back from the road with a path down to it.</summary>
+    static VillageSite? TryCottage(World w, Random rng, int cx, string name)
+    {
+        int hx = cx - 2, road = w.Layout.RoadAt(cx);
+        int hy = road - rng.Next(10, 15);
+        if (!SiteFree(w, hx - 1, hy - 1, 6, 6)) return null;
+        for (int y = hy + 3; y < road; y++)
+            if (w.GroundAt(hx + 2, y) is not (Ground.Grass or Ground.Path) || w.LevelAt(hx + 2, y) != 0) return null;
+        var site = new VillageSite { Name = name, X = cx, Y = hy };
+        site.Houses.Add(House(w, rng, hx, hy));
+        return site;
+    }
+
+    static int House(World w, Random rng, int hx, int hy)
+    {
+        Clear(w, hx - 1, hy - 1, 6, 5);
+        var house = new Building(BuildingKind.VillagerHouse, hx, hy, 4, 3) { Style = rng.Next(4) };
+        w.AddBuilding(house);
+        for (int y = hy + 3; y < w.Layout.RoadAt(hx + 2); y++) w.SetGround(hx + 2, y, Ground.Path);
+        // A flower bed beside the door.
+        foreach (int fx in new[] { hx - 1, hx + 4 })
+            if (w.GroundAt(fx, hy + 2) == Ground.Grass && w.IsClear(fx, hy + 2) && rng.NextDouble() < 0.7)
+                w.ObjectAt(fx, hy + 2) = WorldObject.Of(ObjType.Flower, rng.Next(8));
+        return house.Id;
+    }
+
+    /// <summary>Open, level, dry ground with nothing built on it.</summary>
+    static bool SiteFree(World w, int x, int y, int width, int height)
+    {
+        if (x < 3 || y <= Horizon + 1 || x + width >= Width - 3 || y + height >= Height - 3) return false;
+        if (w.NearCliff(x, y, width, height)) return false;
+        for (int ty = y; ty < y + height; ty++)
+            for (int tx = x; tx < x + width; tx++)
+            {
+                if (w.GroundAt(tx, ty) is not (Ground.Grass or Ground.Sand)) return false;
+                if (w.LevelAt(tx, ty) != 0 || w.BuildingAt(tx, ty) != null || w.Layout.Owns(tx, ty)) return false;
+            }
+        return true;
+    }
+
+    static void Clear(World w, int x, int y, int width, int height)
+    {
+        for (int ty = y; ty < y + height; ty++)
+            for (int tx = x; tx < x + width; tx++)
+                if (w.InBounds(tx, ty)) w.ObjectAt(tx, ty) = default;
     }
 
     static void Bench(World w, int x, int y)
@@ -169,13 +509,23 @@ public static class WorldGen
         w.ObjectAt(x + 1, y) = WorldObject.Of(ObjType.Bench, 1);
     }
 
+    /// <summary>Lanterns along the road, so night walks are never pitch dark.</summary>
+    static void PlaceLanterns(World w)
+    {
+        for (int x = 6; x < Width - 6; x += 14)
+        {
+            int y = w.Layout.RoadAt(x) - 1;
+            if (w.GroundAt(x, y) == Ground.Grass && w.IsClear(x, y) && !w.IsNearBuildingOrPath(x, y - 1, 0))
+                w.ObjectAt(x, y) = WorldObject.Of(ObjType.Lantern);
+        }
+    }
+
     static void PlaceHorizonEdge(World w, Random rng)
     {
         int y = Horizon;
         for (int x = 0; x < Width; x++)
         {
             if (w.GroundAt(x, y) != Ground.Grass || !w.IsClear(x, y)) continue;
-            if (x is >= 38 and <= 48) continue; // the view from the cabin
             double r = rng.NextDouble();
             if (w.LevelAt(x, y) > 0)
             {
@@ -187,12 +537,12 @@ public static class WorldGen
         }
     }
 
+    /// <summary>Thick forest along the edges of the valley.</summary>
     static void PlaceBorderForest(World w, Random rng)
     {
         for (int y = Horizon; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
-                if (y is RoadY or RoadY + 1) continue;
                 bool edge = x < 2 || x >= Width - 2 || y >= Height - 2;
                 bool fringe = !edge && (x < 4 || x >= Width - 4 || y >= Height - 3) && rng.NextDouble() < 0.5;
                 if (!edge && !fringe) continue;
@@ -224,7 +574,6 @@ public static class WorldGen
         w.GroundAt(x - 1, y) == Ground.Water || w.GroundAt(x + 1, y) == Ground.Water ||
         w.GroundAt(x, y - 1) == Ground.Water || w.GroundAt(x, y + 1) == Ground.Water;
 
-    // ───────────────────────── Scattering things ─────────────────────────
 
     /// <summary>A pine, birch or oak, with the right number of hits.</summary>
     public static WorldObject Tree(Random rng, double birch, double oak)
@@ -259,14 +608,18 @@ public static class WorldGen
         return r < 0.25 ? "coal" : r < 0.62 ? "iron_ore" : r < 0.84 ? "gold_ore" : "crystal";
     }
 
+
+    // ───────────────────────── Scattering things ─────────────────────────
+
     static void ScatterFarmDebris(World w, Random rng)
     {
         var f = w.Farm;
+        var pre = w.Layout.PreTilled;
         for (int y = f.Y; y < f.Y + f.H; y++)
             for (int x = f.X; x < f.X + f.W; x++)
             {
                 if (w.GroundAt(x, y) != Ground.Grass || !w.IsClear(x, y)) continue;
-                if (IsNearPreTilled(x, y)) continue;
+                if (x >= pre.X - 1 && x <= pre.X + pre.W && y >= pre.Y - 1 && y <= pre.Y + pre.H) continue;
                 double r = rng.NextDouble();
                 if (r < 0.10) w.ObjectAt(x, y) = WorldObject.Of(ObjType.Weed, rng.Next(3));
                 else if (r < 0.15) w.ObjectAt(x, y) = WorldObject.Of(ObjType.Rock, rng.Next(3));
@@ -277,34 +630,38 @@ public static class WorldGen
             }
     }
 
-    static bool IsNearPreTilled(int x, int y) =>
-        x >= PreTilled.X - 1 && x <= PreTilled.X + PreTilled.W && y >= PreTilled.Y - 1 && y <= PreTilled.Y + PreTilled.H;
-
-    enum Region { WestWood, Ridge, Home, Meadow, Lookout, Highlands, Quarry, BelowHighlands, EastWood, South }
+    enum Region { Home, Meadow, Flowers, PineWood, BirchWood, OakWood, Lakeside, Ridge, Highlands, Quarry, BelowHighlands, South }
 
     static Region RegionOf(World w, int x, int y)
     {
+        var l = w.Layout;
         int level = w.LevelAt(x, y);
-        if (y > RoadY + 1) return Region.South;
+        var b = l.BiomeAt(x);
         if (level == 2) return Region.Quarry;
-        if (level == 1)
-            return x < 60 ? Region.Ridge : x < 110 ? Region.Lookout : Region.Highlands;
-        if (x < 36) return Region.WestWood;
-        if (x < 79) return Region.Home;
-        if (x < 120) return Region.Meadow;
-        if (x < 178) return Region.BelowHighlands;
-        return Region.EastWood;
+        if (level == 1) return b is Biome.Highlands or Biome.Quarry ? Region.Highlands : Region.Ridge;
+        bool south = y > l.RoadAt(x) + 1;
+        if (!south && Math.Abs(x - l.CabinDoorX) < 32) return Region.Home;
+        return b switch
+        {
+            Biome.PineForest => Region.PineWood,
+            Biome.BirchGrove => Region.BirchWood,
+            Biome.OakWood => Region.OakWood,
+            Biome.Lakeland => Region.Lakeside,
+            Biome.Flowerfield => south ? Region.Meadow : Region.Flowers,
+            Biome.Highlands or Biome.Quarry => Region.BelowHighlands,
+            _ => south ? Region.South : Region.Meadow,
+        };
     }
 
     static void ScatterWilds(World w, Random rng)
     {
-        for (int y = Horizon + 1; y < Height - 2; y++)
-            for (int x = 2; x < Width - 2; x++)
+        var l = w.Layout;
+        for (int y = Horizon + 1; y < w.Height - 2; y++)
+            for (int x = 2; x < w.Width - 2; x++)
             {
-                if (w.Farm.Contains(x, y)) continue;
+                if (w.Farm.Contains(x, y) || l.Owns(x, y)) continue;
                 if (w.GroundAt(x, y) is not (Ground.Grass or Ground.Sand) || !w.IsClear(x, y)) continue;
                 if (w.IsNearBuildingOrPath(x, y, 1)) continue;
-                if (x == CabinDoorFront.X && y == CabinDoorFront.Y) continue;
                 if (w.GroundAt(x, y + 1) is Ground.Cliff or Ground.Stairs) continue; // keep cliff tops tidy
                 var obj = Wild(RegionOf(w, x, y), rng, w.GroundAt(x, y) == Ground.Sand);
                 if (!obj.IsEmpty) w.ObjectAt(x, y) = obj;
@@ -318,16 +675,38 @@ public static class WorldGen
 
         switch (region)
         {
-            case Region.WestWood:
-                if ((r -= 0.22) < 0) return Tree(rng, 0.25, 0.3);
-                if ((r -= 0.12) < 0) return O(ObjType.Fern, 3);
+            case Region.PineWood:
+                if ((r -= 0.27) < 0) return Tree(rng, 0.15, 0.1);
+                if ((r -= 0.10) < 0) return O(ObjType.Fern, 3);
                 if ((r -= 0.03) < 0) return O(ObjType.Mushroom, 3);
                 if ((r -= 0.015) < 0) return O(ObjType.Log, 2, 4);
-                if ((r -= 0.05) < 0) return O(ObjType.Flower, 8);
-                if ((r -= 0.06) < 0) return O(ObjType.TallGrass, 3);
-                if ((r -= 0.03) < 0) return O(ObjType.Bush, 2);
-                if ((r -= 0.02) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
+                if ((r -= 0.04) < 0) return O(ObjType.TallGrass, 3);
                 if ((r -= 0.02) < 0) return O(ObjType.Rock, 3);
+                return default;
+            case Region.BirchWood:
+                if ((r -= 0.17) < 0) return Tree(rng, 0.75, 0.05);
+                if ((r -= 0.09) < 0) return O(ObjType.Flower, 8);
+                if ((r -= 0.05) < 0) return O(ObjType.Fern, 3);
+                if ((r -= 0.07) < 0) return O(ObjType.TallGrass, 3);
+                if ((r -= 0.03) < 0) return O(ObjType.TallFlower, 4);
+                if ((r -= 0.02) < 0) return O(ObjType.Mushroom, 3);
+                return default;
+            case Region.OakWood:
+                if ((r -= 0.19) < 0) return Tree(rng, 0.15, 0.65);
+                if ((r -= 0.04) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.03) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
+                if ((r -= 0.03) < 0) return O(ObjType.Mushroom, 3);
+                if ((r -= 0.015) < 0) return O(ObjType.Log, 2, 4);
+                if ((r -= 0.07) < 0) return O(ObjType.Fern, 3);
+                if ((r -= 0.04) < 0) return O(ObjType.Flower, 8);
+                return default;
+            case Region.Lakeside:
+                if ((r -= 0.05) < 0) return Tree(rng, 0.5, 0.2);
+                if ((r -= 0.11) < 0) return O(ObjType.TallGrass, 3);
+                if ((r -= 0.08) < 0) return O(ObjType.Flower, 8);
+                if ((r -= 0.04) < 0) return O(ObjType.TallFlower, 4);
+                if ((r -= 0.02) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.015) < 0) return O(ObjType.Rock, 3);
                 return default;
             case Region.Ridge:
                 if ((r -= 0.18) < 0) return Tree(rng, 0.15, 0.1);
@@ -348,17 +727,19 @@ public static class WorldGen
                 return default;
             case Region.Meadow:
                 if ((r -= 0.05) < 0) return Tree(rng, 0.6, 0.15);
-                if ((r -= 0.22) < 0) return O(ObjType.Flower, 8);
-                if ((r -= 0.07) < 0) return O(ObjType.TallFlower, 4);
+                if ((r -= 0.20) < 0) return O(ObjType.Flower, 8);
+                if ((r -= 0.06) < 0) return O(ObjType.TallFlower, 4);
                 if ((r -= 0.08) < 0) return O(ObjType.TallGrass, 3);
                 if ((r -= 0.03) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
                 if ((r -= 0.02) < 0) return O(ObjType.Bush, 2);
                 if ((r -= 0.015) < 0) return O(ObjType.Weed, 3);
                 return default;
-            case Region.Lookout:
-                if ((r -= 0.26) < 0) return O(ObjType.Flower, 8);
-                if ((r -= 0.06) < 0) return O(ObjType.TallFlower, 4);
-                if ((r -= 0.05) < 0) return O(ObjType.TallGrass, 3);
+            case Region.Flowers:
+                if ((r -= 0.30) < 0) return O(ObjType.Flower, 8);
+                if ((r -= 0.10) < 0) return O(ObjType.TallFlower, 4);
+                if ((r -= 0.06) < 0) return O(ObjType.TallGrass, 3);
+                if ((r -= 0.025) < 0) return Tree(rng, 0.8, 0.1);
+                if ((r -= 0.02) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
                 return default;
             case Region.Highlands:
                 if ((r -= 0.04) < 0) return OreRock(PickOre(rng, false), rng);
@@ -383,12 +764,6 @@ public static class WorldGen
                 if ((r -= 0.06) < 0) return O(ObjType.TallGrass, 3);
                 if ((r -= 0.02) < 0) return O(ObjType.Fern, 3);
                 return default;
-            case Region.EastWood:
-                if ((r -= 0.32) < 0) return Tree(rng, 0.1, 0.05);
-                if ((r -= 0.08) < 0) return O(ObjType.Fern, 3);
-                if ((r -= 0.02) < 0) return O(ObjType.Mushroom, 3);
-                if ((r -= 0.015) < 0) return O(ObjType.Log, 2, 4);
-                return default;
             default: // south of the road
                 if ((r -= 0.12) < 0) return Tree(rng, 0.35, 0.2);
                 if ((r -= 0.08) < 0) return O(ObjType.Flower, 8);
@@ -399,13 +774,17 @@ public static class WorldGen
         }
     }
 
+    /// <summary>Whether trees seed themselves here overnight: woods, and the wild land south of the road.</summary>
+    public static bool IsWoodland(World w, int x, int y) =>
+        w.Layout.BiomeAt(x) is Biome.PineForest or Biome.OakWood or Biome.BirchGrove || y > w.Layout.RoadAt(x) + 1;
+
     /// <summary>A random open grass tile away from the farm, paths and buildings, or null.</summary>
     public static (int X, int Y)? RandomWildTile(World w, Random rng, int tries = 60, Func<int, int, bool>? where = null)
     {
         for (int i = 0; i < tries; i++)
         {
             int x = rng.Next(2, w.Width - 2), y = rng.Next(w.Horizon + 1, w.Height - 2);
-            if (w.Farm.Contains(x, y)) continue;
+            if (w.Farm.Contains(x, y) || w.Layout.Owns(x, y)) continue;
             if (w.GroundAt(x, y) != Ground.Grass || !w.IsClear(x, y)) continue;
             if (w.IsNearBuildingOrPath(x, y, 1)) continue;
             if (where != null && !where(x, y)) continue;
@@ -414,15 +793,16 @@ public static class WorldGen
         return null;
     }
 
-    /// <summary>Whether ores grow back here overnight: the highlands and the quarry.</summary>
-    public static bool IsQuarryTile(World w, int x, int y) => w.LevelAt(x, y) >= 1 && x >= Highlands.X;
+    /// <summary>Whether ores grow back here overnight: the raised ground of the highlands and the quarry.</summary>
+    public static bool IsQuarryTile(World w, int x, int y) =>
+        w.LevelAt(x, y) >= 1 && w.Layout.BiomeAt(x) is Biome.Highlands or Biome.Quarry;
 
     /// <summary>Puts a new ore or rock somewhere in the highlands, so mining never runs dry.</summary>
     public static void RegrowOre(World w, Random rng)
     {
-        for (int i = 0; i < 40; i++)
+        for (int i = 0; i < 120; i++)
         {
-            int x = rng.Next(Highlands.X, Highlands.X + Highlands.W), y = rng.Next(Horizon + 1, Highlands.Y + Highlands.H);
+            int x = rng.Next(2, w.Width - 2), y = rng.Next(w.Horizon + 1, Math.Min(w.Height - 2, w.Horizon + 18));
             if (!IsQuarryTile(w, x, y) || !w.IsClear(x, y) || w.GroundAt(x, y) is not (Ground.Grass or Ground.Sand)) continue;
             if (w.GroundAt(x, y + 1) is Ground.Cliff or Ground.Stairs || w.IsNearBuildingOrPath(x, y, 1)) continue;
             bool high = w.LevelAt(x, y) == 2;

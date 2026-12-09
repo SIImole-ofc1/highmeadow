@@ -109,6 +109,12 @@ public sealed class HighmeadowGame : Game
         if (Settings.Fullscreen && !_fixedView) SetFullscreen(true);
         UpdateView(force: true);
 
+        if (_dev.MapPath != null)
+        {
+            MapDump.Write(GraphicsDevice, _dev.MapPath, _dev.MapSeed);
+            Exit();
+            return;
+        }
         if (_dev.IconPath != null)
         {
             IconMaker.Write(GraphicsDevice, Batch, _dev.IconPath);

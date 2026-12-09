@@ -55,13 +55,49 @@ public sealed class ShopMenu
     string _greeting = "";
     MerchantActor? _merchant;
     Appearance? _merchantLook;
+    Villager? _villager;
+    bool _selling;
 
-    IReadOnlyList<ItemDef> Stock(GameState s) => _merchant != null ? s.MerchantStock() : s.ShopStock();
+    IReadOnlyList<ItemDef> Stock(GameState s)
+    {
+        if (_villager != null)
+        {
+            if (!_selling) return VillagerDb.Stock(_villager, s.Clock.Season);
+            // What they'd take off your hands, from your hotbar and bag.
+            var v = _villager;
+            return s.Inventory.Slots.Where(st => st != null).Select(st => st!.Def).DistinctBy(d => d.Id)
+                .Where(d => VillagerDb.OfferFor(v, d) > 0).ToList();
+        }
+        return _merchant != null ? s.MerchantStock() : s.ShopStock();
+    }
+
+    /// <summary>Opens a villager's shop: their goods, or (selling) what they'll buy from you.</summary>
+    public void OpenVillager(GameState s, Villager v, Appearance look, bool selling)
+    {
+        _sel = 0;
+        _scroll = 0;
+        _merchant = null;
+        _villager = v;
+        _selling = selling;
+        _merchantLook = look;
+        _greeting = selling
+            ? v.Role switch
+            {
+                VillagerRole.Baker => "Fresh vegetables, eggs and milk, I'll pay well for those.",
+                VillagerRole.Smith => "Ore, bars, coal or stone. Let's see what you've dug up.",
+                VillagerRole.Florist => "Flowers and forage, the prettier the better!",
+                VillagerRole.Fisher => "Ooh, let me see your catch.",
+                _ => "I'll take most things. Not for much, mind!",
+            }
+            : $"Take a look at what I've got. {v.Village} has the best prices this side of the pass.";
+    }
 
     public void Open(GameState s, MerchantActor? merchant = null)
     {
         _sel = 0;
         _scroll = 0;
+        _villager = null;
+        _selling = false;
         _merchant = merchant;
         _merchantLook = merchant != null && s.Merchant != null ? Appearance.Random(new Random(s.Merchant.LookSeed)) : null;
         if (merchant != null)
@@ -85,7 +121,9 @@ public sealed class ShopMenu
 
     static Rectangle RowRect(int i) => new(Box.X + 8, RowTop + i * RowH, Box.Width - 16, RowH - 1);
 
-    int Price(ItemDef def) => GameState.PriceOf(def, _merchant != null);
+    int Price(ItemDef def) => _villager != null
+        ? (_selling ? VillagerDb.OfferFor(_villager, def) : VillagerDb.PriceOf(def))
+        : GameState.PriceOf(def, _merchant != null);
 
     void KeepInView()
     {
@@ -130,7 +168,9 @@ public sealed class ShopMenu
         {
             var def = stock[_sel];
             int qty = input.Shift && def.Kind is not (ItemKind.Clothing or ItemKind.Animal) ? 5 : 1;
-            s.Buy(def.Id, qty, ev, merchant: _merchant != null);
+            if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
+            else if (_villager != null) s.Buy(def.Id, qty, ev, unitPrice: Price(def));
+            else s.Buy(def.Id, qty, ev, merchant: _merchant != null);
         }
         return true;
     }
@@ -157,7 +197,9 @@ public sealed class ShopMenu
         else
             sb.Draw(Sprites.Bruno, new Rectangle(frame.X + 4, frame.Y + 5, 32, 48), new Rectangle(blink * 16, 0, 16, 24), Color.White);
 
-        f.Draw(sb, _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds", new Vector2(Box.X + 58, Box.Y + 11), Gfx.TextDark);
+        string title = _villager != null ? (_selling ? $"Selling to {_villager.Name}" : $"{_villager.Name} the {_villager.Title}")
+            : _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds";
+        f.Draw(sb, title, new Vector2(Box.X + 58, Box.Y + 11), Gfx.TextDark);
         var lines = f.Wrap(_greeting, Box.Width - 72);
         for (int i = 0; i < lines.Count && i < 4; i++)
             f.Draw(sb, lines[i], new Vector2(Box.X + 58, Box.Y + 25 + i * 10), Gfx.TextMid);
@@ -174,7 +216,7 @@ public sealed class ShopMenu
             bool sel = i == _sel;
             int priceValue = Price(def);
             bool owned = def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id);
-            bool afford = s.Gold >= priceValue && !owned;
+            bool afford = (_selling || s.Gold >= priceValue) && !owned;
             if (sel)
             {
                 sb.Fill(r, Ui.Highlight);
@@ -184,11 +226,12 @@ public sealed class ShopMenu
             }
             sb.Draw(Sprites.Icon(def.Id), new Vector2(r.X + 11, r.Y + 1), Color.White * (afford ? 1 : 0.5f));
             f.Draw(sb, def.Name, new Vector2(r.X + 31, r.Y + 5), afford ? Gfx.TextDark : Ui.Muted);
-            string price = owned ? "owned" : priceValue + "g";
+            string price = owned ? "owned" : _selling ? "+" + priceValue + "g" : priceValue + "g";
             int pw = f.Measure(price);
             f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), afford ? Gfx.TextDark : Hex(0xB5452F));
             sb.Draw(Sprites.Coin, new Vector2(r.Right - 16 - pw, r.Y + 5), Color.White);
             int have = def.Kind == ItemKind.Animal ? 0 : s.Inventory.Count(def.Id);
+            if (_selling) have = s.Inventory.Count(def.Id);
             if (have > 0)
             {
                 string h = $"have {have}";
@@ -204,7 +247,7 @@ public sealed class ShopMenu
         int dy = RowTop + Rows * RowH + 4;
         Ui.Rule(sb, Box.X + 8, dy, Box.Width - 16);
         var cur = stock[Math.Clamp(_sel, 0, stock.Count - 1)];
-        if (cur.Kind == ItemKind.Clothing && _merchantLook != null) DrawTryOn(sb, s, cur, frame);
+        if (cur.Kind == ItemKind.Clothing && _merchantLook != null && _villager == null) DrawTryOn(sb, s, cur, frame);
         string info = cur.Description;
         if (cur.CropId != null)
         {
@@ -221,7 +264,7 @@ public sealed class ShopMenu
         int fy = Box.Bottom - 20;
         sb.Draw(Sprites.Coin, new Vector2(Box.X + 12, fy + 2), Color.White);
         f.Draw(sb, $"{s.Gold}g", new Vector2(Box.X + 24, fy + 2), Gfx.TextDark);
-        Ui.Hints(sb, Box.Right - 10, fy, ("Enter", "buy"), ("Shift", "x5"), ("Esc", "leave"));
+        Ui.Hints(sb, Box.Right - 10, fy, ("Enter", _selling ? "sell" : "buy"), ("Shift", "x5"), ("Esc", "leave"));
     }
 
     /// <summary>Shows the farmer wearing the selected piece of clothing, next to the shop.</summary>

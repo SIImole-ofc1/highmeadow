@@ -54,7 +54,7 @@ public static class DayCycle
             if (crop == null && w.Ground[i] == Ground.Tilled && !w.Watered[i] && rng.NextDouble() < 0.08)
             {
                 int x = i % w.Width, y = i / w.Width;
-                if (!WorldGen.PreTilled.Contains(x, y)) w.Ground[i] = Ground.Grass;
+                if (!w.Layout.PreTilled.Contains(x, y)) w.Ground[i] = Ground.Grass;
             }
             w.Watered[i] = false;
         }
@@ -75,6 +75,11 @@ public static class DayCycle
 
         s.Energy = passedOut ? s.MaxEnergy / 2f : s.MaxEnergy;
         s.GoatPettedToday = false;
+        foreach (var v in s.Villagers)
+        {
+            v.TalkedToday = false;
+            v.GiftToday = false;
+        }
         s.ReseedRng();
 
         return new DayReport(day, season, year, sales, earned, passedOut, lost, newSeason, s.Weather)
@@ -189,7 +194,7 @@ public static class DayCycle
         // Now and then a young tree takes root in the woods.
         if (rng.NextDouble() < 0.4)
         {
-            var spot = WorldGen.RandomWildTile(w, rng, where: (x, y) => x < 36 || x >= 112 || y > WorldGen.RoadY);
+            var spot = WorldGen.RandomWildTile(w, rng, where: (x, y) => WorldGen.IsWoodland(w, x, y));
             if (spot is { } p) w.ObjectAt(p.X, p.Y) = WorldGen.Tree(rng, 0.3, 0.2);
         }
 

@@ -58,7 +58,7 @@ public sealed partial class PlayScene
         if (!ReferenceEquals(_s.Merchant, _merchantVisit))
         {
             _merchantVisit = _s.Merchant;
-            _merchant = _merchantVisit == null ? null : new MerchantActor(_merchantVisit);
+            _merchant = _merchantVisit == null ? null : new MerchantActor(_merchantVisit, _s.Outdoors.Layout);
         }
         return _merchant;
     }
@@ -91,6 +91,7 @@ public sealed partial class PlayScene
             _merchantWasVisible = m.Visible;
         }
 
+        UpdateVillagers(dt, minutes, inside);
         UpdateSlimes(dt, minutes, inside);
     }
 
@@ -200,6 +201,7 @@ public sealed partial class PlayScene
         if (_animalsOut) _actors.AddRange(_animals);
         _actors.AddRange(_slimes);
         if (_merchant is { Visible: true }) _actors.Add(_merchant);
+        AddVillagerActors();
     }
 
     /// <summary>The farmer's own light: a warm torch held high, or just enough to see by in the dark.</summary>
@@ -351,6 +353,19 @@ public sealed partial class PlayScene
                         _hud.Pickup(e.ItemId, 1);
                     }
                     break;
+                case Fx.Talk:
+                    Parts.Hearts(_eventOrigin, 1);
+                    break;
+                case Fx.Sell:
+                    Sfx("coin");
+                    if (e.Text != null) _hud.Info(e.Text);
+                    break;
+                case Fx.Land:
+                    Sfx("build");
+                    Sfx("coin", 0.6f);
+                    if (e.Text != null) _hud.Notice(e.Text, 3.5f);
+                    Parts.Sparkle(new Vector2((e.X + 0.5f) * 16, (e.Y + 0.5f) * 16), Gfx.Gold, 10);
+                    break;
                 case Fx.Wear:
                     Sfx("wear", 0.8f);
                     _player.Look = _s.Look;
@@ -389,6 +404,8 @@ public sealed partial class PlayScene
                         Parts.Smoke(new Vector2(b.X * 16 + 49, (b.Y + b.H) * 16 - 59), cosy ? 1f : 0.5f);
                     else if (b.Kind == BuildingKind.House)
                         Parts.Smoke(new Vector2(b.X * 16 + 50, (b.Y + b.H) * 16 - 66), cosy ? 0.9f : 0.4f);
+                    else if (b.Kind == BuildingKind.VillagerHouse && Math.Abs(b.X * 16 - _player.Pos.X) < 500)
+                        Parts.Smoke(new Vector2(b.X * 16 + 49, (b.Y + b.H) * 16 - 62), cosy ? 0.9f : 0.4f);
                 }
             }
         }

@@ -86,6 +86,19 @@ public sealed class AudioManager
         _loopTarget[name] = 0;
     }
 
+    /// <summary>Plays a sound at a set pitch (-1 is an octave down, 1 an octave up) and pan (-1 left, 1 right).</summary>
+    public void PlayAt(string name, float volume, float pitch, float pan = 0)
+    {
+        if (!_ok || Muted || !_sfx.TryGetValue(name, out var fx)) return;
+        try
+        {
+            fx.Play(Math.Clamp(volume * SfxVolume, 0, 1), Math.Clamp(pitch, -1, 1), Math.Clamp(pan, -1, 1));
+        }
+        catch (InstancePlayLimitException)
+        {
+        }
+    }
+
     public void Play(string name, float volume = 1f, float pitchJitter = 0f)
     {
         if (!_ok || Muted || !_sfx.TryGetValue(name, out var fx)) return;

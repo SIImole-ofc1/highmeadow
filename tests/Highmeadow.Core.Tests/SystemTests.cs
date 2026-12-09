@@ -109,7 +109,7 @@ public class WorldTests
         Assert.Contains(w.Ground, g => g == Ground.Water);
         Assert.Equal(Ground.Backdrop, w.GroundAt(10, 0));
 
-        var (dx, dy) = WorldGen.CabinDoorFront;
+        var (dx, dy) = w.Layout.CabinDoorFront;
         Assert.False(w.IsSolid(dx, dy));
         Assert.Equal(BuildingKind.Cabin, w.BuildingAt(dx, dy - 1)!.Kind);
     }
@@ -127,7 +127,7 @@ public class WorldTests
     public void The_stall_and_well_can_be_reached_from_the_cabin()
     {
         var w = WorldGen.Create(99);
-        var start = WorldGen.CabinDoorFront;
+        var start = w.Layout.CabinDoorFront;
         var seen = new bool[w.Width * w.Height];
         var queue = new Queue<(int X, int Y)>();
         queue.Enqueue(start);
@@ -189,7 +189,7 @@ public class SaveTests
     public void Save_and_load_round_trip()
     {
         var s = GameState.NewGame(555);
-        var p = WorldGen.PreTilled;
+        var p = s.World.Layout.PreTilled;
         s.World.Crops[s.World.Idx(p.X, p.Y)] = new Crop("radish") { Stage = 2, DaysInStage = 0 };
         s.World.Watered[s.World.Idx(p.X, p.Y)] = true;
         s.Gold = 1234;
@@ -212,8 +212,15 @@ public class SaveTests
             Assert.True(l.World.IsWatered(p.X, p.Y));
             Assert.Equal(s.World.Ground, l.World.Ground);
             Assert.Equal(s.World.Objects.Select(o => o.Type), l.World.Objects.Select(o => o.Type));
-            Assert.Equal(BuildingKind.Cabin, l.World.BuildingAt(41, 7)!.Kind);
+            var door = s.World.Layout.CabinDoorFront;
+            Assert.Equal(BuildingKind.Cabin, l.World.BuildingAt(door.X, door.Y - 1)!.Kind);
             Assert.Single(l.Shipped);
+            // The generated valley comes back the same: its layout, villages and people.
+            Assert.Equal(s.World.Layout.Road, l.World.Layout.Road);
+            Assert.Equal(s.World.Layout.Villages.Count, l.World.Layout.Villages.Count);
+            Assert.Equal(s.World.Layout.Owned.Count, l.World.Layout.Owned.Count);
+            Assert.Equal(s.Villagers.Select(v => v.Name), l.Villagers.Select(v => v.Name));
+            Assert.All(l.Villagers, v => Assert.NotNull(l.Outdoors.BuildingById(v.HomeId)));
         }
         finally
         {

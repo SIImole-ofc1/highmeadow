@@ -156,6 +156,13 @@ public static class SoundBank
     /// <summary>Sounds for the backpack, building, fishing, fighting, animals and the sky.</summary>
     static void AddMore(Dictionary<string, float[]> d, Func<float, Action<float[]>, float[]> make)
     {
+        // Villager babble: five vowels, played at each villager's own pitch while they talk.
+        (float F1, float F2)[] vowels = { (730, 1090), (530, 1840), (300, 2200), (570, 840), (440, 1020) };
+        for (int i = 0; i < vowels.Length; i++)
+        {
+            var (v1, v2) = vowels[i];
+            d[$"babble{i}"] = make(0.09f, b => Synth.Syllable(b, 0, 0.085f, 210, v1, v2, 0.55f));
+        }
         // Leather flap and buckle.
         d["open"] = make(0.3f, b =>
         {

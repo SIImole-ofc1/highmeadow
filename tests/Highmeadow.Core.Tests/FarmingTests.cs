@@ -71,7 +71,7 @@ public class FarmingTests
     public void Crops_grow_only_on_watered_days_and_can_be_harvested()
     {
         var s = NewState();
-        var p = WorldGen.PreTilled;
+        var p = s.World.Layout.PreTilled;
         int x = p.X, y = p.Y;
         Select(s, "radish_seeds");
         var ev = new List<GameEvent>();
@@ -115,7 +115,7 @@ public class FarmingTests
     public void Watering_uses_water_and_empty_can_fails()
     {
         var s = NewState();
-        var p = WorldGen.PreTilled;
+        var p = s.World.Layout.PreTilled;
         Select(s, "watering_can");
         s.Water = 1;
         var ev = new List<GameEvent>();
@@ -134,7 +134,7 @@ public class FarmingTests
     public void Soil_is_watered_once_and_plain_ground_takes_no_water()
     {
         var s = NewState();
-        var p = WorldGen.PreTilled;
+        var p = s.World.Layout.PreTilled;
         Select(s, "watering_can");
         s.Water = 10;
         float energy = s.Energy;
@@ -161,7 +161,7 @@ public class FarmingTests
     public void Holding_the_can_moves_on_to_the_next_dry_soil_in_reach()
     {
         var s = NewState();
-        var p = WorldGen.PreTilled;
+        var p = s.World.Layout.PreTilled;
         var w = s.World;
         int fx = p.X + 2, fy = p.Y + p.H; // standing just below the soil
 
@@ -314,7 +314,7 @@ public class FarmingTests
     public void Crops_out_of_season_wither_when_the_season_changes()
     {
         var s = NewState();
-        var p = WorldGen.PreTilled;
+        var p = s.World.Layout.PreTilled;
         s.World.Crops[s.World.Idx(p.X, p.Y)] = new Crop("radish");
         s.Clock.Day = GameClock.DaysPerSeason;
 

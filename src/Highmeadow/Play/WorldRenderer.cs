@@ -417,6 +417,13 @@ public sealed class WorldRenderer
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, 76, 16), Color.Black * 0.3f);
                 sb.Draw(Sprites.Cabin[season], new Vector2(left, bottom - 64), Color.White);
                 break;
+            case BuildingKind.VillagerHouse:
+            {
+                var tex = Sprites.Cottage[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)][season];
+                sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
+                sb.Draw(tex, new Vector2(left, bottom - 64), Color.White);
+                break;
+            }
             case BuildingKind.House:
             case BuildingKind.Coop:
             case BuildingKind.Barn:
@@ -485,12 +492,20 @@ public sealed class WorldRenderer
 
         foreach (var b in w.Buildings)
         {
-            if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House)) continue;
+            if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse)) continue;
             float left = b.X * 16 - cam.X, top = (b.Y + b.H) * 16 - 64 - cam.Y;
+            if (left < -120 || left > HighmeadowGame.ViewW + 60 || top < -120 || top > HighmeadowGame.ViewH + 40) continue;
             if (b.Kind == BuildingKind.Cabin)
             {
                 lights.Add(new Vector2(left + 19, top + 46), 56, Warm * (0.9f * night), 0.35f * night);
                 lights.Add(new Vector2(left + 49, top + 43), 30, Warm * (0.9f * night), 0.35f * night);
+            }
+            else if (b.Kind == BuildingKind.VillagerHouse)
+            {
+                float bottom = (b.Y + b.H) * 16 - cam.Y;
+                lights.Add(new Vector2(left + 12, bottom - 22), 46, Warm * (0.85f * night), 0.32f * night);
+                lights.Add(new Vector2(left + 53, bottom - 22), 46, Warm * (0.85f * night), 0.32f * night);
+                lights.Add(new Vector2(left + 50, bottom - 16), 26, Warm * (0.8f * night), 0.4f * night);
             }
             else
             {
@@ -510,6 +525,7 @@ public sealed class WorldRenderer
             float left = b.X * 16 - cam.X, bottom = (b.Y + b.H) * 16 - cam.Y;
             if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - 64), Color.White * night);
             else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - 72), Color.White * night);
+            else if (b.Kind == BuildingKind.VillagerHouse) sb.Draw(Sprites.CottageGlow, new Vector2(left, bottom - 64), Color.White * night);
         }
     }
 }

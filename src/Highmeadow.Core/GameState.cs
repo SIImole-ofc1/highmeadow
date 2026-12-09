@@ -4,7 +4,7 @@ namespace Highmeadow.Core;
 public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
-    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore,
+    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -45,10 +45,13 @@ public sealed class GameState
     public Appearance Look { get; set; } = new();
     public HashSet<string> OwnedClothes { get; } = new();
     public List<Animal> Animals { get; } = new();
+    public List<Villager> Villagers { get; } = new();
     public MerchantVisit? Merchant { get; set; }
     public int DaysSinceMerchant { get; set; }
     public int FishCaught { get; set; }
     public int SlimesDefeated { get; set; }
+    public int TotalEarned { get; set; }
+    public int LandBought { get; set; }
 
     /// <summary>Randomness for today's actions. Re-seeded each morning so a day replays the same way.</summary>
     public Random Rng { get; private set; }
@@ -79,6 +82,7 @@ public sealed class GameState
         s.Inventory.Add("radish_seeds", 15);
         s.Inventory.Add("torch", 5);
         s.Inventory.Add("hot_cocoa", 2);
+        s.Villagers.AddRange(VillagerDb.Create(s.Outdoors, seed));
         s.ReseedRng();
         return s;
     }
@@ -167,6 +171,11 @@ public sealed class GameState
     {
         var g = World.GroundAt(x, y);
         if (World.IsInterior || !World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return;
+        if (!World.Layout.Owns(x, y))
+        {
+            ev.Add(new(Fx.Fail, x, y, "This isn't your land. A village elder can sell you a plot."));
+            return;
+        }
         World.SetGround(x, y, Ground.Tilled);
         if (Weather == Weather.Rain) World.Watered[World.Idx(x, y)] = true;
         Spend(ToolEnergy);
@@ -750,6 +759,7 @@ public sealed class GameState
                 if (g is not (Ground.Grass or Ground.Path or Ground.Sand)) return "The ground there isn't flat and clear.";
                 if (w.LevelAt(tx, ty) != level) return "The ground there isn't level.";
                 if (!w.IsClear(tx, ty)) return "Clear the space first.";
+                if (!w.Layout.Owns(tx, ty)) return "Build on your own land.";
             }
         return null;
     }
@@ -809,6 +819,76 @@ public sealed class GameState
     /// <summary>A slime bumped into the farmer. It costs energy, not health.</summary>
     public void Hurt(float energy) => Energy = Math.Max(0, Energy - energy);
 
+    // ───────────────────────── Villagers ─────────────────────────
+
+    /// <summary>Says hello. The first chat each day makes you better friends, and good friends sometimes have a gift.</summary>
+    public string TalkTo(Villager v, List<GameEvent> ev)
+    {
+        string line = VillagerDb.Greeting(v, this, Rng);
+        if (!v.TalkedToday)
+        {
+            v.TalkedToday = true;
+            v.Friendship = Math.Min(100, v.Friendship + 3);
+            ev.Add(new(Fx.Talk, 0, 0, ItemId: v.Name, Amount: v.Id));
+            if (v.Hearts >= 2 && !v.GiftToday && Rng.NextDouble() < 0.25)
+            {
+                v.GiftToday = true;
+                string[] gifts = v.Role switch
+                {
+                    VillagerRole.Baker => new[] { "berry_tart", "baked_potato" },
+                    VillagerRole.Smith => new[] { "copper_bar", "coal" },
+                    VillagerRole.Florist => new[] { "edelweiss_seeds", "sunflower_seeds" },
+                    VillagerRole.Fisher => new[] { "grilled_fish" },
+                    _ => new[] { "hot_cocoa", "trail_mix", "wild_berries" },
+                };
+                string gift = gifts[Rng.Next(gifts.Length)];
+                if (ItemDb.Exists(gift) && Inventory.Add(gift, 1) == 0)
+                {
+                    line += $" Oh, and here, take this {ItemDb.Get(gift).Name.ToLowerInvariant()}. I made too many.";
+                    ev.Add(new(Fx.Pickup, 0, 0, $"+1 {ItemDb.Get(gift).Name}", gift, 1));
+                }
+            }
+        }
+        return line;
+    }
+
+    public bool SellTo(Villager v, string itemId, int qty, List<GameEvent> ev)
+    {
+        var def = ItemDb.Get(itemId);
+        int offer = VillagerDb.OfferFor(v, def);
+        qty = Math.Min(qty, Inventory.Count(itemId));
+        if (offer <= 0 || qty <= 0) return false;
+        Inventory.Remove(itemId, qty);
+        Gold += offer * qty;
+        TotalEarned += offer * qty;
+        v.Friendship = Math.Min(100, v.Friendship + 1);
+        ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));
+        return true;
+    }
+
+    public int LandPrice(TileRect r) => r.W * r.H * VillagerDb.LandPricePerTile(Outdoors, r);
+
+    public bool BuyLand(TileRect r, List<GameEvent> ev)
+    {
+        var problem = VillagerDb.LandProblem(Outdoors, r);
+        if (problem != null)
+        {
+            ev.Add(new(Fx.Fail, 0, 0, problem));
+            return false;
+        }
+        int price = LandPrice(r);
+        if (Gold < price)
+        {
+            ev.Add(new(Fx.Fail, 0, 0, $"That plot costs {price}g."));
+            return false;
+        }
+        Gold -= price;
+        Outdoors.Layout.Owned.Add(r);
+        LandBought += r.W * r.H;
+        ev.Add(new(Fx.Land, r.X, r.Y, $"The land is yours! {r.W} by {r.H} tiles for {price}g.", Amount: r.W * r.H));
+        return true;
+    }
+
     // ───────────────────────── Shops ─────────────────────────
 
     public IReadOnlyList<ItemDef> ShopStock()
@@ -830,11 +910,11 @@ public sealed class GameState
 
     public static int PriceOf(ItemDef def, bool merchant) => merchant ? MerchantVisit.PriceOf(def) : def.BuyPrice;
 
-    public bool Buy(string itemId, int qty, List<GameEvent> ev, bool merchant = false)
+    public bool Buy(string itemId, int qty, List<GameEvent> ev, bool merchant = false, int? unitPrice = null)
     {
         var def = ItemDb.Get(itemId);
         if (def.Kind is ItemKind.Clothing or ItemKind.Animal) qty = 1;
-        int price = PriceOf(def, merchant) * qty;
+        int price = (unitPrice ?? PriceOf(def, merchant)) * qty;
         if (Gold < price)
         {
             ev.Add(new(Fx.Fail, 0, 0, "Not enough gold."));

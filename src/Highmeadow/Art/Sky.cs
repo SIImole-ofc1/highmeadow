@@ -16,7 +16,7 @@ public static partial class Sprites
 
     /// <summary>Each layer is wide enough to cover the view from one end of the valley to the other.</summary>
     public static readonly int[] LayerWidth = LayerParallax
-        .Select(f => MaxViewWidth + (int)MathF.Ceiling(WorldGen.Width * World.Tile * f) + 8).ToArray();
+        .Select(f => MaxViewWidth + (int)MathF.Ceiling(WorldGen.MaxWidth * World.Tile * f) + 8).ToArray();
     public static readonly int[] LayerHeight = { 250, 190, 110, 52 };
 
     static readonly Sprite?[][] MountainCache = { new Sprite?[4], new Sprite?[4], new Sprite?[4], new Sprite?[4] };

@@ -55,6 +55,39 @@ public static class Synth
         }
     }
 
+    /// <summary>
+    /// One spoken-sounding syllable: a buzzy voice at pitch f0 shaped by two vowel resonances
+    /// (f1, f2), with a little pitch drop at the end like a word.
+    /// </summary>
+    public static void Syllable(float[] buf, float start, float dur, float f0, float f1, float f2, float amp)
+    {
+        int s0 = (int)(start * Rate), n = (int)(dur * Rate);
+        double phase = 0;
+        // Two resonant band-pass filters (biquads) for the vowel.
+        static (double, double, double, double, double) Band(double f, double q)
+        {
+            double w0 = Math.Tau * f / Rate, alpha = Math.Sin(w0) / (2 * q), a0 = 1 + alpha;
+            return (alpha / a0, -alpha / a0, -2 * Math.Cos(w0) / a0, (1 - alpha) / a0, 0);
+        }
+        var (b0a, b2a, a1a, a2a, _) = Band(f1, 5);
+        var (b0b, b2b, a1b, a2b, _) = Band(f2, 7);
+        double xa1 = 0, xa2 = 0, ya1 = 0, ya2 = 0, yb1 = 0, yb2 = 0;
+        for (int i = 0; i < n && s0 + i < buf.Length; i++)
+        {
+            float k = i / (float)n;
+            float f = f0 * (1 - 0.12f * k * k);
+            phase += f / Rate;
+            double x = 2 * (phase - Math.Floor(phase)) - 1; // a buzzy saw, like vocal cords
+            double ya = b0a * x + b2a * xa2 - a1a * ya1 - a2a * ya2;
+            double yb = b0b * x + b2b * xa2 - a1b * yb1 - a2b * yb2;
+            xa2 = xa1; xa1 = x;
+            ya2 = ya1; ya1 = ya;
+            yb2 = yb1; yb1 = yb;
+            float env = MathF.Min(1, k * 12) * MathF.Min(1, (1 - k) * 5);
+            buf[s0 + i] += (float)(ya * 1.6 + yb * 0.9) * amp * env;
+        }
+    }
+
     /// <summary>Filtered noise burst. The low-pass cutoff glides from c0 to c1 Hz.</summary>
     public static void Noise(float[] buf, float start, float dur, float amp, float c0, float c1, float attack = 0.003f,
         float decay = 12f, bool highpass = false, int seed = 1)

@@ -69,7 +69,7 @@ public sealed partial class PlayScene
     IEnumerator<float> BotScript()
     {
         var w = _s.Outdoors;
-        var field = WorldGen.PreTilled;
+        var field = _s.Outdoors.Layout.PreTilled;
         int days = 0;
 
         while (days < 5)
@@ -265,7 +265,7 @@ public sealed partial class PlayScene
             {
                 // Walk home, go in, and use the bed.
                 var cabin = w.FindBuilding(BuildingKind.Cabin)!;
-                _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 1);
+                _player.PlaceAt(_s.Outdoors.Layout.CabinDoorFront.X, _s.Outdoors.Layout.CabinDoorFront.Y, 1);
                 BotInteract(new Point(cabin.Door.X, cabin.Door.Y));
                 foreach (var x in WaitForMode(Mode.Playing)) yield return x;
                 BotCheck(_s.World.IsInterior, "went into the cabin");

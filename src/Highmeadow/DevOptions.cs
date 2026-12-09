@@ -27,6 +27,8 @@ public sealed class DevOptions
     public bool Farm, Merchant, Inside, Dragon, Slimes;
     public string? Zoom;
     public int Perf;
+    public string? MapPath;
+    public int MapSeed = 1;
 
     public bool IsShot => ShotPath != null;
 
@@ -63,6 +65,8 @@ public sealed class DevOptions
                 case "--dragon": o.Dragon = true; break;
                 case "--slimes": o.Slimes = true; break;
                 case "--view": o.Zoom = Next(); break;
+                case "--map": o.MapPath = Next(); o.Silent = true; break;
+                case "--seed": o.MapSeed = int.Parse(Next()); break;
                 case "--perf": o.Perf = int.Parse(Next()); o.Silent = true; break;
             }
         }

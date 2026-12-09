@@ -30,7 +30,60 @@ public struct WorldObject
     public static WorldObject Placed(string item) => Of(ObjType.Placed, 0, 2, item);
 }
 
-public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn }
+public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse }
+
+/// <summary>What grows along each stretch of the valley.</summary>
+public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield }
+
+/// <summary>A cluster of villager houses along the road, or a lone cottage.</summary>
+public sealed class VillageSite
+{
+    public string Name { get; set; } = "";
+    public int X { get; set; }
+    public int Y { get; set; }
+    public List<int> Houses { get; set; } = new();
+}
+
+/// <summary>
+/// The shape of a generated valley: where the farm, the road, the villages and each biome are,
+/// and which land belongs to the farmer.
+/// </summary>
+public sealed class WorldLayout
+{
+    /// <summary>The tile just below the cabin door.</summary>
+    public int CabinDoorX { get; set; } = 42;
+    public int CabinDoorY { get; set; } = 9;
+    public TileRect PreTilled { get; set; } = new(51, 9, 5, 3);
+    public int MerchantStopX { get; set; } = 93;
+    public int MerchantStopY { get; set; } = 20;
+
+    /// <summary>The top row of the two-row road, for every column.</summary>
+    public byte[] Road { get; set; } = Array.Empty<byte>();
+    public byte[] Biomes { get; set; } = Array.Empty<byte>();
+    public List<VillageSite> Villages { get; set; } = new();
+
+    /// <summary>Land the farmer owns: they can till and build only here.</summary>
+    public List<TileRect> Owned { get; set; } = new();
+
+    public (int X, int Y) CabinDoorFront => (CabinDoorX, CabinDoorY);
+    public (int X, int Y) MerchantStop => (MerchantStopX, MerchantStopY);
+
+    public int RoadAt(int x) => Road.Length == 0 ? 20 : Road[Math.Clamp(x, 0, Road.Length - 1)];
+    public Biome BiomeAt(int x) => Biomes.Length == 0 ? Biome.Meadow : (Biome)Biomes[Math.Clamp(x, 0, Biomes.Length - 1)];
+    public bool Owns(int x, int y) => Owned.Any(r => r.Contains(x, y));
+
+    /// <summary>The fixed valley of versions before 1.1, for saves made then.</summary>
+    public static WorldLayout Legacy(int width, TileRect farm)
+    {
+        var l = new WorldLayout { Road = Enumerable.Repeat((byte)20, width).ToArray(), Biomes = new byte[width] };
+        for (int x = 0; x < width; x++)
+            l.Biomes[x] = (byte)(x < 36 ? Biome.PineForest : x < 79 ? Biome.Meadow : x < 120 ? Biome.Flowerfield
+                : x < 178 ? Biome.Highlands : Biome.PineForest);
+        // Before land could be bought, the whole valley was the farmer's to till.
+        l.Owned.Add(new TileRect(0, 0, width, 64));
+        return l;
+    }
+}
 
 public sealed class Building
 {
@@ -40,6 +93,9 @@ public sealed class Building
     public int Y { get; set; }
     public int W { get; set; }
     public int H { get; set; }
+
+    /// <summary>Which look a villager house has: roof colour and trim.</summary>
+    public int Style { get; set; }
 
     /// <summary>Eggs, wool and milk waiting to be collected from a coop or barn.</summary>
     public List<ItemStack> Produce { get; set; } = new();
@@ -58,6 +114,7 @@ public sealed class Building
     public bool Contains(int x, int y) => x >= X && x < X + W && y >= Y && y < Y + H;
 
     public bool HasInterior => Kind is BuildingKind.Cabin or BuildingKind.House;
+    public bool IsHome => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse;
     public bool HoldsAnimals => Kind is BuildingKind.Coop or BuildingKind.Barn;
 
     /// <summary>The tile in the bottom row with the door in it.</summary>
@@ -101,6 +158,9 @@ public sealed class World
 
     /// <summary>The cleared farmland next to the cabin.</summary>
     public TileRect Farm { get; set; }
+
+    /// <summary>Where everything is in a generated valley. Empty for the inside of a house.</summary>
+    public WorldLayout Layout { get; set; } = new();
 
     /// <summary>For the inside of a house: the building it belongs to. 0 for the meadow.</summary>
     public int BuildingId { get; init; }

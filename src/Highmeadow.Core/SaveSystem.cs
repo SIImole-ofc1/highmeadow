@@ -10,6 +10,7 @@ public sealed class MapData
     public int Height { get; set; }
     public int Horizon { get; set; }
     public TileRect Farm { get; set; }
+    public WorldLayout? Layout { get; set; }
     public string Ground { get; set; } = "";
     public string Level { get; set; } = "";
     public string Watered { get; set; } = "";
@@ -49,6 +50,9 @@ public sealed class SaveData
     public int DaysSinceMerchant { get; set; }
     public int FishCaught { get; set; }
     public int SlimesDefeated { get; set; }
+    public int TotalEarned { get; set; }
+    public int LandBought { get; set; }
+    public List<Villager> Villagers { get; set; } = new();
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
     public int Location { get; set; }
@@ -138,6 +142,9 @@ public static class SaveSystem
             DaysSinceMerchant = s.DaysSinceMerchant,
             FishCaught = s.FishCaught,
             SlimesDefeated = s.SlimesDefeated,
+            TotalEarned = s.TotalEarned,
+            LandBought = s.LandBought,
+            Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Select(ToMap).ToList(),
         };
@@ -159,12 +166,14 @@ public static class SaveSystem
             Height = w.Height,
             Horizon = w.Horizon,
             Farm = w.Farm,
+            Layout = w.IsInterior ? null : w.Layout,
             Ground = Convert.ToBase64String(w.Ground.Select(g => (byte)g).ToArray()),
             Level = Convert.ToBase64String(w.Level),
             Watered = Convert.ToBase64String(w.Watered.Select(b => b ? (byte)1 : (byte)0).ToArray()),
             Buildings = w.Buildings.Select(b => new Building(b.Kind, b.X, b.Y, b.W, b.H)
             {
                 Id = b.Id,
+                Style = b.Style,
                 Produce = b.Produce.Select(p => p.Copy()).ToList(),
             }).ToList(),
             Chests = w.Chests.Where(c => c.Value.Any(st => st != null))
@@ -183,6 +192,7 @@ public static class SaveSystem
     static World FromMap(MapData m)
     {
         var w = new World(m.Width, m.Height, m.Horizon) { Farm = m.Farm, BuildingId = m.BuildingId };
+        if (m.BuildingId == 0) w.Layout = m.Layout ?? WorldLayout.Legacy(m.Width, m.Farm);
         var ground = Convert.FromBase64String(m.Ground);
         var level = Convert.FromBase64String(m.Level);
         var watered = Convert.FromBase64String(m.Watered);
@@ -205,6 +215,7 @@ public static class SaveSystem
             w.AddBuilding(new Building(b.Kind, b.X, b.Y, b.W, b.H)
             {
                 Id = b.Id,
+                Style = b.Style,
                 Produce = b.Produce.Where(p => ItemDb.Exists(p.Id)).ToList(),
             });
         foreach (var chest in m.Chests)
@@ -240,6 +251,8 @@ public static class SaveSystem
             DaysSinceMerchant = d.DaysSinceMerchant,
             FishCaught = d.FishCaught,
             SlimesDefeated = d.SlimesDefeated,
+            TotalEarned = d.TotalEarned,
+            LandBought = d.LandBought,
         };
         foreach (var m in d.Interiors) s.Interiors[m.BuildingId] = FromMap(m);
         s.Clock.Year = d.Year;
@@ -250,6 +263,7 @@ public static class SaveSystem
         foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
         foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
         s.Animals.AddRange(d.Animals.Where(a => s.Outdoors.BuildingById(a.Home) != null));
+        s.Villagers.AddRange(d.Villagers.Where(v => s.Outdoors.BuildingById(v.HomeId) != null));
 
         spot = null;
         if (d.PlayerX >= 0 && d.PlayerY >= 0)

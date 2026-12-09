@@ -51,13 +51,15 @@ public class ValleyTests
     public void The_quarry_and_the_lake_can_be_reached_from_the_cabin()
     {
         var w = WorldGen.Create(321);
-        var seen = Reachable(w, WorldGen.CabinDoorFront);
+        var seen = Reachable(w, w.Layout.CabinDoorFront);
 
         Assert.Contains(seen, t => w.LevelAt(t.Item1, t.Item2) == 2);
-        Assert.Contains(seen, t => w.LevelAt(t.Item1, t.Item2) == 1 && t.Item1 < 40);
+        Assert.Contains(seen, t => w.LevelAt(t.Item1, t.Item2) == 1);
+        foreach (var house in w.Buildings.Where(b => b.Kind == BuildingKind.VillagerHouse))
+            Assert.Contains((house.DoorFront.X, house.DoorFront.Y), seen);
         var stall = w.FindBuilding(BuildingKind.Stall)!;
         Assert.Contains((stall.X + 1, stall.Y + stall.H), seen);
-        Assert.Contains((WorldGen.MerchantStop.X, WorldGen.MerchantStop.Y), seen);
+        Assert.Contains((w.Layout.MerchantStop.X, w.Layout.MerchantStop.Y), seen);
     }
 
     [Fact]

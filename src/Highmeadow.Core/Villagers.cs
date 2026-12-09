@@ -1,0 +1,198 @@
+namespace Highmeadow.Core;
+
+/// <summary>What a villager does for a living, which decides what they sell and what they buy.</summary>
+public enum VillagerRole { Neighbor, Elder, Baker, Smith, Florist, Fisher, Trader }
+
+/// <summary>Someone living in one of the valley's villages or cottages.</summary>
+public sealed class Villager
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public int LookSeed { get; set; }
+    public int HomeId { get; set; }
+    public string Village { get; set; } = "";
+    public VillagerRole Role { get; set; }
+
+    /// <summary>Friendship points: 10 make a heart, 100 is the most.</summary>
+    public int Friendship { get; set; }
+    public bool TalkedToday { get; set; }
+    public bool GiftToday { get; set; }
+
+    /// <summary>How high their voice is, as a pitch step for the babble while they talk.</summary>
+    public float Voice { get; set; }
+
+    public int Hearts => Math.Min(10, Friendship / 10);
+
+    public string Title => Role switch
+    {
+        VillagerRole.Elder => "Village Elder",
+        VillagerRole.Baker => "Baker",
+        VillagerRole.Smith => "Smith",
+        VillagerRole.Florist => "Florist",
+        VillagerRole.Fisher => "Fisher",
+        VillagerRole.Trader => "Trader",
+        _ => "Neighbour",
+    };
+
+    public bool Sells => VillagerDb.Stock(this, Season.Spring).Count > 0;
+    public bool Buys => Role is not (VillagerRole.Neighbor or VillagerRole.Elder);
+}
+
+public static class VillagerDb
+{
+    static readonly string[] Names =
+    {
+        "Agna", "Bertil", "Cora", "Dagny", "Edvin", "Frida", "Gunnar", "Hedda", "Ilse", "Jorun", "Kasimir", "Liesl",
+        "Magnus", "Nils", "Oda", "Petra", "Quill", "Ragna", "Sigrid", "Tobin", "Ulla", "Vidar", "Wenna", "Ylva",
+        "Alois", "Brina", "Corwin", "Dorit", "Elsa", "Fenna", "Greta", "Hamish", "Ivo", "Jutta", "Kjell", "Lotte",
+        "Mira", "Norbert", "Ottilie", "Pim", "Rosalind", "Stellan", "Tilda", "Ueli", "Valborg", "Wim", "Xaver", "Zenzi",
+        "Annelie", "Birger", "Clemens", "Dalia", "Emmerich", "Flora", "Gisela", "Harald", "Ingrid", "Jasper",
+    };
+
+    static readonly VillagerRole[] TownRoles =
+        { VillagerRole.Baker, VillagerRole.Smith, VillagerRole.Florist, VillagerRole.Fisher, VillagerRole.Trader, VillagerRole.Neighbor, VillagerRole.Neighbor };
+
+    /// <summary>One villager for each house in the valley. The first house of each village is the elder's.</summary>
+    public static List<Villager> Create(World w, int seed)
+    {
+        var rng = new Random(Seeds.Mix(seed, 31, 977));
+        var list = new List<Villager>();
+        var names = Names.OrderBy(_ => rng.Next()).ToList();
+        foreach (var site in w.Layout.Villages)
+        {
+            bool town = site.Houses.Count >= 2;
+            var roles = TownRoles.OrderBy(_ => rng.Next()).ToList();
+            for (int i = 0; i < site.Houses.Count; i++)
+            {
+                var role = town
+                    ? (i == 0 ? VillagerRole.Elder : roles[(i - 1) % roles.Count])
+                    : new[] { VillagerRole.Fisher, VillagerRole.Trader, VillagerRole.Florist, VillagerRole.Neighbor }[rng.Next(4)];
+                list.Add(new Villager
+                {
+                    Id = list.Count + 1,
+                    Name = names.Count > 0 ? names[list.Count % names.Count] : "Villager",
+                    LookSeed = rng.Next(),
+                    HomeId = site.Houses[i],
+                    Village = site.Name,
+                    Role = role,
+                    Voice = (float)(rng.NextDouble() * 0.6 - 0.25),
+                });
+            }
+        }
+        return list;
+    }
+
+    /// <summary>What a villager sells.</summary>
+    public static IReadOnlyList<ItemDef> Stock(Villager v, Season season)
+    {
+        IEnumerable<string> ids = v.Role switch
+        {
+            VillagerRole.Baker => new[] { "baked_potato", "berry_tart", "mushroom_soup", "omelette", "hot_cocoa", "trail_mix" },
+            VillagerRole.Smith => new[] { "coal", "copper_bar", "iron_bar", "copper_axe", "copper_pickaxe", "copper_sword", "lamp_post" },
+            VillagerRole.Florist => CropDb.All.Where(c => c.GrowsIn(season)).Select(c => c.SeedId)
+                .Concat(new[] { "potted_plant", "rug" }),
+            VillagerRole.Fisher => new[] { "fishing_rod", "grilled_fish", "trail_mix", "torch" },
+            VillagerRole.Trader => new[] { "chest", "crystal", "painting", "floor_lamp", "bookshelf", "fence", "gate" },
+            _ => Array.Empty<string>(),
+        };
+        return ids.Where(ItemDb.Exists).Select(ItemDb.Get).ToList();
+    }
+
+    /// <summary>What a villager asks for an item.</summary>
+    public static int PriceOf(ItemDef def) => def.BuyPrice > 0 ? def.BuyPrice : Math.Max(5, def.SellPrice * 2 + 10);
+
+    /// <summary>How much more than the shipping bin a villager pays, or 0 if they don't want it.</summary>
+    public static float BuyFactor(Villager v, ItemDef def)
+    {
+        if (!def.Sellable) return 0;
+        return v.Role switch
+        {
+            VillagerRole.Baker => def.Kind is ItemKind.Crop or ItemKind.AnimalProduct ? 1.25f : 0,
+            VillagerRole.Smith => def.Id.EndsWith("_ore") || def.Id.EndsWith("_bar") || def.Id is "coal" or "crystal" or "stone" ? 1.2f : 0,
+            VillagerRole.Florist => def.Kind == ItemKind.Forage || def.Id is "edelweiss" or "sunflower" ? 1.3f : 0,
+            VillagerRole.Fisher => def.Kind == ItemKind.Fish ? 1.3f : 0,
+            VillagerRole.Trader => 1.05f,
+            _ => 0,
+        };
+    }
+
+    public static int OfferFor(Villager v, ItemDef def) => (int)MathF.Round(def.SellPrice * BuyFactor(v, def));
+
+    /// <summary>Gold per tile of land: wild land is cheap, land near villages costs more.</summary>
+    public static int LandPricePerTile(World w, TileRect r)
+    {
+        int cx = r.X + r.W / 2;
+        bool nearVillage = w.Layout.Villages.Any(v => Math.Abs(v.X - cx) < 30);
+        return nearVillage ? 30 : 18;
+    }
+
+    /// <summary>
+    /// Whether a piece of land can be bought: inside the valley, on the valley floor or terraces,
+    /// not already owned, and not covering anyone's house or the road.
+    /// </summary>
+    public static string? LandProblem(World w, TileRect r)
+    {
+        if (r.W < 2 || r.H < 2) return "Pick at least 2 by 2 tiles.";
+        if (r.X < 3 || r.Y <= w.Horizon || r.X + r.W > w.Width - 3 || r.Y + r.H > w.Height - 3) return "That's beyond the valley.";
+        for (int y = r.Y; y < r.Y + r.H; y++)
+            for (int x = r.X; x < r.X + r.W; x++)
+            {
+                if (w.Layout.Owns(x, y)) return "Part of that is yours already.";
+                if (w.BuildingAt(x, y) is { Kind: BuildingKind.VillagerHouse or BuildingKind.Stall or BuildingKind.Well }) return "Someone lives there.";
+                if (w.GroundAt(x, y) == Ground.Path && y >= w.Layout.RoadAt(x) && y <= w.Layout.RoadAt(x) + 1) return "The road belongs to everyone.";
+            }
+        return null;
+    }
+
+    // ───────────────────────── What they say ─────────────────────────
+
+    public static string Greeting(Villager v, GameState s, Random rng)
+    {
+        var lines = new List<string>();
+        string farm = s.Name;
+        if (!v.TalkedToday && v.Friendship == 0)
+            return v.Role switch
+            {
+                VillagerRole.Elder => $"Welcome to {v.Village}! I keep the land records for this part of the valley. If you ever want more room to farm, I can sell you a plot.",
+                VillagerRole.Baker => $"Oh, a new face! I'm {v.Name}, I bake for all of {v.Village}. Come by when you're hungry.",
+                VillagerRole.Smith => $"Name's {v.Name}. If it's metal, I can make it or melt it. I pay well for ore.",
+                VillagerRole.Florist => $"Hello there! I'm {v.Name}. Flowers, seeds, a pot or two... and I'll buy anything pretty you find in the woods.",
+                VillagerRole.Fisher => $"Shh, the fish are listening. I'm {v.Name}. Bring me your catch and I'll pay better than any bin.",
+                VillagerRole.Trader => $"{v.Name}, trader of this and that. I buy most things and sell the rest!",
+                _ => $"Hi! I'm {v.Name}. You must be the one who moved onto the old farm. Welcome!",
+            };
+
+        switch (s.Weather)
+        {
+            case Weather.Rain: lines.Add("Listen to that rain. Good for the gardens, bad for my socks."); break;
+            case Weather.Snow: lines.Add("Snow again! The little ones will be building snowmen all day."); break;
+        }
+        switch (s.Clock.Season)
+        {
+            case Season.Spring: lines.Add("The snow's finally gone from the passes. Everything smells green again."); lines.Add("Did you see the blossoms on the birches? Spring up here is short, but it's lovely."); break;
+            case Season.Summer: lines.Add("Long days! I could sit in the sun by the lake until midnight."); lines.Add("Watch out for the midday heat on the highlands. Bring water."); break;
+            case Season.Fall: lines.Add("The whole valley's gone orange. My favourite time of year."); lines.Add("Rain, rain and more rain. At least the mushrooms are happy."); break;
+            case Season.Winter: lines.Add("Keep your crops warm if you're growing anything. A brazier or a campfire does wonders."); lines.Add("The nights are so long now. Good for stargazing, though."); break;
+        }
+        int h = s.Clock.Minutes / 60;
+        if (h < 9) lines.Add("Up early too? The mornings are my favourite.");
+        else if (h >= 18) lines.Add("Evening already. I can smell everyone's suppers from here.");
+        lines.Add($"How is everything at {farm}? I hear the soil there is good.");
+        lines.Add("Some nights you can see a dragon gliding past the peaks. Don't worry, it never comes down.");
+        lines.Add("Slimes stay away from light, you know. A torch by the door is all it takes.");
+        lines.Add($"Have you met everyone in {v.Village}? We're a small bunch, but a friendly one.");
+        if (v.Hearts >= 3) lines.Add($"It's always nice when you stop by, {(string.IsNullOrEmpty(s.Name) ? "friend" : "neighbour")}.");
+        if (v.Hearts >= 6) lines.Add("You've become one of us, you know. The whole village says so.");
+        lines.Add(v.Role switch
+        {
+            VillagerRole.Elder => "Land's cheaper out in the wilds than near the village. Just so you know.",
+            VillagerRole.Baker => "Fresh tarts today! Well, fresh-ish.",
+            VillagerRole.Smith => "Copper's easy to find in the highlands. Iron and gold are up in the quarry.",
+            VillagerRole.Florist => "Edelweiss only grows where it's cold and high. Just like me!",
+            VillagerRole.Fisher => "The lakes bite best at dawn and dusk. Patience is the whole trick.",
+            VillagerRole.Trader => "A merchant's wagon came through last week. Fancy clothes! Too fancy for me.",
+            _ => "I'm thinking of planting a little garden. Any tips?",
+        });
+        return lines[rng.Next(lines.Count)];
+    }
+}

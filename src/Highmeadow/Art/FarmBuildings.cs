@@ -13,6 +13,9 @@ public static partial class Sprites
     public static Sprite HouseGlow = null!;
     public static Sprite[] Coop = null!;  // [season] 48x44
     public static Sprite[] Barn = null!;  // [season] 64x66
+    public static Sprite[][] Cottage = null!; // [style][season] 64x64, the villagers' homes
+    public static Sprite CottageGlow = null!;
+    public const int CottageStyles = 4;
 
     static readonly Color Plaster = Hex(0xEDE2C8), PlasterShade = Hex(0xD6C8A8), Timber = Hex(0x5E3A20);
     static readonly Color Slate = Hex(0x4A5A6E), SlateLight = Hex(0x62748A), SlateDark = Hex(0x34404E);
@@ -30,6 +33,116 @@ public static partial class Sprites
             Barn[s] = Bake(MakeBarn(s), $"barn{s}");
         }
         HouseGlow = Bake(MakeHouse(0, true), "houseglow");
+        Cottage = new Sprite[CottageStyles][];
+        for (int st = 0; st < CottageStyles; st++)
+        {
+            Cottage[st] = new Sprite[4];
+            for (int s = 0; s < 4; s++) Cottage[st][s] = Bake(MakeCottage(st, s, false), $"cottage{st}_{s}");
+        }
+        CottageGlow = Bake(MakeCottage(0, 0, true), "cottageglow");
+    }
+
+    // Roof colours (dark, mid, light) and walls for each cottage style.
+    static readonly (Color Dark, Color Mid, Color Light)[] CottageRoofs =
+    {
+        (Hex(0x7E3A28), Hex(0xA8543A), Hex(0xC9714C)), // terracotta
+        (Hex(0x3A5236), Hex(0x4F6E46), Hex(0x6A8D58)), // moss
+        (Hex(0x34465F), Hex(0x4A5F80), Hex(0x6680A4)), // blue slate
+        (Hex(0x7A5A26), Hex(0xA4803C), Hex(0xC9A456)), // thatch
+    };
+
+    /// <summary>
+    /// A villager's cottage, 4 tiles wide: a steep roof, a chimney, two windows and a door in the
+    /// middle, lined up with the door tile. Walls are plaster, logs or stone depending on the style.
+    /// </summary>
+    static Canvas MakeCottage(int style, int s, bool glowOnly)
+    {
+        var c = new Canvas(64, 64);
+        var p = Pal[s];
+        var windows = new[] { new Rectangle(8, 38, 9, 8), new Rectangle(49, 38, 9, 8) };
+        if (glowOnly)
+        {
+            foreach (var r in windows)
+            {
+                c.Rect(r.X, r.Y, r.Width, r.Height, Warm);
+                c.Rect(r.X + 1, r.Y + 1, 3, 3, WarmHi);
+            }
+            c.Rect(29, 20, 6, 5, Warm);
+            return c;
+        }
+        var (rd, rm, rl) = CottageRoofs[style];
+
+        // Stone footing.
+        for (int y = 56; y < 64; y++)
+            for (int x = 2; x < 62; x++)
+                c.Set(x, y, (y - 56) % 4 == 3 || (x + (y - 56) / 4 * 3) % 6 == 0 ? StoneDark : (x / 6 + y / 4) % 2 == 0 ? Stone : StoneLight);
+
+        // Walls.
+        for (int y = 30; y < 56; y++)
+            for (int x = 4; x < 60; x++)
+            {
+                Color col = style switch
+                {
+                    1 => (y - 30) % 5 == 4 ? WoodDark : (y - 30) % 5 == 0 ? WoodLight : Wood,          // logs
+                    2 => (y % 5 == 4 || (x + y / 5 * 4) % 9 == 0) ? StoneDark : Noise.Hash(x / 3, y / 5, 31) < 0.5f ? Stone : StoneLight,
+                    3 => Noise.Hash(x, y, 902) < 0.1f ? Hex(0xD9C48E) : Hex(0xEBDAA6),                   // warm plaster
+                    _ => Noise.Hash(x, y, 901) < 0.09f ? PlasterShade : Plaster,
+                };
+                c.Set(x, y, col);
+            }
+        if (style is 0 or 3)
+        {
+            c.Rect(4, 30, 56, 2, Timber);
+            foreach (int x in new[] { 4, 24, 39, 58 }) c.Rect(x, 30, 2, 26, Timber);
+        }
+        if (style == 1)
+            for (int y = 30; y < 56; y += 5) { c.Set(3, y + 2, WoodDark); c.Set(60, y + 2, WoodDark); }
+
+        // The roof: a steep gable with overhanging eaves.
+        PaintGable(c, 0, 63, 4, 32, rd, rm, rl, p.Snow);
+        if (style == 3)
+            for (int y = 6; y < 32; y += 3)
+                for (int x = 0; x < 64; x++)
+                    if (c.Get(x, y).A > 0 && Noise.Hash(x, y, 77) < 0.35f) c.Set(x, y, rd);
+        // A little gable window under the ridge.
+        c.Rect(28, 19, 8, 7, Timber);
+        c.Rect(29, 20, 6, 5, Glass);
+        c.Set(30, 21, GlassHi);
+        // Chimney.
+        c.Rect(46, 0, 6, 14, StoneDark);
+        c.Rect(47, 1, 4, 12, Stone);
+        c.HLine(45, 52, 0, StoneLight);
+        if (p.Snow) c.HLine(45, 52, 0, Snow);
+
+        // Windows with shutters and a flower box.
+        var shutter = style switch { 0 => Hex(0x3E6A55), 1 => Hex(0x8A3A2E), 2 => Hex(0x5A4A8A), _ => Hex(0x46728E) };
+        foreach (var r in windows)
+        {
+            c.Rect(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2, Timber);
+            c.Rect(r.X, r.Y, r.Width, r.Height, Glass);
+            c.Rect(r.X + 1, r.Y + 1, 3, 2, GlassHi);
+            c.VLine(r.X + r.Width / 2, r.Y, r.Bottom - 1, Timber);
+            c.Rect(r.X - 4, r.Y - 1, 3, r.Height + 2, shutter);
+            c.Rect(r.Right + 1, r.Y - 1, 3, r.Height + 2, shutter);
+            c.Rect(r.X - 1, r.Bottom + 1, r.Width + 2, 2, WoodDark);
+            if (s != 3)
+            {
+                c.Set(r.X + 1, r.Bottom, Hex(0xF2C14E));
+                c.Set(r.X + 4, r.Bottom, Hex(0xEFA3C8));
+                c.Set(r.X + 7, r.Bottom, Hex(0xE8664F));
+            }
+        }
+
+        // Door, lined up with the door tile (the third column of the footprint).
+        c.Rect(33, 40, 14, 16, Timber);
+        c.Rect(35, 42, 10, 14, style == 2 ? Hex(0x6A4A8A) : WoodLight);
+        for (int x = 37; x < 45; x += 3) c.VLine(x, 42, 55, style == 2 ? Hex(0x4E3668) : Wood);
+        c.Set(43, 49, GoldM);
+        c.Rect(32, 56, 16, 2, StoneLight);
+        // A lantern by the door.
+        c.Rect(49, 46, 3, 4, Hex(0x3A2A22));
+        c.Set(50, 47, WarmHi);
+        return c;
     }
 
     /// <summary>Where each building's sprite sits, relative to the bottom-left of its footprint.</summary>
@@ -39,6 +152,7 @@ public static partial class Sprites
         BuildingKind.Coop => (Coop[season], 44),
         BuildingKind.Barn => (Barn[season], 66),
         BuildingKind.Cabin => (Cabin[season], 64),
+        BuildingKind.VillagerHouse => (Cottage[0][season], 64),
         _ => (Cabin[season], 64),
     };
 
