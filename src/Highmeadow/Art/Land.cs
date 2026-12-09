@@ -8,19 +8,19 @@ namespace Highmeadow.Art;
 /// <summary>Ground that isn't grass: cliff faces, stone stairs, quarry gravel, and house floors and walls.</summary>
 public static partial class Sprites
 {
-    public static Texture2D[][] Cliff = null!;   // [season][variant] 16x16 rock face
-    public static Texture2D[] Stairs = null!;    // [season] 16x16
-    public static Texture2D[][] Gravel = null!;  // [season][variant] 16x16
-    public static Texture2D[] Floor = null!;     // [variant] 16x16 wooden planks
-    public static Texture2D WallFace = null!, WallTop = null!, WallSide = null!, WallWindow = null!, DoorMat = null!;
+    public static Sprite[][] Cliff = null!;   // [season][variant] 16x16 rock face
+    public static Sprite[] Stairs = null!;    // [season] 16x16
+    public static Sprite[][] Gravel = null!;  // [season][variant] 16x16
+    public static Sprite[] Floor = null!;     // [variant] 16x16 wooden planks
+    public static Sprite WallFace = null!, WallTop = null!, WallSide = null!, WallWindow = null!, DoorMat = null!;
 
     static readonly Color CragDark = Hex(0x4E4440), CragMid = Hex(0x6E625A), CragLight = Hex(0x8E8276), CragHi = Hex(0xAEA292);
 
     static void BuildLand()
     {
-        Cliff = new Texture2D[4][];
-        Stairs = new Texture2D[4];
-        Gravel = new Texture2D[4][];
+        Cliff = new Sprite[4][];
+        Stairs = new Sprite[4];
+        Gravel = new Sprite[4][];
         for (int s = 0; s < 4; s++)
         {
             Cliff[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeCliff(s, v), $"cliff{s}{v}")).ToArray();

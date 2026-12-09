@@ -166,7 +166,8 @@ public sealed class Canvas
                 Px[y * W + x] = f(x, y, Px[y * W + x]);
     }
 
-    public Texture2D ToTexture(GraphicsDevice gd)
+    /// <summary>The pixels with alpha premultiplied, as the graphics card wants them.</summary>
+    public Color[] Premultiplied()
     {
         var data = new Color[Px.Length];
         for (int i = 0; i < Px.Length; i++)
@@ -174,10 +175,11 @@ public sealed class Canvas
             var c = Px[i];
             data[i] = c.A == 255 ? c : new Color(c.R * c.A / 255, c.G * c.A / 255, c.B * c.A / 255, c.A);
         }
-        var t = new Texture2D(gd, W, H);
-        t.SetData(data);
-        return t;
+        return data;
     }
+
+    /// <summary>Packs the picture into the shared atlas.</summary>
+    public Sprite ToTexture(GraphicsDevice gd) => Atlas.Add(gd, Premultiplied(), W, H);
 }
 
 public static class Noise

@@ -10,7 +10,7 @@ namespace Highmeadow.Art;
 public static partial class Sprites
 {
     /// <summary>[kind][0 grown, 1 baby]: two walking frames side by side, facing right.</summary>
-    public static Texture2D[][] Animal = null!;
+    public static Sprite[][] Animal = null!;
     public static readonly Point[][] AnimalSize =
     {
         new[] { new Point(16, 16), new Point(10, 10) }, // chicken, chick
@@ -18,17 +18,17 @@ public static partial class Sprites
         new[] { new Point(30, 22), new Point(20, 17) }, // cow, calf
     };
 
-    public static Texture2D Slime = null!;   // 3 frames of 16x14
-    public static Texture2D Horse = null!;   // 2 frames of 32x26, facing right
-    public static Texture2D Wagon = null!;   // 2 frames of 52x44, facing right
+    public static Sprite Slime = null!;   // 3 frames of 16x14
+    public static Sprite Horse = null!;   // 2 frames of 32x26, facing right
+    public static Sprite Wagon = null!;   // 2 frames of 52x44, facing right
     public const int SlimeW = 16, SlimeH = 14, HorseW = 32, HorseH = 26, WagonW = 52, WagonH = 44;
 
     static void BuildCreatures()
     {
-        Animal = new Texture2D[3][];
+        Animal = new Sprite[3][];
         for (int k = 0; k < 3; k++)
         {
-            Animal[k] = new Texture2D[2];
+            Animal[k] = new Sprite[2];
             for (int baby = 0; baby < 2; baby++)
             {
                 var size = AnimalSize[k][baby];

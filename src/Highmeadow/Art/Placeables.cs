@@ -12,7 +12,7 @@ namespace Highmeadow.Art;
 public static partial class Sprites
 {
     /// <summary>World sprites by item id: animation frames, or [closed, open] for the gate.</summary>
-    public static readonly Dictionary<string, Texture2D[]> Placed = new();
+    public static readonly Dictionary<string, Sprite[]> Placed = new();
 
     static readonly Color FlameL = Hex(0xFFF6C0), FlameM = Hex(0xFFC24A), FlameD = Hex(0xE8642A);
     static readonly Color Quilt = Hex(0xB5452F), QuiltLight = Hex(0xD9663E), QuiltDark = Hex(0x7A2A22);

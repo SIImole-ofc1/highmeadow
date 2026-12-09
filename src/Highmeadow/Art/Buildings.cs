@@ -7,12 +7,12 @@ namespace Highmeadow.Art;
 
 public static partial class Sprites
 {
-    public static Texture2D[] Cabin = null!;      // [season] 64x64
-    public static Texture2D CabinGlow = null!;    // window light, drawn on top at night
-    public static Texture2D[] StallBack = null!;  // [season] 48x48
-    public static Texture2D[] StallFront = null!; // [season] 48x48
-    public static Texture2D[] ShippingBin = null!; // [season] 18x18
-    public static Texture2D[] Well = null!;       // [season] 32x40
+    public static Sprite[] Cabin = null!;      // [season] 64x64
+    public static Sprite CabinGlow = null!;    // window light, drawn on top at night
+    public static Sprite[] StallBack = null!;  // [season] 48x48
+    public static Sprite[] StallFront = null!; // [season] 48x48
+    public static Sprite[] ShippingBin = null!; // [season] 18x18
+    public static Sprite[] Well = null!;       // [season] 32x40
 
     static readonly Color RoofDark = Hex(0x5E2822), Roof = Hex(0x8A3D31), RoofLight = Hex(0xA34B3B), RoofHi = Hex(0xBD6250);
     static readonly Color Glass = Hex(0x8FC1DE), GlassHi = Hex(0xCFE8F5), GlassDark = Hex(0x5E8FB0);
@@ -20,11 +20,11 @@ public static partial class Sprites
 
     static void BuildBuildings()
     {
-        Cabin = new Texture2D[4];
-        StallBack = new Texture2D[4];
-        StallFront = new Texture2D[4];
-        ShippingBin = new Texture2D[4];
-        Well = new Texture2D[4];
+        Cabin = new Sprite[4];
+        StallBack = new Sprite[4];
+        StallFront = new Sprite[4];
+        ShippingBin = new Sprite[4];
+        Well = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
             Cabin[s] = Bake(MakeCabin(s, glowOnly: false), $"cabin{s}");

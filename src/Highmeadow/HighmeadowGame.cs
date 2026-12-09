@@ -56,13 +56,13 @@ public sealed class HighmeadowGame : Game
     public RenderTarget2D ViewTarget => _view;
 
     /// <summary>True when started for screenshots or testing: nothing gets written to disk.</summary>
-    public bool IsDevRun => _dev.IsShot || _dev.Bot || _dev.Scene == "play";
+    public bool IsDevRun => _dev.IsShot || _dev.Bot || _dev.Perf > 0 || _dev.Scene == "play";
 
     public HighmeadowGame(DevOptions dev)
     {
         _dev = dev;
         _fixedView = dev.IsShot || dev.IconPath != null || dev.SheetPath != null;
-        Settings = dev.IsShot || dev.Bot ? new Settings { Fullscreen = false } : Settings.Load();
+        Settings = dev.IsShot || dev.Bot || dev.Perf > 0 ? new Settings { Fullscreen = false } : Settings.Load();
         _gdm = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = FixedW * 3,
@@ -73,6 +73,13 @@ public sealed class HighmeadowGame : Game
         IsMouseVisible = true;
         IsFixedTimeStep = true;
         TargetElapsedTime = TimeSpan.FromSeconds(1 / 60.0);
+        if (dev.Perf > 0)
+        {
+            Prof.On = true;
+            // Run as fast as possible, so the frame times show what each frame really costs.
+            IsFixedTimeStep = false;
+            _gdm.SynchronizeWithVerticalRetrace = false;
+        }
         Window.AllowUserResizing = true;
         Window.Title = "Highmeadow";
         Window.ClientSizeChanged += (_, _) => _resized = true;
@@ -134,7 +141,7 @@ public sealed class HighmeadowGame : Game
 
     public void SaveSettings()
     {
-        if (!_dev.IsShot && !_dev.Bot) Settings.Save();
+        if (!_dev.IsShot && !_dev.Bot && _dev.Perf == 0) Settings.Save();
     }
 
     public bool Fullscreen => _gdm.IsFullScreen;
@@ -242,7 +249,18 @@ public sealed class HighmeadowGame : Game
             return;
         }
 
+        if (_dev.Perf > 0)
+        {
+            // Walk east for three seconds, then west, through the busiest part of the farm.
+            Input.ForcedMove = new Vector2(((int)(Time / 3) % 2 == 0) ? 1 : -1, 0);
+            _perfWatch.Restart();
+        }
         _scene.Update(dt);
+        if (_dev.Perf > 0)
+        {
+            _perfUpdate = _perfWatch.Elapsed.TotalMilliseconds;
+            _perfUpdateReport = Prof.Report();
+        }
         if (_nextScene != null)
         {
             _scene = _nextScene;
@@ -251,9 +269,65 @@ public sealed class HighmeadowGame : Game
         base.Update(gameTime);
     }
 
+    readonly System.Diagnostics.Stopwatch _perfWatch = new(), _perfFrame = new();
+    double _perfUpdate;
+    long _perfAlloc;
+    int _perfGc0, _perfGc2;
+    readonly List<(double Update, double Draw, double Frame, long Alloc)> _perfLog = new();
+    long _perfDraws, _perfSprites, _perfTargets;
+    int _perfAtlas, _perfGcSeen;
+    string _perfUpdateReport = "";
+
+    void PerfRecord(double draw)
+    {
+        double frame = _perfFrame.Elapsed.TotalMilliseconds;
+        _perfFrame.Restart();
+        long alloc = GC.GetAllocatedBytesForCurrentThread();
+        if (_frame == 120)
+        {
+            _perfLog.Clear();
+            _perfGc0 = GC.CollectionCount(0);
+            _perfGcSeen = _perfGc0;
+            _perfAtlas = Atlas.Added;
+            _perfGc2 = GC.CollectionCount(2);
+        }
+        else if (_frame > 120)
+        {
+            _perfLog.Add((_perfUpdate, draw, frame, alloc - _perfAlloc));
+            int gcs = GC.CollectionCount(0);
+            if (frame > 12)
+                Console.WriteLine($"  slow frame {_frame}: frame {frame:0.0} ms, update {_perfUpdate:0.0}, draw {draw:0.0}, " +
+                    $"new sprites {Atlas.Added - _perfAtlas}, gc {(gcs != _perfGcSeen ? "yes" : "no")}" +
+                    (_perfUpdate > 3 ? "  [" + _perfUpdateReport + "]" : ""));
+            _perfGcSeen = gcs;
+            _perfAtlas = Atlas.Added;
+            var m = GraphicsDevice.Metrics;
+            _perfDraws += m.DrawCount;
+            _perfSprites += m.SpriteCount;
+            _perfTargets += m.TargetCount;
+        }
+        _perfAlloc = alloc;
+        if (_perfLog.Count < _dev.Perf) return;
+
+        static string Stat(IEnumerable<double> xs)
+        {
+            var a = xs.OrderBy(x => x).ToArray();
+            return $"avg {a.Average(),6:0.00} ms   p95 {a[(int)(a.Length * 0.95)],6:0.00}   max {a[^1],6:0.00}";
+        }
+        Console.WriteLine($"perf: view {ViewW}x{ViewH}, {_perfLog.Count} frames");
+        Console.WriteLine("  update " + Stat(_perfLog.Select(p => p.Update)));
+        Console.WriteLine("  draw   " + Stat(_perfLog.Select(p => p.Draw)));
+        Console.WriteLine("  frame  " + Stat(_perfLog.Select(p => p.Frame)) + $"   ({1000 / _perfLog.Average(p => p.Frame):0} fps)");
+        Console.WriteLine($"  alloc  {_perfLog.Average(p => p.Alloc) / 1024:0.0} KB/frame   gen0 GCs {GC.CollectionCount(0) - _perfGc0}   gen2 GCs {GC.CollectionCount(2) - _perfGc2}");
+        int n = _perfLog.Count;
+        Console.WriteLine($"  gpu    {_perfDraws / n} draw calls, {_perfSprites / n} sprites, {_perfTargets / n} target switches per frame");
+        Exit();
+    }
+
     protected override void Draw(GameTime gameTime)
     {
         if (_scene == null) return;
+        if (_dev.Perf > 0) _perfWatch.Restart();
         GraphicsDevice.SetRenderTarget(_view);
         GraphicsDevice.Clear(Color.Black);
         _scene.Draw(Batch);
@@ -265,6 +339,7 @@ public sealed class HighmeadowGame : Game
         Batch.End();
 
         _frame++;
+        if (_dev.Perf > 0) PerfRecord(_perfWatch.Elapsed.TotalMilliseconds);
         if (_dev.IsShot && _frame >= _dev.Frames)
         {
             using (var fs = File.Create(_dev.ShotPath!)) _view.SaveAsPng(fs, ViewW, ViewH);

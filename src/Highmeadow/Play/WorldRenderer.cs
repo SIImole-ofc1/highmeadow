@@ -404,7 +404,7 @@ public sealed class WorldRenderer
 
     static void DrawCrop(SpriteBatch sb, Crop c, int tx, int ty, Vector2 cam)
     {
-        Texture2D tex = c.Dead ? Sprites.DeadCrop : Sprites.CropStages[c.CropId][c.IsMature ? 4 : Math.Min(3, c.Stage)];
+        Sprite tex = c.Dead ? Sprites.DeadCrop : Sprites.CropStages[c.CropId][c.IsMature ? 4 : Math.Min(3, c.Stage)];
         sb.Draw(tex, new Vector2(tx * 16 - cam.X, ty * 16 - 16 - cam.Y), Color.White);
     }
 

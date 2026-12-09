@@ -298,6 +298,7 @@ public sealed partial class PlayScene : IScene
 
     public void Update(float dt)
     {
+        Prof.Start();
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         UpdateBot(dt);
         float hour = _s.Clock.SmoothHour;
@@ -306,11 +307,15 @@ public sealed partial class PlayScene : IScene
         if (worldRuns)
         {
             _view.Update(dt, _s, BaseCam, _player.Pos - new Vector2(0, 12));
+            Prof.Mark("view");
             UpdateLife(dt, hour);
+            Prof.Mark("life");
             UpdateAmbientFx(dt, hour);
+            Prof.Mark("ambient");
         }
         _hud.Update(dt, _s);
         UpdateAudio(dt, hour);
+        Prof.Mark("hud+audio");
         _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
 
         if (_mode != Mode.Playing) _useLocked = true;
@@ -319,6 +324,7 @@ public sealed partial class PlayScene : IScene
         {
             case Mode.Playing:
                 UpdatePlaying(dt);
+                Prof.Mark("playing");
                 break;
             case Mode.Dialogue:
                 Idle(dt);

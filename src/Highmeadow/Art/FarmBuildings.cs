@@ -9,10 +9,10 @@ namespace Highmeadow.Art;
 /// <summary>Buildings the farmer can build: a second house, a chicken coop and a barn.</summary>
 public static partial class Sprites
 {
-    public static Texture2D[] House = null!; // [season] 64x72
-    public static Texture2D HouseGlow = null!;
-    public static Texture2D[] Coop = null!;  // [season] 48x44
-    public static Texture2D[] Barn = null!;  // [season] 64x66
+    public static Sprite[] House = null!; // [season] 64x72
+    public static Sprite HouseGlow = null!;
+    public static Sprite[] Coop = null!;  // [season] 48x44
+    public static Sprite[] Barn = null!;  // [season] 64x66
 
     static readonly Color Plaster = Hex(0xEDE2C8), PlasterShade = Hex(0xD6C8A8), Timber = Hex(0x5E3A20);
     static readonly Color Slate = Hex(0x4A5A6E), SlateLight = Hex(0x62748A), SlateDark = Hex(0x34404E);
@@ -20,9 +20,9 @@ public static partial class Sprites
 
     static void BuildFarmhouses()
     {
-        House = new Texture2D[4];
-        Coop = new Texture2D[4];
-        Barn = new Texture2D[4];
+        House = new Sprite[4];
+        Coop = new Sprite[4];
+        Barn = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
             House[s] = Bake(MakeHouse(s, false), $"house{s}");
@@ -33,7 +33,7 @@ public static partial class Sprites
     }
 
     /// <summary>Where each building's sprite sits, relative to the bottom-left of its footprint.</summary>
-    public static (Texture2D Tex, int Height) BuildingSprite(BuildingKind kind, int season) => kind switch
+    public static (Sprite Tex, int Height) BuildingSprite(BuildingKind kind, int season) => kind switch
     {
         BuildingKind.House => (House[season], 72),
         BuildingKind.Coop => (Coop[season], 44),

@@ -63,10 +63,14 @@ public sealed class Input
 
     public bool Shift => Down(Keys.LeftShift) || Down(Keys.RightShift);
 
+    /// <summary>For performance runs: walk this way instead of reading the keys.</summary>
+    public Vector2? ForcedMove { get; set; }
+
     public Vector2 Move
     {
         get
         {
+            if (ForcedMove is { } forced) return forced;
             var v = Vector2.Zero;
             if (Down(Keys.A) || Down(Keys.Left)) v.X -= 1;
             if (Down(Keys.D) || Down(Keys.Right)) v.X += 1;

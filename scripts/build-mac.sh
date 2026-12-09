@@ -17,7 +17,7 @@ rm -rf "$OUT/publish" "$APP" "$OUT/dmg" "$OUT/Highmeadow.iconset"
 mkdir -p "$OUT"
 
 echo "==> Building Highmeadow $VERSION for Mac ($ARCH)"
-dotnet publish src/Highmeadow -c Release -r "osx-$ARCH" --self-contained \
+dotnet publish src/Highmeadow -c Release -r "osx-$ARCH" --self-contained -p:PublishReadyToRun=true \
     -p:Version="$VERSION" -o "$OUT/publish" -nologo -v quiet
 
 echo "==> Painting the app icon"

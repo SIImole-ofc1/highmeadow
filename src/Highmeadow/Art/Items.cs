@@ -8,9 +8,9 @@ namespace Highmeadow.Art;
 
 public static partial class Sprites
 {
-    public static readonly Dictionary<string, Texture2D> Icons = new();
-    public static readonly Dictionary<string, Texture2D[]> CropStages = new(); // 5 stages, 16x32 each
-    public static Texture2D DeadCrop = null!;
+    public static readonly Dictionary<string, Sprite> Icons = new();
+    public static readonly Dictionary<string, Sprite[]> CropStages = new(); // 5 stages, 16x32 each
+    public static Sprite DeadCrop = null!;
 
     /// <summary>Signature colour of each crop: seed packet labels, particles.</summary>
     public static readonly Dictionary<string, Color> CropColor = new()
@@ -22,7 +22,7 @@ public static partial class Sprites
 
     static readonly Color LeafG = Hex(0x4E9A3C), LeafGL = Hex(0x78C055), LeafGD = Hex(0x2F6A2C);
 
-    public static Texture2D Icon(string id) => Icons.TryGetValue(id, out var t) ? t : Icons["stone"];
+    public static Sprite Icon(string id) => Icons.TryGetValue(id, out var t) ? t : Icons["stone"];
 
     static void BuildItems()
     {
@@ -301,7 +301,7 @@ public static partial class Sprites
         CropStages.Clear();
         foreach (var crop in CropDb.All)
         {
-            var stages = new Texture2D[5];
+            var stages = new Sprite[5];
             for (int st = 0; st < 5; st++)
             {
                 var c = new Canvas(16, 32);

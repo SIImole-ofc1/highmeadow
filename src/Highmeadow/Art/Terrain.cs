@@ -9,26 +9,26 @@ public static partial class Sprites
 {
     public const int GrassVariants = 4;
 
-    public static Texture2D[][] Grass = null!;   // [season][variant]
-    public static Texture2D[][] PathTile = null!; // [season][variant]
-    public static Texture2D[][] Fringe = null!;  // [season][N,S,W,E]: grass from that neighbour hanging over this tile
-    public static Texture2D[] GrassLip = null!;  // [season]: blades poking up at the meadow's far edge
-    public static Texture2D TilledDry = null!, TilledWet = null!, TilledFrost = null!;
-    public static Texture2D[] Water = null!;     // animation frames
-    public static Texture2D Ice = null!;
+    public static Sprite[][] Grass = null!;   // [season][variant]
+    public static Sprite[][] PathTile = null!; // [season][variant]
+    public static Sprite[][] Fringe = null!;  // [season][N,S,W,E]: grass from that neighbour hanging over this tile
+    public static Sprite[] GrassLip = null!;  // [season]: blades poking up at the meadow's far edge
+    public static Sprite TilledDry = null!, TilledWet = null!, TilledFrost = null!;
+    public static Sprite[] Water = null!;     // animation frames
+    public static Sprite Ice = null!;
 
     static void BuildTerrain()
     {
-        Grass = new Texture2D[4][];
-        PathTile = new Texture2D[4][];
-        Fringe = new Texture2D[4][];
-        GrassLip = new Texture2D[4];
+        Grass = new Sprite[4][];
+        PathTile = new Sprite[4][];
+        Fringe = new Sprite[4][];
+        GrassLip = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
-            Grass[s] = new Texture2D[GrassVariants];
+            Grass[s] = new Sprite[GrassVariants];
             for (int v = 0; v < GrassVariants; v++) Grass[s][v] = Bake(MakeGrass(s, v), $"grass{s}{v}");
             PathTile[s] = new[] { Bake(MakePath(s, 0), $"path{s}0"), Bake(MakePath(s, 1), $"path{s}1") };
-            Fringe[s] = new Texture2D[4];
+            Fringe[s] = new Sprite[4];
             for (int d = 0; d < 4; d++) Fringe[s][d] = Bake(MakeFringe(s, d), $"fringe{s}{d}");
             GrassLip[s] = Bake(MakeLip(s), $"lip{s}");
         }
@@ -37,7 +37,7 @@ public static partial class Sprites
         TilledWet = Bake(MakeTilled(Hex(0x5A3D29), Hex(0x6C4B33), Hex(0x42301F), false), "tilledwet");
         TilledFrost = Bake(MakeTilled(Hex(0x8A6042), Hex(0xA0744F), Hex(0x6E4A31), true), "tilledfrost");
 
-        Water = new Texture2D[4];
+        Water = new Sprite[4];
         for (int f = 0; f < 4; f++) Water[f] = Bake(MakeWater(f), $"water{f}");
         Ice = Bake(MakeIce(), "ice");
     }

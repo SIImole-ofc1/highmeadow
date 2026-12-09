@@ -113,7 +113,7 @@ public sealed class PixelFont
         ['×'] = "...../...../#...#/.#.#./..#../.#.#./#...#",
     };
 
-    readonly Texture2D _atlas;
+    readonly Sprite _atlas;
     readonly Dictionary<char, Rectangle> _src = new();
     readonly Dictionary<char, int> _width = new();
 

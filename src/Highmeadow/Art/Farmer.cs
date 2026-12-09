@@ -33,7 +33,7 @@ public static partial class Sprites
 
     public static readonly string[] HairStyleNames = { "Short", "Long", "Ponytail", "Bun", "Spiky", "Braids" };
 
-    static readonly Dictionary<string, Texture2D> FarmerSheets = new();
+    static readonly Dictionary<string, Sprite> FarmerSheets = new();
 
     /// <summary>Source rectangle on a farmer sheet. dir: 0 down, 1 up, 2 left, 3 right (left is drawn flipped).</summary>
     public static Rectangle FarmerFrame(int dir, int frame)
@@ -42,7 +42,7 @@ public static partial class Sprites
         return new Rectangle(frame * FarmerW, row * FarmerH, FarmerW, FarmerH);
     }
 
-    public static Texture2D FarmerSheet(Appearance look)
+    public static Sprite FarmerSheet(Appearance look)
     {
         if (FarmerSheets.TryGetValue(look.Key, out var tex)) return tex;
         var sheet = new Canvas(FarmerW * 3, FarmerH * 3);
@@ -1020,10 +1020,10 @@ public static partial class Sprites
 
     // ───────────────────────── Clothing icons ─────────────────────────
 
-    static readonly Dictionary<string, Texture2D> ClothingIcons = new();
+    static readonly Dictionary<string, Sprite> ClothingIcons = new();
 
     /// <summary>A 16x16 picture of a piece of clothing, for the backpack and the merchant's shop.</summary>
-    public static Texture2D ClothingIcon(string id)
+    public static Sprite ClothingIcon(string id)
     {
         if (ClothingIcons.TryGetValue(id, out var tex)) return tex;
         var def = ClothingDb.Get(id);

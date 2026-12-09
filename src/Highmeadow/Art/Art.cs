@@ -64,9 +64,9 @@ public static partial class Sprites
     static GraphicsDevice _gd = null!;
 
     /// <summary>All sprites with names, for the debug sprite sheet.</summary>
-    public static readonly List<(string Name, Texture2D Tex)> Catalog = new();
+    public static readonly List<(string Name, Sprite Tex)> Catalog = new();
 
-    static Texture2D Bake(Canvas c, string name)
+    static Sprite Bake(Canvas c, string name)
     {
         var t = c.ToTexture(_gd);
         Catalog.Add((name, t));

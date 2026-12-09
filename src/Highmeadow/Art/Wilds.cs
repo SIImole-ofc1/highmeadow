@@ -8,15 +8,15 @@ namespace Highmeadow.Art;
 /// <summary>The wilder plants of the valley, and the ore rocks of the quarry.</summary>
 public static partial class Sprites
 {
-    public static Texture2D[][] Oak = null!;          // [season][variant] 40x52
-    public static Texture2D[][] Fern = null!;         // [season][variant] 16x16
-    public static Texture2D[][][] TallGrass = null!;  // [season][variant][sway frame] 16x20
-    public static Texture2D[][] BerryBush = null!;    // [season][0 bare, 1 with berries] 16x16
-    public static Texture2D[][] Reed = null!;         // [season][variant] 16x24
-    public static Texture2D[] Log = null!;            // [variant] 24x14
-    public static Texture2D[] Mushroom = null!;       // [variant] 16x16, variant 2 glows at night
-    public static Texture2D[][] TallFlower = null!;   // [season][variant] 16x28
-    public static readonly Dictionary<string, Texture2D[]> OreRock = new(); // [ore id][variant] 16x16
+    public static Sprite[][] Oak = null!;          // [season][variant] 40x52
+    public static Sprite[][] Fern = null!;         // [season][variant] 16x16
+    public static Sprite[][][] TallGrass = null!;  // [season][variant][sway frame] 16x20
+    public static Sprite[][] BerryBush = null!;    // [season][0 bare, 1 with berries] 16x16
+    public static Sprite[][] Reed = null!;         // [season][variant] 16x24
+    public static Sprite[] Log = null!;            // [variant] 24x14
+    public static Sprite[] Mushroom = null!;       // [variant] 16x16, variant 2 glows at night
+    public static Sprite[][] TallFlower = null!;   // [season][variant] 16x28
+    public static readonly Dictionary<string, Sprite[]> OreRock = new(); // [ore id][variant] 16x16
 
     static readonly Color[][] MoreFlowers =
     {
@@ -28,12 +28,12 @@ public static partial class Sprites
 
     static void BuildWilds()
     {
-        Oak = new Texture2D[4][];
-        Fern = new Texture2D[4][];
-        TallGrass = new Texture2D[4][][];
-        BerryBush = new Texture2D[4][];
-        Reed = new Texture2D[4][];
-        TallFlower = new Texture2D[4][];
+        Oak = new Sprite[4][];
+        Fern = new Sprite[4][];
+        TallGrass = new Sprite[4][][];
+        BerryBush = new Sprite[4][];
+        Reed = new Sprite[4][];
+        TallFlower = new Sprite[4][];
         for (int s = 0; s < 4; s++)
         {
             Oak[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeOak(s, v), $"oak{s}{v}")).ToArray();

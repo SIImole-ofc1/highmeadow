@@ -19,10 +19,10 @@ public static partial class Sprites
         .Select(f => MaxViewWidth + (int)MathF.Ceiling(WorldGen.Width * World.Tile * f) + 8).ToArray();
     public static readonly int[] LayerHeight = { 250, 190, 110, 52 };
 
-    static readonly Texture2D?[][] MountainCache = { new Texture2D?[4], new Texture2D?[4], new Texture2D?[4], new Texture2D?[4] };
+    static readonly Sprite?[][] MountainCache = { new Sprite?[4], new Sprite?[4], new Sprite?[4], new Sprite?[4] };
 
     /// <summary>The four mountain layers for a season, painted the first time they are needed.</summary>
-    public static Texture2D Mountain(int season, int layer)
+    public static Sprite Mountain(int season, int layer)
     {
         var t = MountainCache[season][layer];
         if (t != null) return t;
@@ -32,11 +32,11 @@ public static partial class Sprites
         return t;
     }
 
-    public static Texture2D[] Clouds = null!;
-    public static Texture2D Sun = null!, Moon = null!;
-    public static Texture2D Bird = null!; // 2 frames of 5x3
-    public static Texture2D Dragon = null!; // 4 frames of 64x32, facing right
-    public static Texture2D Fog = null!;    // tiles sideways
+    public static Sprite[] Clouds = null!;
+    public static Sprite Sun = null!, Moon = null!;
+    public static Sprite Bird = null!; // 2 frames of 5x3
+    public static Sprite Dragon = null!; // 4 frames of 64x32, facing right
+    public static Sprite Fog = null!;    // tiles sideways
 
     public const int DragonW = 64, DragonH = 32;
 
@@ -366,10 +366,10 @@ public static partial class Sprites
 
     // ───────────────────────── HUD icons ─────────────────────────
 
-    public static Texture2D Coin = null!;
-    public static Texture2D[] WeatherIcon = null!; // sunny, rain, snow
-    public static Texture2D[] SeasonIcon = null!;  // spring, summer, fall, winter
-    public static Texture2D Drop = null!;
+    public static Sprite Coin = null!;
+    public static Sprite[] WeatherIcon = null!; // sunny, rain, snow
+    public static Sprite[] SeasonIcon = null!;  // spring, summer, fall, winter
+    public static Sprite Drop = null!;
 
     static void BuildUi()
     {

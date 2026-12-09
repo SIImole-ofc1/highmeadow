@@ -564,7 +564,7 @@ public sealed class Backpack
         (string Label, string Value)[] rows =
         {
             ("Energy", $"{(int)s.Energy}/{s.MaxEnergy}"),
-            ("Watering can", $"{s.Water}/{s.CanCapacity}"),
+            ("Water", $"{s.Water}/{s.CanCapacity}"),
             ("Fish caught", s.FishCaught.ToString()),
             ("Slimes beaten", s.SlimesDefeated.ToString()),
             ("Animals", s.Animals.Count.ToString()),

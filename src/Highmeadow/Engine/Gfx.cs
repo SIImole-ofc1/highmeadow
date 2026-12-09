@@ -6,13 +6,13 @@ namespace Highmeadow.Engine;
 /// <summary>Shared textures and small drawing helpers for SpriteBatch.</summary>
 public static class Gfx
 {
-    public static Texture2D Pixel { get; private set; } = null!;
+    public static Sprite Pixel { get; private set; } = null!;
 
     /// <summary>Soft round light, bright in the middle and fading to nothing.</summary>
-    public static Texture2D Glow { get; private set; } = null!;
+    public static Sprite Glow { get; private set; } = null!;
 
     /// <summary>Vertical gradient from opaque white (top) to transparent (bottom).</summary>
-    public static Texture2D FadeDown { get; private set; } = null!;
+    public static Sprite FadeDown { get; private set; } = null!;
 
     public static PixelFont Font { get; private set; } = null!;
 
@@ -27,8 +27,11 @@ public static class Gfx
 
     public static void Init(GraphicsDevice gd)
     {
-        Pixel = new Texture2D(gd, 1, 1);
-        Pixel.SetData(new[] { Color.White });
+        // A small white square: Fill stretches its middle pixel, which never touches a neighbour.
+        var white = new Canvas(3, 3);
+        white.ForEach((_, _, _) => Color.White);
+        var w = white.ToTexture(gd);
+        Pixel = new Sprite(w.Texture, new Rectangle(w.Src.X + 1, w.Src.Y + 1, 1, 1));
 
         const int g = 64;
         var glow = new Canvas(g, g);

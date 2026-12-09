@@ -7,34 +7,34 @@ namespace Highmeadow.Art;
 
 public static partial class Sprites
 {
-    public static Texture2D[][] Pine = null!;    // [season][variant] 32x48
-    public static Texture2D[][] Birch = null!;   // [season][variant] 32x48
-    public static Texture2D[] Stump = null!;     // [pine, birch] 16x16
-    public static Texture2D[][] Rock = null!;    // [season][variant] 16x16
-    public static Texture2D[] Boulder = null!;   // [season] 24x22
-    public static Texture2D[][] Weed = null!;    // [season][variant]
-    public static Texture2D[] Twig = null!;      // [variant]
-    public static Texture2D[][] Flower = null!;  // [season][variant]
-    public static Texture2D[] Fence = null!;     // [season]
-    public static Texture2D[] Lantern = null!;   // [season] 16x32
-    public static Texture2D[][] Bush = null!;    // [season][variant]
-    public static Texture2D[] Bench = null!;     // [season] 32x16
-    public static Texture2D[] Lilypad = null!;   // [variant]
+    public static Sprite[][] Pine = null!;    // [season][variant] 32x48
+    public static Sprite[][] Birch = null!;   // [season][variant] 32x48
+    public static Sprite[] Stump = null!;     // [pine, birch] 16x16
+    public static Sprite[][] Rock = null!;    // [season][variant] 16x16
+    public static Sprite[] Boulder = null!;   // [season] 24x22
+    public static Sprite[][] Weed = null!;    // [season][variant]
+    public static Sprite[] Twig = null!;      // [variant]
+    public static Sprite[][] Flower = null!;  // [season][variant]
+    public static Sprite[] Fence = null!;     // [season]
+    public static Sprite[] Lantern = null!;   // [season] 16x32
+    public static Sprite[][] Bush = null!;    // [season][variant]
+    public static Sprite[] Bench = null!;     // [season] 32x16
+    public static Sprite[] Lilypad = null!;   // [variant]
 
     static readonly Color TrunkDark = Hex(0x3E2716), Trunk = Hex(0x5A3B24), TrunkLight = Hex(0x7A5233);
 
     static void BuildNature()
     {
-        Pine = new Texture2D[4][];
-        Birch = new Texture2D[4][];
-        Rock = new Texture2D[4][];
-        Boulder = new Texture2D[4];
-        Weed = new Texture2D[4][];
-        Flower = new Texture2D[4][];
-        Fence = new Texture2D[4];
-        Lantern = new Texture2D[4];
-        Bush = new Texture2D[4][];
-        Bench = new Texture2D[4];
+        Pine = new Sprite[4][];
+        Birch = new Sprite[4][];
+        Rock = new Sprite[4][];
+        Boulder = new Sprite[4];
+        Weed = new Sprite[4][];
+        Flower = new Sprite[4][];
+        Fence = new Sprite[4];
+        Lantern = new Sprite[4];
+        Bush = new Sprite[4][];
+        Bench = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
             Pine[s] = Enumerable.Range(0, 3).Select(v => Bake(MakePine(s, v), $"pine{s}{v}")).ToArray();

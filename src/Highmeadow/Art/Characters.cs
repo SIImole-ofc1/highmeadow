@@ -7,10 +7,10 @@ namespace Highmeadow.Art;
 
 public static partial class Sprites
 {
-    public static Texture2D Bruno = null!;      // 2 frames (blink) of 16x24
-    public static Texture2D Goat = null!;       // 2 frames of 20x16, facing right
-    public static Texture2D Butterflies = null!; // 4 colours x 2 frames of 5x4
-    public static Texture2D Heart = null!;      // 7x6
+    public static Sprite Bruno = null!;      // 2 frames (blink) of 16x24
+    public static Sprite Goat = null!;       // 2 frames of 20x16, facing right
+    public static Sprite Butterflies = null!; // 4 colours x 2 frames of 5x4
+    public static Sprite Heart = null!;      // 7x6
 
     static readonly Dictionary<char, Color> BrunoPal = new()
     {

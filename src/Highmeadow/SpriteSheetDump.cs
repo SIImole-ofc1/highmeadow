@@ -11,7 +11,7 @@ public static class SpriteSheetDump
     public static void Write(GraphicsDevice gd, SpriteBatch sb, string outPath)
     {
         const int width = 1600, scale = 2, pageH = 640;
-        var placed = new List<(Texture2D T, string N, int X, int Y)>();
+        var placed = new List<(Sprite T, string N, int X, int Y)>();
         int x = 8, y = 8, rowH = 0;
         foreach (var (name, tex) in Sprites.Catalog)
         {
