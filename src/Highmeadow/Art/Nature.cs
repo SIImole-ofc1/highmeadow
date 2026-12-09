@@ -42,7 +42,7 @@ public static partial class Sprites
             Rock[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeRock(s, v), $"rock{s}{v}")).ToArray();
             Boulder[s] = Bake(MakeBoulder(s), $"boulder{s}");
             Weed[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeWeed(s, v), $"weed{s}{v}")).ToArray();
-            Flower[s] = Enumerable.Range(0, 4).Select(v => Bake(MakeFlower(s, v), $"flower{s}{v}")).ToArray();
+            Flower[s] = Enumerable.Range(0, 8).Select(v => Bake(v < 4 ? MakeFlower(s, v) : MakeFlowerMore(s, v), $"flower{s}{v}")).ToArray();
             Fence[s] = Bake(MakeFence(s), $"fence{s}");
             Lantern[s] = Bake(MakeLantern(s), $"lantern{s}");
             Bush[s] = Enumerable.Range(0, 2).Select(v => Bake(MakeBush(s, v), $"bush{s}{v}")).ToArray();

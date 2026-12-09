@@ -1,0 +1,397 @@
+using Highmeadow.Art;
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Highmeadow.Play;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Scenes;
+
+/// <summary>
+/// Making a new world: first its name and seed, then the farmer: skin, hair, eyes, and a
+/// starting outfit. Fancier clothes are sold later by the merchants on the road.
+/// </summary>
+public sealed class NewWorldScene : IScene
+{
+    enum Page { World, Farmer }
+
+    const int MaxName = 20, MaxSeed = 12;
+
+    readonly HighmeadowGame _g;
+    readonly TitleBackdrop _bg;
+    readonly Random _rng = new();
+    readonly Appearance _look = new();
+    Page _page;
+    string _name = "Highmeadow";
+    string _seed;
+    int _focus;          // page 1: 0 name, 1 seed, 2 dice, 3 next, 4 back. page 2: rows
+    float _caret;
+    float _fadeOut = -1;
+    float _spin;
+
+    static readonly ClothingSlot[] OutfitSlots = { ClothingSlot.Hat, ClothingSlot.Top, ClothingSlot.Bottom, ClothingSlot.Shoes };
+    static readonly string[] FarmerRows = { "Skin", "Hair", "Hair colour", "Eyes", "Hat", "Top", "Bottom", "Shoes", "Surprise me", "Begin", "Back" };
+
+    public NewWorldScene(HighmeadowGame g, TitleBackdrop bg)
+    {
+        _g = g;
+        _bg = bg;
+        _seed = _rng.Next(100000, 999999).ToString();
+        if (g.Dev.Menu == "creator") _page = Page.Farmer;
+    }
+
+    static int Cx => HighmeadowGame.ViewW / 2;
+    static Rectangle Box => Ui.Center(310, 212);
+
+    // ───────────────────────── Page one: the world ─────────────────────────
+
+    static Rectangle NameField => new(Box.X + 30, Box.Y + 52, Box.Width - 60, 16);
+    static Rectangle SeedField => new(Box.X + 30, Box.Y + 96, Box.Width - 104, 16);
+    static Rectangle DiceButton => new(Box.Right - 70, Box.Y + 96, 40, 16);
+    static Rectangle NextButton => new(Box.Right - 100, Box.Bottom - 30, 76, 16);
+    static Rectangle BackButton => new(Box.X + 24, Box.Bottom - 30, 76, 16);
+
+    // ───────────────────────── Page two: the farmer ─────────────────────────
+
+    static Rectangle FarmerRow(int i) => new(Box.X + 128, Box.Y + 30 + i * 15, Box.Width - 142, 14);
+
+    public void Update(float dt)
+    {
+        _bg.Update(dt, _fadeOut >= 0 ? 1 - _fadeOut : 1);
+        _caret += dt;
+        _spin += dt;
+        var input = _g.Input;
+
+        if (_fadeOut >= 0)
+        {
+            _g.Typing = false;
+            _fadeOut += dt * 2;
+            if (_fadeOut >= 1)
+            {
+                _fadeOut = -1;
+                _g.SwitchTo(PlayScene.NewWorld(_g, _name.Trim(), SeedNumber(_seed), _look));
+            }
+            return;
+        }
+
+        if (_page == Page.World) UpdateWorldPage(input);
+        else UpdateFarmerPage(input);
+    }
+
+    void UpdateWorldPage(Input input)
+    {
+        _g.Typing = _focus <= 1;
+        if (input.Cancel)
+        {
+            Back();
+            return;
+        }
+        if (input.Pressed(Keys.Up) || (input.Pressed(Keys.Tab) && input.Shift)) Move(-1, 5);
+        else if (input.Pressed(Keys.Down) || input.Pressed(Keys.Tab)) Move(1, 5);
+        else if (_focus > 1 && (input.MenuUp || input.MenuLeft)) Move(-1, 5);
+        else if (_focus > 1 && (input.MenuDown || input.MenuRight)) Move(1, 5);
+
+        // Typing into the focused field.
+        if (_focus <= 1)
+        {
+            foreach (char c in input.Typed)
+            {
+                if (c == '\b')
+                {
+                    if (_focus == 0 && _name.Length > 0) _name = _name[..^1];
+                    if (_focus == 1 && _seed.Length > 0) _seed = _seed[..^1];
+                    _caret = 0;
+                    continue;
+                }
+                if (char.IsControl(c) || !Gfx.Font.Has(c)) continue;
+                if (_focus == 0 && _name.Length < MaxName && (char.IsLetterOrDigit(c) || c is ' ' or '-' or '\'')) _name += c;
+                if (_focus == 1 && _seed.Length < MaxSeed && (char.IsLetterOrDigit(c) || c == '-')) _seed += c;
+                _caret = 0;
+            }
+        }
+
+        if (input.LeftPressed)
+        {
+            if (NameField.Contains(input.Mouse)) Focus(0);
+            else if (SeedField.Contains(input.Mouse)) Focus(1);
+            else if (DiceButton.Contains(input.Mouse)) Activate(2);
+            else if (NextButton.Contains(input.Mouse)) Activate(3);
+            else if (BackButton.Contains(input.Mouse)) Activate(4);
+        }
+        if (input.Pressed(Keys.Enter) || (_focus > 1 && (input.Pressed(Keys.Space) || input.InteractPressed)))
+        {
+            if (_focus <= 1) Move(1, 5);
+            else Activate(_focus);
+        }
+    }
+
+    void Activate(int item)
+    {
+        _focus = item;
+        switch (item)
+        {
+            case 2:
+                _seed = _rng.Next(100000, 999999).ToString();
+                _g.Audio.Play("select");
+                break;
+            case 3:
+                if (_name.Trim().Length == 0)
+                {
+                    _g.Audio.Play("fail");
+                    Focus(0);
+                    return;
+                }
+                if (_seed.Trim().Length == 0) _seed = _rng.Next(100000, 999999).ToString();
+                _page = Page.Farmer;
+                _focus = 0;
+                _g.Typing = false;
+                _g.Audio.Play("menu");
+                break;
+            case 4:
+                Back();
+                break;
+        }
+    }
+
+    void Focus(int f)
+    {
+        _focus = f;
+        _caret = 0;
+        _g.Audio.Play("select", 0.5f);
+    }
+
+    void Move(int d, int count)
+    {
+        _focus = (_focus + d + count) % count;
+        _caret = 0;
+        _g.Audio.Play("select", 0.5f);
+    }
+
+    void Back()
+    {
+        _g.Typing = false;
+        _g.Audio.Play("menu");
+        if (_page == Page.Farmer)
+        {
+            _page = Page.World;
+            _focus = 3;
+            return;
+        }
+        _g.SwitchTo(new TitleScene(_g, _bg));
+    }
+
+    /// <summary>Turns the seed text into a number. Words work too: the same word always makes the same valley.</summary>
+    static int SeedNumber(string text)
+    {
+        text = text.Trim();
+        if (int.TryParse(text, out int n)) return n & 0x7FFFFFFF;
+        uint h = 2166136261;
+        foreach (char c in text.ToLowerInvariant()) h = (h ^ c) * 16777619;
+        return (int)(h & 0x7FFFFFFF);
+    }
+
+    void UpdateFarmerPage(Input input)
+    {
+        _g.Typing = false;
+        if (input.Cancel)
+        {
+            Back();
+            return;
+        }
+        int count = FarmerRows.Length;
+        if (input.MenuUp) Move(-1, count);
+        if (input.MenuDown) Move(1, count);
+        int change = (input.MenuLeft ? -1 : 0) + (input.MenuRight ? 1 : 0);
+
+        for (int i = 0; i < count; i++)
+        {
+            var r = FarmerRow(i);
+            if (!r.Contains(input.Mouse)) continue;
+            if (input.MouseIdle < 0.1f && _focus != i)
+            {
+                _focus = i;
+                _g.Audio.Play("select", 0.4f);
+            }
+            if (input.LeftPressed)
+            {
+                if (i < 8) change = input.Mouse.X < r.Center.X + 14 ? -1 : 1;
+                else Pick(i);
+            }
+        }
+        if (change != 0 && _focus < 8)
+        {
+            Change(_focus, change);
+            _g.Audio.Play("select", 0.6f);
+        }
+        if ((input.Confirm || input.InteractPressed) && _focus >= 8) Pick(_focus);
+    }
+
+    void Pick(int row)
+    {
+        switch (row)
+        {
+            case 8:
+                Surprise();
+                _g.Audio.Play("wear");
+                break;
+            case 9:
+                _g.Audio.Play("morning");
+                _fadeOut = 0;
+                break;
+            case 10:
+                Back();
+                break;
+        }
+    }
+
+    static int Wrap(int v, int n) => ((v % n) + n) % n;
+
+    void Change(int row, int d)
+    {
+        switch (row)
+        {
+            case 0: _look.Skin = Wrap(_look.Skin + d, Appearance.SkinCount); break;
+            case 1: _look.HairStyle = Wrap(_look.HairStyle + d, Appearance.HairStyleCount); break;
+            case 2: _look.HairColor = Wrap(_look.HairColor + d, Appearance.HairColorCount); break;
+            case 3: _look.Eyes = Wrap(_look.Eyes + d, Appearance.EyeCount); break;
+            default:
+                var slot = OutfitSlots[row - 4];
+                var options = Choices(slot);
+                int at = options.IndexOf(_look.Worn(slot));
+                _look.Wear(slot, options[Wrap(at + d, options.Count)]);
+                break;
+        }
+    }
+
+    /// <summary>The starting clothes for a slot. A hat is optional.</summary>
+    static List<string> Choices(ClothingSlot slot)
+    {
+        var list = ClothingDb.Starters(slot).Select(c => c.Id).ToList();
+        if (slot == ClothingSlot.Hat) list.Insert(0, "");
+        return list;
+    }
+
+    void Surprise()
+    {
+        _look.Skin = _rng.Next(Appearance.SkinCount);
+        _look.HairStyle = _rng.Next(Appearance.HairStyleCount);
+        _look.HairColor = _rng.Next(Appearance.HairColorCount);
+        _look.Eyes = _rng.Next(Appearance.EyeCount);
+        foreach (var slot in OutfitSlots)
+        {
+            var options = Choices(slot);
+            _look.Wear(slot, options[_rng.Next(options.Count)]);
+        }
+    }
+
+    string ValueText(int row) => row switch
+    {
+        0 => $"Tone {_look.Skin + 1}",
+        1 => Sprites.HairStyleNames[_look.HairStyle],
+        2 => $"Shade {_look.HairColor + 1}",
+        3 => $"Colour {_look.Eyes + 1}",
+        _ => ClothingDb.Get(_look.Worn(OutfitSlots[row - 4]))?.Name ?? "None",
+    };
+
+    // ───────────────────────── Drawing ─────────────────────────
+
+    public void Draw(SpriteBatch sb)
+    {
+        float t = _bg.Time;
+        _bg.Draw(sb);
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        Ui.Dim(sb, 0.2f);
+        if (_page == Page.World) DrawWorldPage(sb, t);
+        else DrawFarmerPage(sb, t);
+        if (_fadeOut > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), Color.Black * Math.Min(1, _fadeOut));
+        sb.End();
+    }
+
+    void DrawWorldPage(SpriteBatch sb, float t)
+    {
+        var f = Gfx.Font;
+        var box = Box;
+        sb.Panel(box);
+        f.DrawCentered(sb, "A new world", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
+
+        f.Draw(sb, "Name of your valley", new Vector2(NameField.X, NameField.Y - 12), Gfx.TextMid);
+        DrawField(sb, NameField, _name, _focus == 0);
+        f.Draw(sb, "Seed: the same seed grows the same valley", new Vector2(SeedField.X, SeedField.Y - 12), Gfx.TextMid);
+        DrawField(sb, SeedField, _seed, _focus == 1);
+        DrawButton(sb, DiceButton, "Roll", _focus == 2);
+
+        string note = "Each world keeps its own farm, house, animals and calendar.";
+        f.DrawCentered(sb, note, new Vector2(box.Center.X, box.Y + 128), Ui.Muted);
+        DrawButton(sb, BackButton, "Back", _focus == 4);
+        DrawButton(sb, NextButton, "Next ►", _focus == 3);
+        Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Tab", "Next field"), ("Enter", "Continue"), ("Esc", "Back"));
+    }
+
+    void DrawField(SpriteBatch sb, Rectangle r, string text, bool focused)
+    {
+        sb.Fill(r, focused ? Hex(0xFFF9EC) : Gfx.ParchmentDark);
+        sb.Border(r, focused ? Hex(0xD9502F) : Hex(0x9C8466));
+        var f = Gfx.Font;
+        f.Draw(sb, text, new Vector2(r.X + 5, r.Y + 4), Gfx.TextDark);
+        if (focused && (_caret % 1f) < 0.55f)
+            sb.Fill(new Rectangle(r.X + 6 + f.Measure(text), r.Y + 3, 1, 10), Gfx.TextDark);
+    }
+
+    static void DrawButton(SpriteBatch sb, Rectangle r, string text, bool focused)
+    {
+        sb.Fill(r, focused ? Hex(0xFFE7A8) : Gfx.ParchmentDark);
+        sb.Border(r, focused ? Hex(0xD9502F) : Hex(0x7A5636));
+        Gfx.Font.DrawCentered(sb, text, new Vector2(r.Center.X, r.Y + 4), Gfx.TextDark);
+    }
+
+    void DrawFarmerPage(SpriteBatch sb, float t)
+    {
+        var f = Gfx.Font;
+        var box = Box;
+        sb.Panel(box);
+        f.DrawCentered(sb, "Your farmer", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
+
+        // The farmer turns slowly on a little patch of grass, walking on the spot.
+        var stage = new Rectangle(box.X + 18, box.Y + 34, 100, 150);
+        sb.Fill(stage, Hex(0xBFD9A8));
+        sb.Fill(new Rectangle(stage.X, stage.Y + 110, stage.Width, 40), Hex(0x8DBA6A));
+        sb.Border(stage, Hex(0x7A5636));
+        int dir = new[] { 0, 3, 1, 2 }[(int)(_spin / 1.6f) % 4];
+        int frame = ((int)(_spin * 6) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
+        var src = Sprites.FarmerFrame(dir, frame);
+        var fx = dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        const int scale = 4;
+        var at = new Vector2(stage.Center.X - src.Width * scale / 2, stage.Y + 128 - src.Height * scale);
+        sb.Draw(Gfx.Glow, new Rectangle(stage.Center.X - 24, stage.Y + 122, 48, 12), Color.Black * 0.3f);
+        sb.Draw(Sprites.FarmerSheet(_look), at, src, Color.White, 0, Vector2.Zero, scale, fx, 0);
+        f.DrawCentered(sb, _name.Trim(), new Vector2(stage.Center.X, stage.Bottom - 14), Gfx.TextDark);
+
+        for (int i = 0; i < FarmerRows.Length; i++)
+        {
+            var r = FarmerRow(i);
+            bool sel = i == _focus;
+            if (sel) sb.Fill(r, Hex(0xFFE7A8));
+            if (i < 8)
+            {
+                f.Draw(sb, FarmerRows[i], new Vector2(r.X + 4, r.Y + 3), Gfx.TextMid);
+                string v = ValueText(i);
+                int vx = r.X + 74;
+                f.Draw(sb, "◄", new Vector2(vx - 12, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
+                f.Draw(sb, v, new Vector2(vx, r.Y + 3), Gfx.TextDark);
+                f.Draw(sb, "►", new Vector2(r.Right - 10, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
+            }
+            else
+            {
+                if (i == 8) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
+                var color = i == 9 ? Hex(0x2E6B2A) : Gfx.TextDark;
+                f.DrawCentered(sb, FarmerRows[i], new Vector2(r.Center.X, r.Y + 3), color);
+            }
+        }
+        f.DrawCentered(sb, "More clothes are sold by merchants on the road.", new Vector2(box.Center.X, box.Bottom - 14), Ui.Muted);
+        Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("◄►", "Change"), ("Enter", "Choose"), ("Esc", "Back"));
+    }
+}

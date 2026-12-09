@@ -7,8 +7,8 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// Life in the air: butterflies on sunny days, fireflies on summer nights, petals and
-/// autumn leaves drifting by, and rain or snow.
+/// Life in the air: butterflies on sunny days, birds crossing the valley, fireflies on warm nights,
+/// petals and autumn leaves drifting by, mist after dark, and rain or snow.
 /// </summary>
 public sealed class Ambient
 {
@@ -28,21 +28,28 @@ public sealed class Ambient
     readonly Random _rng = new(9);
     readonly Flyer[] _butterflies = new Flyer[7];
     readonly Flyer[] _fireflies = new Flyer[22];
-    readonly Drop[] _rain = new Drop[220];
-    readonly Drop[] _snow = new Drop[130];
+    readonly Drop[] _rain = new Drop[900];
+    readonly Drop[] _snow = new Drop[520];
+    readonly List<(Vector2 Pos, Vector2 Vel, float Height, float Phase)> _flock = new();
+    float _flockTimer = 8, _fogDrift;
     readonly Drop[] _drift = new Drop[16]; // petals or leaves
     readonly List<(Vector2 Pos, float Life)> _splashes = new();
     float _butterflyAmount, _fireflyAmount, _rainAmount, _snowAmount, _driftAmount;
     int _season;
 
     float R(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
+    static int ViewW => HighmeadowGame.ViewW;
+    static int ViewH => HighmeadowGame.ViewH;
+
+    /// <summary>How much of the rain and snow to show, so a bigger view isn't any less wet.</summary>
+    static int Share(int total) => Math.Min(total, (int)(total * ViewW * ViewH / (1100f * 600f)) + 40);
 
     public Ambient()
     {
         for (int i = 0; i < _butterflies.Length; i++) _butterflies[i] = new Flyer { Color = i % 4, Phase = R(0, 10) };
         for (int i = 0; i < _fireflies.Length; i++) _fireflies[i] = new Flyer { Phase = R(0, 10) };
-        for (int i = 0; i < _rain.Length; i++) _rain[i] = new Drop { Pos = new Vector2(R(0, 520), R(0, 290)), Speed = R(260, 340) };
-        for (int i = 0; i < _snow.Length; i++) _snow[i] = new Drop { Pos = new Vector2(R(0, 500), R(0, 290)), Speed = R(14, 30), Phase = R(0, 6) };
+        for (int i = 0; i < _rain.Length; i++) _rain[i] = new Drop { Pos = new Vector2(R(0, 1400), R(0, 700)), Speed = R(260, 340) };
+        for (int i = 0; i < _snow.Length; i++) _snow[i] = new Drop { Pos = new Vector2(R(0, 1400), R(0, 700)), Speed = R(14, 30), Phase = R(0, 6) };
         for (int i = 0; i < _drift.Length; i++) _drift[i] = new Drop { Pos = new Vector2(R(0, 500), R(0, 290)), Speed = R(10, 22), Phase = R(0, 6) };
     }
 
@@ -50,12 +57,12 @@ public sealed class Ambient
     {
         for (int i = 0; i < _butterflies.Length; i++)
         {
-            _butterflies[i].Pos = cam + new Vector2(R(0, 480), R(40, 270));
+            _butterflies[i].Pos = cam + new Vector2(R(0, ViewW), R(40, ViewH));
             _butterflies[i].Target = _butterflies[i].Pos;
         }
         for (int i = 0; i < _fireflies.Length; i++)
         {
-            _fireflies[i].Pos = cam + new Vector2(R(0, 480), R(30, 270));
+            _fireflies[i].Pos = cam + new Vector2(R(0, ViewW), R(30, ViewH));
             _fireflies[i].Target = _fireflies[i].Pos;
         }
     }
@@ -67,7 +74,7 @@ public sealed class Ambient
         bool night = hour > 20.5f || hour < 5;
         float Approach(float cur, bool on) => MathHelper.Clamp(cur + (on ? dt : -dt) * 0.5f, 0, 1);
         _butterflyAmount = Approach(_butterflyAmount, day && weather == Weather.Sunny && season is Season.Spring or Season.Summer);
-        _fireflyAmount = Approach(_fireflyAmount, night && weather == Weather.Sunny && season == Season.Summer);
+        _fireflyAmount = Approach(_fireflyAmount, night && weather == Weather.Sunny && season is Season.Summer or Season.Spring);
         _rainAmount = Approach(_rainAmount, weather == Weather.Rain);
         _snowAmount = Approach(_snowAmount, weather == Weather.Snow);
         _driftAmount = Approach(_driftAmount, weather != Weather.Rain && season is Season.Spring or Season.Fall && hour is > 6 and < 20);
@@ -78,11 +85,11 @@ public sealed class Ambient
             ref var b = ref _butterflies[i];
             b.Phase += dt;
             if (Vector2.Distance(b.Pos, b.Target) < 6 || !InView(b.Target, cam, 40))
-                b.Target = cam + new Vector2(R(20, 460), R(Math.Max(30, minY - cam.Y), 250));
+                b.Target = cam + new Vector2(R(20, ViewW - 20), R(Math.Max(30, minY - cam.Y), ViewH - 20));
             var dir = b.Target - b.Pos;
             if (dir.LengthSquared() > 0.01f) dir.Normalize();
             b.Pos += (dir * 20 + new Vector2(MathF.Sin(b.Phase * 3) * 14, MathF.Sin(b.Phase * 7) * 16)) * dt;
-            if (!InView(b.Pos, cam, 80)) b.Pos = cam + new Vector2(R(0, 480), R(Math.Max(30, minY - cam.Y), 260));
+            if (!InView(b.Pos, cam, 80)) b.Pos = cam + new Vector2(R(0, ViewW), R(Math.Max(30, minY - cam.Y), ViewH - 10));
         }
 
         for (int i = 0; i < _fireflies.Length; i++)
@@ -91,7 +98,7 @@ public sealed class Ambient
             f.Phase += dt;
             if (Vector2.Distance(f.Pos, f.Target) < 4 || !InView(f.Target, cam, 40))
                 f.Target = f.Pos + new Vector2(R(-40, 40), R(-25, 25));
-            if (!InView(f.Pos, cam, 60)) f.Pos = f.Target = cam + new Vector2(R(0, 480), R(Math.Max(30, minY - cam.Y), 260));
+            if (!InView(f.Pos, cam, 60)) f.Pos = f.Target = cam + new Vector2(R(0, ViewW), R(Math.Max(30, minY - cam.Y), ViewH - 10));
             var dir = f.Target - f.Pos;
             if (dir.LengthSquared() > 0.01f) dir.Normalize();
             f.Pos += dir * 8 * dt;
@@ -101,10 +108,10 @@ public sealed class Ambient
         {
             ref var d = ref _rain[i];
             d.Pos += new Vector2(-60, d.Speed) * dt;
-            if (d.Pos.Y > 280)
+            if (d.Pos.Y > ViewH + 10)
             {
-                if (_rainAmount > 0.3f && _rng.NextDouble() < 0.35) _splashes.Add((d.Pos - new Vector2(0, R(10, 40)), 0.25f));
-                d.Pos = new Vector2(R(0, 560), R(-30, -5));
+                if (_rainAmount > 0.3f && i < Share(_rain.Length) && _rng.NextDouble() < 0.35) _splashes.Add((d.Pos - new Vector2(0, R(10, 40)), 0.25f));
+                d.Pos = new Vector2(R(0, ViewW + 80), R(-30, -5));
             }
         }
         for (int i = _splashes.Count - 1; i >= 0; i--)
@@ -119,23 +126,84 @@ public sealed class Ambient
             ref var d = ref _snow[i];
             d.Phase += dt;
             d.Pos += new Vector2(MathF.Sin(d.Phase) * 10 - 4, d.Speed) * dt;
-            if (d.Pos.Y > 275) d.Pos = new Vector2(R(0, 500), R(-20, -2));
+            if (d.Pos.Y > ViewH + 5) d.Pos = new Vector2(R(0, ViewW + 20), R(-20, -2));
         }
         for (int i = 0; i < _drift.Length; i++)
         {
             ref var d = ref _drift[i];
             d.Phase += dt;
             d.Pos += new Vector2(-d.Speed + MathF.Sin(d.Phase * 2) * 8, d.Speed * 0.7f) * dt;
-            if (d.Pos.Y > 275 || d.Pos.X < -10) d.Pos = new Vector2(R(100, 520), R(-20, 100));
+            if (d.Pos.Y > ViewH + 5 || d.Pos.X < -10) d.Pos = new Vector2(R(100, ViewW + 40), R(-20, 100));
+        }
+
+        // Flocks of birds crossing the valley, low over the meadow.
+        _fogDrift += dt;
+        _flockTimer -= dt;
+        if (_flockTimer <= 0)
+        {
+            _flockTimer = R(18, 40);
+            if (day && weather != Weather.Rain)
+            {
+                bool fromLeft = _rng.NextDouble() < 0.5;
+                float y = cam.Y + R(Math.Max(30, minY - cam.Y), ViewH - 40);
+                var vel = new Vector2(fromLeft ? R(40, 55) : -R(40, 55), R(-6, 6));
+                int n = 3 + _rng.Next(4);
+                for (int i = 0; i < n; i++)
+                {
+                    float x = fromLeft ? cam.X - 30 - i * 14 : cam.X + ViewW + 30 + i * 14;
+                    _flock.Add((new Vector2(x, y + R(-14, 14)), vel, R(26, 44), R(0, 6)));
+                }
+            }
+        }
+        for (int i = _flock.Count - 1; i >= 0; i--)
+        {
+            var b = _flock[i];
+            b.Pos += b.Vel * dt;
+            b.Phase += dt;
+            _flock[i] = b;
+            if (b.Pos.X < cam.X - 200 || b.Pos.X > cam.X + ViewW + 200) _flock.RemoveAt(i);
+        }
+    }
+
+    /// <summary>The night mist: soft bands drifting across the meadow. Lit up by lamps and fires.</summary>
+    public void DrawFog(SpriteBatch sb, Vector2 cam, float night, Weather weather, float horizonY)
+    {
+        float amount = night * 0.62f + (weather == Weather.Rain ? 0.12f : 0);
+        if (amount < 0.02f) return;
+        var tex = Sprites.Fog;
+        var col = new Color(196, 206, 228);
+        float top = Math.Max(0, horizonY - cam.Y - 30);
+        // A thin haze over everything below the peaks, so the dark feels deep; lamps glow through it.
+        sb.Draw(Gfx.FadeDown, new Rectangle(0, (int)top - 40, ViewW, 80), null, col * (amount * 0.22f), 0, Vector2.Zero,
+            SpriteEffects.FlipVertically, 0);
+        sb.Fill(new Rectangle(0, (int)top + 40, ViewW, ViewH), col * (amount * 0.22f));
+        for (int band = 0; band < 3; band++)
+        {
+            float speed = 4 + band * 3;
+            float parallax = 0.6f + band * 0.25f;
+            float bandY = top + (ViewH - top) * (0.1f + band * 0.32f) - 20 + MathF.Sin(_fogDrift * 0.2f + band) * 6;
+            float x0 = -((cam.X * parallax + _fogDrift * speed) % tex.Width);
+            if (x0 > 0) x0 -= tex.Width;
+            for (float x = x0; x < ViewW; x += tex.Width)
+                sb.Draw(tex, new Rectangle((int)x, (int)bandY, tex.Width, tex.Height * 2), col * (amount * (0.75f + band * 0.15f)));
         }
     }
 
     static bool InView(Vector2 p, Vector2 cam, float margin) =>
-        p.X > cam.X - margin && p.X < cam.X + 480 + margin && p.Y > cam.Y - margin && p.Y < cam.Y + 270 + margin;
+        p.X > cam.X - margin && p.X < cam.X + ViewW + margin && p.Y > cam.Y - margin && p.Y < cam.Y + ViewH + margin;
 
     /// <summary>Things that live in the world (drawn under the night overlay).</summary>
     public void DrawWorld(SpriteBatch sb, Vector2 cam, float time)
     {
+        foreach (var b in _flock)
+        {
+            var p = b.Pos - cam;
+            sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 3, 1, Color.Black * 0.18f);
+            int frame = (int)(b.Phase * 7) % 2;
+            var fx = b.Vel.X < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            sb.Draw(Sprites.Bird, new Vector2(MathF.Round(p.X - 2), MathF.Round(p.Y - b.Height)), new Rectangle(frame * 5, 0, 5, 3),
+                Color.White, 0, Vector2.Zero, 1, fx, 0);
+        }
         if (_butterflyAmount > 0.01f)
         {
             foreach (var b in _butterflies)
@@ -154,9 +222,9 @@ public sealed class Ambient
     {
         if (_rainAmount > 0.01f)
         {
-            sb.Fill(new Rectangle(0, 0, 480, 270), new Color(60, 80, 110) * (0.16f * _rainAmount));
+            sb.Fill(new Rectangle(0, 0, ViewW, ViewH), new Color(60, 80, 110) * (0.16f * _rainAmount));
             var col = new Color(200, 222, 245) * (0.8f * _rainAmount);
-            for (int i = 0; i < _rain.Length; i++)
+            for (int i = 0; i < Share(_rain.Length); i++)
             {
                 var p = _rain[i].Pos;
                 float x = MathF.Round(p.X), y = MathF.Round(p.Y);
@@ -176,7 +244,7 @@ public sealed class Ambient
         }
         if (_snowAmount > 0.01f)
         {
-            for (int i = 0; i < _snow.Length; i++)
+            for (int i = 0; i < Share(_snow.Length); i++)
             {
                 var p = _snow[i].Pos;
                 int size = i % 5 == 0 ? 2 : 1;
@@ -198,8 +266,21 @@ public sealed class Ambient
         }
     }
 
-    /// <summary>Glowing things, drawn additively after the night overlay.</summary>
-    public void DrawLights(SpriteBatch sb, Vector2 cam, float time, float night)
+    /// <summary>Fireflies light up their own little patch of the dark.</summary>
+    public void AddLights(Lights lights, Vector2 cam, float time, float night)
+    {
+        if (_fireflyAmount < 0.01f) return;
+        foreach (var f in _fireflies)
+        {
+            float pulse = 0.5f + 0.5f * MathF.Sin(time * 2.4f + f.Phase * 4);
+            if (pulse < 0.15f) continue;
+            float a = pulse * _fireflyAmount * night;
+            lights.Add(f.Pos - cam, 9, new Color(200, 255, 120) * a, 0.6f * a);
+        }
+    }
+
+    /// <summary>The bright dot of each firefly, drawn on top of the light.</summary>
+    public void DrawGlowing(SpriteBatch sb, Vector2 cam, float time, float night)
     {
         if (_fireflyAmount < 0.01f) return;
         foreach (var f in _fireflies)
@@ -207,9 +288,7 @@ public sealed class Ambient
             float pulse = 0.5f + 0.5f * MathF.Sin(time * 2.4f + f.Phase * 4);
             if (pulse < 0.15f) continue;
             var p = f.Pos - cam;
-            float a = pulse * _fireflyAmount * night;
-            sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 7, (int)p.Y - 7, 14, 14), new Color(200, 255, 120) * (0.5f * a));
-            sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 1, 1, new Color(240, 255, 170) * a);
+            sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 1, 1, new Color(240, 255, 170) * (pulse * _fireflyAmount * night));
         }
     }
 }

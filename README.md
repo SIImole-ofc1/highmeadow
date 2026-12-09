@@ -52,30 +52,47 @@ dotnet test --project tests/Highmeadow.Core.Tests
 
 | Key | Action |
 |---|---|
-| WASD or arrow keys | Walk |
-| Space, or left click | Use the tool or item in your hand |
-| E, or right click | Interact: harvest, ship, talk to Bruno, refill, pet Pebble, sleep |
+| WASD or arrow keys | Walk (hold Shift to run) |
+| Space | Jump. Slimes can't touch you in the air |
+| Mouse | Aim at any tile up to 4 tiles away |
+| C, or left click | Use the tool or item in your hand |
+| E, or right click | Interact: harvest, ship, talk, open doors and chests, pet animals, sleep |
+| Hold C or E with the watering can | Water every dry patch in reach, one after another |
+| Tab or I | Backpack: your bag, crafting, building and clothes |
 | 1–0, -, = | Choose a hotbar slot |
-| Q / Tab / mouse wheel | Previous / next slot |
+| Q / mouse wheel | Previous / next slot |
 | H | Show or hide the tips |
-| Esc | Pause menu |
+| Esc | Pause menu (save, settings, controls, quit) |
 | M | Mute (volume is in Settings) |
 | F11 or Alt+Enter | Fullscreen |
 
-A gamepad works too. Hold Space (or the mouse button) to keep swinging, or to plant seeds as you walk.
-With the mouse, you can aim at any tile next to the farmer.
+A gamepad works too. Hold C (or the mouse button) to keep swinging, to plant seeds as you walk, or to place fences and torches one after another.
+
+The game fills your screen at any size. **Settings → Zoom** makes everything, the HUD included, bigger or smaller.
 
 ## How to play
 
+- **Worlds.** On the title screen, **New world** asks for a name and a seed (leave it, type your own or roll one), then lets you choose how your farmer looks and a starter outfit. **Worlds** lists every farm you've made; **Continue** opens the last one you played.
+- **Saving.** The game saves each night when you go to bed. You can also save any time from the pause menu, or **Save and quit**.
 - **Farming.** Till grass with the hoe, plant seeds on the soil, and water them every day. A crop only grows on nights after it was watered. When it's ripe it sparkles: press E (or use the scythe) to harvest it.
-- **Water.** The watering can holds 40 uses. Refill it at the well by the cabin or at the pond.
+- **Water.** The watering can holds 40 uses. Refill it at the well by the cabin or at any water. Hold the button and the can walks through the field by itself: each dry patch in reach gets watered once, and wet soil is skipped.
 - **Selling.** Put things in the shipping bin next to the cabin (hold the item, press E). You're paid overnight.
-- **Bruno's seed stall** is down the path to the east, open 9 am to 6 pm. His seeds change with the season.
-- **Clearing the meadow.** The axe chops trees and stumps for wood, the pickaxe breaks rocks for stone, and the scythe cuts weeds. Forage (wild leeks, berries, chanterelles, pine cones) can be picked up and sold.
-- **Energy.** Tools use energy. Eat hot cocoa, trail mix, goat milk or most forage to get some back, and sleep to refill it.
-- **Days.** The clock runs from 6 am. Go to bed in the cabin to end the day: the game saves then. If you're still out at 2 am you pass out and lose a little gold.
+- **Bruno's seed stall** is down the path to the east, open 9 am to 6 pm. His seeds change with the season. Once you've built a coop or a barn, he also sells chicks, lambs and calves.
+- **Travelling merchants** ride the road along the bottom of the map every few days with a horse and a wagon. They sell clothes you can't get anywhere else, plus curios and next season's seeds. Press E to see their wares; clothes can be tried on before you buy.
+- **The world.** The meadow sits between hills, a lookout, the highlands and a stony quarry in the east. Stairs lead up each slope.
+- **Clearing and mining.** The axe chops trees and stumps for wood, the pickaxe breaks rocks for stone, coal and ore, and the scythe cuts weeds for fiber. Coal and copper turn up in the highlands; iron, gold and crystal are up in the quarry, and need a copper or iron pickaxe.
+- **Crafting.** Open the backpack and go to **Craft**. Torches, fences, gates, chests, a campfire, a workbench and a furnace are made by hand. Smelt 5 ore and a coal into a bar at the furnace. Stand by the workbench for better tools, swords, a fishing rod, lamp posts and furniture, and by a campfire to cook.
+- **Building.** **Build** in the backpack lets you put up a second house, a chicken coop or a barn. Move the outline with the arrow keys or the mouse, and press C or click to build.
+- **Homes.** Walk through a door to go inside. Furniture (beds, tables, chairs, rugs, lamps, a fireplace, a wardrobe and more) can be placed indoors or out; tap it with the axe or pickaxe to pick it up again. Use the wardrobe, or **Clothes** in the backpack, to change outfits.
+- **Animals.** Chickens lay eggs, sheep grow wool and cows give milk. They go out to graze on sunny days and come home in the evening. Pet them every day.
+- **Fishing.** Face water with the rod and press C to cast. When the bobber dips, press again to strike, then hold the button to lift the green bar and keep the fish inside it until the catch meter fills.
+- **Day and night.** A day lasts 10 minutes, from 6 am to 8 pm, and the night 5 more minutes, until 2 am. Nights are foggy, with fires burning on the hills. Carry a torch or place lamps to see.
+- **Slimes** come out at night (you can turn them off in Settings). They stay away from light. Jump over them, or fight them with a sword: they drop shadow essence, which goes into the crystal sword.
+- **Energy.** Tools and slime bites use energy. Eat hot cocoa, trail mix, cooked food, goat milk or most forage to get some back, and sleep to refill it.
+- **Days.** Go to bed to end the day. If you're still out at 2 am you pass out, wake up at home and lose a little gold.
 - **Seasons.** Each season is 28 days. Crops that don't grow in the new season wither. Rain waters your crops for you, and in winter only frost kale will grow.
 - **Pebble the goat** wanders the lower meadow. Pet her once a day. When she trusts you, she gives you milk.
+- **Music.** The soundtrack is composed by the game as you play: dark fantasy pieces for day and night, with ten quiet seconds between tracks.
 
 ### Crops
 
@@ -92,7 +109,7 @@ With the mouse, you can aim at any tile next to the farmer.
 
 ## Where things are saved
 
-The game saves to `~/Library/Application Support/Highmeadow/save.json` on macOS (settings go in `settings.json` next to it), `~/.local/share/Highmeadow/save.json` on Linux, and `%LOCALAPPDATA%\Highmeadow\save.json` on Windows.
+Each world has its own folder under `~/Library/Application Support/Highmeadow/Worlds/` on macOS (settings go in `settings.json` in the `Highmeadow` folder), `~/.local/share/Highmeadow/Worlds/` on Linux, and `%LOCALAPPDATA%\Highmeadow\Worlds\` on Windows. A farm saved by an older version is moved into the world list the first time the new version starts.
 
 ## Project layout
 
@@ -103,7 +120,7 @@ src/Highmeadow/        The game window.
   Art/                 Every sprite, painted pixel by pixel in code.
   Audio/               The synthesizer, the sound effects and the music composer.
   Play/                The meadow on screen: sky and mountains, world, weather, particles, HUD, menus.
-  Scenes/              The title screen and the farm.
+  Scenes/              The title screen, the world and farmer creator, and the farm.
 tests/                 Tests for the rules.
 scripts/               build-mac.sh builds the app and installer; release.sh publishes a version.
 packaging/             The Mac app's Info.plist.
@@ -117,9 +134,11 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|pause|settings|controls|sleep|summary|dialogue   --frames N
+#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing
+#   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
+#   --scene newworld, or --menu worlds|creator on the title screen
 
-# Play six days automatically, through the same code as a real player, and print a report:
+# Play a few days automatically, through the same code as a real player, and print a report:
 dotnet run --project src/Highmeadow -- --scene play --bot
 
 # Write every sprite to labelled sheet pages:

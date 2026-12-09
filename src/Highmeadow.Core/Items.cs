@@ -1,8 +1,21 @@
 namespace Highmeadow.Core;
 
-public enum ItemKind { Tool, Seed, Crop, Resource, Forage, Food, AnimalProduct }
+public enum ItemKind { Tool, Weapon, Seed, Crop, Resource, Forage, Food, AnimalProduct, Fish, Placeable, Clothing, Animal }
 
-public enum ToolType { None, Hoe, WateringCan, Axe, Pickaxe, Scythe }
+public enum ToolType { None, Hoe, WateringCan, Axe, Pickaxe, Scythe, FishingRod, Sword }
+
+/// <summary>Where something can be put down.</summary>
+public enum PlaceWhere { Anywhere, Outdoors, Indoors, Wall }
+
+/// <summary>How a placeable item behaves once it is on the ground.</summary>
+public sealed record PlaceInfo(bool Solid, int Light = 0, PlaceWhere Where = PlaceWhere.Anywhere)
+{
+    /// <summary>Gates: interacting opens and closes them.</summary>
+    public bool Opens { get; init; }
+
+    /// <summary>Lies flat on the ground (rugs): drawn under everything else.</summary>
+    public bool Flat { get; init; }
+}
 
 public sealed record ItemDef(
     string Id,
@@ -15,10 +28,20 @@ public sealed record ItemDef(
     int Energy,
     string Description)
 {
-    public bool IsTool => Kind == ItemKind.Tool;
+    /// <summary>Tool and sword strength: 0 basic, 1 copper, 2 iron, 3 crystal.</summary>
+    public int Tier { get; init; }
+
+    public int Damage { get; init; }
+    public PlaceInfo? Place { get; init; }
+
+    public bool IsTool => Kind is ItemKind.Tool or ItemKind.Weapon;
+    public bool IsPlaceable => Place != null;
     public int MaxStack => IsTool ? 1 : Inventory.MaxStack;
-    public bool Sellable => SellPrice > 0 && !IsTool;
+    public bool Sellable => SellPrice > 0 && !IsTool && Kind is not (ItemKind.Clothing or ItemKind.Animal);
     public bool Edible => Energy > 0;
+
+    /// <summary>Tools you swing and hold down (hoe, axe...), as opposed to things used once per press.</summary>
+    public bool Swings => Kind == ItemKind.Tool && Tool != ToolType.FishingRod || Kind == ItemKind.Weapon;
 }
 
 public static class ItemDb
@@ -32,13 +55,25 @@ public static class ItemDb
 
     public static bool Exists(string id) => Items.ContainsKey(id);
 
+    public static readonly string[] Ores = { "coal", "copper_ore", "iron_ore", "gold_ore", "crystal" };
+
     static ItemDb()
     {
-        AddTool("hoe", "Hoe", ToolType.Hoe, "Turns grass into soil you can plant in.");
-        AddTool("watering_can", "Watering Can", ToolType.WateringCan, "Water crops every day. Refill at the well or pond.");
-        AddTool("axe", "Axe", ToolType.Axe, "Chops trees, stumps and twigs into wood.");
-        AddTool("pickaxe", "Pickaxe", ToolType.Pickaxe, "Breaks rocks. Also clears tilled soil.");
-        AddTool("scythe", "Scythe", ToolType.Scythe, "Cuts weeds and flowers. Free to swing.");
+        Tool("hoe", "Hoe", ToolType.Hoe, 0, "Turns grass into soil you can plant in.");
+        Tool("watering_can", "Watering Can", ToolType.WateringCan, 0, "Water crops every day. Refill at the well or any water.");
+        Tool("axe", "Axe", ToolType.Axe, 0, "Chops trees, stumps and logs into wood.");
+        Tool("copper_axe", "Copper Axe", ToolType.Axe, 1, "Bites twice as deep as the old axe.");
+        Tool("iron_axe", "Iron Axe", ToolType.Axe, 2, "Fells a pine in a few swings.");
+        Tool("pickaxe", "Pickaxe", ToolType.Pickaxe, 0, "Breaks rocks, coal and copper. Also clears soil.");
+        Tool("copper_pickaxe", "Copper Pickaxe", ToolType.Pickaxe, 1, "Strong enough for iron ore.");
+        Tool("iron_pickaxe", "Iron Pickaxe", ToolType.Pickaxe, 2, "Cracks gold and crystal.");
+        Tool("scythe", "Scythe", ToolType.Scythe, 0, "Cuts weeds, ferns and tall grass. Free to swing.");
+        Tool("fishing_rod", "Fishing Rod", ToolType.FishingRod, 0, "Face the water and cast. Reel in when it bites!");
+
+        Weapon("wooden_sword", "Wooden Sword", 0, 2, "Better than a stick. Just.");
+        Weapon("copper_sword", "Copper Sword", 1, 4, "A bright blade for dark nights.");
+        Weapon("iron_sword", "Iron Sword", 2, 6, "Heavy, honest steel.");
+        Weapon("crystal_sword", "Crystal Sword", 3, 10, "Hums softly. Shadows fear it.");
 
         foreach (var crop in CropDb.All)
         {
@@ -48,22 +83,89 @@ public static class ItemDb
             Add(new ItemDef(crop.Id, crop.Name, ItemKind.Crop, crop.SellPrice, 0, ToolType.None, crop.Id, 0, crop.Description));
         }
 
-        Add(new ItemDef("wood", "Wood", ItemKind.Resource, 2, 0, ToolType.None, null, 0, "Sturdy mountain pine."));
-        Add(new ItemDef("stone", "Stone", ItemKind.Resource, 2, 0, ToolType.None, null, 0, "Grey granite from the slopes."));
-        Add(new ItemDef("fiber", "Fiber", ItemKind.Resource, 1, 0, ToolType.None, null, 0, "Tough meadow grass."));
+        Resource("wood", "Wood", 2, "Sturdy mountain pine.");
+        Resource("stone", "Stone", 2, "Grey granite from the slopes.");
+        Resource("fiber", "Fiber", 1, "Tough meadow grass.");
+        Resource("coal", "Coal", 15, "Burns hot. Smelt ore with it.");
+        Resource("copper_ore", "Copper Ore", 10, "Smelt 5 in a furnace for a bar.");
+        Resource("iron_ore", "Iron Ore", 20, "Smelt 5 in a furnace for a bar.");
+        Resource("gold_ore", "Gold Ore", 40, "Smelt 5 in a furnace for a bar.");
+        Resource("crystal", "Crystal", 120, "A cold blue shard from the high quarry.");
+        Resource("copper_bar", "Copper Bar", 60, "For tools, swords and lamps.");
+        Resource("iron_bar", "Iron Bar", 120, "For better tools and swords.");
+        Resource("gold_bar", "Gold Bar", 250, "Gleams even at night.");
+        Resource("shadow_essence", "Shadow Essence", 45, "Left behind by a night slime. Faintly cold.");
 
-        Add(new ItemDef("wild_leek", "Wild Leek", ItemKind.Forage, 60, 0, ToolType.None, null, 10, "Smells like spring. Edible."));
-        Add(new ItemDef("wild_berries", "Wild Berries", ItemKind.Forage, 45, 0, ToolType.None, null, 15, "Tart little berries. Edible."));
-        Add(new ItemDef("chanterelle", "Chanterelle", ItemKind.Forage, 90, 0, ToolType.None, null, 20, "A golden forest mushroom. Edible."));
-        Add(new ItemDef("pine_cone", "Pine Cone", ItemKind.Forage, 35, 0, ToolType.None, null, 0, "A frosty souvenir from the pines."));
+        Forage("wild_leek", "Wild Leek", 60, 10, "Smells like spring. Edible.");
+        Forage("morel", "Morel", 110, 15, "A wrinkly spring mushroom. Edible.");
+        Forage("wild_berries", "Wild Berries", 45, 15, "Tart little berries. Edible.");
+        Forage("mint", "Mountain Mint", 50, 8, "Cool and fresh. Edible.");
+        Forage("chanterelle", "Chanterelle", 90, 20, "A golden forest mushroom. Edible.");
+        Forage("hazelnut", "Hazelnut", 70, 12, "Fell from the hazel by the road. Edible.");
+        Forage("pine_cone", "Pine Cone", 35, 0, "A frosty souvenir from the pines.");
+        Forage("winter_root", "Winter Root", 80, 18, "Dug from under the snow. Edible.");
 
-        Add(new ItemDef("hot_cocoa", "Hot Cocoa", ItemKind.Food, 30, 60, ToolType.None, null, 45, "Warms you right up. Restores 45 energy."));
-        Add(new ItemDef("trail_mix", "Trail Mix", ItemKind.Food, 15, 30, ToolType.None, null, 20, "Nuts and dried fruit. Restores 20 energy."));
+        Food("hot_cocoa", "Hot Cocoa", 30, 60, 45, "Warms you right up.");
+        Food("trail_mix", "Trail Mix", 15, 30, 20, "Nuts and dried fruit.");
+        Food("grilled_fish", "Grilled Fish", 90, 0, 50, "Crispy skin, smoky and warm.");
+        Food("baked_potato", "Baked Potato", 120, 0, 40, "Straight from the embers.");
+        Food("mushroom_soup", "Mushroom Soup", 220, 0, 60, "Earthy and rich.");
+        Food("berry_tart", "Berry Tart", 180, 0, 55, "Sweet, sticky, perfect.");
+        Food("veggie_stew", "Veggie Stew", 200, 0, 70, "A whole garden in a bowl.");
+        Food("omelette", "Omelette", 160, 0, 45, "Fluffy and golden.");
+
         Add(new ItemDef("goat_milk", "Goat Milk", ItemKind.AnimalProduct, 125, 0, ToolType.None, null, 25, "A gift from Pebble. Edible."));
+        Add(new ItemDef("egg", "Egg", ItemKind.AnimalProduct, 50, 0, ToolType.None, null, 0, "Still warm from the coop."));
+        Add(new ItemDef("wool", "Wool", ItemKind.AnimalProduct, 160, 0, ToolType.None, null, 0, "Soft and thick. Mountain sheep are the best."));
+        Add(new ItemDef("milk", "Milk", ItemKind.AnimalProduct, 120, 0, ToolType.None, null, 20, "Creamy and fresh. Edible."));
+
+        foreach (var f in FishDb.All)
+            Add(new ItemDef(f.Id, f.Name, ItemKind.Fish, f.Price, 0, ToolType.None, null, 0, f.Description));
+
+        Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Lights up the dark. Night slimes stay away.");
+        Placeable("campfire", "Campfire", 20, new PlaceInfo(true, 120, PlaceWhere.Outdoors), "Cook on it. Warm and bright.");
+        Placeable("chest", "Chest", 30, new PlaceInfo(true), "Holds 24 stacks of things.");
+        Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");
+        Placeable("furnace", "Furnace", 50, new PlaceInfo(true, 30), "Smelts ore into bars.");
+        Placeable("fence", "Fence", 2, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Keeps animals in. Joins up with its neighbours.");
+        Placeable("gate", "Gate", 6, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Opens = true }, "A fence you can open.");
+        Placeable("lamp_post", "Lamp Post", 40, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "A tall lamp for paths.");
+        Placeable("bed", "Bed", 60, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Sleep here to end the day.");
+        Placeable("table", "Table", 30, new PlaceInfo(true, 0, PlaceWhere.Indoors), "A solid pine table.");
+        Placeable("chair", "Chair", 15, new PlaceInfo(false, 0, PlaceWhere.Indoors), "Has a cushion. Fancy.");
+        Placeable("bookshelf", "Bookshelf", 45, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Full of mountain stories.");
+        Placeable("rug", "Rug", 30, new PlaceInfo(false, 0, PlaceWhere.Indoors) { Flat = true }, "A woven rug. Soft underfoot.");
+        Placeable("potted_plant", "Potted Plant", 20, new PlaceInfo(true), "A bit of the meadow indoors.");
+        Placeable("floor_lamp", "Floor Lamp", 50, new PlaceInfo(true, 90, PlaceWhere.Indoors), "A warm reading light.");
+        Placeable("fireplace", "Fireplace", 80, new PlaceInfo(true, 110, PlaceWhere.Indoors), "Crackles all night long.");
+        Placeable("wardrobe", "Wardrobe", 50, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Change your clothes here.");
+        Placeable("painting", "Painting", 70, new PlaceInfo(false, 0, PlaceWhere.Wall), "The peaks at dawn. Hangs on a wall.");
+
+        foreach (var c in ClothingDb.All)
+            Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, 0, c.Price, ToolType.None, null, 0, c.Description));
+
+        Add(new ItemDef("chick", "Chick", ItemKind.Animal, 0, 400, ToolType.None, null, 0, "Lays an egg every day. Needs a coop."));
+        Add(new ItemDef("lamb", "Lamb", ItemKind.Animal, 0, 900, ToolType.None, null, 0, "Grows wool. Needs a barn."));
+        Add(new ItemDef("calf", "Calf", ItemKind.Animal, 0, 1200, ToolType.None, null, 0, "Gives milk every day. Needs a barn."));
     }
 
-    static void AddTool(string id, string name, ToolType tool, string desc) =>
-        Add(new ItemDef(id, name, ItemKind.Tool, 0, 0, tool, null, 0, desc));
+    static void Tool(string id, string name, ToolType tool, int tier, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Tool, 0, 0, tool, null, 0, desc) { Tier = tier });
+
+    static void Weapon(string id, string name, int tier, int damage, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Weapon, 0, 0, ToolType.Sword, null, 0, desc) { Tier = tier, Damage = damage });
+
+    static void Resource(string id, string name, int sell, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Resource, sell, 0, ToolType.None, null, 0, desc));
+
+    static void Forage(string id, string name, int sell, int energy, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Forage, sell, 0, ToolType.None, null, energy, desc));
+
+    static void Food(string id, string name, int sell, int buy, int energy, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Food, sell, buy, ToolType.None, null, energy, $"{desc} Restores {energy} energy."));
+
+    static void Placeable(string id, string name, int sell, PlaceInfo place, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Placeable, sell, 0, ToolType.None, null, 0, desc) { Place = place });
 
     static void Add(ItemDef def) => Items.Add(def.Id, def);
 }

@@ -149,7 +149,138 @@ public static class SoundBank
             Tone(b, 0, 0.12f, 784, 784, 0.18f, decay: 12);
             Tone(b, 0.1f, 0.25f, 1047, 1047, 0.18f, decay: 8);
         });
+        AddMore(d, Make);
         return d;
+    }
+
+    /// <summary>Sounds for the backpack, building, fishing, fighting, animals and the sky.</summary>
+    static void AddMore(Dictionary<string, float[]> d, Func<float, Action<float[]>, float[]> make)
+    {
+        // Leather flap and buckle.
+        d["open"] = make(0.3f, b =>
+        {
+            Noise(b, 0, 0.12f, 0.45f, 900, 300, attack: 0.01f, decay: 25, seed: 41);
+            Tone(b, 0.07f, 0.08f, 2100, 1900, 0.08f, Wave.Triangle, decay: 40);
+            Tone(b, 0.1f, 0.06f, 2600, 2500, 0.06f, Wave.Triangle, decay: 50);
+        });
+        d["jump"] = make(0.2f, b =>
+        {
+            Noise(b, 0, 0.08f, 0.25f, 1200, 500, decay: 40, seed: 43);
+            Tone(b, 0, 0.14f, 280, 520, 0.08f, Wave.Triangle, decay: 14);
+        });
+        d["land"] = make(0.16f, b =>
+        {
+            Noise(b, 0, 0.1f, 0.5f, 700, 200, decay: 45, seed: 44);
+            Tone(b, 0, 0.08f, 110, 70, 0.3f, decay: 40);
+        });
+        d["plop"] = make(0.35f, b =>
+        {
+            Tone(b, 0, 0.12f, 300, 900, 0.3f, decay: 22);
+            Noise(b, 0.02f, 0.25f, 0.25f, 2500, 900, decay: 12, seed: 45);
+        });
+        d["bite"] = make(0.4f, b =>
+        {
+            for (int i = 0; i < 3; i++) Tone(b, i * 0.08f, 0.07f, 520, 380, 0.22f, Wave.Triangle, decay: 25);
+            Noise(b, 0, 0.2f, 0.2f, 3000, 1500, decay: 15, seed: 46);
+        });
+        d["reel"] = make(0.4f, b =>
+        {
+            for (int i = 0; i < 8; i++) Noise(b, i * 0.045f, 0.02f, 0.35f, 5000, 4000, decay: 120, highpass: true, seed: 47 + i);
+        });
+        d["catch"] = make(1.1f, b =>
+        {
+            Noise(b, 0, 0.3f, 0.35f, 3000, 900, decay: 9, seed: 58);
+            int[] notes = { 69, 73, 76, 81 };
+            for (int i = 0; i < notes.Length; i++) Pluck(b, (int)((0.12f + i * 0.09f) * Rate), Midi(notes[i]), 0.8f, 0.2f);
+            Reverb(b, 0.3f);
+        });
+        d["hit"] = make(0.22f, b =>
+        {
+            Noise(b, 0, 0.12f, 0.7f, 1800, 400, decay: 30, seed: 59);
+            Tone(b, 0, 0.15f, 220, 90, 0.35f, decay: 25);
+        });
+        d["hurt"] = make(0.35f, b =>
+        {
+            Tone(b, 0, 0.3f, 330, 160, 0.25f, Wave.Square, decay: 9);
+            Noise(b, 0, 0.1f, 0.4f, 1500, 500, decay: 30, seed: 60);
+        });
+        d["slime"] = make(0.3f, b =>
+        {
+            Tone(b, 0, 0.25f, 180, 420, 0.25f, decay: 10, vibratoHz: 28, vibratoDepth: 30);
+            Noise(b, 0, 0.15f, 0.2f, 600, 300, decay: 20, seed: 61);
+        });
+        d["slimedie"] = make(0.6f, b =>
+        {
+            Tone(b, 0, 0.5f, 420, 90, 0.3f, decay: 5, vibratoHz: 20, vibratoDepth: 25);
+            Noise(b, 0.05f, 0.4f, 0.35f, 1400, 200, decay: 8, seed: 62);
+            Tone(b, 0.25f, 0.3f, 1200, 1500, 0.08f, Wave.Triangle, decay: 10);
+        });
+        d["dragon"] = make(3.2f, b =>
+        {
+            // A far-off roar rolling down from the peaks.
+            Tone(b, 0, 2.4f, 140, 70, 0.35f, Wave.Saw, attack: 0.5f, decay: 1.1f, vibratoHz: 7, vibratoDepth: 9);
+            Tone(b, 0.05f, 2.2f, 95, 52, 0.3f, Wave.Saw, attack: 0.6f, decay: 1.2f, vibratoHz: 5, vibratoDepth: 6);
+            Noise(b, 0, 2.6f, 0.5f, 500, 140, attack: 0.5f, decay: 1.2f, seed: 63);
+            for (int i = 0; i < b.Length; i++) b[i] = MathF.Tanh(b[i] * 1.6f) * 0.7f;
+            Reverb(b, 0.6f, 0.84f);
+        });
+        d["build"] = make(0.9f, b =>
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Tone(b, i * 0.16f, 0.1f, 190, 110, 0.4f, decay: 30);
+                Noise(b, i * 0.16f, 0.05f, 0.5f, 3500, 1500, decay: 60, seed: 64 + i);
+            }
+            Pluck(b, (int)(0.66f * Rate), Midi(76), 0.5f, 0.15f);
+        });
+        d["craft"] = make(0.55f, b =>
+        {
+            Noise(b, 0, 0.08f, 0.4f, 2500, 900, decay: 40, seed: 70);
+            Tone(b, 0.06f, 0.08f, 1568, 1568, 0.12f, Wave.Triangle, decay: 20);
+            Tone(b, 0.14f, 0.3f, 2093, 2093, 0.12f, Wave.Triangle, decay: 9);
+        });
+        d["place"] = make(0.2f, b =>
+        {
+            Tone(b, 0, 0.12f, 160, 100, 0.4f, decay: 35);
+            Noise(b, 0, 0.06f, 0.4f, 1600, 600, decay: 50, seed: 71);
+        });
+        d["remove"] = make(0.22f, b =>
+        {
+            Tone(b, 0, 0.14f, 120, 200, 0.3f, decay: 30);
+            Noise(b, 0, 0.07f, 0.3f, 1200, 2400, decay: 45, seed: 72);
+        });
+        d["gate"] = make(0.45f, b =>
+        {
+            Tone(b, 0, 0.3f, 300, 420, 0.08f, Wave.Saw, attack: 0.03f, decay: 6, vibratoHz: 35, vibratoDepth: 15);
+            Tone(b, 0.28f, 0.1f, 140, 90, 0.35f, decay: 40);
+        });
+        d["wear"] = make(0.35f, b =>
+        {
+            Noise(b, 0, 0.25f, 0.3f, 1800, 3500, attack: 0.05f, decay: 10, highpass: true, seed: 73);
+            Tone(b, 0.15f, 0.15f, 1319, 1319, 0.1f, Wave.Triangle, decay: 14);
+        });
+        d["cluck"] = make(0.35f, b =>
+        {
+            Tone(b, 0, 0.06f, 900, 700, 0.18f, Wave.Square, decay: 30);
+            Tone(b, 0.12f, 0.1f, 1000, 650, 0.16f, Wave.Square, decay: 20);
+        });
+        d["baa"] = make(0.6f, b => Tone(b, 0, 0.55f, 330, 300, 0.16f, Wave.Saw, attack: 0.04f, decay: 3, vibratoHz: 18, vibratoDepth: 22));
+        d["moo"] = make(1f, b =>
+        {
+            Tone(b, 0, 0.9f, 150, 120, 0.25f, Wave.Saw, attack: 0.12f, decay: 1.8f, vibratoHz: 4, vibratoDepth: 3);
+            Tone(b, 0, 0.9f, 300, 240, 0.08f, Wave.Sine, attack: 0.12f, decay: 2f);
+        });
+        d["horse"] = make(0.7f, b =>
+        {
+            Tone(b, 0, 0.6f, 700, 420, 0.12f, Wave.Saw, attack: 0.02f, decay: 4, vibratoHz: 22, vibratoDepth: 60);
+            Noise(b, 0, 0.3f, 0.2f, 1400, 500, decay: 8, seed: 74);
+        });
+        d["fire"] = make(0.5f, b =>
+        {
+            var r = new Random(75);
+            for (int i = 0; i < 9; i++) Noise(b, (float)r.NextDouble() * 0.4f, 0.03f, 0.3f, 3500, 2000, decay: 90, seed: 76 + i);
+            Noise(b, 0, 0.5f, 0.15f, 300, 300, attack: 0.05f, decay: 3, seed: 90);
+        });
     }
 
     public static float[] RainLoop()

@@ -10,18 +10,20 @@ using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Scenes;
 
-/// <summary>The farm: walking, farming, the shop, menus, and going to bed.</summary>
+/// <summary>
+/// The valley: walking, jumping, farming, fishing, building, the houses, the backpack,
+/// the animals and night creatures, menus, saving, and going to bed.
+/// The work is split over several files: this one runs the modes, the day and the camera.
+/// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Pause, Controls, Settings, SleepConfirm, FadeOut, Summary, FadeIn }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn }
 
-    /// <summary>How far below the top of the view the farmer stands, so the peaks stay in sight.</summary>
-    const float CamOffsetY = 168;
     const float ImpactDelay = 0.13f;
 
     readonly HighmeadowGame _g;
     readonly GameState _s;
-    readonly bool _canSave;
+    readonly string? _worldId;
     readonly MeadowView _view = new();
     readonly Player _player = new();
     readonly Goat _goat = new();
@@ -31,7 +33,10 @@ public sealed partial class PlayScene : IScene
     readonly DialogueBox _dialogue = new();
     readonly SummaryPanel _summary = new();
     readonly SettingsMenu _settings;
+    readonly Backpack _backpack;
+    readonly FishingGame _fishing = new();
     readonly List<GameEvent> _ev = new();
+    readonly List<IActor> _actors = new();
     readonly Random _rng = new();
 
     Mode _mode = Mode.Playing;
@@ -40,57 +45,102 @@ public sealed partial class PlayScene : IScene
     float _fade;          // black over the screen while going to bed and waking up
     float _enterFade = 1; // fade in from the title screen
     bool _passedOut;
-    Point _target;
-    float _impact = -1;   // time until a tool swing lands
-    Point _impactTile;
-    float _useCooldown;
-    Vector2 _eventOrigin;
-    float _smokeTimer, _sparkleTimer, _chirpTimer = 3;
     bool _warnedLate, _warnedVeryLate;
     bool _tipsTouched;
-    bool _useLocked;      // a button still held from closing a menu must be let go before it swings a tool
+    string? _pauseNote;
+
+    // Going through a door: the screen dips to black, the world changes, and it comes back.
+    Action? _doorAction;
+    float _doorT;
 
     Input In => _g.Input;
     Particles Parts => _view.Fx;
     void Sfx(string name) => _g.Audio.Play(name);
     void Sfx(string name, float volume, float jitter = 0) => _g.Audio.Play(name, volume, jitter);
 
-    PlayScene(HighmeadowGame g, GameState s, bool canSave)
+    /// <summary>True when this world is written to disk: a real game, not a test run.</summary>
+    bool CanSave => _worldId != null && !_g.IsDevRun;
+
+    PlayScene(HighmeadowGame g, GameState s, string? worldId, SavedSpot? spot)
     {
         _g = g;
         _s = s;
-        _canSave = canSave;
+        _worldId = worldId;
         _settings = new SettingsMenu(g, inGame: true);
-        _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
+        _backpack = new Backpack(g);
+        _player.Look = s.Look;
+        PlaceFromSpot(spot);
         PlaceGoat();
         _hud.SnapGold(s.Gold);
         _hud.ShowTips = s.Clock.TotalDays == 1;
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
+        SyncAnimals(force: true);
         SnapCamera();
         _view.Ambient.Reset(_cam);
     }
 
     // ───────────────────────── Starting ─────────────────────────
 
-    public static PlayScene NewGame(HighmeadowGame g)
+    /// <summary>Makes a brand new world, saves it right away, and starts it with a welcome letter.</summary>
+    public static PlayScene NewWorld(HighmeadowGame g, string name, int seed, Appearance look)
     {
-        var scene = new PlayScene(g, GameState.NewGame(Environment.TickCount & 0x7FFFFF), canSave: true);
+        var s = GameState.NewGame(seed, name, look);
+        string? id = null;
+        if (!g.IsDevRun)
+        {
+            id = Worlds.NewId(name);
+            try
+            {
+                Worlds.Save(s, id);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.WriteLine("Couldn't save the new world: " + ex.Message);
+            }
+        }
+        var scene = new PlayScene(g, s, id, null);
         scene._dialogue.Show("A letter on the door",
-            "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it.",
-            "The soil next to the cabin is already tilled. Plant your radish seeds there and water them every day.",
-            "Bruno sells seeds at his stall down the path to the east, from 9 am to 6 pm.",
-            "Put crops in the shipping bin by the cabin. They sell overnight, while you sleep.",
+            $"Welcome to {name}! The little cabin under the peaks is yours now, along with the meadow around it.",
+            "The soil next to the cabin is already tilled. Plant your radish seeds there, then hold E or C with the watering can to water every patch that's dry.",
+            "Bruno sells seeds at his stall down the path to the east, from 9 am to 6 pm. Merchants with wagons pass along the road too.",
+            "Press Tab for your backpack: craft torches, furniture and fences, plan new buildings, and change your clothes.",
+            "Fires burn on the mountains at night and the dark gets deep. Keep a torch close: night slimes stay away from the light.",
             "And say hello to Pebble the goat. She loves a scratch behind the ears. Enjoy the mountain air!");
         scene._mode = Mode.Dialogue;
         return scene;
     }
 
-    public static PlayScene Continue(HighmeadowGame g)
+    /// <summary>Loads a saved world from the world list.</summary>
+    public static PlayScene LoadWorld(HighmeadowGame g, string id)
     {
-        var scene = new PlayScene(g, SaveSystem.Load(), canSave: true);
+        var s = Worlds.Load(id, out var spot);
+        var scene = new PlayScene(g, s, id, spot);
         scene.MorningNotice();
         return scene;
+    }
+
+    /// <summary>Where the save left the farmer: indoors or out. Falls back to the cabin door.</summary>
+    void PlaceFromSpot(SavedSpot? spot)
+    {
+        if (spot is { } sp)
+        {
+            if (sp.Location != 0 && _s.Outdoors.BuildingById(sp.Location) is { HasInterior: true } b) _s.Enter(b);
+            else _s.GoOutside();
+            if (sp.X >= 0 && sp.Y >= 0 && !Physics.Collides(_s.World, sp.X, sp.Y))
+            {
+                _player.PlaceAtPixel(new Vector2(sp.X, sp.Y));
+                return;
+            }
+            if (_s.World.IsInterior)
+            {
+                var e = WorldGen.RoomEntry(_s.World);
+                _player.PlaceAt(e.X, e.Y, 1);
+                return;
+            }
+        }
+        _s.GoOutside();
+        _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
     }
 
     /// <summary>A scene set up from the command line, for screenshots and testing. Never saves.</summary>
@@ -107,28 +157,65 @@ public sealed partial class PlayScene : IScene
             if (weather == Weather.Rain) DayCycle.WaterAllSoil(s.World);
         }
         if (d.Demo) PlantDemo(s);
+        if (d.Farm) DevFarm(s);
+        if (d.Merchant) s.Merchant = new MerchantVisit { Name = "Mira the Tailor", LookSeed = 5, Stock = { "wizard_hat", "cloak_shadow", "robe_night", "crystal", "lamp_post", "painting" } };
         if (d.HoldItem is { } item && ItemDb.Exists(item))
         {
             if (s.Inventory.Count(item) == 0) s.Inventory.Add(item, ItemDb.Get(item).IsTool ? 1 : 12);
             s.Inventory.Selected = Array.FindIndex(s.Inventory.Slots, st => st?.Id == item);
         }
 
-        var scene = new PlayScene(g, s, canSave: false) { _enterFade = 0 };
-        if (d.Pos is { } p) scene._player.PlaceAt(p.X, p.Y, d.Facing ?? 0);
+        SavedSpot? spot = null;
+        if (d.Inside && s.Outdoors.FindBuilding(BuildingKind.Cabin) is { } cabin)
+        {
+            var room = s.InteriorOf(cabin);
+            var e = WorldGen.RoomEntry(room);
+            spot = new SavedSpot(cabin.Id, e.X * 16 + 8, (e.Y - 2) * 16 + 10);
+        }
+        var scene = new PlayScene(g, s, null, spot) { _enterFade = 0 };
+        if (d.Pos is { } p && !d.Inside) scene._player.PlaceAt(p.X, p.Y, d.Facing ?? 0);
         else if (d.Facing is { } f) scene._player.Dir = f;
         if (d.Demo) scene._hud.ShowTips = false;
+        scene.SyncAnimals(force: true);
         scene.SnapCamera();
         scene._view.Ambient.Reset(scene._cam);
+        if (d.Dragon) scene._view.Backdrop.SummonDragon(scene._cam.X, HighmeadowGame.ViewW, 0.45f);
+        if (d.Slimes)
+            for (int i = 0; i < 3; i++)
+                scene._slimes.Add(new Slime(scene._player.Pos + new Vector2(-50 + i * 45, 34 + (i % 2) * 14), 4, i));
 
         if (d.Bot) scene._bot = scene.BotScript();
 
+        var near = s.StationsNear(scene._player.Tile.X, scene._player.Tile.Y);
         switch (d.Menu)
         {
-            case "shop": scene.OpenShop(); break;
+            case "shop": scene.OpenShop(null); break;
+            case "merchant": if (scene.SyncMerchant() is { } m) scene.OpenShop(m); break;
             case "pause": scene.OpenPause(); break;
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
+            case "backpack": scene.OpenBackpack(Backpack.Tab.Bag, near); break;
+            case "craft":
+                near.Add(Station.Workbench);
+                near.Add(Station.Furnace);
+                scene.OpenBackpack(Backpack.Tab.Craft, near);
+                break;
+            case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
+            case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;
+            case "chest":
+                var chest = new ItemStack?[Inventory.ChestSize];
+                chest[0] = new ItemStack("wood", 60);
+                chest[1] = new ItemStack("copper_ore", 14);
+                chest[5] = new ItemStack("trout", 3);
+                scene.OpenBackpack(Backpack.Tab.Bag, near, chest);
+                break;
+            case "placing":
+                s.Gold = 5000;
+                s.Inventory.Add("wood", 400);
+                s.Inventory.Add("stone", 200);
+                scene.StartBuilding(BlueprintDb.Get(BuildingKind.Coop));
+                break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
             case "summary":
                 s.Inventory.Add("radish", 10);
@@ -147,37 +234,64 @@ public sealed partial class PlayScene : IScene
     /// <summary>Fills the starter field with crops at every stage, for screenshots.</summary>
     static void PlantDemo(GameState s)
     {
-        var w = s.World;
+        var w = s.Outdoors;
         var crops = CropDb.All.Where(c => c.GrowsIn(s.Clock.Season)).ToList();
-        for (int y = 12; y <= 15; y++)
-            for (int x = 16; x <= 29; x++)
+        var f = WorldGen.FarmRect;
+        for (int y = f.Y + 1; y <= f.Y + 4; y++)
+            for (int x = f.X + 2; x <= f.X + 15; x++)
             {
-                if (w.BuildingAt(x, y) != null) continue;
+                if (w.BuildingAt(x, y) != null || w.GroundAt(x, y) is not (Ground.Grass or Ground.Path or Ground.Tilled)) continue;
                 w.ObjectAt(x, y) = default;
                 w.SetGround(x, y, Ground.Tilled);
                 int i = w.Idx(x, y);
                 w.Watered[i] = (x + y) % 3 != 0;
-                if (y == 15) continue;
-                var def = crops[(y - 12) % crops.Count];
-                int stage = Math.Min(def.Stages, (x - 16) / 2);
+                if (y == f.Y + 4) continue;
+                var def = crops[(y - f.Y - 1) % crops.Count];
+                int stage = Math.Min(def.Stages, (x - f.X - 2) / 2);
                 w.Crops[i] = new Crop(def.Id) { Stage = stage };
             }
     }
 
+    /// <summary>A farm a few seasons in: a coop and a barn with animals, fences and lamps.</summary>
+    static void DevFarm(GameState s)
+    {
+        var w = s.Outdoors;
+        var f = WorldGen.FarmRect;
+        var coop = new Building(BuildingKind.Coop, f.X + 17, f.Y + 1, 3, 2);
+        var barn = new Building(BuildingKind.Barn, f.X + 17, f.Y + 5, 4, 3);
+        foreach (var b in new[] { coop, barn })
+        {
+            for (int y = b.Y; y < b.Y + b.H + 1; y++)
+                for (int x = b.X; x < b.X + b.W; x++)
+                    if (w.InBounds(x, y)) w.ObjectAt(x, y) = default;
+            w.AddBuilding(b);
+        }
+        string[] names = { "Clover", "Pip", "Bramble", "Moss", "Juniper", "Hazel" };
+        int id = 1;
+        foreach (var (kind, home) in new[] { (AnimalKind.Chicken, coop), (AnimalKind.Chicken, coop), (AnimalKind.Sheep, barn), (AnimalKind.Cow, barn), (AnimalKind.Sheep, barn) })
+            s.Animals.Add(new Animal { Id = id, Kind = kind, Name = names[id - 1], Home = home.Id, Days = id == 2 ? 0 : 5 });
+        for (int x = f.X + 15; x < f.X + 23; x++)
+            if (w.IsClear(x, f.Y + 9)) w.ObjectAt(x, f.Y + 9) = WorldObject.Placed(x == f.X + 19 ? "gate" : "fence");
+        if (w.IsClear(f.X + 14, f.Y + 4)) w.ObjectAt(f.X + 14, f.Y + 4) = WorldObject.Placed("lamp_post");
+        if (w.IsClear(f.X + 1, f.Y + 6)) w.ObjectAt(f.X + 1, f.Y + 6) = WorldObject.Placed("campfire");
+        if (w.IsClear(f.X + 6, f.Y + 7)) w.ObjectAt(f.X + 6, f.Y + 7) = WorldObject.Placed("torch");
+    }
+
     void PlaceGoat()
     {
-        var w = _s.World;
+        var w = _s.Outdoors;
         var a = _goat.Area;
+        int cx = a.X + a.W / 2, cy = a.Y + a.H / 2;
         for (int r = 0; r < 12; r++)
             for (int dy = -r; dy <= r; dy++)
                 for (int dx = -r; dx <= r; dx++)
                 {
-                    int x = 22 + dx, y = 25 + dy;
+                    int x = cx + dx, y = cy + dy;
                     if (x < a.X || y < a.Y || x >= a.X + a.W || y >= a.Y + a.H || w.IsSolid(x, y)) continue;
                     _goat.PlaceAt(x, y);
                     return;
                 }
-        _goat.PlaceAt(22, 25);
+        _goat.PlaceAt(cx, cy);
     }
 
     // ───────────────────────── Update ─────────────────────────
@@ -192,11 +306,12 @@ public sealed partial class PlayScene : IScene
         if (worldRuns)
         {
             _view.Update(dt, _s, BaseCam, _player.Pos - new Vector2(0, 12));
-            _goat.Update(dt, _s.World, () => Sfx("bleat", NearPlayer(_goat.Pos, 0.45f)));
+            UpdateLife(dt, hour);
             UpdateAmbientFx(dt, hour);
         }
         _hud.Update(dt, _s);
         UpdateAudio(dt, hour);
+        _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
 
         if (_mode != Mode.Playing) _useLocked = true;
 
@@ -206,11 +321,27 @@ public sealed partial class PlayScene : IScene
                 UpdatePlaying(dt);
                 break;
             case Mode.Dialogue:
-                _player.Update(dt, Vector2.Zero, _s.World, _ => { });
+                Idle(dt);
                 if (!_dialogue.Update(dt, In, n => Sfx(n, 0.6f))) _mode = Mode.Playing;
                 break;
             case Mode.Shop:
+                Idle(dt);
                 if (!_shop.Update(dt, In, _s, _ev, Sfx)) _mode = Mode.Playing;
+                HandleEvents();
+                break;
+            case Mode.Backpack:
+                Idle(dt);
+                if (!_backpack.Update(dt, _s, _ev))
+                {
+                    if (_backpack.ChosenBlueprint is { } bp) StartBuilding(bp);
+                    else _mode = Mode.Playing;
+                }
+                _player.Look = _s.Look;
+                HandleEvents();
+                break;
+            case Mode.Building:
+                Idle(dt);
+                UpdateBuilding(dt);
                 HandleEvents();
                 break;
             case Mode.Pause:
@@ -220,18 +351,31 @@ public sealed partial class PlayScene : IScene
                 if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
                 {
                     Sfx("menu");
-                    OpenPause(2);
+                    OpenPause(3);
                 }
                 break;
             case Mode.Settings:
-                if (!_settings.Update(dt)) OpenPause(1);
+                if (!_settings.Update(dt)) OpenPause(2);
                 break;
             case Mode.SleepConfirm:
+                Idle(dt);
                 int c = _choice.Update(In, Sfx);
                 if (c == 0) StartSleep(passedOut: false);
                 else if (c != -1) _mode = Mode.Playing;
                 break;
+            case Mode.Door:
+                Idle(dt);
+                _s.Clock.Advance(dt);
+                _doorT += dt * 4.5f;
+                if (_doorAction != null && _doorT >= 1)
+                {
+                    _doorAction();
+                    _doorAction = null;
+                }
+                if (_doorT >= 2) _mode = Mode.Playing;
+                break;
             case Mode.FadeOut:
+                Idle(dt);
                 _fade = Math.Min(1, _fade + dt / (_passedOut ? 1.8f : 1.2f));
                 if (_fade >= 1) EndDay();
                 break;
@@ -241,7 +385,7 @@ public sealed partial class PlayScene : IScene
             case Mode.FadeIn:
                 _fade = Math.Max(0, _fade - dt / 1.2f);
                 if (_fade < 0.5f) UpdatePlaying(dt);
-                else _player.Update(dt, Vector2.Zero, _s.World, _ => { });
+                else Idle(dt);
                 if (_fade <= 0 && _mode == Mode.FadeIn) _mode = Mode.Playing;
                 break;
         }
@@ -252,12 +396,24 @@ public sealed partial class PlayScene : IScene
         _shake = Math.Max(0, _shake - dt);
     }
 
+    /// <summary>The farmer stands still (finishing a jump or a swing) while a menu is open.</summary>
+    void Idle(float dt) => _player.Update(dt, Vector2.Zero, false, _s.World, _ => { });
+
     void UpdatePlaying(float dt)
     {
-        var w = _s.World;
+        if (_fishing.Active && (In.PausePressed || In.BackpackPressed))
+        {
+            StopFishing();
+            return;
+        }
         if (In.PausePressed)
         {
             OpenPause();
+            return;
+        }
+        if (In.BackpackPressed && !_player.Busy)
+        {
+            OpenBackpack(Backpack.Tab.Bag, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
             return;
         }
         if (In.Pressed(Keys.H))
@@ -266,7 +422,14 @@ public sealed partial class PlayScene : IScene
             _tipsTouched = true;
         }
 
-        // The clock only runs while you are out on the meadow.
+        if (!AdvanceClock(dt)) return;
+        UpdateActions(dt);
+        HandleEvents();
+    }
+
+    /// <summary>Runs the clock and the late-night warnings. Returns false when the farmer passes out.</summary>
+    bool AdvanceClock(float dt)
+    {
         _s.Clock.Advance(dt);
         int m = _s.Clock.Minutes;
         if (m >= 24 * 60 && !_warnedLate)
@@ -282,286 +445,89 @@ public sealed partial class PlayScene : IScene
         if (_s.Clock.IsPastPassOut)
         {
             StartSleep(passedOut: true);
-            return;
+            return false;
         }
-
-        // Hotbar. Locked mid-swing so the tool can't change under the farmer's hands.
-        bool clickedHud = false;
-        if (!_player.Busy && _impact < 0)
-        {
-            int before = _s.Inventory.Selected;
-            int k = In.SlotKey();
-            if (k >= 0) _s.Inventory.Selected = k;
-            if (In.NextSlot || In.Wheel < 0) _s.Inventory.Selected++;
-            if (In.PrevSlot || In.Wheel > 0) _s.Inventory.Selected--;
-            if (In.LeftPressed && In.MouseInView && Hud.Hotbar.Contains(In.Mouse))
-            {
-                clickedHud = true;
-                int slot = Hud.SlotAt(In.Mouse);
-                if (slot >= 0) _s.Inventory.Selected = slot;
-            }
-            if (_s.Inventory.Selected != before) Sfx("select", 0.5f);
-        }
-
-        _player.Update(dt, In.Move, w, g => Sfx("step", g == Ground.Path ? 0.35f : 0.22f, 0.15f));
-        UpdateTarget();
-
-        // Using the held item.
-        _useCooldown -= dt;
-        if (_useLocked && !In.UseHeld && !In.LeftDown) _useLocked = false;
-        var item = _s.SelectedItem;
-        bool mouseOnHud = In.MouseInView && Hud.Hotbar.Contains(In.Mouse);
-        bool canHold = item != null && (item.IsTool || item.Kind == ItemKind.Seed);
-        bool use = canHold
-            ? In.UseHeld || (In.LeftDown && !mouseOnHud && !clickedHud)
-            : In.UsePressed || (In.LeftPressed && !mouseOnHud);
-        if (use && !_useLocked && item != null && !_player.Busy && _impact < 0 && _useCooldown <= 0)
-        {
-            _player.FaceTile(_target);
-            if (item.IsTool)
-            {
-                _player.StartSwing(item.Id, item.Tool);
-                _impact = ImpactDelay;
-                _impactTile = _target;
-                Sfx("swing", 0.35f, 0.1f);
-            }
-            else
-            {
-                _eventOrigin = _player.Pos;
-                _s.UseSelected(_target.X, _target.Y, _ev);
-                _useCooldown = item.Kind == ItemKind.Seed ? 0.12f : 0.35f;
-            }
-        }
-        if (_impact >= 0)
-        {
-            _impact -= dt;
-            if (_impact < 0) _s.UseSelected(_impactTile.X, _impactTile.Y, _ev);
-        }
-
-        // Interacting.
-        bool interact = In.InteractPressed || (In.RightPressed && In.MouseInView);
-        if (interact && !_player.Busy) Interact();
-
-        HandleEvents();
+        return true;
     }
 
-    void Interact()
+    // ───────────────────────── Doors ─────────────────────────
+
+    void DoorTransition(Action change)
     {
-        if (GoatInReach())
+        _doorAction = change;
+        _doorT = 0;
+        _mode = Mode.Door;
+        StopFishing();
+        Sfx("door", 0.6f);
+    }
+
+    void EnterBuilding(Building b)
+    {
+        if (!b.HasInterior) return;
+        DoorTransition(() =>
         {
-            _player.FaceTile(new Point((int)(_goat.Pos.X / 16), (int)(_goat.Pos.Y / 16)));
-            _goat.Stop();
-            _eventOrigin = _goat.Pos;
-            _s.PetGoat(_ev);
-            return;
-        }
-        _player.FaceTile(_target);
-        switch (_s.Interact(_target.X, _target.Y, _ev))
+            _s.Enter(b);
+            var e = WorldGen.RoomEntry(_s.World);
+            _player.PlaceAt(e.X, e.Y, 1);
+            SnapCamera();
+        });
+    }
+
+    void ExitBuilding()
+    {
+        var b = _s.Inside;
+        DoorTransition(() =>
         {
-            case InteractResult.OpenShop: OpenShop(); break;
-            case InteractResult.AskSleep: AskSleep(); break;
-        }
+            _s.GoOutside();
+            if (b != null) _player.PlaceAt(b.DoorFront.X, b.DoorFront.Y, 0);
+            else _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
+            SnapCamera();
+            _view.Ambient.Reset(_cam);
+        });
     }
 
-    bool GoatInReach() =>
-        Vector2.Distance(_goat.Pos, TileCenter(_target)) < 13 || Vector2.Distance(_goat.Pos, _player.Pos) < 15;
-
-    static Vector2 TileCenter(Point t) => new(t.X * 16 + 8, t.Y * 16 + 8);
-
-    /// <summary>The tile the farmer will work on: the one under the mouse if it's next to them, otherwise the one in front.</summary>
-    void UpdateTarget()
+    /// <summary>Walking into a door goes through it, without pressing anything.</summary>
+    void CheckDoors(Vector2 move)
     {
-        var pt = _player.Tile;
-        _target = _player.Facing;
-        if (!In.MouseInView || In.MouseIdle > 3f || Hud.Hotbar.Contains(In.Mouse)) return;
-        var cam = BaseCam;
-        var mt = new Point((int)MathF.Floor((In.Mouse.X + cam.X) / 16f), (int)MathF.Floor((In.Mouse.Y + cam.Y) / 16f));
-        if (Math.Abs(mt.X - pt.X) <= 1 && Math.Abs(mt.Y - pt.Y) <= 1) _target = mt;
-    }
-
-    void HandleEvents()
-    {
-        if (_ev.Count == 0) return;
-        var pal = Sprites.Pal[(int)_s.Clock.Season];
-        foreach (var e in _ev)
-        {
-            var at = e.X == 0 && e.Y == 0 ? _eventOrigin : new Vector2(e.X * 16 + 8, e.Y * 16 + 10);
-            switch (e.Kind)
-            {
-                case Fx.Till:
-                    Sfx("till", 0.9f, 0.08f);
-                    Parts.Burst(at, Hex(0x7A5234), 8, 30, 40, 2);
-                    break;
-                case Fx.Water:
-                    Sfx("water", 0.7f, 0.1f);
-                    Parts.Splash(at, 8);
-                    break;
-                case Fx.Chop:
-                    Sfx("chop", 1, 0.08f);
-                    Parts.Burst(at - new Vector2(0, 8), Sprites.WoodHi, 5, 40, 50, 2);
-                    _view.Renderer.Shake(_s.World, e.X, e.Y);
-                    break;
-                case Fx.TreeFall:
-                    Sfx("treefall");
-                    var leaf = e.Amount == (int)ObjType.Birch ? pal.Leaf : pal.Pine;
-                    Parts.Leaves(at - new Vector2(0, 26), pal.Snow ? Sprites.Snow : leaf, 20);
-                    Parts.Burst(at, Sprites.WoodLight, 8, 45, 55, 2);
-                    _shake = 0.3f;
-                    break;
-                case Fx.StumpBreak:
-                    Sfx("rockbreak", 0.6f, 0.1f);
-                    Parts.Burst(at, Sprites.Wood, 10, 50, 55, 2);
-                    break;
-                case Fx.Mine:
-                    Sfx("mine", 1, 0.08f);
-                    Parts.Burst(at - new Vector2(0, 4), Sprites.StoneLight, 5, 45, 50, 2);
-                    _view.Renderer.Shake(_s.World, e.X, e.Y);
-                    break;
-                case Fx.RockBreak:
-                    Sfx("rockbreak", 1, 0.08f);
-                    Parts.Burst(at, Sprites.Stone, e.Amount == 1 ? 16 : 9, 55, 60, 2);
-                    if (e.Amount == 1) _shake = 0.2f;
-                    break;
-                case Fx.Cut:
-                    Sfx("cut", 0.8f, 0.12f);
-                    Parts.Burst(at - new Vector2(0, 2), pal.GrassLight, 7, 35, 35, 1);
-                    break;
-                case Fx.Plant:
-                    Sfx("plant", 0.8f, 0.1f);
-                    Parts.Burst(at, Hex(0x7A5234), 3, 15, 20, 1);
-                    break;
-                case Fx.Harvest:
-                    Sfx("harvest");
-                    Pop(e, at);
-                    break;
-                case Fx.Pickup:
-                    Sfx("pickup", 0.8f, 0.1f);
-                    Pop(e, at);
-                    break;
-                case Fx.Refill:
-                    Sfx("refill");
-                    Parts.Splash(at, 10);
-                    if (e.Text != null) _hud.Notice(e.Text, 1.6f);
-                    break;
-                case Fx.Fail:
-                    Sfx("fail", 0.6f);
-                    if (e.Text != null) _hud.Notice(e.Text);
-                    break;
-                case Fx.Message:
-                    if (e.Text != null) _hud.Notice(e.Text);
-                    break;
-                case Fx.Ship:
-                    Sfx("ship");
-                    if (e.Text != null) _hud.Info(e.Text);
-                    Parts.Sparkle(at - new Vector2(0, 8), Gfx.Gold, 4);
-                    break;
-                case Fx.Eat:
-                    Sfx("eat");
-                    if (e.Text != null) _hud.Notice(e.Text, 2.2f);
-                    break;
-                case Fx.Buy:
-                    Sfx("coin");
-                    if (e.ItemId != null) _hud.Pickup(e.ItemId, e.Amount);
-                    break;
-                case Fx.Pet:
-                    Sfx("pet");
-                    Sfx("bleat", 0.6f, 0.05f);
-                    Parts.Hearts(_goat.Pos - new Vector2(0, 16), 3);
-                    if (e.Text != null) _hud.Notice(e.Text, 2.2f);
-                    break;
-            }
-        }
-        _ev.Clear();
-    }
-
-    void Pop(GameEvent e, Vector2 at)
-    {
-        if (e.ItemId == null) return;
-        for (int i = 0; i < Math.Min(e.Amount, 4); i++) Parts.ItemPop(at - new Vector2(0, 6), e.ItemId);
-        _hud.Pickup(e.ItemId, e.Amount);
-    }
-
-    void UpdateAmbientFx(float dt, float hour)
-    {
+        if (_player.Busy || _player.InAir) return;
         var w = _s.World;
-        var cabin = w.FindBuilding(BuildingKind.Cabin);
-        _smokeTimer -= dt;
-        if (cabin != null && _smokeTimer <= 0)
+        var pt = _player.Tile;
+        if (w.IsInterior)
         {
-            _smokeTimer = 0.45f;
-            float top = (cabin.Y + cabin.H) * 16 - 64;
-            bool cosy = hour < 9 || hour > 17 || _s.Clock.Season == Season.Winter || _s.Weather != Weather.Sunny;
-            Parts.Smoke(new Vector2(cabin.X * 16 + 49, top + 5), cosy ? 1f : 0.5f);
+            var entry = WorldGen.RoomEntry(w);
+            if (pt.X == entry.X && pt.Y == entry.Y && move.Y > 0.6f && _player.Pos.Y > pt.Y * 16 + 11) ExitBuilding();
+            return;
         }
-
-        // Ripe crops twinkle so they are easy to spot.
-        _sparkleTimer -= dt;
-        if (_sparkleTimer <= 0)
-        {
-            _sparkleTimer = 0.3f;
-            var cam = BaseCam;
-            int x0 = Math.Max(0, (int)(cam.X / 16)), x1 = Math.Min(w.Width - 1, (int)((cam.X + 480) / 16));
-            int y0 = Math.Max(0, (int)(cam.Y / 16)), y1 = Math.Min(w.Height - 1, (int)((cam.Y + 270) / 16));
-            var ripe = new List<Point>();
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                    if (w.CropAt(x, y) is { IsMature: true }) ripe.Add(new Point(x, y));
-            if (ripe.Count > 0)
-            {
-                var p = ripe[_rng.Next(ripe.Count)];
-                Parts.Sparkle(new Vector2(p.X * 16 + 3 + _rng.Next(10), p.Y * 16 - 6 + _rng.Next(10)), new Color(255, 250, 210));
-            }
-        }
-
-        // Morning birdsong.
-        _chirpTimer -= dt;
-        if (_chirpTimer <= 0)
-        {
-            _chirpTimer = 5 + (float)_rng.NextDouble() * 9;
-            if (hour > 5.8f && hour < 11 && _s.Weather == Weather.Sunny && _s.Clock.Season != Season.Winter)
-                Sfx("chirp", 0.3f, 0.15f);
-        }
-    }
-
-    void UpdateAudio(float dt, float hour)
-    {
-        var season = _s.Clock.Season;
-        bool asleep = _mode is Mode.Summary || _mode == Mode.FadeOut && _fade > 0.9f;
-        var mood = hour >= 6 && hour < 19.5f ? MusicMood.Day : MusicMood.Night;
-        float duck = _mode switch
-        {
-            Mode.FadeOut => 1 - _fade,
-            Mode.Summary => 0,
-            Mode.FadeIn => 1 - _fade,
-            Mode.Pause or Mode.Controls or Mode.Settings => 0.5f,
-            _ => 1,
-        };
-        bool rain = !asleep && _s.Weather == Weather.Rain;
-        bool wind = !asleep && (_s.Weather == Weather.Snow || season == Season.Winter);
-        bool crickets = !asleep && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);
-        _g.Audio.Update(dt, mood, rain, wind, crickets, duck);
-    }
-
-    float NearPlayer(Vector2 at, float volume)
-    {
-        float d = Vector2.Distance(at, _player.Pos);
-        return volume * Math.Clamp(1 - (d - 60) / 200, 0, 1);
+        if (move.Y < -0.6f && w.BuildingAt(pt.X, pt.Y - 1) is { HasInterior: true } b && b.Door == (pt.X, pt.Y - 1)
+            && _player.Pos.Y < pt.Y * 16 + 6)
+            EnterBuilding(b);
     }
 
     // ───────────────────────── Menus and the end of the day ─────────────────────────
 
-    void OpenShop()
+    void OpenShop(MerchantActor? merchant)
     {
-        _shop.Open(_s);
+        _shop.Open(_s, merchant);
         _mode = Mode.Shop;
-        Sfx("door", 0.5f);
+        Sfx(merchant != null ? "horse" : "door", 0.5f);
+    }
+
+    void OpenBackpack(Backpack.Tab tab, ISet<Station> near, ItemStack?[]? chest = null)
+    {
+        StopFishing();
+        _backpack.Open(tab, near, canBuild: true, chest);
+        _mode = Mode.Backpack;
     }
 
     void OpenPause(int selected = 0)
     {
-        _choice.Open("Paused", selected, "Resume", "Settings", "Controls", "Quit to title", "Quit game");
+        _choice.Open("Paused", selected, "Resume", "Save game", "Settings", "Controls", "Save and quit to title", "Save and quit game");
         _mode = Mode.Pause;
-        if (selected == 0) Sfx("menu");
+        if (selected == 0)
+        {
+            Sfx("menu");
+            _pauseNote = null;
+        }
     }
 
     void UpdatePause()
@@ -573,18 +539,40 @@ public sealed partial class PlayScene : IScene
                 _mode = Mode.Playing;
                 break;
             case 1:
+                _pauseNote = SaveNow() ?? "Game saved.";
+                _mode = Mode.Pause;
+                Sfx(_pauseNote == "Game saved." ? "coin" : "fail", 0.6f);
+                break;
+            case 2:
                 _settings.Open();
                 _mode = Mode.Settings;
                 break;
-            case 2:
+            case 3:
                 _mode = Mode.Controls;
                 break;
-            case 3:
+            case 4:
+                SaveNow();
                 _g.SwitchTo(new TitleScene(_g));
                 break;
-            case 4:
+            case 5:
+                SaveNow();
                 _g.Exit();
                 break;
+        }
+    }
+
+    /// <summary>Saves the world where the farmer stands. Returns why it couldn't, or null when it worked.</summary>
+    string? SaveNow()
+    {
+        if (!CanSave) return "This is a test run, so nothing is saved.";
+        try
+        {
+            Worlds.Save(_s, _worldId!, new SavedSpot(_s.Inside?.Id ?? 0, _player.Pos.X, _player.Pos.Y));
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "Couldn't save: " + ex.Message;
         }
     }
 
@@ -601,6 +589,7 @@ public sealed partial class PlayScene : IScene
         _mode = Mode.FadeOut;
         _fade = 0;
         _impact = -1;
+        StopFishing();
         Sfx(passedOut ? "fail" : "door", 0.6f);
         if (!passedOut) Sfx("sleep");
     }
@@ -608,27 +597,49 @@ public sealed partial class PlayScene : IScene
     void EndDay()
     {
         var report = DayCycle.EndDay(_s, _passedOut);
+        WakeUp();
         string? note = null;
-        if (_canSave)
-        {
-            try
-            {
-                SaveSystem.Save(_s);
-                note = "Game saved.";
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                note = "Couldn't save: " + ex.Message;
-            }
-        }
+        if (CanSave) note = SaveNow() ?? "Game saved.";
         _summary.Show(report, note);
         _mode = Mode.Summary;
     }
 
+    /// <summary>
+    /// The farmer wakes beside the bed they slept in. After passing out somewhere, they wake in the cabin:
+    /// a neighbour must have carried them home.
+    /// </summary>
+    void WakeUp()
+    {
+        _slimes.Clear();
+        var home = !_passedOut && _s.Inside != null ? _s.Inside : _s.Outdoors.FindBuilding(BuildingKind.Cabin);
+        if (home == null)
+        {
+            _s.GoOutside();
+            _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
+            return;
+        }
+        _s.Enter(home);
+        var room = _s.World;
+        var spot = WorldGen.RoomEntry(room);
+        for (int y = 0; y < room.Height; y++)
+            for (int x = 0; x < room.Width; x++)
+            {
+                if (room.ObjectAt(x, y) is not { Type: ObjType.Placed, Item: "bed" }) continue;
+                foreach (var (dx, dy) in new[] { (1, 0), (0, 1), (-1, 0), (1, 1) })
+                    if (room.CanStand(x + dx, y + dy, 0) && room.IsClear(x + dx, y + dy))
+                    {
+                        spot = (x + dx, y + dy);
+                        goto found;
+                    }
+            }
+        found:
+        _player.PlaceAt(spot.X, spot.Y, 0);
+    }
+
     void StartMorning()
     {
-        _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
         PlaceGoat();
+        SyncAnimals(force: true);
         SnapCamera();
         _view.Ambient.Reset(_cam);
         _warnedLate = _warnedVeryLate = false;
@@ -647,17 +658,64 @@ public sealed partial class PlayScene : IScene
             Weather.Snow => "Snow fell overnight. The peaks are glowing.",
             _ => null,
         };
+        if (_s.Merchant != null) text = $"{_s.Merchant.Name}'s wagon is coming down the valley road today.";
         if (_s.Clock.Day == 1) text = $"The first day of {_s.Clock.Season}! Bruno has new seeds.";
         if (text != null) _hud.Notice(text, 4);
     }
 
     // ───────────────────────── Camera ─────────────────────────
 
+    /// <summary>
+    /// Outdoors the camera keeps the mountains in sight: it only lets the horizon slide out of
+    /// view when the farmer walks too far down the valley for both to fit. Rooms sit in the middle.
+    /// </summary>
+    /// <summary>
+    /// How many times bigger a room is drawn, so a small cabin fills a big screen instead of
+    /// floating in the dark. The valley outside is always 1.
+    /// </summary>
+    int RoomZoom
+    {
+        get
+        {
+            var w = _s.World;
+            if (!w.IsInterior) return 1;
+            int zx = HighmeadowGame.ViewW / (w.Width * World.Tile + 48);
+            int zy = HighmeadowGame.ViewH / (w.Height * World.Tile + 64);
+            return Math.Max(1, Math.Min(zx, zy));
+        }
+    }
+
+    /// <summary>The size of the world view in world pixels: the screen, or less when a room is zoomed in.</summary>
+    (int W, int H) WorldView
+    {
+        get
+        {
+            int z = RoomZoom;
+            return ((HighmeadowGame.ViewW + z - 1) / z, (HighmeadowGame.ViewH + z - 1) / z);
+        }
+    }
+
     Vector2 CamTarget()
     {
         var w = _s.World;
-        float x = Math.Clamp(_player.Pos.X - HighmeadowGame.ViewW / 2f, 0, w.Width * World.Tile - HighmeadowGame.ViewW);
-        float y = Math.Clamp(_player.Pos.Y - CamOffsetY, 0, w.Height * World.Tile - HighmeadowGame.ViewH);
+        var (vw, vh) = WorldView;
+        float worldW = w.Width * World.Tile, worldH = w.Height * World.Tile;
+        var focus = _mode == Mode.Building ? GhostCenter : _player.Pos;
+
+        if (w.IsInterior)
+        {
+            float rx = worldW <= vw ? (worldW - vw) / 2 : Math.Clamp(focus.X - vw / 2f, 0, worldW - vw);
+            float ry = worldH <= vh ? (worldH - vh) / 2 - 8 : Math.Clamp(focus.Y - vh / 2f, 0, worldH - vh);
+            return new Vector2(MathF.Round(rx), MathF.Round(ry));
+        }
+
+        float x = Math.Clamp(focus.X - vw / 2f, 0, Math.Max(0, worldW - vw));
+        float horizon = w.Horizon * World.Tile;
+        float y = focus.Y - vh * 0.55f;
+        y = Math.Min(y, horizon - Math.Max(140, vh * 0.36f)); // keep the peaks in sight
+        y = Math.Max(y, focus.Y - (vh - 44));                // but never lose the farmer
+        y = Math.Min(y, worldH - vh);                         // nothing below the valley floor
+        y = Math.Max(y, horizon - vh * 0.62f);                // and not too much empty sky
         return new Vector2(x, y);
     }
 
@@ -684,15 +742,37 @@ public sealed partial class PlayScene : IScene
     public void Draw(SpriteBatch sb)
     {
         float t = _g.Time;
+        int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
         if (_mode != Mode.Summary)
         {
             var cam = DrawCam;
-            _view.Draw(sb, _s, cam, t, _player, _goat, _s.StallOpen,
-                _mode == Mode.Playing ? b => DrawTarget(b, cam, t) : null);
+            CollectActors();
+            int zoom = RoomZoom;
+            if (zoom > 1)
+            {
+                // Rooms are drawn small, then scaled up into the view.
+                var gd = sb.GraphicsDevice;
+                var (rw, rh) = WorldView;
+                if (_roomTarget == null || _roomTarget.Width != rw || _roomTarget.Height != rh)
+                {
+                    _roomTarget?.Dispose();
+                    _roomTarget = new RenderTarget2D(gd, rw, rh, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+                }
+                gd.SetRenderTarget(_roomTarget);
+                gd.Clear(new Color(16, 11, 12));
+                DrawWorld(sb, cam, t);
+                gd.SetRenderTarget(_g.ViewTarget);
+                sb.Begin(samplerState: SamplerState.PointClamp);
+                sb.Draw(_roomTarget, new Rectangle(0, 0, rw * zoom, rh * zoom), Color.White);
+                sb.End();
+            }
+            else DrawWorld(sb, cam, t);
         }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
-        if (_mode != Mode.Summary) _hud.Draw(sb, _s, t);
+        if (_mode is not (Mode.Summary or Mode.Backpack)) _hud.Draw(sb, _s, t);
+        if (_fishing.State == FishingGame.Stage.Reeling)
+            _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
         switch (_mode)
         {
             case Mode.Dialogue:
@@ -701,9 +781,16 @@ public sealed partial class PlayScene : IScene
             case Mode.Shop:
                 _shop.Draw(sb, _s, t);
                 break;
+            case Mode.Backpack:
+                _backpack.Draw(sb, _s, t);
+                break;
+            case Mode.Building:
+                DrawBuildingBanner(sb, t);
+                break;
             case Mode.Pause:
                 _choice.Draw(sb, t, 0.5f);
-                Gfx.Font.DrawCentered(sb, "Your farm is saved each night when you sleep.", new Vector2(240, 214), Hex(0xFFF3D6));
+                string note = _pauseNote ?? (CanSave ? "Your world saves each night, and whenever you save here." : "Test run: nothing is saved.");
+                Gfx.Font.DrawOutlined(sb, note, new Vector2(vw / 2 - Gfx.Font.Measure(note) / 2, vh / 2 + 72), Hex(0xFFF3D6), Hex(0x2A1E22));
                 break;
             case Mode.Controls:
                 ControlsPanel.Draw(sb);
@@ -715,23 +802,23 @@ public sealed partial class PlayScene : IScene
                 _choice.Draw(sb, t, 0.25f);
                 break;
         }
-        float fade = Math.Max(_fade, _enterFade);
-        if (fade > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), Color.Black * fade);
+        float door = _mode == Mode.Door ? (_doorT < 1 ? _doorT : 2 - _doorT) : 0;
+        float fade = Math.Max(Math.Max(_fade, _enterFade), door);
+        if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
         if (_mode == Mode.Summary) _summary.Draw(sb, t);
         sb.End();
     }
 
-    void DrawTarget(SpriteBatch sb, Vector2 cam, float t)
+    RenderTarget2D? _roomTarget;
+
+    void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
+        _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
+            b => DrawOverlay(b, cam, t), (lights, dark) => AddSceneLights(lights, cam, dark, t));
+
+    void DrawOverlay(SpriteBatch sb, Vector2 cam, float t)
     {
-        var tile = new Vector2(_target.X * 16 - cam.X, _target.Y * 16 - cam.Y);
-        bool canInteract = _s.CanInteract(_target.X, _target.Y);
-        bool goat = GoatInReach();
-        var item = _s.SelectedItem;
-        if (item != null && (item.IsTool || item.Kind == ItemKind.Seed || In.MouseIdle < 3))
-            Hud.DrawCursor(sb, tile, t, canInteract ? Gfx.Gold : Color.White);
-        if (goat)
-            Hud.DrawPrompt(sb, new Vector2(_goat.Pos.X - cam.X, _goat.Pos.Y - cam.Y - 16), t);
-        else if (canInteract)
-            Hud.DrawPrompt(sb, new Vector2(tile.X + 8, tile.Y - 6), t);
+        if (_fishing.Active) _fishing.DrawWorld(sb, cam, _player.RodTip, t);
+        if (_mode == Mode.Building) DrawGhost(sb, cam, t);
+        else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
     }
 }

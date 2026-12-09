@@ -1,3 +1,4 @@
+using Highmeadow.Core;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -7,27 +8,41 @@ namespace Highmeadow.Art;
 
 public static partial class Sprites
 {
-    /// <summary>How fast each mountain layer moves with the camera (far to near).</summary>
-    public static readonly float[] LayerParallax = { 0.2f, 0.4f, 0.65f, 0.85f };
-    public static readonly int[] LayerWidth = { 760, 920, 1080, 1240 };
-    public static readonly int[] LayerHeight = { 140, 112, 74, 38 };
+    /// <summary>How fast each mountain layer slides sideways with the camera (far to near).</summary>
+    public static readonly float[] LayerParallax = { 0.1f, 0.2f, 0.35f, 0.55f };
 
-    public static Texture2D[][] Mountains = null!; // [season][layer]
+    /// <summary>The widest view the game allows, in game pixels.</summary>
+    const int MaxViewWidth = 1400;
+
+    /// <summary>Each layer is wide enough to cover the view from one end of the valley to the other.</summary>
+    public static readonly int[] LayerWidth = LayerParallax
+        .Select(f => MaxViewWidth + (int)MathF.Ceiling(WorldGen.Width * World.Tile * f) + 8).ToArray();
+    public static readonly int[] LayerHeight = { 250, 190, 110, 52 };
+
+    static readonly Texture2D?[][] MountainCache = { new Texture2D?[4], new Texture2D?[4], new Texture2D?[4], new Texture2D?[4] };
+
+    /// <summary>The four mountain layers for a season, painted the first time they are needed.</summary>
+    public static Texture2D Mountain(int season, int layer)
+    {
+        var t = MountainCache[season][layer];
+        if (t != null) return t;
+        var c = layer switch { 0 or 1 => MakePeaks(season, layer), 2 => MakeHills(season), _ => MakeTreeline(season) };
+        t = c.ToTexture(_gd);
+        MountainCache[season][layer] = t;
+        return t;
+    }
+
     public static Texture2D[] Clouds = null!;
     public static Texture2D Sun = null!, Moon = null!;
     public static Texture2D Bird = null!; // 2 frames of 5x3
+    public static Texture2D Dragon = null!; // 4 frames of 64x32, facing right
+    public static Texture2D Fog = null!;    // tiles sideways
+
+    public const int DragonW = 64, DragonH = 32;
 
     static void BuildSky()
     {
-        Mountains = new Texture2D[4][];
-        for (int s = 0; s < 4; s++)
-        {
-            Mountains[s] = new Texture2D[4];
-            Mountains[s][0] = Bake(MakePeaks(s, 0), $"mtn{s}0");
-            Mountains[s][1] = Bake(MakePeaks(s, 1), $"mtn{s}1");
-            Mountains[s][2] = Bake(MakeHills(s), $"mtn{s}2");
-            Mountains[s][3] = Bake(MakeTreeline(s), $"mtn{s}3");
-        }
+        foreach (var seasonLayers in MountainCache) Array.Clear(seasonLayers);
 
         Clouds = new[] { Bake(MakeCloud(56, 20, 1), "cloud0"), Bake(MakeCloud(72, 24, 2), "cloud1"), Bake(MakeCloud(40, 16, 3), "cloud2") };
 
@@ -49,6 +64,11 @@ public static partial class Sprites
         bird.Ascii(new[] { "#...#", ".#.#.", "..#.." }, bp, 0, 0);
         bird.Ascii(new[] { ".....", "##.##", "..#.." }, bp, 5, 0);
         Bird = Bake(bird, "bird");
+
+        var dragon = new Canvas(DragonW * 4, DragonH);
+        for (int f = 0; f < 4; f++) dragon.Blit(MakeDragon(f), f * DragonW, 0);
+        Dragon = Bake(dragon, "dragon");
+        Fog = Bake(MakeFog(), "fog");
     }
 
     static Canvas MakePeaks(int s, int layer)
@@ -69,8 +89,8 @@ public static partial class Sprites
         float snowDepth = (s, layer) switch
         {
             (3, _) => 999,
-            (0, 0) => 52, (1, 0) => 36, (2, 0) => 44,
-            (0, 1) => 26, (1, 1) => 12, _ => 20,
+            (0, 0) => 92, (1, 0) => 62, (2, 0) => 78,
+            (0, 1) => 46, (1, 1) => 22, _ => 34,
         };
 
         // Peaks as overlapping triangles.
@@ -78,11 +98,11 @@ public static partial class Sprites
         float px = -30;
         while (px < w + 40)
         {
-            float ph = layer == 0 ? 82 + (float)rng.NextDouble() * 50 : 52 + (float)rng.NextDouble() * 50;
+            float ph = layer == 0 ? 150 + (float)rng.NextDouble() * 92 : 96 + (float)rng.NextDouble() * 86;
             if (rng.NextDouble() < 0.25) ph *= 0.75f;
             peaks.Add((px, ph, 0.75f + (float)rng.NextDouble() * 0.55f, 0.75f + (float)rng.NextDouble() * 0.55f,
                 ((float)rng.NextDouble() - 0.5f) * 0.6f));
-            px += (layer == 0 ? 70 : 55) + (float)rng.NextDouble() * (layer == 0 ? 80 : 60);
+            px += (layer == 0 ? 110 : 85) + (float)rng.NextDouble() * (layer == 0 ? 120 : 90);
         }
 
         // Each peak gets a depth; where peaks overlap, the front one wins, so the seams between
@@ -98,7 +118,7 @@ public static partial class Sprites
         var owner = new int[w * h];
         for (int x = 0; x < w; x++)
         {
-            float jag = (Noise.Smooth(x * 0.18f, 0, 50 + layer) - 0.5f) * 4f;
+            float jag = (Noise.Smooth(x * 0.18f, 0, 50 + layer) - 0.5f) * 6f + (Noise.Smooth(x * 0.05f, 0, 55 + layer) - 0.5f) * 10f;
             for (int y = 0; y < h; y++)
             {
                 float alt = h - y;
@@ -122,20 +142,41 @@ public static partial class Sprites
                 float ridgeX = p.X + (y - peakTop) * p.Wander;
                 bool isLit = x < ridgeX;
                 float alt = h - y;
-                float snowLine = p.H - snowDepth + (Noise.Smooth(x * 0.12f, y * 0.04f, 60 + layer) - 0.5f) * 18f;
+                float snowLine = p.H - snowDepth + (Noise.Smooth(x * 0.12f, y * 0.04f, 60 + layer) - 0.5f) * 28f;
                 bool snow = alt > snowLine || s == 3;
                 Color col = snow ? (isLit ? snowLit : snowShade) : (isLit ? lit : shade);
                 if (!snow && Noise.Hash(x / 2, y, 80 + layer) < 0.05f) col = isLit ? lit.Mul(0.93f) : shade.Mul(0.92f);
-                if (s == 3 && alt < p.H - 34 && Noise.Smooth(x * 0.09f, y * 0.11f, 90 + layer) > 0.66f) col = isLit ? lit : shade;
+                if (s == 3 && alt < p.H - 56 && Noise.Smooth(x * 0.09f, y * 0.11f, 90 + layer) > 0.66f) col = isLit ? lit : shade;
 
                 // Light rim where this peak's edge stands in front of something else.
                 int above = y > 0 ? owner[(y - 1) * w + x] : -1;
                 if (above != o) col = above < 0 ? col.Mul(1.05f) : (isLit ? snowLit : col.Mul(1.12f));
 
-                float hz = MathHelper.Clamp((y - (h - 40f)) / 40f, 0, 1) * (layer == 0 ? 0.45f : 0.3f);
+                float hz = MathHelper.Clamp((y - (h - 70f)) / 70f, 0, 1) * (layer == 0 ? 0.45f : 0.3f);
                 c.Set(x, y, Color.Lerp(col, haze, hz));
             }
         return c;
+    }
+
+    /// <summary>Height of the forested hills (layer 2) above the bottom of their image.</summary>
+    public static float HillRidge(float x) =>
+        70 + MathF.Sin(x * 0.009f + 1.3f) * 20 + MathF.Sin(x * 0.027f) * 9 + MathF.Sin(x * 0.07f + 2) * 3;
+
+    /// <summary>Where shepherds and hunters light their fires on the hills at night (layer 2 image coordinates).</summary>
+    public static readonly Vector2[] HillFires = MakeHillFires();
+
+    static Vector2[] MakeHillFires()
+    {
+        var rng = new Random(606);
+        var list = new List<Vector2>();
+        int w = LayerWidth[2], h = LayerHeight[2];
+        for (float x = 60 + (float)rng.NextDouble() * 80; x < w - 60; x += 130 + (float)rng.NextDouble() * 170)
+        {
+            float top = h - HillRidge(x);
+            float y = top + 10 + (float)rng.NextDouble() * 34;
+            list.Add(new Vector2(MathF.Round(x), MathF.Round(Math.Min(y, h - 14))));
+        }
+        return list.ToArray();
     }
 
     static Canvas MakeHills(int s)
@@ -151,8 +192,7 @@ public static partial class Sprites
         }
 
         var ridge = new float[w];
-        for (int x = 0; x < w; x++)
-            ridge[x] = 38 + MathF.Sin(x * 0.012f + 1.3f) * 10 + MathF.Sin(x * 0.031f) * 6 + MathF.Sin(x * 0.07f + 2) * 3;
+        for (int x = 0; x < w; x++) ridge[x] = HillRidge(x);
 
         for (int x = 0; x < w; x++)
         {
@@ -207,7 +247,7 @@ public static partial class Sprites
         var rng = new Random(91);
         for (int x = -4; x < w + 4; x += 3 + rng.Next(3))
         {
-            int th = 12 + rng.Next(15);
+            int th = 16 + rng.Next(22);
             int baseY = h - 6 + rng.Next(3);
             bool round = s == 2 && rng.NextDouble() < 0.3;
             if (round)
@@ -237,6 +277,63 @@ public static partial class Sprites
                 c.Set(x, baseY - th, Snow);
             }
         }
+        return c;
+    }
+
+    /// <summary>A dragon far away, as a dark shape against the sky. Frames: wings up, level, down, level.</summary>
+    static Canvas MakeDragon(int frame)
+    {
+        var c = new Canvas(DragonW, DragonH);
+        Color body = Hex(0x2A2433), light = Hex(0x3E3550), wing = Hex(0x352C45), bone = Hex(0x1A1622);
+        // Tail: a long curve ending in a spade.
+        for (int x = 2; x < 24; x++)
+        {
+            float t = (x - 2) / 22f;
+            int y = (int)MathF.Round(19 - t * 3 + MathF.Sin(t * 3.4f) * 2.5f);
+            c.Set(x, y, body);
+            if (t > 0.4f) c.Set(x, y - 1, body);
+        }
+        c.Poly(body, new Vector2(0, 17), new Vector2(4, 15), new Vector2(5, 20), new Vector2(1, 21));
+        // Body and neck.
+        c.Ellipse(30, 16, 10, 3.6f, body);
+        c.HLine(22, 36, 14, light);
+        c.Line(38, 14, 47, 10, body, 3);
+        // Head with a horn and a jaw.
+        c.Poly(body, new Vector2(46, 8), new Vector2(54, 9), new Vector2(57, 11), new Vector2(52, 12), new Vector2(46, 12));
+        c.Line(47, 8, 44, 5, bone);
+        c.Set(52, 10, Hex(0xE8A040));
+        // Legs tucked under.
+        c.Line(26, 19, 24, 22, body);
+        c.Line(34, 19, 33, 22, body);
+        // Wings: shoulder near x 30, y 14.
+        var shoulder = new Vector2(30, 14);
+        Vector2[] tips = frame switch
+        {
+            0 => new[] { new Vector2(18, 0), new Vector2(26, 1), new Vector2(36, 2) },
+            2 => new[] { new Vector2(16, 30), new Vector2(26, 31), new Vector2(36, 28) },
+            _ => new[] { new Vector2(10, 11), new Vector2(18, 8), new Vector2(40, 9) },
+        };
+        var back = frame switch { 0 => new Vector2(22, 13), 2 => new Vector2(22, 17), _ => new Vector2(22, 14) };
+        c.Poly(wing, shoulder, tips[2], tips[1], tips[0], back);
+        foreach (var t in tips) c.Line((int)shoulder.X, (int)shoulder.Y, (int)t.X, (int)t.Y, bone);
+        return c;
+    }
+
+    /// <summary>Soft white blotches that tile sideways, for night mist.</summary>
+    static Canvas MakeFog()
+    {
+        const int w = 256, h = 64;
+        var c = new Canvas(w, h);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float a = x / (float)w * MathHelper.TwoPi;
+                float n = MathF.Sin(a * 2 + y * 0.09f) * 0.35f + MathF.Sin(a * 5 + 1.3f + y * 0.05f) * 0.25f
+                          + MathF.Sin(a * 9 + 2.1f - y * 0.11f) * 0.15f + MathF.Sin(a * 3 - 0.7f) * 0.25f;
+                float edge = MathF.Sin(y / (float)(h - 1) * MathF.PI);
+                float v = MathHelper.Clamp((n + 0.45f) * 0.9f, 0, 1) * edge;
+                c.Set(x, y, new Color(1f, 1f, 1f, v));
+            }
         return c;
     }
 

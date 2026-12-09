@@ -3,19 +3,29 @@ using Highmeadow.Core;
 
 namespace Highmeadow;
 
-/// <summary>Options from the Settings menu, kept next to the save file.</summary>
+/// <summary>Options from the Settings menu, kept next to the saves.</summary>
 public sealed class Settings
 {
     public const int MaxLevel = 10;
+    const int CurrentVersion = 2;
+
+    /// <summary>Bumped when a new version changes what the defaults should be.</summary>
+    public int Version { get; set; } = CurrentVersion;
 
     public int MusicLevel { get; set; } = 7;
     public int SoundLevel { get; set; } = 8;
-    public bool Fullscreen { get; set; }
+    public bool Fullscreen { get; set; } = true;
+
+    /// <summary>How big each game pixel is on screen. 0 picks a size to suit the screen.</summary>
+    public int Zoom { get; set; }
+
+    /// <summary>Whether night slimes come out after dark.</summary>
+    public bool NightCreatures { get; set; } = true;
 
     public float MusicVolume => MusicLevel / (float)MaxLevel * 0.8f;
     public float SoundVolume => SoundLevel / (float)MaxLevel;
 
-    static string FilePath => Path.Combine(Path.GetDirectoryName(SaveSystem.DefaultPath)!, "settings.json");
+    static string FilePath => Path.Combine(SaveSystem.AppDir, "settings.json");
 
     public static Settings Load()
     {
@@ -28,6 +38,14 @@ public sealed class Settings
                 {
                     s.MusicLevel = Math.Clamp(s.MusicLevel, 0, MaxLevel);
                     s.SoundLevel = Math.Clamp(s.SoundLevel, 0, MaxLevel);
+                    s.Zoom = Math.Clamp(s.Zoom, 0, 12);
+                    if (s.Version < 2)
+                    {
+                        // Older versions opened in a small window; the game now fills the screen.
+                        s.Fullscreen = true;
+                        s.NightCreatures = true;
+                    }
+                    s.Version = CurrentVersion;
                     return s;
                 }
             }

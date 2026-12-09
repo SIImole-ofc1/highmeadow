@@ -131,6 +131,60 @@ public class FarmingTests
     }
 
     [Fact]
+    public void Soil_is_watered_once_and_plain_ground_takes_no_water()
+    {
+        var s = NewState();
+        var p = WorldGen.PreTilled;
+        Select(s, "watering_can");
+        s.Water = 10;
+        float energy = s.Energy;
+        var ev = new List<GameEvent>();
+
+        s.UseSelected(p.X, p.Y, ev);
+        Assert.Equal(9, s.Water);
+
+        // Again on the same soil: already watered, so nothing is poured.
+        ev.Clear();
+        s.UseSelected(p.X, p.Y, ev);
+        Assert.Equal(9, s.Water);
+        Assert.Empty(ev);
+
+        // On grass: nothing happens either.
+        var (gx, gy) = FindClearGrass(s);
+        s.UseSelected(gx, gy, ev);
+        Assert.Equal(9, s.Water);
+        Assert.False(s.World.IsWatered(gx, gy));
+        Assert.Equal(energy - 1, s.Energy);
+    }
+
+    [Fact]
+    public void Holding_the_can_moves_on_to_the_next_dry_soil_in_reach()
+    {
+        var s = NewState();
+        var p = WorldGen.PreTilled;
+        var w = s.World;
+        int fx = p.X + 2, fy = p.Y + p.H; // standing just below the soil
+
+        // The target itself comes first while it is dry.
+        Assert.Equal((p.X, p.Y), s.NextDrySoil(fx, fy, p.X, p.Y));
+
+        // Plant one patch: soil with a crop is watered before bare soil.
+        w.Crops[w.Idx(p.X + 4, p.Y)] = new Crop("radish");
+        w.Watered[w.Idx(p.X, p.Y)] = true;
+        Assert.Equal((p.X + 4, p.Y), s.NextDrySoil(fx, fy, p.X, p.Y));
+
+        // When everything in reach is watered there is nothing left to do.
+        for (int y = p.Y; y < p.Y + p.H; y++)
+            for (int x = p.X; x < p.X + p.W; x++)
+                w.Watered[w.Idx(x, y)] = true;
+        Assert.Null(s.NextDrySoil(fx, fy, p.X, p.Y));
+
+        // Soil further than the reach is left alone.
+        w.Watered[w.Idx(p.X, p.Y)] = false;
+        Assert.Null(s.NextDrySoil(p.X + 10, p.Y, p.X + 10, p.Y));
+    }
+
+    [Fact]
     public void Well_refills_the_watering_can()
     {
         var s = NewState();

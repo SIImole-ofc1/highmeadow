@@ -16,6 +16,10 @@ static class Ui
     public static void Dim(SpriteBatch sb, float a) =>
         sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), new Color(16, 12, 20) * a);
 
+    /// <summary>A box of this size in the middle of the screen.</summary>
+    public static Rectangle Center(int w, int h) =>
+        new(HighmeadowGame.ViewW / 2 - w / 2, HighmeadowGame.ViewH / 2 - h / 2, w, h);
+
     public static void Rule(SpriteBatch sb, int x, int y, int w) =>
         sb.Fill(new Rectangle(x, y, w, 1), Gfx.ParchmentDark);
 
@@ -25,29 +29,46 @@ static class Ui
         int w = 0;
         foreach (var (k, l) in hints) w += Gfx.KeyCapWidth(k) + 3 + Font.Measure(l) + 8;
         int x = right - w + 8;
+        // A dark plate behind the hints, so they read over grass, snow or sky alike.
+        var plate = new Rectangle(x - 4, y - 2, w - 4, 14);
+        sb.Fill(new Rectangle(plate.X + 1, plate.Y, plate.Width - 2, plate.Height), Hex(0x2A1E22) * 0.78f);
+        sb.Fill(new Rectangle(plate.X, plate.Y + 1, plate.Width, plate.Height - 2), Hex(0x2A1E22) * 0.78f);
         foreach (var (k, l) in hints)
         {
             sb.KeyCap(new Vector2(x, y), k);
             x += Gfx.KeyCapWidth(k) + 3;
-            Font.Draw(sb, l, new Vector2(x, y + 2), Gfx.TextMid);
+            Font.Draw(sb, l, new Vector2(x, y + 2), Hex(0xFFF3D6));
             x += Font.Measure(l) + 8;
         }
     }
 }
 
-/// <summary>Bruno's seed stall.</summary>
+/// <summary>Bruno's seed stall, or a travelling merchant's wagon.</summary>
 public sealed class ShopMenu
 {
-    static readonly Rectangle Box = new(66, 26, 300, 212);
-    const int RowH = 19, RowTop = 100;
+    static Rectangle Box => Ui.Center(300, 246);
+    const int RowH = 19, Rows = 6;
+    static int RowTop => Box.Y + 74;
 
-    int _sel;
+    int _sel, _scroll;
     float _blink;
     string _greeting = "";
+    MerchantActor? _merchant;
+    Appearance? _merchantLook;
 
-    public void Open(GameState s)
+    IReadOnlyList<ItemDef> Stock(GameState s) => _merchant != null ? s.MerchantStock() : s.ShopStock();
+
+    public void Open(GameState s, MerchantActor? merchant = null)
     {
         _sel = 0;
+        _scroll = 0;
+        _merchant = merchant;
+        _merchantLook = merchant != null && s.Merchant != null ? Appearance.Random(new Random(s.Merchant.LookSeed)) : null;
+        if (merchant != null)
+        {
+            _greeting = "Wares from over the passes! Fine clothes, curios and seeds for the coming season. Have a look.";
+            return;
+        }
         _greeting = s.Weather switch
         {
             Weather.Rain => "Rain's good for the seeds and bad for my hat. What can I get you?",
@@ -64,11 +85,21 @@ public sealed class ShopMenu
 
     static Rectangle RowRect(int i) => new(Box.X + 8, RowTop + i * RowH, Box.Width - 16, RowH - 1);
 
+    int Price(ItemDef def) => GameState.PriceOf(def, _merchant != null);
+
+    void KeepInView()
+    {
+        if (_sel < _scroll) _scroll = _sel;
+        if (_sel >= _scroll + Rows) _scroll = _sel - Rows + 1;
+    }
+
     /// <summary>Returns false when the shop closes.</summary>
     public bool Update(float dt, Input input, GameState s, List<GameEvent> ev, Action<string> sound)
     {
         _blink += dt;
-        var stock = s.ShopStock();
+        var stock = Stock(s);
+        if (stock.Count == 0) return false;
+        _sel = Math.Clamp(_sel, 0, stock.Count - 1);
         if (input.Cancel || input.RightPressed || input.InteractPressed && !input.Pressed(Microsoft.Xna.Framework.Input.Keys.Enter))
         {
             sound("menu");
@@ -76,13 +107,16 @@ public sealed class ShopMenu
         }
         if (input.MenuUp) { _sel = (_sel + stock.Count - 1) % stock.Count; sound("select"); }
         if (input.MenuDown) { _sel = (_sel + 1) % stock.Count; sound("select"); }
+        if (input.Wheel != 0) _scroll = Math.Clamp(_scroll - input.Wheel, 0, Math.Max(0, stock.Count - Rows));
+        KeepInViewUnlessScrolled(input);
 
         bool buy = input.Confirm;
         if (input.MouseIdle < 0.1f || input.LeftPressed)
         {
-            for (int i = 0; i < stock.Count; i++)
+            for (int row = 0; row < Rows && _scroll + row < stock.Count; row++)
             {
-                if (!RowRect(i).Contains(input.Mouse)) continue;
+                int i = _scroll + row;
+                if (!RowRect(row).Contains(input.Mouse)) continue;
                 if (_sel != i && input.MouseIdle < 0.1f) { _sel = i; sound("select"); }
                 if (input.LeftPressed) buy = true;
             }
@@ -94,10 +128,16 @@ public sealed class ShopMenu
         }
         if (buy)
         {
-            int qty = input.Shift ? 5 : 1;
-            s.Buy(stock[_sel].Id, qty, ev);
+            var def = stock[_sel];
+            int qty = input.Shift && def.Kind is not (ItemKind.Clothing or ItemKind.Animal) ? 5 : 1;
+            s.Buy(def.Id, qty, ev, merchant: _merchant != null);
         }
         return true;
+    }
+
+    void KeepInViewUnlessScrolled(Input input)
+    {
+        if (input.Wheel == 0 && (input.MenuUp || input.MenuDown)) KeepInView();
     }
 
     public void Draw(SpriteBatch sb, GameState s, float time)
@@ -106,28 +146,35 @@ public sealed class ShopMenu
         Ui.Dim(sb, 0.45f);
         sb.Panel(Box);
 
-        // Bruno's portrait in a little frame.
+        // The shopkeeper's portrait in a little frame.
         var frame = new Rectangle(Box.X + 9, Box.Y + 9, 40, 54);
         sb.Fill(frame, Hex(0xBFD9E8));
         sb.Fill(new Rectangle(frame.X, frame.Bottom - 16, frame.Width, 16), Hex(0x8FBF6A));
         sb.Border(frame, Hex(0x5E3A20));
         int blink = (_blink % 4f) > 3.85f ? 1 : 0;
-        sb.Draw(Sprites.Bruno, new Rectangle(frame.X + 4, frame.Y + 5, 32, 48), new Rectangle(blink * 16, 0, 16, 24), Color.White);
+        if (_merchantLook != null)
+            sb.Draw(Sprites.FarmerSheet(_merchantLook), new Rectangle(frame.X + 4, frame.Y - 2, 32, 56), Sprites.FarmerFrame(0, 0), Color.White);
+        else
+            sb.Draw(Sprites.Bruno, new Rectangle(frame.X + 4, frame.Y + 5, 32, 48), new Rectangle(blink * 16, 0, 16, 24), Color.White);
 
-        f.Draw(sb, "Bruno's Seeds", new Vector2(Box.X + 58, Box.Y + 11), Gfx.TextDark);
+        f.Draw(sb, _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds", new Vector2(Box.X + 58, Box.Y + 11), Gfx.TextDark);
         var lines = f.Wrap(_greeting, Box.Width - 72);
         for (int i = 0; i < lines.Count && i < 4; i++)
             f.Draw(sb, lines[i], new Vector2(Box.X + 58, Box.Y + 25 + i * 10), Gfx.TextMid);
 
         Ui.Rule(sb, Box.X + 8, RowTop - 5, Box.Width - 16);
 
-        var stock = s.ShopStock();
-        for (int i = 0; i < stock.Count; i++)
+        var stock = Stock(s);
+        if (stock.Count == 0) return;
+        for (int row = 0; row < Rows && _scroll + row < stock.Count; row++)
         {
+            int i = _scroll + row;
             var def = stock[i];
-            var r = RowRect(i);
+            var r = RowRect(row);
             bool sel = i == _sel;
-            bool afford = s.Gold >= def.BuyPrice;
+            int priceValue = Price(def);
+            bool owned = def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id);
+            bool afford = s.Gold >= priceValue && !owned;
             if (sel)
             {
                 sb.Fill(r, Ui.Highlight);
@@ -137,11 +184,11 @@ public sealed class ShopMenu
             }
             sb.Draw(Sprites.Icon(def.Id), new Vector2(r.X + 11, r.Y + 1), Color.White * (afford ? 1 : 0.5f));
             f.Draw(sb, def.Name, new Vector2(r.X + 31, r.Y + 5), afford ? Gfx.TextDark : Ui.Muted);
-            string price = def.BuyPrice + "g";
+            string price = owned ? "owned" : priceValue + "g";
             int pw = f.Measure(price);
             f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), afford ? Gfx.TextDark : Hex(0xB5452F));
             sb.Draw(Sprites.Coin, new Vector2(r.Right - 16 - pw, r.Y + 5), Color.White);
-            int have = s.Inventory.Count(def.Id);
+            int have = def.Kind == ItemKind.Animal ? 0 : s.Inventory.Count(def.Id);
             if (have > 0)
             {
                 string h = $"have {have}";
@@ -149,10 +196,15 @@ public sealed class ShopMenu
             }
         }
 
+        // Scroll marks.
+        if (_scroll > 0) f.DrawCentered(sb, "▲", new Vector2(Box.Center.X, RowTop - 9), Ui.Muted);
+        if (_scroll + Rows < stock.Count) f.DrawCentered(sb, "▼", new Vector2(Box.Center.X, RowTop + Rows * RowH - 2), Ui.Muted);
+
         // Details of the selected item.
-        int dy = RowTop + stock.Count * RowH + 4;
+        int dy = RowTop + Rows * RowH + 4;
         Ui.Rule(sb, Box.X + 8, dy, Box.Width - 16);
         var cur = stock[Math.Clamp(_sel, 0, stock.Count - 1)];
+        if (cur.Kind == ItemKind.Clothing && _merchantLook != null) DrawTryOn(sb, s, cur, frame);
         string info = cur.Description;
         if (cur.CropId != null)
         {
@@ -170,6 +222,19 @@ public sealed class ShopMenu
         sb.Draw(Sprites.Coin, new Vector2(Box.X + 12, fy + 2), Color.White);
         f.Draw(sb, $"{s.Gold}g", new Vector2(Box.X + 24, fy + 2), Gfx.TextDark);
         Ui.Hints(sb, Box.Right - 10, fy, ("Enter", "buy"), ("Shift", "x5"), ("Esc", "leave"));
+    }
+
+    /// <summary>Shows the farmer wearing the selected piece of clothing, next to the shop.</summary>
+    static void DrawTryOn(SpriteBatch sb, GameState s, ItemDef cur, Rectangle portrait)
+    {
+        var c = ClothingDb.Get(cur.Id);
+        if (c == null) return;
+        var look = s.Look.Clone();
+        look.Wear(c.Slot, c.Id);
+        var box = new Rectangle(Box.Right + 6, Box.Y + 20, 48, 76);
+        sb.Panel(box);
+        sb.Draw(Sprites.FarmerSheet(look), new Rectangle(box.X + 8, box.Y + 8, 32, 56), Sprites.FarmerFrame(0, 0), Color.White);
+        Ui.Font.DrawCentered(sb, "try on", new Vector2(box.Center.X, box.Bottom - 12), Gfx.TextMid);
     }
 }
 
@@ -191,7 +256,7 @@ public sealed class ChoiceBox
         var f = Ui.Font;
         int w = Math.Max(f.Measure(title) + 24, options.Max(o => f.Measure(o)) + 40);
         int h = 26 + options.Length * 14 + 6;
-        _box = new Rectangle(240 - w / 2, 135 - h / 2, w, h);
+        _box = Ui.Center(w, h);
     }
 
     Rectangle Row(int i) => new(_box.X + 8, _box.Y + 24 + i * 14, _box.Width - 16, 13);
@@ -237,7 +302,7 @@ public sealed class ChoiceBox
 /// <summary>Text in a box at the bottom of the screen, typed out a letter at a time.</summary>
 public sealed class DialogueBox
 {
-    static readonly Rectangle Box = new(50, 184, 380, 66);
+    static Rectangle Box => new(HighmeadowGame.ViewW / 2 - 190, HighmeadowGame.ViewH - 106, 380, 66);
     readonly Queue<string> _pages = new();
     string _speaker = "";
     string _text = "";
@@ -313,22 +378,25 @@ public static class ControlsPanel
 {
     static readonly (string Keys, string What)[] Rows =
     {
-        ("WASD / Arrows", "Walk"),
-        ("Space / Left click", "Use tool or item"),
+        ("WASD / Arrows", "Walk (hold Shift to run)"),
+        ("Space", "Jump (slimes can't reach you)"),
+        ("Mouse", "Aim at a tile up to 4 away"),
+        ("C / Left click", "Use tool or item"),
         ("E / Right click", "Talk, harvest, open, ship"),
+        ("Hold C or E", "Water each dry patch once"),
+        ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),
-        ("Q / Tab / Wheel", "Previous / next slot"),
+        ("Q / Wheel", "Previous / next slot"),
         ("H", "Show or hide tips"),
         ("Esc", "Pause menu"),
-        ("M", "Mute sound"),
-        ("F11", "Fullscreen"),
+        ("M / F11", "Mute / fullscreen"),
     };
 
     public static void Draw(SpriteBatch sb)
     {
         var f = Ui.Font;
         Ui.Dim(sb, 0.5f);
-        var box = new Rectangle(110, 34, 260, 200);
+        var box = Ui.Center(280, 236);
         sb.Panel(box);
         f.DrawCentered(sb, "Controls", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
         Ui.Rule(sb, box.X + 8, box.Y + 22, box.Width - 16);
@@ -337,7 +405,7 @@ public static class ControlsPanel
             var (k, w) = Rows[i];
             int y = box.Y + 30 + i * 15;
             f.Draw(sb, k, new Vector2(box.X + 16, y), Hex(0xB5452F));
-            f.Draw(sb, w, new Vector2(box.X + 124, y), Gfx.TextDark);
+            f.Draw(sb, w, new Vector2(box.X + 118, y), Gfx.TextDark);
         }
         f.Draw(sb, "A gamepad works too.", new Vector2(box.X + 16, box.Bottom - 24), Ui.Muted);
         Ui.Hints(sb, box.Right - 10, box.Bottom - 26, ("Esc", "back"));
@@ -374,7 +442,7 @@ public sealed class SummaryPanel
         var passedLines = r.PassedOut ? f.Wrap(passedText, width - 28) : new List<string>();
         int salesH = r.Sales.Count == 0 ? 14 : Math.Min(r.Sales.Count, 7) * 16 + (r.Sales.Count > 7 ? 14 : 0);
         int height = 40 + salesH + 6 + 16 + (r.PassedOut ? passedLines.Count * 10 + 4 : 0) + (r.NewSeason ? 20 : 0) + 12 + 12 + 22;
-        var box = new Rectangle(240 - width / 2, 135 - height / 2, width, height);
+        var box = Ui.Center(width, height);
         sb.Panel(box);
         int x = box.X + 14, right = box.Right - 14;
         f.DrawCentered(sb, $"End of {r.Season} {r.Day}", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark, 1);

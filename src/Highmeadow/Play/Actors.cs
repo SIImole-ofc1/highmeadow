@@ -6,22 +6,34 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-/// <summary>The farmer: walking, facing, and swinging tools.</summary>
-public sealed class Player
+/// <summary>The farmer: walking, running, jumping, climbing stairs, and swinging tools.</summary>
+public sealed class Player : IActor
 {
-    public const float Speed = 78f;
+    public const float Speed = 80f;
+    public const float RunSpeed = 124f;
     public const float SwingDuration = 0.3f;
+    const float JumpSpeed = 132f, Gravity = 560f;
 
     public Vector2 Pos;
     public int Dir; // 0 down, 1 up, 2 left, 3 right
     public bool Moving { get; private set; }
     public float SwingTimer { get; private set; }
+
+    /// <summary>Height above the ground while jumping, in pixels.</summary>
+    public float Z { get; private set; }
+    float _vz;
+
+    /// <summary>The height level the farmer stands on, and the stairs they are on.</summary>
+    public Physics.Footing Foot;
+    bool _footStale = true;
+
     string? _swingItem;
     ToolType _swingTool;
     float _anim;
     float _stepTimer;
 
     public bool Busy => SwingTimer > 0;
+    public bool InAir => Z > 0 || _vz > 0;
     public Point Tile => new((int)MathF.Floor(Pos.X / World.Tile), (int)MathF.Floor(Pos.Y / World.Tile));
     public Point Facing => Tile + DirOffset(Dir);
 
@@ -39,6 +51,30 @@ public sealed class Player
         Dir = dir;
         SwingTimer = 0;
         Moving = false;
+        Z = _vz = 0;
+        _footStale = true;
+    }
+
+    /// <summary>Puts the farmer at an exact spot, such as where a save left them.</summary>
+    public void PlaceAtPixel(Vector2 p, int dir = 0)
+    {
+        Pos = p;
+        Dir = dir;
+        SwingTimer = 0;
+        Moving = false;
+        Z = _vz = 0;
+        _footStale = true;
+    }
+
+    /// <summary>Moves the farmer by a push (a slime's bump), respecting walls and ledges.</summary>
+    public void Push(World w, Vector2 d)
+    {
+        if (_footStale)
+        {
+            Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
+            _footStale = false;
+        }
+        (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
     }
 
     public void FaceTile(Point t)
@@ -49,8 +85,34 @@ public sealed class Player
         else Dir = d.Y < 0 ? 1 : 0;
     }
 
-    public void Update(float dt, Vector2 move, World w, Action<Ground> onStep)
+    /// <summary>Starts a jump. Returns false if the farmer is already in the air or busy.</summary>
+    public bool Jump()
     {
+        if (InAir || Busy) return false;
+        _vz = JumpSpeed;
+        return true;
+    }
+
+    public void Update(float dt, Vector2 move, bool run, World w, Action<Ground> onStep, Action? onLand = null)
+    {
+        if (_footStale)
+        {
+            Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
+            _footStale = false;
+        }
+
+        if (InAir)
+        {
+            _vz -= Gravity * dt;
+            Z += _vz * dt;
+            if (Z <= 0)
+            {
+                Z = 0;
+                _vz = 0;
+                onLand?.Invoke();
+            }
+        }
+
         if (SwingTimer > 0)
         {
             SwingTimer = Math.Max(0, SwingTimer - dt);
@@ -67,12 +129,13 @@ public sealed class Player
         if (Math.Abs(move.X) > Math.Abs(move.Y) + 0.01f) Dir = move.X < 0 ? 2 : 3;
         else if (Math.Abs(move.Y) > 0.01f) Dir = move.Y < 0 ? 1 : 0;
 
-        var d = move * Speed * dt;
-        (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y);
+        float speed = run ? RunSpeed : Speed;
+        var d = move * speed * dt;
+        (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
         Moving = true;
-        _anim += dt;
-        _stepTimer -= dt;
-        if (_stepTimer <= 0)
+        _anim += dt * (run ? 1.45f : 1f);
+        _stepTimer -= dt * (run ? 1.45f : 1f);
+        if (_stepTimer <= 0 && !InAir)
         {
             _stepTimer = 0.3f;
             onStep(w.GroundAt(Tile.X, Tile.Y));
@@ -86,69 +149,130 @@ public sealed class Player
         SwingTimer = SwingDuration;
     }
 
+    /// <summary>Starts a sword swing: the same arc as a tool, a little quicker.</summary>
+    public void StartSlash(string itemId)
+    {
+        _swingItem = itemId;
+        _swingTool = ToolType.Sword;
+        SwingTimer = SwingDuration * 0.8f;
+    }
+
     int Frame
     {
         get
         {
+            if (InAir) return 1;
             if (!Moving) return 0;
             return ((int)(_anim * 7.5f) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
         }
     }
 
-    public Rectangle Bounds => new((int)Pos.X - 7, (int)Pos.Y - 22, 14, 24);
+    public Rectangle Bounds => new((int)Pos.X - 7, (int)(Pos.Y - Z) - 24, 14, 26);
 
-    public void Draw(SpriteBatch sb, Vector2 cam)
+    /// <summary>How the farmer looks: set from the save.</summary>
+    public Appearance Look = new();
+
+    public float SortY => Pos.Y;
+
+    public void Draw(SpriteBatch sb, Vector2 cam) => Draw(sb, cam, Look);
+
+    public void Draw(SpriteBatch sb, Vector2 cam, Appearance look)
     {
-        var at = new Vector2(MathF.Round(Pos.X - 8 - cam.X), MathF.Round(Pos.Y - 21 - cam.Y));
-        sb.Draw(Gfx.Glow, new Rectangle((int)at.X + 2, (int)at.Y + 19, 12, 6), Color.Black * 0.35f);
+        var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
+        // The shadow stays on the ground and shrinks while jumping.
+        float shrink = Math.Clamp(Z / 40f, 0, 0.45f);
+        int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
+        sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
 
+        var at = new Vector2(feet.X - 8, feet.Y - 25 - MathF.Round(Z));
         bool swinging = SwingTimer > 0 && _swingItem != null;
-        if (swinging && Dir == 1) DrawTool(sb, cam);
+        string? tool = swinging ? _swingItem : Holding;
+        var kind = swinging ? _swingTool : ToolType.FishingRod;
+        float e = swinging ? SwingProgress : 1;
+        if (tool != null && Dir == 1) DrawTool(sb, cam, tool, kind, e);
         var src = Sprites.FarmerFrame(Dir, Frame);
         var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        sb.Draw(Sprites.Farmer, at, src, Color.White, 0, Vector2.Zero, 1, fx, 0);
-        if (swinging && Dir != 1) DrawTool(sb, cam);
+        var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? new Color(255, 150, 150) : Color.White;
+        sb.Draw(Sprites.FarmerSheet(look), at, src, tint, 0, Vector2.Zero, 1, fx, 0);
+        if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
     }
 
-    void DrawTool(SpriteBatch sb, Vector2 cam)
+    /// <summary>The rod held out while waiting for a bite, or null.</summary>
+    public string? Holding;
+
+    /// <summary>Time left of the red flash after being bumped by a slime.</summary>
+    public float HurtFlash;
+
+    float SwingProgress
     {
-        float p = 1 - SwingTimer / SwingDuration;
-        float e = 1 - (1 - p) * (1 - p); // ease out
-        float deg;
+        get
+        {
+            float total = _swingTool == ToolType.Sword ? SwingDuration * 0.8f : SwingDuration;
+            float p = 1 - SwingTimer / total;
+            return 1 - (1 - p) * (1 - p); // ease out
+        }
+    }
+
+    /// <summary>Where the tool is held and how it is turned, for a swing that is e (0..1) of the way through.</summary>
+    (Vector2 Hand, float Deg, SpriteEffects Fx) ToolPose(ToolType tool, float e)
+    {
+        bool can = tool == ToolType.WateringCan;
+        bool rod = tool == ToolType.FishingRod;
         Vector2 hand;
+        float deg;
         var fx = SpriteEffects.None;
-        bool can = _swingTool == ToolType.WateringCan;
         switch (Dir)
         {
             case 3:
-                hand = new Vector2(5, -8);
-                deg = can ? 20 + e * 25 : MathHelper.Lerp(-70, 70, e);
+                hand = new Vector2(5, -10);
+                deg = can ? 20 + e * 25 : rod ? MathHelper.Lerp(-80, 30, e) : MathHelper.Lerp(-70, 70, e);
                 break;
             case 2:
-                hand = new Vector2(-5, -8);
+                hand = new Vector2(-5, -10);
                 fx = SpriteEffects.FlipHorizontally;
-                deg = can ? -20 - e * 25 : MathHelper.Lerp(70, -70, e);
+                deg = can ? -20 - e * 25 : rod ? MathHelper.Lerp(80, -30, e) : MathHelper.Lerp(70, -70, e);
                 break;
             case 0:
-                hand = new Vector2(4, -7);
-                deg = can ? 60 + e * 20 : MathHelper.Lerp(-40, 135, e);
+                hand = new Vector2(4, -9);
+                deg = can ? 60 + e * 20 : rod ? MathHelper.Lerp(-60, 150, e) : MathHelper.Lerp(-40, 135, e);
                 break;
             default:
-                hand = new Vector2(3, -13);
-                deg = can ? -20 : MathHelper.Lerp(50, -60, e);
+                hand = new Vector2(3, -15);
+                deg = can ? -20 : rod ? MathHelper.Lerp(60, -20, e) : MathHelper.Lerp(50, -60, e);
                 break;
         }
-        if (_swingTool == ToolType.Scythe) deg *= 1.2f;
+        if (tool is ToolType.Scythe or ToolType.Sword) deg *= 1.2f;
+        return (hand, deg, fx);
+    }
+
+    /// <summary>The tip of the fishing rod held out, in world pixels: where the line starts.</summary>
+    public Vector2 RodTip
+    {
+        get
+        {
+            var (hand, deg, fx) = ToolPose(ToolType.FishingRod, 1);
+            var tip = fx == SpriteEffects.None ? new Vector2(11, -12) : new Vector2(-11, -12);
+            float r = MathHelper.ToRadians(deg);
+            var turned = new Vector2(tip.X * MathF.Cos(r) - tip.Y * MathF.Sin(r), tip.X * MathF.Sin(r) + tip.Y * MathF.Cos(r));
+            return Pos + hand + turned - new Vector2(0, Z);
+        }
+    }
+
+    void DrawTool(SpriteBatch sb, Vector2 cam, string item, ToolType tool, float e)
+    {
+        var (hand, deg, fx) = ToolPose(tool, e);
         var origin = fx == SpriteEffects.None ? new Vector2(3, 13) : new Vector2(12, 13);
-        var pos = Pos - cam + hand;
-        sb.Draw(Sprites.Icon(_swingItem!), new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y)), null, Color.White,
+        var pos = Pos - cam + hand - new Vector2(0, Z);
+        sb.Draw(Sprites.Icon(item), new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y)), null, Color.White,
             MathHelper.ToRadians(deg), origin, 1, fx, 0);
     }
 }
 
 /// <summary>Pebble, a friendly mountain goat who wanders the meadow.</summary>
-public sealed class Goat
+public sealed class Goat : IActor
 {
+    public float SortY => Pos.Y;
+
     public Vector2 Pos;
     Vector2 _target;
     float _wait = 2;
@@ -157,7 +281,7 @@ public sealed class Goat
     bool _moving;
     float _bleatCooldown;
     readonly Random _rng = new(17);
-    public TileRect Area = new(3, 24, 60, 7);
+    public TileRect Area = new(74, 8, 12, 8);
 
     public void PlaceAt(int tx, int ty)
     {
@@ -204,7 +328,7 @@ public sealed class Goat
         for (int i = 0; i < 20; i++)
         {
             int tx = Area.X + _rng.Next(Area.W), ty = Area.Y + _rng.Next(Area.H);
-            if (w.IsSolid(tx, ty)) continue;
+            if (!w.CanStand(tx, ty, 0) || w.GroundAt(tx, ty) is Ground.Tilled or Ground.Stairs) continue;
             var t = new Vector2(tx * 16 + 8, ty * 16 + 10);
             if (Vector2.Distance(t, Pos) > 90) continue;
             _target = t;

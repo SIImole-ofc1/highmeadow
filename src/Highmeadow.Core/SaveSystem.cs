@@ -2,13 +2,34 @@ using System.Text.Json;
 
 namespace Highmeadow.Core;
 
+/// <summary>One map in a save: the valley, or the inside of a house.</summary>
+public sealed class MapData
+{
+    public int BuildingId { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int Horizon { get; set; }
+    public TileRect Farm { get; set; }
+    public string Ground { get; set; } = "";
+    public string Level { get; set; } = "";
+    public string Watered { get; set; } = "";
+    public List<SavedObject> Objects { get; set; } = new();
+    public List<SavedCrop> Crops { get; set; } = new();
+    public List<Building> Buildings { get; set; } = new();
+    public List<SavedChest> Chests { get; set; } = new();
+}
+
 public sealed class SaveData
 {
-    public int Version { get; set; } = 1;
+    public const int CurrentVersion = 2;
+
+    public int Version { get; set; } = CurrentVersion;
+    public string Name { get; set; } = "";
     public int Seed { get; set; }
     public int Year { get; set; }
     public Season Season { get; set; }
     public int Day { get; set; }
+    public int Minutes { get; set; } = GameClock.DayStart;
     public int Gold { get; set; }
     public float Energy { get; set; }
     public int MaxEnergy { get; set; }
@@ -21,64 +42,84 @@ public sealed class SaveData
     public List<ItemStack?> Slots { get; set; } = new();
     public List<ItemStack> Shipped { get; set; } = new();
 
-    public int Width { get; set; }
-    public int Height { get; set; }
-    public int Horizon { get; set; }
-    public TileRect Farm { get; set; }
-    public string Ground { get; set; } = "";
-    public string Watered { get; set; } = "";
-    public List<SavedObject> Objects { get; set; } = new();
-    public List<SavedCrop> Crops { get; set; } = new();
-    public List<Building> Buildings { get; set; } = new();
+    public Appearance Look { get; set; } = new();
+    public List<string> OwnedClothes { get; set; } = new();
+    public List<Animal> Animals { get; set; } = new();
+    public MerchantVisit? Merchant { get; set; }
+    public int DaysSinceMerchant { get; set; }
+    public int FishCaught { get; set; }
+    public int SlimesDefeated { get; set; }
+
+    /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
+    public int Location { get; set; }
+    public float PlayerX { get; set; } = -1;
+    public float PlayerY { get; set; } = -1;
+
+    public MapData Outdoors { get; set; } = new();
+    public List<MapData> Interiors { get; set; } = new();
 }
 
 public sealed record SavedObject(int I, ObjType Type, byte Variant, sbyte Hp, string? Item);
 
 public sealed record SavedCrop(int I, string CropId, int Stage, int DaysInStage, bool Dead);
 
-/// <summary>Saves the farm as JSON. The game saves every night when the farmer goes to bed.</summary>
+public sealed record SavedChest(int I, List<ItemStack?> Slots);
+
+/// <summary>Where the farmer is standing, kept with the save.</summary>
+public readonly record struct SavedSpot(int Location, float X, float Y);
+
+/// <summary>Saves a world as JSON.</summary>
 public static class SaveSystem
 {
     static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
 
-    public static string DefaultPath
-    {
-        get
-        {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Highmeadow");
-            return Path.Combine(dir, "save.json");
-        }
-    }
+    /// <summary>The game's folder for saves and settings.</summary>
+    public static string AppDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Highmeadow");
+
+    /// <summary>The single save file used before worlds existed (version 1.0.3 and older).</summary>
+    public static string DefaultPath => Path.Combine(AppDir, "save.json");
 
     public static bool Exists(string? path = null) => File.Exists(path ?? DefaultPath);
 
-    public static void Save(GameState s, string? path = null)
+    public static void Save(GameState s, string? path = null, SavedSpot? spot = null)
     {
         path ??= DefaultPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var json = JsonSerializer.Serialize(ToData(s), Options);
+        var json = JsonSerializer.Serialize(ToData(s, spot), Options);
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, json);
         File.Move(tmp, path, overwrite: true);
     }
 
-    public static GameState Load(string? path = null)
+    public static GameState Load(string? path = null) => Load(path, out _);
+
+    public static GameState Load(string? path, out SavedSpot? spot)
     {
         path ??= DefaultPath;
-        var data = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(path), Options)
-                   ?? throw new InvalidDataException("Save file is empty.");
-        return FromData(data);
+        var json = File.ReadAllText(path);
+        using (var doc = JsonDocument.Parse(json))
+        {
+            if (!doc.RootElement.TryGetProperty("Version", out var v) || v.GetInt32() < 2)
+            {
+                spot = null;
+                return FromVersion1(doc.RootElement);
+            }
+        }
+        var data = JsonSerializer.Deserialize<SaveData>(json, Options) ?? throw new InvalidDataException("Save file is empty.");
+        return FromData(data, out spot);
     }
 
-    public static SaveData ToData(GameState s)
+    public static SaveData ToData(GameState s, SavedSpot? spot = null)
     {
-        var w = s.World;
         var d = new SaveData
         {
+            Name = s.Name,
             Seed = s.Seed,
             Year = s.Clock.Year,
             Season = s.Clock.Season,
             Day = s.Clock.Day,
+            Minutes = s.Clock.Minutes,
             Gold = s.Gold,
             Energy = s.Energy,
             MaxEnergy = s.MaxEnergy,
@@ -88,46 +129,104 @@ public static class SaveSystem
             GoatHearts = s.GoatHearts,
             GoatPettedToday = s.GoatPettedToday,
             Selected = s.Inventory.Selected,
-            Slots = s.Inventory.Slots.Select(x => x == null ? null : new ItemStack(x.Id, x.Count)).ToList(),
-            Shipped = s.Shipped.Select(x => new ItemStack(x.Id, x.Count)).ToList(),
+            Slots = s.Inventory.Slots.Select(x => x?.Copy()).ToList(),
+            Shipped = s.Shipped.Select(x => x.Copy()).ToList(),
+            Look = s.Look.Clone(),
+            OwnedClothes = s.OwnedClothes.ToList(),
+            Animals = s.Animals.ToList(),
+            Merchant = s.Merchant,
+            DaysSinceMerchant = s.DaysSinceMerchant,
+            FishCaught = s.FishCaught,
+            SlimesDefeated = s.SlimesDefeated,
+            Outdoors = ToMap(s.Outdoors),
+            Interiors = s.Interiors.Values.Select(ToMap).ToList(),
+        };
+        if (spot is { } p)
+        {
+            d.Location = p.Location;
+            d.PlayerX = p.X;
+            d.PlayerY = p.Y;
+        }
+        return d;
+    }
+
+    static MapData ToMap(World w)
+    {
+        var m = new MapData
+        {
+            BuildingId = w.BuildingId,
             Width = w.Width,
             Height = w.Height,
             Horizon = w.Horizon,
             Farm = w.Farm,
             Ground = Convert.ToBase64String(w.Ground.Select(g => (byte)g).ToArray()),
+            Level = Convert.ToBase64String(w.Level),
             Watered = Convert.ToBase64String(w.Watered.Select(b => b ? (byte)1 : (byte)0).ToArray()),
-            Buildings = w.Buildings.Select(b => new Building(b.Kind, b.X, b.Y, b.W, b.H)).ToList(),
+            Buildings = w.Buildings.Select(b => new Building(b.Kind, b.X, b.Y, b.W, b.H)
+            {
+                Id = b.Id,
+                Produce = b.Produce.Select(p => p.Copy()).ToList(),
+            }).ToList(),
+            Chests = w.Chests.Where(c => c.Value.Any(st => st != null))
+                .Select(c => new SavedChest(c.Key, c.Value.Select(st => st?.Copy()).ToList())).ToList(),
         };
         for (int i = 0; i < w.Objects.Length; i++)
         {
             var o = w.Objects[i];
-            if (!o.IsEmpty) d.Objects.Add(new SavedObject(i, o.Type, o.Variant, o.Hp, o.Item));
+            if (!o.IsEmpty) m.Objects.Add(new SavedObject(i, o.Type, o.Variant, o.Hp, o.Item));
             var c = w.Crops[i];
-            if (c != null) d.Crops.Add(new SavedCrop(i, c.CropId, c.Stage, c.DaysInStage, c.Dead));
+            if (c != null) m.Crops.Add(new SavedCrop(i, c.CropId, c.Stage, c.DaysInStage, c.Dead));
         }
-        return d;
+        return m;
     }
 
-    public static GameState FromData(SaveData d)
+    static World FromMap(MapData m)
     {
-        var w = new World(d.Width, d.Height, d.Horizon) { Farm = d.Farm };
-        var ground = Convert.FromBase64String(d.Ground);
-        var watered = Convert.FromBase64String(d.Watered);
-        if (ground.Length != w.Ground.Length || watered.Length != w.Watered.Length)
+        var w = new World(m.Width, m.Height, m.Horizon) { Farm = m.Farm, BuildingId = m.BuildingId };
+        var ground = Convert.FromBase64String(m.Ground);
+        var level = Convert.FromBase64String(m.Level);
+        var watered = Convert.FromBase64String(m.Watered);
+        if (ground.Length != w.Ground.Length || watered.Length != w.Watered.Length || level.Length != w.Level.Length)
             throw new InvalidDataException("Save file map size does not match.");
         for (int i = 0; i < ground.Length; i++)
         {
             w.Ground[i] = (Ground)ground[i];
+            w.Level[i] = level[i];
             w.Watered[i] = watered[i] != 0;
         }
-        foreach (var o in d.Objects)
-            w.Objects[o.I] = new WorldObject { Type = o.Type, Variant = o.Variant, Hp = o.Hp, Item = o.Item };
-        foreach (var c in d.Crops.Where(c => CropDb.Exists(c.CropId)))
-            w.Crops[c.I] = new Crop(c.CropId) { Stage = c.Stage, DaysInStage = c.DaysInStage, Dead = c.Dead };
-        foreach (var b in d.Buildings) w.AddBuilding(new Building(b.Kind, b.X, b.Y, b.W, b.H));
-
-        var s = new GameState(w, d.Seed)
+        foreach (var o in m.Objects.Where(o => o.I >= 0 && o.I < w.Objects.Length))
         {
+            if (o.Type == ObjType.Placed && (o.Item == null || !ItemDb.Exists(o.Item))) continue;
+            w.Objects[o.I] = new WorldObject { Type = o.Type, Variant = o.Variant, Hp = o.Hp, Item = o.Item };
+        }
+        foreach (var c in m.Crops.Where(c => CropDb.Exists(c.CropId) && c.I >= 0 && c.I < w.Crops.Length))
+            w.Crops[c.I] = new Crop(c.CropId) { Stage = c.Stage, DaysInStage = c.DaysInStage, Dead = c.Dead };
+        foreach (var b in m.Buildings)
+            w.AddBuilding(new Building(b.Kind, b.X, b.Y, b.W, b.H)
+            {
+                Id = b.Id,
+                Produce = b.Produce.Where(p => ItemDb.Exists(p.Id)).ToList(),
+            });
+        foreach (var chest in m.Chests)
+        {
+            var slots = new ItemStack?[Inventory.ChestSize];
+            for (int i = 0; i < slots.Length && i < chest.Slots.Count; i++)
+            {
+                var st = chest.Slots[i];
+                if (st != null && ItemDb.Exists(st.Id) && st.Count > 0) slots[i] = st.Copy();
+            }
+            w.Chests[chest.I] = slots;
+        }
+        return w;
+    }
+
+    public static GameState FromData(SaveData d) => FromData(d, out _);
+
+    public static GameState FromData(SaveData d, out SavedSpot? spot)
+    {
+        var s = new GameState(FromMap(d.Outdoors), d.Seed)
+        {
+            Name = string.IsNullOrWhiteSpace(d.Name) ? "Highmeadow" : d.Name,
             Gold = d.Gold,
             Energy = d.Energy,
             MaxEnergy = d.MaxEnergy,
@@ -136,19 +235,178 @@ public static class SaveSystem
             Weather = d.Weather,
             GoatHearts = d.GoatHearts,
             GoatPettedToday = d.GoatPettedToday,
+            Look = d.Look ?? new Appearance(),
+            Merchant = d.Merchant,
+            DaysSinceMerchant = d.DaysSinceMerchant,
+            FishCaught = d.FishCaught,
+            SlimesDefeated = d.SlimesDefeated,
         };
+        foreach (var m in d.Interiors) s.Interiors[m.BuildingId] = FromMap(m);
         s.Clock.Year = d.Year;
         s.Clock.Season = d.Season;
         s.Clock.Day = d.Day;
-        for (int i = 0; i < Inventory.Size && i < d.Slots.Count; i++)
+        s.Clock.Minutes = Math.Clamp(d.Minutes, GameClock.DayStart, GameClock.PassOutTime - GameClock.MinutesPerTick);
+        RestoreBag(s, d.Slots, d.Selected);
+        foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
+        foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
+        s.Animals.AddRange(d.Animals.Where(a => s.Outdoors.BuildingById(a.Home) != null));
+
+        spot = null;
+        if (d.PlayerX >= 0 && d.PlayerY >= 0)
         {
-            var slot = d.Slots[i];
-            if (slot != null && ItemDb.Exists(slot.Id) && slot.Count > 0)
-                s.Inventory.Slots[i] = new ItemStack(slot.Id, slot.Count);
+            var b = d.Location == 0 ? null : s.Outdoors.BuildingById(d.Location);
+            if (d.Location == 0) spot = new SavedSpot(0, d.PlayerX, d.PlayerY);
+            else if (b != null && b.HasInterior) spot = new SavedSpot(b.Id, d.PlayerX, d.PlayerY);
         }
-        s.Inventory.Selected = d.Selected;
-        foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(new ItemStack(st.Id, st.Count));
         s.ReseedRng();
         return s;
+    }
+
+    static void RestoreBag(GameState s, List<ItemStack?> slots, int selected)
+    {
+        for (int i = 0; i < Inventory.Size && i < slots.Count; i++)
+        {
+            var slot = slots[i];
+            if (slot != null && ItemDb.Exists(slot.Id) && slot.Count > 0)
+                s.Inventory.Slots[i] = new ItemStack(slot.Id, Math.Min(slot.Count, slot.Def.MaxStack));
+        }
+        s.Inventory.Selected = selected;
+    }
+
+    /// <summary>
+    /// A save from before worlds existed. Its map no longer fits the bigger valley, so the farmer
+    /// starts a fresh valley from the same seed but keeps their gold, backpack, date and Pebble's friendship.
+    /// </summary>
+    static GameState FromVersion1(JsonElement root)
+    {
+        int Int(string name, int fallback) => root.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : fallback;
+
+        var s = GameState.NewGame(Int("Seed", 1), "My Farm");
+        s.Gold = Int("Gold", s.Gold);
+        s.GoatHearts = Int("GoatHearts", 0);
+        s.Clock.Year = Math.Max(1, Int("Year", 1));
+        s.Clock.Season = (Season)Math.Clamp(Int("Season", 0), 0, 3);
+        s.Clock.Day = Math.Clamp(Int("Day", 1), 1, GameClock.DaysPerSeason);
+        if (root.TryGetProperty("Slots", out var slots) && slots.ValueKind == JsonValueKind.Array)
+        {
+            var old = slots.Deserialize<List<ItemStack?>>() ?? new();
+            foreach (var st in old.Where(st => st != null && ItemDb.Exists(st.Id) && st.Count > 0))
+                if (s.Inventory.Count(st!.Id) == 0 || !st.Def.IsTool) s.Inventory.Add(st.Id, st.Count);
+        }
+        s.ReseedRng();
+        return s;
+    }
+}
+
+/// <summary>A world listed on the title screen.</summary>
+public sealed class WorldInfo
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Seed { get; set; }
+    public int Year { get; set; }
+    public Season Season { get; set; }
+    public int Day { get; set; }
+    public int Gold { get; set; }
+    public DateTime LastPlayed { get; set; }
+    public Appearance Look { get; set; } = new();
+}
+
+/// <summary>
+/// The saved worlds. Each world has its own folder under Worlds/ with save.json and a small
+/// info.json for the list on the title screen.
+/// </summary>
+public static class Worlds
+{
+    public static string Root => Path.Combine(SaveSystem.AppDir, "Worlds");
+
+    static string Folder(string id) => Path.Combine(Root, id);
+    static string SaveFile(string id) => Path.Combine(Folder(id), "save.json");
+    static string InfoFile(string id) => Path.Combine(Folder(id), "info.json");
+
+    /// <summary>All worlds, most recently played first.</summary>
+    public static List<WorldInfo> List()
+    {
+        var list = new List<WorldInfo>();
+        if (!Directory.Exists(Root)) return list;
+        foreach (var dir in Directory.GetDirectories(Root))
+        {
+            string id = Path.GetFileName(dir);
+            if (!File.Exists(SaveFile(id))) continue;
+            try
+            {
+                var info = JsonSerializer.Deserialize<WorldInfo>(File.ReadAllText(InfoFile(id)));
+                if (info == null) continue;
+                info.Id = id;
+                list.Add(info);
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+            {
+                list.Add(new WorldInfo { Id = id, Name = id, LastPlayed = Directory.GetLastWriteTime(dir) });
+            }
+        }
+        return list.OrderByDescending(w => w.LastPlayed).ToList();
+    }
+
+    /// <summary>A folder name for a new world: its name made safe, plus a number if it's taken.</summary>
+    public static string NewId(string name)
+    {
+        var chars = name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray();
+        string slug = new string(chars).Trim('-');
+        while (slug.Contains("--")) slug = slug.Replace("--", "-");
+        if (slug.Length == 0) slug = "world";
+        if (slug.Length > 24) slug = slug[..24].Trim('-');
+        string id = slug;
+        for (int n = 2; Directory.Exists(Folder(id)); n++) id = $"{slug}-{n}";
+        return id;
+    }
+
+    public static void Save(GameState s, string id, SavedSpot? spot = null)
+    {
+        Directory.CreateDirectory(Folder(id));
+        SaveSystem.Save(s, SaveFile(id), spot);
+        var info = new WorldInfo
+        {
+            Id = id,
+            Name = s.Name,
+            Seed = s.Seed,
+            Year = s.Clock.Year,
+            Season = s.Clock.Season,
+            Day = s.Clock.Day,
+            Gold = s.Gold,
+            LastPlayed = DateTime.Now,
+            Look = s.Look.Clone(),
+        };
+        File.WriteAllText(InfoFile(id), JsonSerializer.Serialize(info));
+    }
+
+    public static GameState Load(string id, out SavedSpot? spot) => SaveSystem.Load(SaveFile(id), out spot);
+
+    public static void Delete(string id)
+    {
+        if (Directory.Exists(Folder(id))) Directory.Delete(Folder(id), recursive: true);
+    }
+
+    /// <summary>
+    /// Brings a farm from the old single save file into the world list, once.
+    /// The old file is renamed so it isn't imported twice. Returns the new world's id, or null.
+    /// </summary>
+    public static string? ImportOldSave()
+    {
+        var old = SaveSystem.DefaultPath;
+        if (!File.Exists(old)) return null;
+        try
+        {
+            var s = SaveSystem.Load(old);
+            string id = NewId(s.Name);
+            Save(s, id);
+            File.Move(old, Path.Combine(SaveSystem.AppDir, "save-1.0.json"), overwrite: true);
+            return id;
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException)
+        {
+            Console.WriteLine("Couldn't bring over the old save: " + e.Message);
+            return null;
+        }
     }
 }

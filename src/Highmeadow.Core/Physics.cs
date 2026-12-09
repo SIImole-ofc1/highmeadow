@@ -2,7 +2,8 @@ namespace Highmeadow.Core;
 
 /// <summary>
 /// Tile collision for things that walk around. Positions are the centre of the feet, in pixels;
-/// the collision box is a small rectangle around the feet.
+/// the collision box is a small rectangle around the feet. Walkers stay on their own height level
+/// and only change level by taking the stairs.
 /// </summary>
 public static class Physics
 {
@@ -10,7 +11,39 @@ public static class Physics
     public const float HalfHeight = 3f;
     const float CornerAssist = 6f;
 
-    public static bool Collides(World w, float x, float y)
+    /// <summary>Where a walker stands: their level, and the level of the stairs under them (or -1).</summary>
+    public struct Footing
+    {
+        public int Level;
+        public int Stairs;
+
+        public static Footing At(World w, float x, float y)
+        {
+            int tx = (int)MathF.Floor(x / World.Tile), ty = (int)MathF.Floor(y / World.Tile);
+            var f = new Footing { Level = w.LevelAt(tx, ty), Stairs = -1 };
+            if (w.GroundAt(tx, ty) == Ground.Stairs) f.Stairs = f.Level;
+            return f;
+        }
+
+        /// <summary>Updates the footing after a step to (x, y).</summary>
+        public void Step(World w, float x, float y)
+        {
+            int tx = (int)MathF.Floor(x / World.Tile), ty = (int)MathF.Floor(y / World.Tile);
+            if (w.GroundAt(tx, ty) == Ground.Stairs)
+            {
+                Stairs = w.LevelAt(tx, ty);
+            }
+            else
+            {
+                Stairs = -1;
+                Level = w.LevelAt(tx, ty);
+            }
+        }
+    }
+
+    public static bool Collides(World w, float x, float y) => Collides(w, x, y, Footing.At(w, x, y));
+
+    public static bool Collides(World w, float x, float y, Footing f)
     {
         int x0 = (int)MathF.Floor((x - HalfWidth) / World.Tile);
         int x1 = (int)MathF.Floor((x + HalfWidth - 0.01f) / World.Tile);
@@ -18,30 +51,38 @@ public static class Physics
         int y1 = (int)MathF.Floor((y + HalfHeight - 0.01f) / World.Tile);
         for (int ty = y0; ty <= y1; ty++)
             for (int tx = x0; tx <= x1; tx++)
-                if (w.IsSolid(tx, ty)) return true;
+                if (!w.CanStand(tx, ty, f.Level, f.Stairs)) return true;
         return false;
     }
 
-    /// <summary>
-    /// Moves by (dx, dy), stopping at walls. When walking straight into a corner,
-    /// slides the walker sideways a little so they slip past it.
-    /// </summary>
+    /// <summary>Moves by (dx, dy) on flat ground, stopping at walls.</summary>
     public static (float X, float Y) Move(World w, float x, float y, float dx, float dy)
     {
-        float nx = Sweep(w, x, y, dx, horizontal: true);
+        var f = Footing.At(w, x, y);
+        return Move(w, x, y, dx, dy, ref f);
+    }
+
+    /// <summary>
+    /// Moves by (dx, dy), stopping at walls and cliff edges. When walking straight into a corner,
+    /// slides the walker sideways a little so they slip past it.
+    /// </summary>
+    public static (float X, float Y) Move(World w, float x, float y, float dx, float dy, ref Footing f)
+    {
+        float nx = Sweep(w, x, y, dx, horizontal: true, ref f);
         bool blockedX = MathF.Abs(nx - (x + dx)) > 0.001f;
-        float ny = Sweep(w, nx, y, dy, horizontal: false);
+        float ny = Sweep(w, nx, y, dy, horizontal: false, ref f);
         bool blockedY = MathF.Abs(ny - (y + dy)) > 0.001f;
 
         if (blockedX && dy == 0 && dx != 0)
-            ny = Nudge(w, nx, ny, MathF.Sign(dx), horizontal: true, MathF.Abs(dx));
+            ny = Nudge(w, nx, ny, MathF.Sign(dx), horizontal: true, MathF.Abs(dx), f);
         else if (blockedY && dx == 0 && dy != 0)
-            nx = Nudge(w, nx, ny, MathF.Sign(dy), horizontal: false, MathF.Abs(dy));
+            nx = Nudge(w, nx, ny, MathF.Sign(dy), horizontal: false, MathF.Abs(dy), f);
 
+        f.Step(w, nx, ny);
         return (nx, ny);
     }
 
-    static float Sweep(World w, float x, float y, float d, bool horizontal)
+    static float Sweep(World w, float x, float y, float d, bool horizontal, ref Footing f)
     {
         float remaining = d;
         while (MathF.Abs(remaining) > 0.0001f)
@@ -49,16 +90,17 @@ public static class Physics
             float step = MathF.Abs(remaining) > 1f ? MathF.Sign(remaining) : remaining;
             float tx = horizontal ? x + step : x;
             float ty = horizontal ? y : y + step;
-            if (Collides(w, tx, ty)) break;
+            if (Collides(w, tx, ty, f)) break;
             x = tx;
             y = ty;
+            f.Step(w, x, y);
             remaining -= step;
         }
         return horizontal ? x : y;
     }
 
     // Returns the new perpendicular coordinate after nudging around a corner.
-    static float Nudge(World w, float x, float y, float dir, bool horizontal, float speed)
+    static float Nudge(World w, float x, float y, float dir, bool horizontal, float speed, Footing f)
     {
         for (int k = 1; k <= CornerAssist; k++)
         {
@@ -66,11 +108,11 @@ public static class Physics
             {
                 float px = horizontal ? x + dir : x + side * k;
                 float py = horizontal ? y + side * k : y + dir;
-                if (Collides(w, px, py)) continue;
+                if (Collides(w, px, py, f)) continue;
                 // Make sure the lane between here and there is open.
                 float sx = horizontal ? x : x + side * k;
                 float sy = horizontal ? y + side * k : y;
-                if (Collides(w, sx, sy)) continue;
+                if (Collides(w, sx, sy, f)) continue;
                 float step = MathF.Min(speed, k);
                 return horizontal ? y + side * step : x + side * step;
             }

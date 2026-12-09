@@ -10,14 +10,24 @@ public sealed class Input
     MouseState _m, _pm;
     GamePadState _g, _pg;
 
-    /// <summary>Mouse position in game pixels (the 480x270 view).</summary>
+    /// <summary>Mouse position in game pixels.</summary>
     public Point Mouse { get; private set; }
     public bool MouseInView { get; private set; }
     public float MouseIdle { get; private set; } = 99f;
     public int Wheel { get; private set; }
 
-    /// <summary>Text typed this frame (unused for now, kept for name entry).</summary>
     public bool AnyKeyPressed { get; private set; }
+
+    readonly List<char> _typing = new(), _typed = new();
+
+    /// <summary>Characters typed since the last frame, for name fields. Backspace comes through as '\b'.</summary>
+    public IReadOnlyList<char> Typed => _typed;
+
+    /// <summary>Called from the window's text event.</summary>
+    public void AddChar(char c)
+    {
+        lock (_typing) _typing.Add(c);
+    }
 
     public void Update(float dt, Func<Point, (Point Pos, bool Inside)> toVirtual, bool active)
     {
@@ -34,6 +44,12 @@ public sealed class Input
         MouseInView = inside;
         Wheel = Math.Sign(_m.ScrollWheelValue - _pm.ScrollWheelValue);
         AnyKeyPressed = _k.GetPressedKeyCount() > 0 && _pk.GetPressedKeyCount() == 0;
+        _typed.Clear();
+        lock (_typing)
+        {
+            if (active) _typed.AddRange(_typing);
+            _typing.Clear();
+        }
     }
 
     public bool Down(Keys k) => _k.IsKeyDown(k);
@@ -79,12 +95,16 @@ public sealed class Input
     public bool Cancel => Pressed(Keys.Escape) || PadPressed(Buttons.B) || PadPressed(Buttons.Start);
 
     // In-game actions
-    public bool UseHeld => Down(Keys.Space) || Down(Keys.C) || PadDown(Buttons.X);
-    public bool UsePressed => Pressed(Keys.Space) || Pressed(Keys.C) || PadPressed(Buttons.X);
+    public bool UseHeld => Down(Keys.C) || PadDown(Buttons.X);
+    public bool UsePressed => Pressed(Keys.C) || PadPressed(Buttons.X);
+    public bool JumpPressed => Pressed(Keys.Space) || PadPressed(Buttons.Y);
+    public bool RunHeld => Shift || PadDown(Buttons.LeftTrigger) || PadDown(Buttons.LeftStick);
+    public bool InteractHeld => Down(Keys.E) || Down(Keys.X) || PadDown(Buttons.A) || _m.RightButton == ButtonState.Pressed;
     public bool InteractPressed => Pressed(Keys.E) || Pressed(Keys.X) || Pressed(Keys.Enter) || PadPressed(Buttons.A);
     public bool PausePressed => Pressed(Keys.Escape) || PadPressed(Buttons.Start);
-    public bool NextSlot => Pressed(Keys.Tab) && !Shift || PadPressed(Buttons.RightShoulder);
-    public bool PrevSlot => Pressed(Keys.Tab) && Shift || Pressed(Keys.Q) || PadPressed(Buttons.LeftShoulder);
+    public bool BackpackPressed => Pressed(Keys.Tab) || Pressed(Keys.I) || PadPressed(Buttons.Back);
+    public bool NextSlot => PadPressed(Buttons.RightShoulder);
+    public bool PrevSlot => Pressed(Keys.Q) || PadPressed(Buttons.LeftShoulder);
 
     static readonly Keys[] SlotKeys =
     {

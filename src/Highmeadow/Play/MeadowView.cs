@@ -6,9 +6,9 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// Everything needed to show the living meadow: sky and mountains, the ground,
-/// trees and buildings, weather, particles, and day/night light.
-/// Shared by the title screen and the farm.
+/// Everything needed to show the living meadow: sky and mountains, the ground, trees and
+/// buildings, weather and mist, particles, and the light of the day and the lamps at night.
+/// Also draws the inside of houses. Shared by the title screen and the farm.
 /// </summary>
 public sealed class MeadowView
 {
@@ -16,51 +16,99 @@ public sealed class MeadowView
     public readonly WorldRenderer Renderer = new();
     public readonly Ambient Ambient = new();
     public readonly Particles Fx = new();
+    readonly Lights _lights = new();
+    RenderTarget2D? _lightMap;
+
+    static readonly Color IndoorDay = new(0.97f, 0.93f, 0.87f), IndoorNight = new(0.30f, 0.26f, 0.33f);
 
     public void Update(float dt, GameState s, Vector2 cam, Vector2 farmer)
     {
         float hour = s.Clock.SmoothHour;
-        Renderer.Update(dt);
+        Renderer.Update(dt, s.World, farmer);
         Fx.Update(dt, farmer);
-        Backdrop.Update(dt, hour >= 6 && hour < 19.5f && s.Weather == Weather.Sunny);
-        Ambient.Update(dt, cam, s.Clock.Season, s.Weather, hour, s.World.Horizon * World.Tile);
+        Backdrop.Update(dt, hour >= 6 && hour < 19.5f && s.Weather == Weather.Sunny, hour, cam.X);
+        if (!s.World.IsInterior)
+            Ambient.Update(dt, cam, s.Clock.Season, s.Weather, hour, s.World.Horizon * World.Tile);
     }
 
     /// <summary>
-    /// Draws the meadow seen from cam. <paramref name="overlay"/> runs in world space after particles
-    /// (for the tile cursor and prompts) and before weather and light.
+    /// Draws the map seen from cam. <paramref name="overlay"/> runs in world space after particles
+    /// (for the tile cursor and prompts) and before weather and light. <paramref name="extraLights"/>
+    /// adds lights of the scene's own, such as the farmer's lantern glow, given how dark it is.
     /// </summary>
-    public void Draw(SpriteBatch sb, GameState s, Vector2 cam, float time, Player? player, Goat? goat,
-        bool brunoHere, Action<SpriteBatch>? overlay = null)
+    public void Draw(SpriteBatch sb, GameState s, Vector2 cam, float time, IReadOnlyList<IActor> actors, Player? player,
+        bool brunoHere, Action<SpriteBatch>? overlay = null, Action<Lights, float>? extraLights = null)
     {
         var w = s.World;
         float hour = s.Clock.SmoothHour;
         var light = DayLight.At(hour, s.Weather);
         int season = (int)s.Clock.Season;
+        bool inside = w.IsInterior;
+        float horizonY = w.Horizon * World.Tile;
+        var ambient = inside ? Color.Lerp(IndoorDay, IndoorNight, light.Night) : light.Ambient;
+        float dark = inside ? Math.Max(light.Night, 0.25f) : light.Night;
+
+        // Collect this frame's lights and paint the light map before the scene.
+        bool useMap = ambient != Color.White;
+        _lights.Clear();
+        if (useMap)
+        {
+            WorldRenderer.AddLights(_lights, w, cam, light.Night, time);
+            if (!inside)
+            {
+                Backdrop.AddLights(_lights, cam, horizonY, time);
+                Ambient.AddLights(_lights, cam, time, light.Night);
+            }
+            extraLights?.Invoke(_lights, dark);
+            PaintLightMap(sb, ambient);
+        }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
-        Backdrop.Draw(sb, cam, season, light, hour, s.Weather, w.Horizon * World.Tile, time);
+        if (!inside) Backdrop.Draw(sb, cam, season, light, hour, s.Weather, horizonY, time);
         Renderer.DrawGround(sb, w, season, cam, time);
-        Renderer.DrawStanding(sb, s, cam, time, player, goat, brunoHere);
-        Ambient.DrawWorld(sb, cam, time);
+        Renderer.DrawStanding(sb, s, cam, time, actors, player, brunoHere);
+        if (!inside) Ambient.DrawWorld(sb, cam, time);
         Fx.Draw(sb, cam);
         overlay?.Invoke(sb);
-        Ambient.DrawWeather(sb);
+        if (!inside)
+        {
+            Ambient.DrawFog(sb, cam, light.Night, s.Weather, horizonY);
+            Ambient.DrawWeather(sb);
+        }
         sb.End();
 
-        // Light: tint everything by the time of day, then add lamps, windows and fireflies on top.
-        if (light.Ambient != Color.White)
+        if (!useMap) return;
+
+        // Darken everything the lights don't reach...
+        sb.Begin(blendState: Gfx.Multiply, samplerState: SamplerState.LinearClamp);
+        sb.Draw(_lightMap!, new Rectangle(0, 0, _lightMap!.Width * 2, _lightMap.Height * 2), Color.White);
+        sb.End();
+
+        // ...then a soft glow around flames and lamps, and the things that shine by themselves.
+        sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
+        foreach (var l in _lights.Items)
+            if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.32f, l.Color * (l.Halo * 0.42f));
+        WorldRenderer.DrawGlowing(sb, w, cam, light.Night);
+        if (!inside) Ambient.DrawGlowing(sb, cam, time, light.Night);
+        sb.End();
+    }
+
+    void PaintLightMap(SpriteBatch sb, Color ambient)
+    {
+        var gd = sb.GraphicsDevice;
+        int lw = (HighmeadowGame.ViewW + 1) / 2, lh = (HighmeadowGame.ViewH + 1) / 2;
+        if (_lightMap == null || _lightMap.Width != lw || _lightMap.Height != lh)
         {
-            sb.Begin(blendState: Gfx.Multiply, samplerState: SamplerState.PointClamp);
-            sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), light.Ambient);
-            sb.End();
+            _lightMap?.Dispose();
+            _lightMap = new RenderTarget2D(gd, lw, lh);
         }
-        if (light.Night > 0.02f)
-        {
-            sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
-            WorldRenderer.DrawLights(sb, w, cam, light.Night, time);
-            Ambient.DrawLights(sb, cam, time, light.Night);
-            sb.End();
-        }
+        var previous = gd.GetRenderTargets();
+        gd.SetRenderTarget(_lightMap);
+        gd.Clear(ambient);
+        sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateScale(0.5f));
+        foreach (var l in _lights.Items) Lights.Glow(sb, l.Pos, l.Radius, l.Color * 0.9f);
+        sb.End();
+        if (previous.Length > 0) gd.SetRenderTargets(previous);
+        else gd.SetRenderTarget(null);
     }
 }

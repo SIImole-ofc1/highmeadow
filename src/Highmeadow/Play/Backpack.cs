@@ -1,0 +1,726 @@
+using Highmeadow.Art;
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Play;
+
+/// <summary>
+/// The backpack (Tab): every slot, crafting, building and clothes, drawn as a leather pack with a
+/// flap, buckles and side pockets. Also shows a chest's contents above the bag when one is opened.
+/// </summary>
+public sealed class Backpack
+{
+    public enum Tab { Bag, Craft, Build, Clothes }
+
+    const int Pitch = 20, SlotSize = 18, Cols = Inventory.HotbarSize;
+    const int W = Cols * Pitch + 40, H = 262;
+    const int ListRows = 8;
+
+    static readonly string[] TabNames = { "Bag", "Craft", "Build", "Clothes" };
+    static readonly string[] TabIcons = { "chest", "workbench", "fence", "tunic_green" };
+    static readonly Color Leather = Hex(0x7A4A2A), LeatherDark = Hex(0x5A341C), LeatherLight = Hex(0x9A6238), LeatherDeep = Hex(0x3E2414);
+    static readonly Color Stitch = Hex(0xD9B47A), Lining = Hex(0xE8D6B0), LiningDark = Hex(0xCDB68A), Buckle = Hex(0xD9B04E);
+
+    readonly HighmeadowGame _g;
+    Tab _tab;
+    ItemStack?[]? _chest;
+    ItemStack? _held;
+    int _cursor;        // keyboard slot cursor: chest slots first, then the bag
+    int _listSel, _listScroll;
+    ISet<Station> _near = new HashSet<Station> { Station.Hand };
+    bool _canBuild;
+    float _time;
+    string? _hoverText;
+
+    /// <summary>Set when the farmer picked a building to place; the scene takes it from here.</summary>
+    public Blueprint? ChosenBlueprint { get; private set; }
+
+    public Backpack(HighmeadowGame g) => _g = g;
+
+    public bool ChestOpen => _chest != null;
+
+    Input In => _g.Input;
+    void Sfx(string n, float v = 1) => _g.Audio.Play(n, v);
+
+    static Rectangle Box => Ui.Center(W, H);
+    static Rectangle Inside => new(Box.X + 14, Box.Y + 50, W - 28, H - 62);
+
+    public void Open(Tab tab, ISet<Station> near, bool canBuild, ItemStack?[]? chest = null)
+    {
+        _tab = chest != null ? Tab.Bag : tab;
+        _chest = chest;
+        _near = near;
+        _canBuild = canBuild;
+        _held = null;
+        _cursor = chest != null ? 0 : Inventory.ChestSize;
+        _listSel = _listScroll = 0;
+        ChosenBlueprint = null;
+        Sfx("open", 0.7f);
+    }
+
+    // ───────────────────────── Slot layout ─────────────────────────
+
+    int ChestCount => _chest?.Length ?? 0;
+
+    /// <summary>Slot index i: 0..ChestSize-1 are chest slots (when a chest is open), the rest are the bag.</summary>
+    Rectangle SlotRect(int i)
+    {
+        var inside = Inside;
+        int x0 = inside.X + (inside.Width - Cols * Pitch) / 2 + 1;
+        if (i < Inventory.ChestSize)
+        {
+            int r = i / Cols, c = i % Cols;
+            return new Rectangle(x0 + c * Pitch, inside.Y + 14 + r * Pitch, SlotSize, SlotSize);
+        }
+        int b = i - Inventory.ChestSize;
+        int row = b / Cols, col = b % Cols;
+        int top = _chest != null ? inside.Y + 76 : inside.Y + 16;
+        // The hotbar row sits a little apart from the rest of the bag.
+        int y = top + (row == 0 ? 0 : 11) + row * Pitch;
+        return new Rectangle(x0 + col * Pitch, y, SlotSize, SlotSize);
+    }
+
+    (ItemStack?[] Slots, int Index) SlotRef(int i, GameState s) =>
+        i < Inventory.ChestSize ? (_chest!, i) : (s.Inventory.Slots, i - Inventory.ChestSize);
+
+    IEnumerable<int> AllSlots()
+    {
+        if (_chest != null)
+            for (int i = 0; i < _chest.Length; i++) yield return i;
+        for (int i = 0; i < Inventory.Size; i++) yield return Inventory.ChestSize + i;
+    }
+
+    int SlotUnderMouse()
+    {
+        foreach (int i in AllSlots())
+            if (SlotRect(i).Contains(In.Mouse)) return i;
+        return -1;
+    }
+
+    static Rectangle TabRect(int t) => new(Box.X + 20 + t * 62, Box.Y + 32, 58, 15);
+
+    // ───────────────────────── Update ─────────────────────────
+
+    /// <summary>Returns false when the backpack closes.</summary>
+    public bool Update(float dt, GameState s, List<GameEvent> ev)
+    {
+        _time += dt;
+        if (In.Cancel || In.BackpackPressed || (In.RightPressed && !Box.Contains(In.Mouse)))
+        {
+            Close(s);
+            return false;
+        }
+        if (_chest == null)
+        {
+            if (In.Pressed(Keys.D1) || In.Pressed(Keys.F1)) SwitchTab(Tab.Bag);
+            if (In.Pressed(Keys.D2) || In.Pressed(Keys.F2)) SwitchTab(Tab.Craft);
+            if (In.Pressed(Keys.D3) || In.Pressed(Keys.F3)) SwitchTab(Tab.Build);
+            if (In.Pressed(Keys.D4) || In.Pressed(Keys.F4)) SwitchTab(Tab.Clothes);
+            if (In.Pressed(Keys.Q) || In.PadPressed(Buttons.LeftShoulder)) SwitchTab((Tab)(((int)_tab + 3) % 4));
+            if (In.Pressed(Keys.E) || In.PadPressed(Buttons.RightShoulder)) SwitchTab((Tab)(((int)_tab + 1) % 4));
+            for (int t = 0; t < 4; t++)
+                if (In.LeftPressed && TabRect(t).Contains(In.Mouse)) SwitchTab((Tab)t);
+        }
+
+        _hoverText = null;
+        switch (_tab)
+        {
+            case Tab.Bag: UpdateBag(s); break;
+            case Tab.Craft: UpdateCraft(s, ev); break;
+            case Tab.Build: if (UpdateBuild(s)) return false; break;
+            case Tab.Clothes: UpdateClothes(s, ev); break;
+        }
+        return true;
+    }
+
+    void SwitchTab(Tab t)
+    {
+        if (_tab == t) return;
+        _tab = t;
+        _listSel = _listScroll = 0;
+        Sfx("select", 0.6f);
+    }
+
+    public void Close(GameState s)
+    {
+        ReturnHeld(s);
+        Sfx("open", 0.5f);
+    }
+
+    void ReturnHeld(GameState s)
+    {
+        if (_held == null) return;
+        int left = Inventory.AddTo(s.Inventory.Slots, _held.Id, _held.Count);
+        if (left > 0 && _chest != null) left = Inventory.AddTo(_chest, _held.Id, left);
+        if (left > 0) s.Shipped.Add(new ItemStack(_held.Id, left)); // nowhere to go: it goes to the bin, not the void
+        _held = null;
+    }
+
+    void UpdateBag(GameState s)
+    {
+        // Keyboard and gamepad move a cursor over the slots.
+        var slots = AllSlots().ToList();
+        int at = Math.Max(0, slots.IndexOf(_cursor));
+        if (In.MenuLeft) at = Math.Max(0, at - 1);
+        if (In.MenuRight) at = Math.Min(slots.Count - 1, at + 1);
+        if (In.MenuUp) at = Math.Max(0, at - Cols);
+        if (In.MenuDown) at = Math.Min(slots.Count - 1, at + Cols);
+        if (In.MenuLeft || In.MenuRight || In.MenuUp || In.MenuDown) Sfx("select", 0.3f);
+        _cursor = slots[at];
+
+        int hover = SlotUnderMouse();
+        if (hover >= 0 && In.MouseIdle < 0.1f) _cursor = hover;
+
+        bool shift = In.Shift;
+        if (In.LeftPressed && hover >= 0) Click(s, hover, shift, half: false);
+        else if (In.RightPressed && hover >= 0) Click(s, hover, false, half: true);
+        else if (In.Confirm) Click(s, _cursor, shift, half: false);
+
+        var (arr, idx) = SlotRef(_cursor, s);
+        if (arr[idx] is { } st) _hoverText = Describe(st.Def);
+    }
+
+    void Click(GameState s, int slot, bool shift, bool half)
+    {
+        var (arr, idx) = SlotRef(slot, s);
+        if (shift && _held == null)
+        {
+            // Send the stack across: chest <-> bag, or hotbar <-> the rest of the bag.
+            bool moved;
+            if (_chest != null) moved = slot < Inventory.ChestSize ? Inventory.Transfer(arr, idx, s.Inventory.Slots) : Inventory.Transfer(arr, idx, _chest);
+            else
+            {
+                var target = new ItemStack?[idx < Inventory.HotbarSize ? Inventory.Size - Inventory.HotbarSize : Inventory.HotbarSize];
+                int offset = idx < Inventory.HotbarSize ? Inventory.HotbarSize : 0;
+                Array.Copy(s.Inventory.Slots, offset, target, 0, target.Length);
+                moved = Inventory.Transfer(arr, idx, target);
+                Array.Copy(target, 0, s.Inventory.Slots, offset, target.Length);
+            }
+            if (moved) Sfx("pickup", 0.5f);
+            return;
+        }
+
+        var here = arr[idx];
+        if (_held == null)
+        {
+            if (here == null) return;
+            if (half && here.Count > 1)
+            {
+                // Half a stack needs a free slot to land in later, or it would have nowhere to go.
+                if (!AllSlots().Any(i => { var (a, j) = SlotRef(i, s); return a[j] == null; }))
+                {
+                    Sfx("fail", 0.5f);
+                    return;
+                }
+                int take = (here.Count + 1) / 2;
+                _held = new ItemStack(here.Id, take);
+                here.Count -= take;
+            }
+            else
+            {
+                _held = here;
+                arr[idx] = null;
+            }
+            Sfx("select", 0.6f);
+            return;
+        }
+
+        if (half)
+        {
+            // Drop one at a time.
+            if (here == null) arr[idx] = new ItemStack(_held.Id, 1);
+            else if (here.Id == _held.Id && here.Count < here.Def.MaxStack) here.Count++;
+            else return;
+            if (--_held.Count <= 0) _held = null;
+            Sfx("select", 0.4f);
+            return;
+        }
+
+        if (here == null)
+        {
+            arr[idx] = _held;
+            _held = null;
+        }
+        else if (here.Id == _held.Id && here.Count < here.Def.MaxStack)
+        {
+            int take = Math.Min(_held.Count, here.Def.MaxStack - here.Count);
+            here.Count += take;
+            _held.Count -= take;
+            if (_held.Count <= 0) _held = null;
+        }
+        else
+        {
+            arr[idx] = _held;
+            _held = here;
+        }
+        Sfx("select", 0.6f);
+    }
+
+    static string Describe(ItemDef d)
+    {
+        string text = $"{d.Name}: {d.Description}";
+        if (d.Sellable) text += $" Sells for {d.SellPrice}g.";
+        return text;
+    }
+
+    // ───────────────────────── Lists (crafting, building) ─────────────────────────
+
+    Rectangle ListRow(int row)
+    {
+        var inside = Inside;
+        return new Rectangle(inside.X + 4, inside.Y + 16 + row * 18, 118, 17);
+    }
+
+    int UpdateList(int count)
+    {
+        if (count == 0) return -1;
+        if (In.MenuUp) { _listSel = (_listSel + count - 1) % count; Sfx("select", 0.4f); }
+        if (In.MenuDown) { _listSel = (_listSel + 1) % count; Sfx("select", 0.4f); }
+        if (In.Wheel != 0) _listScroll = Math.Clamp(_listScroll - In.Wheel, 0, Math.Max(0, count - ListRows));
+        else if (In.MenuUp || In.MenuDown)
+        {
+            if (_listSel < _listScroll) _listScroll = _listSel;
+            if (_listSel >= _listScroll + ListRows) _listScroll = _listSel - ListRows + 1;
+        }
+        for (int row = 0; row < ListRows && _listScroll + row < count; row++)
+        {
+            if (!ListRow(row).Contains(In.Mouse)) continue;
+            if (In.MouseIdle < 0.1f && _listSel != _listScroll + row) { _listSel = _listScroll + row; Sfx("select", 0.4f); }
+            if (In.LeftPressed) _listSel = _listScroll + row;
+        }
+        _listSel = Math.Clamp(_listSel, 0, count - 1);
+        return _listSel;
+    }
+
+    Rectangle ActionButton => new(Inside.Right - 70, Inside.Bottom - 22, 62, 16);
+
+    bool ActionPressed => In.Confirm || (In.LeftPressed && ActionButton.Contains(In.Mouse)) || In.PadPressed(Buttons.A);
+
+    void UpdateCraft(GameState s, List<GameEvent> ev)
+    {
+        var list = RecipeDb.All;
+        int sel = UpdateList(list.Count);
+        if (sel < 0) return;
+        var r = list[sel];
+        if (ActionPressed)
+        {
+            int times = In.Shift ? 5 : 1;
+            for (int i = 0; i < times; i++)
+                if (!s.Craft(r, _near, ev)) break;
+        }
+    }
+
+    bool UpdateBuild(GameState s)
+    {
+        var list = BlueprintDb.All;
+        int sel = UpdateList(list.Count);
+        if (sel < 0 || !ActionPressed) return false;
+        var bp = list[sel];
+        if (!_canBuild)
+        {
+            Sfx("fail", 0.6f);
+            return false;
+        }
+        if (!s.CanAfford(bp))
+        {
+            Sfx("fail", 0.6f);
+            return false;
+        }
+        ChosenBlueprint = bp;
+        ReturnHeld(s);
+        Sfx("menu");
+        return true;
+    }
+
+    // ───────────────────────── Clothes ─────────────────────────
+
+    static readonly ClothingSlot[] Kinds = { ClothingSlot.Hat, ClothingSlot.Top, ClothingSlot.Bottom, ClothingSlot.Shoes, ClothingSlot.Cloak };
+
+    List<ClothingDef> Owned(GameState s) =>
+        ClothingDb.All.Where(c => s.OwnedClothes.Contains(c.Id)).OrderBy(c => c.Slot).ThenBy(c => c.Name).ToList();
+
+    Rectangle ClothSlot(int i)
+    {
+        var inside = Inside;
+        int cols = 8;
+        return new Rectangle(inside.X + 78 + (i % cols) * Pitch, inside.Y + 18 + (i / cols) * Pitch, SlotSize, SlotSize);
+    }
+
+    void UpdateClothes(GameState s, List<GameEvent> ev)
+    {
+        var owned = Owned(s);
+        if (owned.Count == 0) return;
+        if (In.MenuLeft) _listSel = Math.Max(0, _listSel - 1);
+        if (In.MenuRight) _listSel = Math.Min(owned.Count - 1, _listSel + 1);
+        if (In.MenuUp) _listSel = Math.Max(0, _listSel - 8);
+        if (In.MenuDown) _listSel = Math.Min(owned.Count - 1, _listSel + 8);
+        bool wear = In.Confirm;
+        for (int i = 0; i < owned.Count; i++)
+        {
+            if (!ClothSlot(i).Contains(In.Mouse)) continue;
+            if (In.MouseIdle < 0.1f) _listSel = i;
+            if (In.LeftPressed) { _listSel = i; wear = true; }
+        }
+        _listSel = Math.Clamp(_listSel, 0, owned.Count - 1);
+        var c = owned[_listSel];
+        _hoverText = $"{c.Name}: {c.Description}";
+        if (wear) s.Wear(c.Id, ev);
+    }
+
+    // ───────────────────────── Drawing ─────────────────────────
+
+    public void Draw(SpriteBatch sb, GameState s, float time)
+    {
+        Ui.Dim(sb, 0.45f);
+        DrawPack(sb, time);
+        var f = Ui.Font;
+
+        if (_chest == null)
+        {
+            for (int t = 0; t < 4; t++)
+            {
+                var r = TabRect(t);
+                bool on = (int)_tab == t;
+                sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), on ? Lining : LeatherDark);
+                sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 1), on ? Lining : LeatherDark);
+                sb.Draw(Sprites.Icon(TabIcons[t]), new Rectangle(r.X + 2, r.Y, 14, 14), Color.White * (on ? 1 : 0.7f));
+                f.Draw(sb, TabNames[t], new Vector2(r.X + 18, r.Y + 4), on ? Gfx.TextDark : Stitch);
+            }
+        }
+
+        switch (_tab)
+        {
+            case Tab.Bag: DrawBag(sb, s, time); break;
+            case Tab.Craft: DrawCraft(sb, s, time); break;
+            case Tab.Build: DrawBuild(sb, s, time); break;
+            case Tab.Clothes: DrawClothes(sb, s, time); break;
+        }
+
+        // Info line at the bottom of the lining.
+        var inside = Inside;
+        if (_hoverText != null && _tab is Tab.Bag or Tab.Clothes)
+        {
+            var lines = f.Wrap(_hoverText, inside.Width - 12);
+            for (int i = 0; i < lines.Count && i < 3; i++)
+                f.Draw(sb, lines[i], new Vector2(inside.X + 6, inside.Bottom - 32 + i * 10), Gfx.TextMid);
+        }
+
+        // Gold and key hints under the pack.
+        var box = Box;
+        sb.Draw(Sprites.Coin, new Vector2(box.X + 18, box.Bottom + 4), Color.White);
+        Font(sb, $"{s.Gold}g", box.X + 30, box.Bottom + 4);
+        var hints = _tab switch
+        {
+            Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "to hotbar/bag"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
+            _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
+        };
+        Ui.Hints(sb, box.Right - 10, box.Bottom + 3, hints);
+
+        // The stack on the mouse.
+        if (_held != null)
+        {
+            var at = new Vector2(In.Mouse.X - 6, In.Mouse.Y - 6);
+            sb.Draw(Sprites.Icon(_held.Id), at, Color.White);
+            if (_held.Count > 1) f.DrawOutlined(sb, _held.Count.ToString(), at + new Vector2(10, 9), Color.White, Hex(0x2B1D14));
+        }
+    }
+
+    static void Font(SpriteBatch sb, string text, int x, int y) =>
+        Ui.Font.DrawOutlined(sb, text, new Vector2(x, y), Hex(0xFFF3D6), Hex(0x2A1E22));
+
+    /// <summary>The leather pack itself: shoulder straps, body, side pockets, lining, flap and buckles.</summary>
+    void DrawPack(SpriteBatch sb, float time)
+    {
+        var b = Box;
+        // Carry handle and shoulder straps poking out at the top.
+        sb.Fill(new Rectangle(b.Center.X - 18, b.Y - 10, 36, 4), LeatherDeep);
+        sb.Fill(new Rectangle(b.Center.X - 18, b.Y - 10, 4, 14), LeatherDeep);
+        sb.Fill(new Rectangle(b.Center.X + 14, b.Y - 10, 4, 14), LeatherDeep);
+        sb.Fill(new Rectangle(b.Center.X - 17, b.Y - 9, 34, 1), LeatherLight);
+        // Side pockets.
+        foreach (int side in new[] { -1, 1 })
+        {
+            var p = new Rectangle(side < 0 ? b.X - 12 : b.Right - 4, b.Y + 92, 16, 110);
+            RoundRect(sb, p, LeatherDark);
+            sb.Fill(new Rectangle(p.X + 2, p.Y + 2, p.Width - 4, 20), Leather);
+            Stitches(sb, new Rectangle(p.X + 2, p.Y + 24, p.Width - 4, p.Height - 28));
+            sb.Fill(new Rectangle(p.X + 5, p.Y + 14, 6, 5), Buckle);
+        }
+        // Body.
+        RoundRect(sb, new Rectangle(b.X - 1, b.Y - 1, b.Width + 2, b.Height + 2), LeatherDeep, 6);
+        RoundRect(sb, b, Leather, 6);
+        sb.Fill(new Rectangle(b.X + 3, b.Y + 30, 2, b.Height - 40), LeatherLight);
+        Stitches(sb, new Rectangle(b.X + 5, b.Y + 30, b.Width - 10, b.Height - 36));
+        // Canvas lining where things are kept.
+        var inside = Inside;
+        sb.Fill(new Rectangle(inside.X - 2, inside.Y - 2, inside.Width + 4, inside.Height + 4), LeatherDeep);
+        sb.Fill(inside, Lining);
+        for (int y = inside.Y + 3; y < inside.Bottom; y += 6) sb.Fill(new Rectangle(inside.X, y, inside.Width, 1), LiningDark * 0.35f);
+        // Flap over the top with two buckled straps.
+        var flap = new Rectangle(b.X + 6, b.Y - 2, b.Width - 12, 34);
+        RoundRect(sb, new Rectangle(flap.X - 1, flap.Y - 1, flap.Width + 2, flap.Height + 2), LeatherDeep, 8);
+        RoundRect(sb, flap, LeatherDark, 8);
+        sb.Fill(new Rectangle(flap.X + 6, flap.Y + 2, flap.Width - 12, 1), LeatherLight);
+        Stitches(sb, new Rectangle(flap.X + 4, flap.Y + 4, flap.Width - 8, flap.Height - 8));
+        foreach (int sx in new[] { flap.X + 40, flap.Right - 48 })
+        {
+            sb.Fill(new Rectangle(sx, flap.Y + 8, 8, flap.Height + 8), LeatherDeep);
+            sb.Fill(new Rectangle(sx + 1, flap.Y + 8, 6, flap.Height + 7), Leather);
+            var buckle = new Rectangle(sx - 2, flap.Bottom - 4, 12, 9);
+            sb.Border(buckle, Buckle, 2);
+            sb.Fill(new Rectangle(sx + 3, buckle.Y + 2, 2, 5), Hex(0x8A6A2E));
+        }
+        // A little name tag on the flap.
+        var tag = new Rectangle(b.Center.X - 26, flap.Y + 9, 52, 13);
+        sb.Fill(tag, Lining);
+        sb.Border(tag, LeatherDeep);
+        Ui.Font.DrawCentered(sb, _chest != null ? "Chest" : "Backpack", new Vector2(tag.Center.X, tag.Y + 3), Gfx.TextDark);
+    }
+
+    static void RoundRect(SpriteBatch sb, Rectangle r, Color c, int round = 3)
+    {
+        for (int i = 0; i < round; i++)
+        {
+            int inset = round - (int)MathF.Round(MathF.Sqrt(round * round - (round - i - 0.5f) * (round - i - 0.5f)));
+            sb.Fill(new Rectangle(r.X + inset, r.Y + i, r.Width - inset * 2, 1), c);
+            sb.Fill(new Rectangle(r.X + inset, r.Bottom - 1 - i, r.Width - inset * 2, 1), c);
+        }
+        sb.Fill(new Rectangle(r.X, r.Y + round, r.Width, r.Height - round * 2), c);
+    }
+
+    static void Stitches(SpriteBatch sb, Rectangle r)
+    {
+        for (int x = r.X; x < r.Right; x += 4)
+        {
+            sb.Fill(new Rectangle(x, r.Y, 2, 1), Stitch * 0.8f);
+            sb.Fill(new Rectangle(x, r.Bottom - 1, 2, 1), Stitch * 0.8f);
+        }
+        for (int y = r.Y; y < r.Bottom; y += 4)
+        {
+            sb.Fill(new Rectangle(r.X, y, 1, 2), Stitch * 0.8f);
+            sb.Fill(new Rectangle(r.Right - 1, y, 1, 2), Stitch * 0.8f);
+        }
+    }
+
+    void DrawSlotAt(SpriteBatch sb, Rectangle r, ItemStack? st, bool selected, bool hotbarSelected)
+    {
+        sb.Slot(r, selected);
+        if (hotbarSelected && !selected) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0xD9A441));
+        if (st == null) return;
+        sb.Draw(Sprites.Icon(st.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
+        if (st.Count > 1)
+        {
+            string n = st.Count.ToString();
+            Ui.Font.DrawOutlined(sb, n, new Vector2(r.Right - Ui.Font.Measure(n) - 1, r.Bottom - 8), Color.White, Hex(0x2B1D14));
+        }
+    }
+
+    void DrawBag(SpriteBatch sb, GameState s, float time)
+    {
+        var f = Ui.Font;
+        var inside = Inside;
+        if (_chest != null)
+        {
+            f.Draw(sb, "Chest", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextDark);
+            for (int i = 0; i < _chest.Length; i++) DrawSlotAt(sb, SlotRect(i), _chest[i], _cursor == i, false);
+            Ui.Rule(sb, inside.X + 6, SlotRect(Inventory.ChestSize).Y - 14, inside.Width - 12);
+        }
+        int bagTop = SlotRect(Inventory.ChestSize).Y;
+        f.Draw(sb, "Hotbar", new Vector2(inside.X + 6, bagTop - 10), Gfx.TextMid);
+        for (int i = 0; i < Inventory.Size; i++)
+        {
+            int slot = Inventory.ChestSize + i;
+            DrawSlotAt(sb, SlotRect(slot), s.Inventory.Slots[i], _cursor == slot, i == s.Inventory.Selected);
+        }
+        if (_chest == null)
+        {
+            f.Draw(sb, "Bag", new Vector2(inside.X + 6, SlotRect(Inventory.ChestSize + Cols).Y - 10), Gfx.TextMid);
+            DrawFarmerCard(sb, s, time, SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6);
+        }
+    }
+
+    /// <summary>The farmer, and how the year is going: under the bag when no chest is open.</summary>
+    void DrawFarmerCard(SpriteBatch sb, GameState s, float time, int y)
+    {
+        var f = Ui.Font;
+        var inside = Inside;
+        Ui.Rule(sb, inside.X + 6, y, inside.Width - 12);
+        var stage = new Rectangle(inside.X + 10, y + 6, 40, 56);
+        sb.Fill(stage, LiningDark);
+        sb.Fill(new Rectangle(stage.X, stage.Bottom - 10, stage.Width, 10), Hex(0xB9A274));
+        int frame = ((int)(time * 4) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
+        sb.Draw(Sprites.FarmerSheet(s.Look), new Vector2(stage.X + 4, stage.Bottom - 54), Sprites.FarmerFrame(0, frame),
+            Color.White, 0, Vector2.Zero, 2, SpriteEffects.None, 0);
+
+        int x = stage.Right + 10, col2 = x + (inside.Right - 10 - x) / 2 + 6;
+        f.Draw(sb, s.Name, new Vector2(x, y + 6), Gfx.TextDark);
+        f.Draw(sb, $"Year {s.Clock.Year}, {s.Clock.Season} {s.Clock.Day}", new Vector2(col2, y + 6), Gfx.TextMid);
+        (string Label, string Value)[] rows =
+        {
+            ("Energy", $"{(int)s.Energy}/{s.MaxEnergy}"),
+            ("Watering can", $"{s.Water}/{s.CanCapacity}"),
+            ("Fish caught", s.FishCaught.ToString()),
+            ("Slimes beaten", s.SlimesDefeated.ToString()),
+            ("Animals", s.Animals.Count.ToString()),
+            ("Clothes", s.OwnedClothes.Count.ToString()),
+        };
+        for (int i = 0; i < rows.Length; i++)
+        {
+            int cx = i % 2 == 0 ? x : col2, cy = y + 20 + (i / 2) * 11;
+            int right = i % 2 == 0 ? col2 - 10 : inside.Right - 10;
+            f.Draw(sb, rows[i].Label, new Vector2(cx, cy), Gfx.TextMid);
+            f.Draw(sb, rows[i].Value, new Vector2(right - f.Measure(rows[i].Value), cy), Gfx.TextDark);
+        }
+    }
+
+    void DrawListRow(SpriteBatch sb, int row, string icon, string name, bool ok, bool selected, float time)
+    {
+        var r = ListRow(row);
+        if (selected)
+        {
+            sb.Fill(r, Ui.Highlight);
+            sb.Border(r, Hex(0xD9A441));
+        }
+        sb.Draw(Sprites.Icon(icon), new Vector2(r.X + 1, r.Y), Color.White * (ok ? 1 : 0.45f));
+        Ui.Font.Draw(sb, name, new Vector2(r.X + 19, r.Y + 5), ok ? Gfx.TextDark : Ui.Muted);
+    }
+
+    void DrawScrollMarks(SpriteBatch sb, int count)
+    {
+        var top = ListRow(0);
+        if (_listScroll > 0) Ui.Font.DrawCentered(sb, "▲", new Vector2(top.Center.X, top.Y - 9), Ui.Muted);
+        if (_listScroll + ListRows < count) Ui.Font.DrawCentered(sb, "▼", new Vector2(top.Center.X, ListRow(ListRows).Y - 2), Ui.Muted);
+    }
+
+    void DrawNeeds(SpriteBatch sb, GameState s, IEnumerable<Need> needs, int x, int y)
+    {
+        var f = Ui.Font;
+        foreach (var n in needs)
+        {
+            int have = s.Inventory.Count(n);
+            bool ok = have >= n.Count;
+            string icon = n.IsTag ? "perch" : n.Item;
+            sb.Draw(Sprites.Icon(icon), new Vector2(x, y - 4), Color.White);
+            f.Draw(sb, n.Name, new Vector2(x + 18, y), Gfx.TextDark);
+            string c = $"{Math.Min(have, 999)}/{n.Count}";
+            f.Draw(sb, c, new Vector2(Inside.Right - 10 - f.Measure(c), y), ok ? Hex(0x3F8236) : Hex(0xB5452F));
+            y += 16;
+        }
+    }
+
+    void DrawButton(SpriteBatch sb, string text, bool enabled, float time)
+    {
+        var r = ActionButton;
+        bool hover = r.Contains(In.Mouse);
+        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Hex(0x2B1D14));
+        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Hex(0x2B1D14));
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), enabled ? (hover ? Hex(0x7AC85A) : Hex(0x5AAE4A)) : Hex(0xA89878));
+        Ui.Font.DrawCentered(sb, text, new Vector2(r.Center.X, r.Y + 4), enabled ? Color.White : Hex(0xE8DCC4));
+    }
+
+    void DrawCraft(SpriteBatch sb, GameState s, float time)
+    {
+        var f = Ui.Font;
+        var list = RecipeDb.All;
+        var inside = Inside;
+        f.Draw(sb, "Recipes", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
+        for (int row = 0; row < ListRows && _listScroll + row < list.Count; row++)
+        {
+            int i = _listScroll + row;
+            var r = list[i];
+            bool ok = s.HasIngredients(r) && _near.Contains(r.Station);
+            DrawListRow(sb, row, r.Output, r.Def.Name + (r.Count > 1 ? $" x{r.Count}" : ""), ok, i == _listSel, time);
+        }
+        DrawScrollMarks(sb, list.Count);
+
+        var cur = list[Math.Clamp(_listSel, 0, list.Count - 1)];
+        int x = inside.X + 132, y = inside.Y + 6;
+        sb.Fill(new Rectangle(x - 6, inside.Y + 4, 1, inside.Height - 8), LiningDark);
+        sb.Draw(Sprites.Icon(cur.Output), new Rectangle(x, y, 32, 32), Color.White);
+        f.Draw(sb, cur.Def.Name, new Vector2(x + 38, y + 4), Gfx.TextDark);
+        string where = cur.Station switch
+        {
+            Station.Hand => "Made by hand",
+            Station.Workbench => "At a workbench",
+            Station.Furnace => "In a furnace",
+            _ => "Over a campfire or fireplace",
+        };
+        bool near = _near.Contains(cur.Station);
+        f.Draw(sb, where, new Vector2(x + 38, y + 16), near ? Gfx.TextMid : Hex(0xB5452F));
+        var lines = f.Wrap(cur.Def.Description, inside.Right - x - 8);
+        for (int i = 0; i < lines.Count && i < 3; i++) f.Draw(sb, lines[i], new Vector2(x, y + 40 + i * 10), Gfx.TextMid);
+        DrawNeeds(sb, s, cur.Needs, x, y + 80);
+        DrawButton(sb, "Craft", near && s.HasIngredients(cur), time);
+    }
+
+    void DrawBuild(SpriteBatch sb, GameState s, float time)
+    {
+        var f = Ui.Font;
+        var list = BlueprintDb.All;
+        var inside = Inside;
+        f.Draw(sb, "Buildings", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
+        string[] icons = { "bed", "egg", "milk" };
+        for (int i = 0; i < list.Count; i++)
+            DrawListRow(sb, i, icons[Math.Min(i, icons.Length - 1)], list[i].Name, s.CanAfford(list[i]), i == _listSel, time);
+
+        var bp = list[Math.Clamp(_listSel, 0, list.Count - 1)];
+        int x = inside.X + 132, y = inside.Y + 6;
+        sb.Fill(new Rectangle(x - 6, inside.Y + 4, 1, inside.Height - 8), LiningDark);
+        var (tex, height) = Sprites.BuildingSprite(bp.Kind, (int)s.Clock.Season);
+        float scale = Math.Min(1f, 64f / Math.Max(tex.Width, height));
+        int pw = (int)(tex.Width * scale), ph = (int)(tex.Height * scale);
+        sb.Draw(tex, new Rectangle(x, y, pw, ph), Color.White);
+        int tx = x + pw + 8;
+        f.Draw(sb, bp.Name, new Vector2(tx, y + 2), Gfx.TextDark);
+        string size = $"{bp.W} x {bp.H} tiles";
+        f.Draw(sb, size, new Vector2(tx, y + 14), Ui.Muted);
+        // The description gets the whole width of the pane, under the picture.
+        int dy = y + Math.Max(ph, 26) + 4;
+        var lines = f.Wrap(bp.Description, inside.Right - x - 8);
+        for (int i = 0; i < lines.Count && i < 3; i++) f.Draw(sb, lines[i], new Vector2(x, dy + i * 10), Gfx.TextMid);
+        int ny = dy + Math.Min(lines.Count, 3) * 10 + 8;
+        sb.Draw(Sprites.Coin, new Vector2(x + 3, ny), Color.White);
+        f.Draw(sb, "Gold", new Vector2(x + 18, ny), Gfx.TextDark);
+        string g = $"{s.Gold}/{bp.Gold}";
+        f.Draw(sb, g, new Vector2(inside.Right - 10 - f.Measure(g), ny), s.Gold >= bp.Gold ? Hex(0x3F8236) : Hex(0xB5452F));
+        DrawNeeds(sb, s, bp.Needs, x, ny + 16);
+        if (!_canBuild) f.Draw(sb, "Build outside, on the farm.", new Vector2(x, inside.Bottom - 34), Hex(0xB5452F));
+        DrawButton(sb, "Place", _canBuild && s.CanAfford(bp), time);
+    }
+
+    void DrawClothes(SpriteBatch sb, GameState s, float time)
+    {
+        var f = Ui.Font;
+        var inside = Inside;
+        // The farmer, turning slowly, at double size.
+        var frame = new Rectangle(inside.X + 6, inside.Y + 8, 64, 92);
+        sb.Fill(frame, Hex(0xBFD9E8));
+        sb.Fill(new Rectangle(frame.X, frame.Bottom - 20, frame.Width, 20), Hex(0x8FBF6A));
+        sb.Border(frame, LeatherDeep);
+        int dir = (int)(time * 0.8f) % 4;
+        var fx = dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        sb.Draw(Sprites.FarmerSheet(s.Look), new Rectangle(frame.X + 16, frame.Y + 30, 32, 56), Sprites.FarmerFrame(dir, 0), Color.White, 0, Vector2.Zero, fx, 0);
+
+        var owned = Owned(s);
+        f.Draw(sb, "Your clothes", new Vector2(inside.X + 78, inside.Y + 6), Gfx.TextMid);
+        for (int i = 0; i < owned.Count; i++)
+        {
+            var c = owned[i];
+            bool worn = s.Look.Worn(c.Slot) == c.Id;
+            var r = ClothSlot(i);
+            sb.Slot(r, i == _listSel);
+            if (worn) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0x5AAE4A));
+            sb.Draw(Sprites.Icon(c.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
+        }
+        if (owned.Count == 0) f.Draw(sb, "Nothing yet.", new Vector2(inside.X + 78, inside.Y + 20), Ui.Muted);
+        var more = f.Wrap("Travelling merchants sell more clothes. Watch the road for their wagon.", inside.Right - (inside.X + 78) - 8);
+        for (int i = 0; i < more.Count && i < 3; i++)
+            f.Draw(sb, more[i], new Vector2(inside.X + 78, inside.Y + 104 + i * 10), Ui.Muted);
+    }
+}

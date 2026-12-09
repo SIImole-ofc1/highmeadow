@@ -15,76 +15,55 @@ public sealed class ItemStack
 
     [System.Text.Json.Serialization.JsonIgnore]
     public ItemDef Def => ItemDb.Get(Id);
+
+    public ItemStack Copy() => new(Id, Count);
 }
 
-/// <summary>The farmer's bag: a single row of slots that doubles as the hotbar.</summary>
+/// <summary>
+/// The farmer's backpack. The first <see cref="HotbarSize"/> slots are the hotbar along the bottom
+/// of the screen; the rest are only seen when the backpack is open.
+/// </summary>
 public sealed class Inventory
 {
-    public const int Size = 12;
+    public const int Size = 36;
+    public const int HotbarSize = 12;
+    public const int ChestSize = 24;
     public const int MaxStack = 99;
 
     public ItemStack?[] Slots { get; } = new ItemStack?[Size];
 
     int _selected;
 
+    /// <summary>The hotbar slot in hand. Wraps around the hotbar.</summary>
     public int Selected
     {
         get => _selected;
-        set => _selected = ((value % Size) + Size) % Size;
+        set => _selected = ((value % HotbarSize) + HotbarSize) % HotbarSize;
     }
 
     public ItemStack? SelectedStack => Slots[Selected];
 
     /// <summary>Adds items, filling existing stacks first. Returns how many did not fit.</summary>
-    public int Add(string id, int count)
-    {
-        var def = ItemDb.Get(id);
-        int left = count;
+    public int Add(string id, int count) => AddTo(Slots, id, count);
 
-        for (int i = 0; i < Size && left > 0; i++)
-        {
-            var s = Slots[i];
-            if (s == null || s.Id != id || s.Count >= def.MaxStack) continue;
-            int take = Math.Min(left, def.MaxStack - s.Count);
-            s.Count += take;
-            left -= take;
-        }
-
-        for (int i = 0; i < Size && left > 0; i++)
-        {
-            if (Slots[i] != null) continue;
-            int take = Math.Min(left, def.MaxStack);
-            Slots[i] = new ItemStack(id, take);
-            left -= take;
-        }
-
-        return left;
-    }
-
-    public bool CanAdd(string id, int count)
-    {
-        var def = ItemDb.Get(id);
-        int room = 0;
-        foreach (var s in Slots)
-        {
-            if (s == null) room += def.MaxStack;
-            else if (s.Id == id) room += def.MaxStack - s.Count;
-            if (room >= count) return true;
-        }
-        return room >= count;
-    }
+    public bool CanAdd(string id, int count) => CanAddTo(Slots, id, count);
 
     public int Count(string id) => Slots.Where(s => s?.Id == id).Sum(s => s!.Count);
 
+    /// <summary>How many items match a recipe ingredient.</summary>
+    public int Count(Need need) => Slots.Where(s => s != null && need.Matches(s.Def)).Sum(s => s!.Count);
+
     /// <summary>Removes items of a kind from anywhere in the bag. Fails without change if there are too few.</summary>
-    public bool Remove(string id, int count)
+    public bool Remove(string id, int count) => Remove(new Need(id, count));
+
+    public bool Remove(Need need)
     {
-        if (Count(id) < count) return false;
-        int left = count;
+        if (Count(need) < need.Count) return false;
+        int left = need.Count;
         for (int i = Size - 1; i >= 0 && left > 0; i--)
         {
             var s = Slots[i];
-            if (s == null || s.Id != id) continue;
+            if (s == null || !need.Matches(s.Def)) continue;
             int take = Math.Min(left, s.Count);
             s.Count -= take;
             left -= take;
@@ -107,5 +86,79 @@ public sealed class Inventory
     {
         Array.Clear(Slots);
         Selected = 0;
+    }
+
+    // ───────── Helpers shared with chests ─────────
+
+    public static int AddTo(ItemStack?[] slots, string id, int count)
+    {
+        var def = ItemDb.Get(id);
+        int left = count;
+
+        for (int i = 0; i < slots.Length && left > 0; i++)
+        {
+            var s = slots[i];
+            if (s == null || s.Id != id || s.Count >= def.MaxStack) continue;
+            int take = Math.Min(left, def.MaxStack - s.Count);
+            s.Count += take;
+            left -= take;
+        }
+
+        for (int i = 0; i < slots.Length && left > 0; i++)
+        {
+            if (slots[i] != null) continue;
+            int take = Math.Min(left, def.MaxStack);
+            slots[i] = new ItemStack(id, take);
+            left -= take;
+        }
+
+        return left;
+    }
+
+    public static bool CanAddTo(ItemStack?[] slots, string id, int count)
+    {
+        var def = ItemDb.Get(id);
+        int room = 0;
+        foreach (var s in slots)
+        {
+            if (s == null) room += def.MaxStack;
+            else if (s.Id == id) room += def.MaxStack - s.Count;
+            if (room >= count) return true;
+        }
+        return room >= count;
+    }
+
+    /// <summary>
+    /// Moves the stack in slot <paramref name="from"/> of one list into slot <paramref name="to"/> of another:
+    /// merges matching stacks, otherwise swaps. Used for dragging in the backpack and chests.
+    /// </summary>
+    public static void Move(ItemStack?[] fromSlots, int from, ItemStack?[] toSlots, int to)
+    {
+        if (ReferenceEquals(fromSlots, toSlots) && from == to) return;
+        var a = fromSlots[from];
+        var b = toSlots[to];
+        if (a == null) return;
+        if (b != null && b.Id == a.Id && b.Count < b.Def.MaxStack)
+        {
+            int take = Math.Min(a.Count, b.Def.MaxStack - b.Count);
+            b.Count += take;
+            a.Count -= take;
+            if (a.Count <= 0) fromSlots[from] = null;
+            return;
+        }
+        fromSlots[from] = b;
+        toSlots[to] = a;
+    }
+
+    /// <summary>Moves a whole stack to the other list (shift-click), filling stacks first. Returns true if any moved.</summary>
+    public static bool Transfer(ItemStack?[] fromSlots, int from, ItemStack?[] toSlots)
+    {
+        var a = fromSlots[from];
+        if (a == null) return false;
+        int left = AddTo(toSlots, a.Id, a.Count);
+        if (left == a.Count) return false;
+        if (left == 0) fromSlots[from] = null;
+        else a.Count = left;
+        return true;
     }
 }

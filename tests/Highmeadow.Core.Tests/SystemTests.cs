@@ -50,8 +50,8 @@ public class InventoryTests
     public void Selection_wraps_around()
     {
         var inv = new Inventory { Selected = -1 };
-        Assert.Equal(Inventory.Size - 1, inv.Selected);
-        inv.Selected = Inventory.Size;
+        Assert.Equal(Inventory.HotbarSize - 1, inv.Selected);
+        inv.Selected = Inventory.HotbarSize;
         Assert.Equal(0, inv.Selected);
     }
 }
@@ -101,7 +101,11 @@ public class WorldTests
     public void Generated_meadow_has_its_landmarks()
     {
         var w = WorldGen.Create(42);
-        foreach (var kind in Enum.GetValues<BuildingKind>()) Assert.NotNull(w.FindBuilding(kind));
+        foreach (var kind in new[] { BuildingKind.Cabin, BuildingKind.Stall, BuildingKind.ShippingBin, BuildingKind.Well })
+            Assert.NotNull(w.FindBuilding(kind));
+        Assert.Contains(w.Level, l => l == 2);
+        Assert.Contains(w.Ground, g => g == Ground.Stairs);
+        Assert.Contains(w.Objects, o => o.Type == ObjType.Ore && o.Item == "crystal");
         Assert.Contains(w.Ground, g => g == Ground.Water);
         Assert.Equal(Ground.Backdrop, w.GroundAt(10, 0));
 
@@ -208,7 +212,7 @@ public class SaveTests
             Assert.True(l.World.IsWatered(p.X, p.Y));
             Assert.Equal(s.World.Ground, l.World.Ground);
             Assert.Equal(s.World.Objects.Select(o => o.Type), l.World.Objects.Select(o => o.Type));
-            Assert.Equal(BuildingKind.Cabin, l.World.BuildingAt(6, 11)!.Kind);
+            Assert.Equal(BuildingKind.Cabin, l.World.BuildingAt(41, 7)!.Kind);
             Assert.Single(l.Shipped);
         }
         finally

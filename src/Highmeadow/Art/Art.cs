@@ -79,9 +79,15 @@ public static partial class Sprites
         Catalog.Clear();
         BuildTerrain();
         BuildNature();
+        BuildWilds();
+        BuildLand();
         BuildBuildings();
+        BuildFarmhouses();
         BuildCharacters();
+        BuildCreatures();
         BuildItems();
+        BuildMoreItems();
+        BuildPlaceables();
         BuildCrops();
         BuildSky();
         BuildUi();

@@ -24,6 +24,8 @@ public sealed class DevOptions
     public string? HoldItem;
     public bool Bot;
     public string? IconPath;
+    public bool Farm, Merchant, Inside, Dragon, Slimes;
+    public string? Zoom;
 
     public bool IsShot => ShotPath != null;
 
@@ -54,6 +56,12 @@ public sealed class DevOptions
                 case "--hold": o.HoldItem = Next(); break;
                 case "--bot": o.Bot = true; o.Silent = true; break;
                 case "--icon": o.IconPath = Next(); o.Silent = true; break;
+                case "--farm": o.Farm = true; break;
+                case "--merchant": o.Merchant = true; break;
+                case "--inside": o.Inside = true; break;
+                case "--dragon": o.Dragon = true; break;
+                case "--slimes": o.Slimes = true; break;
+                case "--view": o.Zoom = Next(); break;
             }
         }
         return o;

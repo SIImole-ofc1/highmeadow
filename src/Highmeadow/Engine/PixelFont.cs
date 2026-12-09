@@ -144,6 +144,9 @@ public sealed class PixelFont
         _atlas = canvas.ToTexture(gd);
     }
 
+    /// <summary>True if the font can draw this character, for text typed into name fields.</summary>
+    public bool Has(char c) => c == ' ' || _src.ContainsKey(c);
+
     int Advance(char c) => c == ' ' ? 3 : (_width.TryGetValue(c, out int w) ? w : _width['?']) + 1;
 
     public int Measure(string text)

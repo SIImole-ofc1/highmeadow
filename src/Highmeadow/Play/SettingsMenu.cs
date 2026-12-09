@@ -6,13 +6,13 @@ using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Play;
 
-/// <summary>Volume, fullscreen, and checking for a new version of the game.</summary>
+/// <summary>Volume, fullscreen, zoom, night creatures, and checking for a new version of the game.</summary>
 public sealed class SettingsMenu
 {
-    enum Row { Music, Sound, Fullscreen, Update, Back }
+    enum Row { Music, Sound, Fullscreen, Zoom, Creatures, Update, Back }
 
-    static readonly Rectangle Box = new(100, 24, 280, 222);
-    const int RowCount = 5;
+    static Rectangle Box => Ui.Center(280, 252);
+    const int RowCount = 7;
 
     readonly HighmeadowGame _g;
     readonly bool _inGame;
@@ -80,6 +80,31 @@ public sealed class SettingsMenu
                 {
                     _g.SetFullscreen(!_g.Fullscreen);
                     _g.Settings.Fullscreen = _g.Fullscreen;
+                    _g.SaveSettings();
+                    Sfx("menu");
+                }
+                break;
+            case Row.Zoom:
+            {
+                var (min, max, _) = _g.ZoomRange();
+                var options = new List<int> { 0 };
+                for (int z = min; z <= max; z++) options.Add(z);
+                int at = Math.Max(0, options.IndexOf(_g.Settings.Zoom));
+                if (click || input.Confirm) step = 1;
+                if (step != 0)
+                {
+                    at = (at + step + options.Count) % options.Count;
+                    _g.Settings.Zoom = options[at];
+                    _g.ApplyZoom();
+                    _g.SaveSettings();
+                    Sfx("select");
+                }
+                break;
+            }
+            case Row.Creatures:
+                if (step != 0 || click || input.Confirm || input.InteractPressed)
+                {
+                    _g.Settings.NightCreatures = !_g.Settings.NightCreatures;
                     _g.SaveSettings();
                     Sfx("menu");
                 }
@@ -161,6 +186,18 @@ public sealed class SettingsMenu
                 case Row.Fullscreen:
                     f.Draw(sb, "Fullscreen", label, text);
                     f.Draw(sb, _g.Fullscreen ? "On" : "Off", value, text);
+                    break;
+                case Row.Zoom:
+                {
+                    f.Draw(sb, "Zoom", label, text);
+                    var (_, _, auto) = _g.ZoomRange();
+                    string z = _g.Settings.Zoom == 0 ? $"Auto ({auto}x)" : $"{_g.Settings.Zoom}x";
+                    f.Draw(sb, "◄ " + z + " ►", value, text);
+                    break;
+                }
+                case Row.Creatures:
+                    f.Draw(sb, "Night slimes", label, text);
+                    f.Draw(sb, _g.Settings.NightCreatures ? "On" : "Off", value, text);
                     break;
                 case Row.Update:
                     f.Draw(sb, "Updates", label, text);

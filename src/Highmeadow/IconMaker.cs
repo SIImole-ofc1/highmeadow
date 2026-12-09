@@ -31,7 +31,7 @@ public static class IconMaker
         using var rt = new RenderTarget2D(gd, HighmeadowGame.ViewW, HighmeadowGame.ViewH);
         gd.SetRenderTarget(rt);
         gd.Clear(Color.Black);
-        view.Draw(sb, s, Cam, 0, null, null, brunoHere: false);
+        view.Draw(sb, s, Cam, 0, Array.Empty<IActor>(), null, brunoHere: false);
         gd.SetRenderTarget(null);
 
         var scene = new Color[rt.Width * rt.Height];

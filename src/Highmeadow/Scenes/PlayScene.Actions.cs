@@ -1,0 +1,576 @@
+using Highmeadow.Art;
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Highmeadow.Play;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Scenes;
+
+/// <summary>What the farmer does with their hands: tools, watering, seeds, fishing, the sword, interacting and building.</summary>
+public sealed partial class PlayScene
+{
+    Point _target;
+    bool _mouseAim;
+    float _impact = -1;   // time until a tool swing lands
+    Point _impactTile;
+    float _useCooldown;
+    Vector2 _eventOrigin;
+    bool _useLocked;      // a button still held from closing a menu must be let go before it does anything
+    bool _interactUsed;   // E went to opening or talking to something, so holding it doesn't water too
+    float _slash = -1;    // time until a sword swing lands
+    int _slashDamage;
+    Vector2 _knock;       // a slime's push on the farmer, fading out
+
+    // Placing a new building.
+    Blueprint? _placing;
+    Point _ghost;
+    bool _ghostMouse;
+
+    static Vector2 TileCenter(Point t) => new(t.X * 16 + 8, t.Y * 16 + 8);
+
+    static int Reach(Point a, Point b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+
+    Point MouseTile()
+    {
+        var cam = BaseCam;
+        float z = RoomZoom;
+        return new Point((int)MathF.Floor((In.Mouse.X / z + cam.X) / 16f), (int)MathF.Floor((In.Mouse.Y / z + cam.Y) / 16f));
+    }
+
+    bool MouseOnHud => In.MouseInView && Hud.Hotbar.Contains(In.Mouse);
+
+    // ───────────────────────── Each frame ─────────────────────────
+
+    void UpdateActions(float dt)
+    {
+        var w = _s.World;
+
+        // Hotbar. Locked mid-swing so the tool can't change under the farmer's hands.
+        bool clickedHud = false;
+        if (!_player.Busy && _impact < 0 && !_fishing.Active)
+        {
+            int before = _s.Inventory.Selected;
+            int k = In.SlotKey();
+            if (k >= 0) _s.Inventory.Selected = k;
+            if (In.NextSlot || In.Wheel < 0) _s.Inventory.Selected++;
+            if (In.PrevSlot || In.Wheel > 0) _s.Inventory.Selected--;
+            if (In.LeftPressed && MouseOnHud)
+            {
+                clickedHud = true;
+                int slot = Hud.SlotAt(In.Mouse);
+                if (slot >= 0) _s.Inventory.Selected = slot;
+            }
+            if (_s.Inventory.Selected != before) Sfx("select", 0.5f);
+        }
+
+        // Walking and jumping. Moving while the line is out reels it in.
+        var move = In.Move;
+        if (_fishing.Active && _fishing.State is FishingGame.Stage.Casting or FishingGame.Stage.Waiting && move.LengthSquared() > 0.3f)
+            StopFishing();
+        if (_fishing.Active) move = Vector2.Zero;
+        if (In.JumpPressed && !_fishing.Active && _player.Jump()) Sfx("jump", 0.45f, 0.1f);
+        _player.Update(dt, move, In.RunHeld, w, OnStep, () => Sfx("land", 0.4f, 0.1f));
+        if (_knock.LengthSquared() > 1)
+        {
+            _player.Push(w, _knock * dt);
+            _knock *= MathF.Pow(0.02f, dt);
+        }
+        UpdateTarget();
+        CheckDoors(move);
+        if (_mode != Mode.Playing && _mode != Mode.FadeIn) return;
+
+        if (_fishing.Active)
+        {
+            UpdateFishing(dt);
+            return;
+        }
+
+        _useCooldown -= dt;
+        if (_useLocked && !In.UseHeld && !In.LeftDown && !In.InteractHeld) _useLocked = false;
+        if (!In.InteractHeld) _interactUsed = false;
+
+        // Interacting comes first: E on a door, a chest, a crop or an animal does that, not the tool.
+        bool interact = In.InteractPressed || (In.RightPressed && In.MouseInView);
+        if (interact && !_player.Busy && !_useLocked && Interact())
+        {
+            _interactUsed = true;
+            return;
+        }
+
+        UseHeldItem(clickedHud, interact);
+
+        if (_impact >= 0)
+        {
+            _impact -= dt;
+            if (_impact < 0) Impact();
+        }
+        if (_slash >= 0)
+        {
+            _slash -= dt;
+            if (_slash < 0) HitSlimes(_slashDamage);
+        }
+    }
+
+    void OnStep(Ground g) => Sfx("step", g is Ground.Path or Ground.Floor ? 0.35f : 0.22f, 0.15f);
+
+    /// <summary>
+    /// The tile the farmer works on: the one under the mouse when it's within reach (up to four tiles),
+    /// otherwise the one in front of them.
+    /// </summary>
+    void UpdateTarget()
+    {
+        var pt = _player.Tile;
+        _target = _player.Facing;
+        _mouseAim = false;
+        if (!In.MouseInView || In.MouseIdle > 3f || MouseOnHud) return;
+        var mt = MouseTile();
+        if (Reach(mt, pt) <= GameState.Reach)
+        {
+            _target = mt;
+            _mouseAim = true;
+        }
+    }
+
+    // ───────────────────────── Using the held item ─────────────────────────
+
+    void UseHeldItem(bool clickedHud, bool interactPressed)
+    {
+        var item = _s.SelectedItem;
+        if (item == null || _useLocked || _player.Busy || _impact >= 0 || _slash >= 0 || _useCooldown > 0) return;
+
+        bool click = In.LeftPressed && !MouseOnHud && !clickedHud;
+        bool clickHeld = In.LeftDown && !MouseOnHud && !clickedHud;
+        bool pressed = In.UsePressed || click;
+        bool held = In.UseHeld || clickHeld;
+
+        switch (item)
+        {
+            case { Tool: ToolType.WateringCan }:
+                // Hold C, E or the mouse button: the can moves from dry patch to dry patch by itself.
+                bool ePressed = interactPressed && !_interactUsed;
+                bool eHeld = In.InteractHeld && !_interactUsed;
+                Water(item, pressed || ePressed, held || eHeld);
+                return;
+            case { Tool: ToolType.FishingRod }:
+                if (pressed && !_player.InAir) StartFishing(item);
+                return;
+            case { Kind: ItemKind.Weapon }:
+                if (pressed || held) Slash(item);
+                return;
+            case { IsTool: true }:
+                if (_player.InAir) return;
+                if (pressed || held) Swing(item, _target);
+                return;
+            case { Kind: ItemKind.Seed }:
+                if (!(pressed || held)) return;
+                var spot = SoilToSow(item);
+                if (spot == null)
+                {
+                    if (pressed) _s.UseSelected(_target.X, _target.Y, _ev);
+                    _useCooldown = 0.15f;
+                    return;
+                }
+                _player.FaceTile(spot.Value);
+                _eventOrigin = TileCenter(spot.Value);
+                _s.UseSelected(spot.Value.X, spot.Value.Y, _ev);
+                _useCooldown = 0.12f;
+                return;
+            case { IsPlaceable: true }:
+                // Hold to lay a row of fences or torches; the reason it won't go somewhere shows on a press.
+                if (pressed || (held && _s.CantPlace(item, _target.X, _target.Y) == null))
+                {
+                    _player.FaceTile(_target);
+                    _s.UseSelected(_target.X, _target.Y, _ev);
+                    _useCooldown = 0.18f;
+                }
+                return;
+            default:
+                if (!pressed) return;
+                _eventOrigin = _player.Pos;
+                _s.UseSelected(_target.X, _target.Y, _ev);
+                _useCooldown = 0.35f;
+                return;
+        }
+    }
+
+    void Swing(ItemDef item, Point tile)
+    {
+        _player.FaceTile(tile);
+        _player.StartSwing(item.Id, item.Tool);
+        _impact = ImpactDelay;
+        _impactTile = tile;
+        Sfx("swing", 0.35f, 0.1f);
+    }
+
+    void Impact()
+    {
+        var item = _s.SelectedItem;
+        _eventOrigin = TileCenter(_impactTile);
+        _s.UseSelected(_impactTile.X, _impactTile.Y, _ev);
+        if (item?.Tool == ToolType.Scythe) HitSlimes(1, TileCenter(_impactTile));
+    }
+
+    /// <summary>
+    /// Watering: every patch of dry soil gets water once, and the can stops there. Holding the button
+    /// carries on to the next dry patch within reach, the one aimed at first, then the nearest.
+    /// </summary>
+    void Water(ItemDef can, bool pressed, bool held)
+    {
+        if (!(pressed || held) || _player.InAir) return;
+        var t = _target;
+
+        if (pressed && _s.CanRefillAt(t.X, t.Y))
+        {
+            Swing(can, t);
+            return;
+        }
+
+        (int X, int Y)? spot = _s.NeedsWater(t.X, t.Y)
+            ? (t.X, t.Y)
+            : _s.NextDrySoil(_player.Tile.X, _player.Tile.Y, t.X, t.Y);
+        if (spot == null)
+        {
+            if (pressed)
+            {
+                _hud.Notice(_s.World.IsInterior ? "Nothing in here needs water." : "Every patch of soil in reach is watered.", 1.6f);
+                _useCooldown = 0.4f;
+            }
+            return;
+        }
+        if (_s.Water <= 0 || _s.Energy < 1f)
+        {
+            // Let the game say why, once per press, instead of every swing.
+            if (pressed) _s.UseSelected(spot.Value.X, spot.Value.Y, _ev);
+            _useCooldown = 0.4f;
+            return;
+        }
+        Swing(can, new Point(spot.Value.X, spot.Value.Y));
+    }
+
+    /// <summary>Holding seeds plants the aimed tile, then the nearest empty soil within reach.</summary>
+    Point? SoilToSow(ItemDef seed)
+    {
+        var w = _s.World;
+        bool Empty(int x, int y) => w.InBounds(x, y) && w.GroundAt(x, y) == Ground.Tilled && w.IsClear(x, y) && w.CropAt(x, y) == null;
+        if (Empty(_target.X, _target.Y)) return _target;
+        if (!In.UseHeld && !In.LeftDown) return null;
+        var crop = seed.CropId != null ? CropDb.Get(seed.CropId) : null;
+        if (crop != null && !crop.GrowsIn(_s.Clock.Season)) return null;
+        var me = _player.Tile;
+        Point? best = null;
+        float bestScore = float.MaxValue;
+        for (int y = me.Y - GameState.Reach; y <= me.Y + GameState.Reach; y++)
+            for (int x = me.X - GameState.Reach; x <= me.X + GameState.Reach; x++)
+            {
+                if (!Empty(x, y)) continue;
+                float score = Vector2.Distance(new Vector2(x, y), new Vector2(_target.X, _target.Y)) + 0.5f * Reach(new Point(x, y), me);
+                if (score < bestScore) (best, bestScore) = (new Point(x, y), score);
+            }
+        return best;
+    }
+
+    // ───────────────────────── Fishing ─────────────────────────
+
+    void StartFishing(ItemDef rod)
+    {
+        var w = _s.World;
+        Point? water = null;
+        if (w.GroundAt(_target.X, _target.Y) == Ground.Water && _target != _player.Tile) water = _target;
+        else
+        {
+            var d = Player.DirOffset(_player.Dir);
+            for (int i = 1; i <= GameState.Reach && water == null; i++)
+            {
+                var p = _player.Tile + new Point(d.X * i, d.Y * i);
+                if (w.GroundAt(p.X, p.Y) == Ground.Water) water = p;
+            }
+        }
+        if (water == null)
+        {
+            _hud.Notice("Face a pond or the stream to cast your line.", 2f);
+            Sfx("fail", 0.4f);
+            _useCooldown = 0.4f;
+            return;
+        }
+        _player.FaceTile(water.Value);
+        _player.StartSwing(rod.Id, ToolType.FishingRod);
+        _player.Holding = rod.Id;
+        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9));
+        Sfx("swing", 0.4f, 0.1f);
+    }
+
+    void UpdateFishing(float dt)
+    {
+        bool held = In.UseHeld || In.LeftDown || In.InteractHeld;
+        bool pressed = In.UsePressed || In.LeftPressed || In.InteractPressed;
+        var fish = _fishing.Update(dt, held, pressed, _s, (n, v) => Sfx(n, v), text => _hud.Notice(text, 2f));
+        if (fish != null)
+        {
+            _eventOrigin = _fishing.Bobber;
+            _s.Catch(fish, _ev);
+        }
+        if (!_fishing.Active)
+        {
+            _player.Holding = null;
+            _useCooldown = 0.3f;
+        }
+    }
+
+    void StopFishing()
+    {
+        if (!_fishing.Active && _player.Holding == null) return;
+        _fishing.Cancel();
+        _player.Holding = null;
+    }
+
+    // ───────────────────────── The sword ─────────────────────────
+
+    void Slash(ItemDef sword)
+    {
+        if (_mouseAim) _player.FaceTile(_target);
+        _player.StartSlash(sword.Id);
+        _slash = 0.09f;
+        _slashDamage = Math.Max(1, sword.Damage);
+        _useCooldown = 0.08f;
+        Sfx("swing", 0.5f, 0.15f);
+    }
+
+    /// <summary>Hits the slimes in front of the farmer (or around a tile, for the scythe).</summary>
+    void HitSlimes(int damage, Vector2? at = null)
+    {
+        var d = Player.DirOffset(_player.Dir);
+        var center = at ?? _player.Pos + new Vector2(d.X * 13, d.Y * 13 - 6);
+        foreach (var sl in _slimes)
+        {
+            if (sl.Dead || sl.Leaving || Vector2.Distance(sl.Pos - new Vector2(0, 5), center) > 19) continue;
+            sl.Hp -= damage;
+            sl.Knock(_player.Pos, 120);
+            Parts.Burst(sl.Pos - new Vector2(0, 6), Hex(0x7FD36A), 6, 45, 40, 2);
+            if (sl.Dead)
+            {
+                Sfx("slimedie", 0.8f, 0.1f);
+                Parts.Burst(sl.Pos - new Vector2(0, 6), Hex(0x3E2A5A), 10, 55, 50, 2);
+                _eventOrigin = sl.Pos;
+                _s.SlimeDefeated(_ev);
+                _shake = Math.Max(_shake, 0.12f);
+            }
+            else Sfx("hit", 0.8f, 0.1f);
+        }
+    }
+
+    // ───────────────────────── Interacting ─────────────────────────
+
+    /// <summary>Talks to, opens, picks or pets whatever is at the target. Returns false if there was nothing.</summary>
+    bool Interact()
+    {
+        var w = _s.World;
+        var aim = TileCenter(_target);
+        if (!w.IsInterior)
+        {
+            if (_merchant is { Parked: true } m && (m.InReach(_player.Pos) || (_mouseAim && m.InReach(aim))))
+            {
+                OpenShop(m);
+                return true;
+            }
+            if (GoatInReach())
+            {
+                _player.FaceTile(new Point((int)(_goat.Pos.X / 16), (int)(_goat.Pos.Y / 16)));
+                _goat.Stop();
+                _eventOrigin = _goat.Pos;
+                _petPos = _goat.Pos;
+                _s.PetGoat(_ev);
+                return true;
+            }
+            if (AnimalInReach() is { } a)
+            {
+                a.Stop();
+                _eventOrigin = a.Pos;
+                _petPos = a.Pos;
+                _s.Pet(a.Data, _ev);
+                return true;
+            }
+        }
+
+        var result = _s.Interact(_target.X, _target.Y, _ev);
+        if (result != InteractResult.None) _player.FaceTile(_target);
+        switch (result)
+        {
+            case InteractResult.None:
+                return false;
+            case InteractResult.OpenShop:
+                OpenShop(null);
+                break;
+            case InteractResult.AskSleep:
+                AskSleep();
+                break;
+            case InteractResult.Enter:
+                if (w.BuildingAt(_target.X, _target.Y) is { } b) EnterBuilding(b);
+                break;
+            case InteractResult.Exit:
+                ExitBuilding();
+                break;
+            case InteractResult.OpenChest:
+                Sfx("open", 0.6f);
+                OpenBackpack(Backpack.Tab.Bag, _s.StationsNear(_target.X, _target.Y), _s.ChestAt(_target.X, _target.Y));
+                break;
+            case InteractResult.OpenCrafting:
+                OpenBackpack(Backpack.Tab.Craft, _s.StationsNear(_target.X, _target.Y));
+                break;
+            case InteractResult.OpenWardrobe:
+                OpenBackpack(Backpack.Tab.Clothes, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
+                break;
+        }
+        return true;
+    }
+
+    bool GoatInReach() =>
+        !_s.World.IsInterior &&
+        (Vector2.Distance(_goat.Pos, TileCenter(_target)) < 13 || Vector2.Distance(_goat.Pos, _player.Pos) < 16);
+
+    FarmAnimal? AnimalInReach()
+    {
+        if (!_animalsOut || _s.World.IsInterior) return null;
+        var aim = TileCenter(_target);
+        return _animals.Where(a => a.Near(aim, 13) || a.Near(_player.Pos, 18))
+            .OrderBy(a => Vector2.Distance(a.Pos, _player.Pos)).FirstOrDefault();
+    }
+
+    void DrawTarget(SpriteBatch sb, Vector2 cam, float t)
+    {
+        var tile = new Vector2(_target.X * 16 - cam.X, _target.Y * 16 - cam.Y);
+        bool canInteract = _s.CanInteract(_target.X, _target.Y);
+        var item = _s.SelectedItem;
+
+        // The patch the watering can would go to next.
+        if (item?.Tool == ToolType.WateringCan && !_s.CanRefillAt(_target.X, _target.Y) && !_s.NeedsWater(_target.X, _target.Y)
+            && _s.NextDrySoil(_player.Tile.X, _player.Tile.Y, _target.X, _target.Y) is { } next)
+        {
+            var n = new Vector2(next.X * 16 - cam.X, next.Y * 16 - cam.Y);
+            Hud.DrawCursor(sb, n, t, new Color(120, 190, 255) * 0.8f);
+        }
+        if (item != null && (item.IsTool || item.Kind == ItemKind.Seed || item.IsPlaceable || In.MouseIdle < 3))
+        {
+            var color = canInteract ? Gfx.Gold : Color.White;
+            if (item.IsPlaceable && _s.CantPlace(item, _target.X, _target.Y) != null && !canInteract) color = new Color(255, 130, 110);
+            Hud.DrawCursor(sb, tile, t, color);
+            if (item.IsPlaceable && !canInteract && _s.CantPlace(item, _target.X, _target.Y) == null)
+                sb.Draw(Sprites.Icon(item.Id), tile, Color.White * 0.5f);
+        }
+
+        if (!_s.World.IsInterior && _merchant is { Parked: true } m && m.InReach(_player.Pos))
+            Hud.DrawPrompt(sb, new Vector2(m.KeeperPos.X - cam.X, m.KeeperPos.Y - cam.Y - 30), t);
+        else if (GoatInReach())
+            Hud.DrawPrompt(sb, new Vector2(_goat.Pos.X - cam.X, _goat.Pos.Y - cam.Y - 16), t);
+        else if (AnimalInReach() is { } a)
+            Hud.DrawPrompt(sb, new Vector2(a.Pos.X - cam.X, a.Pos.Y - cam.Y - 20), t);
+        else if (canInteract)
+            Hud.DrawPrompt(sb, new Vector2(tile.X + 8, tile.Y - 6), t);
+    }
+
+    // ───────────────────────── Building ─────────────────────────
+
+    void StartBuilding(Blueprint bp)
+    {
+        if (_s.World.IsInterior)
+        {
+            _hud.Notice("Step outside to choose where it goes.", 2.5f);
+            _mode = Mode.Playing;
+            return;
+        }
+        _placing = bp;
+        var pt = _player.Tile;
+        _ghost = new Point(pt.X - bp.W / 2, pt.Y - bp.H - 1);
+        _ghostMouse = false;
+        _mode = Mode.Building;
+        Sfx("open", 0.5f);
+    }
+
+    Vector2 GhostCenter => _placing is { } bp
+        ? new Vector2((_ghost.X + bp.W / 2f) * 16, (_ghost.Y + bp.H) * 16)
+        : _player.Pos;
+
+    void UpdateBuilding(float dt)
+    {
+        if (_placing is not { } bp)
+        {
+            _mode = Mode.Playing;
+            return;
+        }
+        if (In.Cancel || In.RightPressed || In.BackpackPressed)
+        {
+            _placing = null;
+            _mode = Mode.Playing;
+            Sfx("menu");
+            return;
+        }
+        // Move the plan with the keys, or point at the ground with the mouse.
+        if (In.MenuLeft) { _ghost.X--; _ghostMouse = false; }
+        if (In.MenuRight) { _ghost.X++; _ghostMouse = false; }
+        if (In.MenuUp) { _ghost.Y--; _ghostMouse = false; }
+        if (In.MenuDown) { _ghost.Y++; _ghostMouse = false; }
+        if (In.MouseInView && In.MouseIdle < 0.05f) _ghostMouse = true;
+        if (_ghostMouse && In.MouseInView)
+        {
+            var mt = MouseTile();
+            _ghost = new Point(mt.X - bp.W / 2, mt.Y - bp.H + 1);
+        }
+        var w = _s.Outdoors;
+        _ghost.X = Math.Clamp(_ghost.X, 0, w.Width - bp.W);
+        _ghost.Y = Math.Clamp(_ghost.Y, w.Horizon, w.Height - bp.H);
+
+        if (In.UsePressed || In.Confirm || In.InteractPressed || (In.LeftPressed && In.MouseInView))
+        {
+            if (_s.Build(bp, _ghost.X, _ghost.Y, _ev))
+            {
+                _placing = null;
+                _mode = Mode.Playing;
+                _shake = 0.25f;
+                SyncAnimals(force: true);
+            }
+        }
+    }
+
+    void DrawGhost(SpriteBatch sb, Vector2 cam, float t)
+    {
+        if (_placing is not { } bp) return;
+        string? why = _s.CantBuild(bp, _ghost.X, _ghost.Y);
+        bool afford = _s.CanAfford(bp);
+        var ok = why == null && afford;
+        var tint = ok ? new Color(150, 255, 160) : new Color(255, 140, 120);
+        float pulse = 0.55f + 0.15f * MathF.Sin(t * 5);
+
+        for (int y = _ghost.Y; y < _ghost.Y + bp.H + 1; y++)
+            for (int x = _ghost.X; x < _ghost.X + bp.W; x++)
+            {
+                bool front = y == _ghost.Y + bp.H;
+                if (front && x != _ghost.X + bp.W / 2) continue;
+                var r = new Rectangle(x * 16 - (int)cam.X, y * 16 - (int)cam.Y, 16, 16);
+                sb.Fill(r, tint * (front ? 0.18f : 0.28f));
+                sb.Fill(new Rectangle(r.X, r.Y, 16, 1), tint * 0.6f);
+                sb.Fill(new Rectangle(r.X, r.Y, 1, 16), tint * 0.6f);
+            }
+        var (tex, height) = Sprites.BuildingSprite(bp.Kind, (int)_s.Clock.Season);
+        var at = new Vector2(_ghost.X * 16 - cam.X, (_ghost.Y + bp.H) * 16 - height - cam.Y);
+        sb.Draw(tex, at, Color.Lerp(Color.White, tint, 0.35f) * pulse);
+    }
+
+    void DrawBuildingBanner(SpriteBatch sb, float t)
+    {
+        if (_placing is not { } bp) return;
+        var f = Gfx.Font;
+        string? why = _s.CantBuild(bp, _ghost.X, _ghost.Y) ?? (_s.CanAfford(bp) ? null : "You can't afford it yet.");
+        string cost = $"{bp.Gold}g, " + string.Join(", ", bp.Needs.Select(n => $"{n.Count} {n.Name}"));
+        string title = $"Where should the {bp.Name.ToLowerInvariant()} go?";
+        string hint = "Arrows or mouse move it  ·  C or click builds  ·  Esc cancels";
+        int w = Math.Max(f.Measure(title), Math.Max(f.Measure(hint), f.Measure(cost))) + 20;
+        var box = new Rectangle(HighmeadowGame.ViewW / 2 - w / 2, 6, w, why != null ? 50 : 40);
+        sb.Panel(box);
+        f.DrawCentered(sb, title, new Vector2(box.Center.X, box.Y + 6), Gfx.TextDark);
+        f.DrawCentered(sb, cost, new Vector2(box.Center.X, box.Y + 16), Gfx.TextMid);
+        f.DrawCentered(sb, hint, new Vector2(box.Center.X, box.Y + 26), Gfx.TextMid);
+        if (why != null) f.DrawCentered(sb, why, new Vector2(box.Center.X, box.Y + 37), Hex(0xC0392B));
+    }
+}

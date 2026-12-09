@@ -1,0 +1,1066 @@
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Art;
+
+/// <summary>
+/// The farmer (and the travelling merchants), built in layers from an <see cref="Appearance"/>:
+/// body and face, hair, then clothes. Each look is painted once and kept.
+/// A sheet has 3 frames (stand, step A, step B) across and 3 directions (down, up, right) down;
+/// each frame is 16x28 with the feet at the bottom.
+/// </summary>
+public static partial class Sprites
+{
+    public const int FarmerW = 16, FarmerH = 28;
+
+    /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
+    const int Top = 4;
+
+    public static readonly Color[] SkinTones =
+    {
+        Hex(0xF7D7C0), Hex(0xF2C29B), Hex(0xD9A577), Hex(0xB97E52), Hex(0x8E5A3A), Hex(0x5E3A26),
+    };
+
+    public static readonly Color[] HairColors =
+    {
+        Hex(0x2B2329), Hex(0x6B4226), Hex(0x9A6A3A), Hex(0xD9B45C), Hex(0xC0612E), Hex(0x7E2F28), Hex(0xD3D6DD), Hex(0x6A3F7A),
+    };
+
+    public static readonly Color[] EyeColors = { Hex(0x2B1D2E), Hex(0x3A6FB8), Hex(0x3E8A4A), Hex(0x8A6A2E), Hex(0x6E7A86) };
+
+    public static readonly string[] HairStyleNames = { "Short", "Long", "Ponytail", "Bun", "Spiky", "Braids" };
+
+    static readonly Dictionary<string, Texture2D> FarmerSheets = new();
+
+    /// <summary>Source rectangle on a farmer sheet. dir: 0 down, 1 up, 2 left, 3 right (left is drawn flipped).</summary>
+    public static Rectangle FarmerFrame(int dir, int frame)
+    {
+        int row = dir switch { 0 => 0, 1 => 1, _ => 2 };
+        return new Rectangle(frame * FarmerW, row * FarmerH, FarmerW, FarmerH);
+    }
+
+    public static Texture2D FarmerSheet(Appearance look)
+    {
+        if (FarmerSheets.TryGetValue(look.Key, out var tex)) return tex;
+        var sheet = new Canvas(FarmerW * 3, FarmerH * 3);
+        for (int dir = 0; dir < 3; dir++)
+            for (int frame = 0; frame < 3; frame++)
+                sheet.Blit(PaintFarmer(look, dir, frame), frame * FarmerW, dir * FarmerH);
+        tex = sheet.ToTexture(_gd);
+        if (FarmerSheets.Count > 64) FarmerSheets.Clear(); // the character creator makes lots of them
+        FarmerSheets[look.Key] = tex;
+        return tex;
+    }
+
+    // ───────────────────────── Palettes ─────────────────────────
+
+    static Dictionary<char, Color> BodyPal(Appearance a)
+    {
+        var skin = SkinTones[Math.Clamp(a.Skin, 0, SkinTones.Length - 1)];
+        var hair = HairColors[Math.Clamp(a.HairColor, 0, HairColors.Length - 1)];
+        return new Dictionary<char, Color>
+        {
+            ['s'] = skin, ['S'] = skin.Mul(0.86f), ['k'] = Color.Lerp(skin, Hex(0xE0605A), 0.35f),
+            ['e'] = EyeColors[Math.Clamp(a.Eyes, 0, EyeColors.Length - 1)],
+            ['h'] = hair, ['H'] = hair.Mul(0.72f), ['g'] = Color.Lerp(hair, Color.White, 0.3f),
+        };
+    }
+
+    static Dictionary<char, Color> ClothPal(ClothingDef? c, Color skin)
+    {
+        var main = c != null ? Rgb(c.Main) : Hex(0x5C8F3E);
+        var trim = c != null ? Rgb(c.Trim) : Hex(0xE8E0CF);
+        return new Dictionary<char, Color>
+        {
+            ['m'] = main, ['M'] = main.Mul(0.74f), ['l'] = Color.Lerp(main, Color.White, 0.25f),
+            ['n'] = trim, ['N'] = trim.Mul(0.74f),
+            ['s'] = skin, ['S'] = skin.Mul(0.86f),
+        };
+    }
+
+    static Color Rgb(uint rgb) => Hex(rgb);
+
+    // ───────────────────────── Painting one frame ─────────────────────────
+
+    static Canvas PaintFarmer(Appearance a, int dir, int frame)
+    {
+        var c = new Canvas(FarmerW, FarmerH);
+        var body = BodyPal(a);
+        var skin = body['s'];
+        int bob = frame == 0 ? 0 : 1;
+        int head = Top + bob;
+
+        var hat = ClothingDb.Get(a.Hat);
+        var top = ClothingDb.Get(a.Top);
+        var bottom = ClothingDb.Get(a.Bottom);
+        var shoes = ClothingDb.Get(a.Shoes);
+        var cloak = ClothingDb.Get(a.Cloak);
+        var topPal = ClothPal(top, skin);
+        int topStyle = top?.Style ?? ClothingDb.Tunic;
+        bool longTop = topStyle is ClothingDb.Robe or ClothingDb.Dress;
+
+        // Behind everything: the cloak hanging down the back (seen from the front and side).
+        if (cloak != null && dir != 1)
+            c.Ascii(dir == 0 ? CloakFront : CloakSide, ClothPal(cloak, skin), 0, Top + 12 + bob);
+
+        // Legs and shoes.
+        c.Ascii(Legs(dir, frame, bottom?.Style ?? 0), ClothPal(bottom, skin), 0, Top + 19);
+        c.Ascii(Shoes(dir, frame, shoes?.Style ?? 0), ClothPal(shoes, skin), 0, Top + 19);
+
+        // Upper body.
+        c.Ascii(TopRows(dir, frame, topStyle), topPal, 0, Top + 12 + bob);
+        if (longTop) c.Ascii(TopSkirt(dir, topStyle), topPal, 0, Top + 19);
+
+        // The cloak covers the back when walking away.
+        if (cloak != null && dir == 1) c.Ascii(CloakBack, ClothPal(cloak, skin), 0, Top + 12 + bob);
+
+        // Head, hair, hat.
+        c.Ascii(dir switch { 0 => FaceDown, 1 => FaceUp, _ => FaceSide }, body, 0, head);
+        c.Ascii(Hair(dir, a.HairStyle), body, 0, head);
+        if (hat != null)
+        {
+            var (rows, y0) = HatRows(dir, hat.Style);
+            c.Ascii(rows, ClothPal(hat, skin), 0, head + y0);
+        }
+        if (cloak != null && dir == 0)
+        {
+            var clasp = ClothPal(cloak, skin)['n'];
+            c.Set(7, Top + 12 + bob, clasp);
+            c.Set(8, Top + 12 + bob, clasp);
+        }
+
+        c.Outline(Outline);
+        return c;
+    }
+
+    // ───────────────────────── Faces ─────────────────────────
+
+    static readonly string[] FaceDown =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        "......ssss......",
+        "....ssssssss....",
+        "...ssssssssss...",
+        "...ssssssssss...",
+        "...sssessesss...",
+        "...sskssssksS...",
+        "....sSssssSs....",
+        "......SSSS......",
+    };
+
+    static readonly string[] FaceUp =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        "......ssss......",
+        "....ssssssss....",
+        "...ssssssssss...",
+        "...ssssssssss...",
+        "...ssssssssss...",
+        "...ssssssssss...",
+        "....ssssssss....",
+        "......SSSS......",
+    };
+
+    static readonly string[] FaceSide =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....sssssss....",
+        "....sssssssss...",
+        "....sssssssss...",
+        "....sssssssss...",
+        "....sssssssess..",
+        "....sssssskss...",
+        ".....ssSsssS....",
+        "......SSSS......",
+    };
+
+    // ───────────────────────── Hair ─────────────────────────
+
+    static string[] Hair(int dir, int style) => (dir, style) switch
+    {
+        (0, 1) => HairDownLong,
+        (0, 2) => HairDownPony,
+        (0, 3) => HairDownBun,
+        (0, 4) => HairDownSpiky,
+        (0, 5) => HairDownBraids,
+        (0, _) => HairDownShort,
+        (1, 1) => HairUpLong,
+        (1, 2) => HairUpPony,
+        (1, 3) => HairUpBun,
+        (1, 4) => HairUpSpiky,
+        (1, 5) => HairUpBraids,
+        (1, _) => HairUpShort,
+        (_, 1) => HairSideLong,
+        (_, 2) => HairSidePony,
+        (_, 3) => HairSideBun,
+        (_, 4) => HairSideSpiky,
+        (_, 5) => HairSideBraids,
+        _ => HairSideShort,
+    };
+
+    static readonly string[] HairDownShort =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hh......hh...",
+        "...h........h...",
+        "...h........h...",
+    };
+
+    static readonly string[] HairDownLong =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhh......hhh..",
+        "..hh........hh..",
+        "..hh........hh..",
+        "..hhh......hhh..",
+        "..hhh......hhh..",
+        "..hH........Hh..",
+        "..hH........Hh..",
+        "...H........H...",
+    };
+
+    static readonly string[] HairDownPony =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhgh....",
+        "...hhhhhhhhhh...",
+        "...hh......hh...",
+        "...h........hh..",
+        "............hh..",
+        "............Hh..",
+        ".............H..",
+    };
+
+    static readonly string[] HairDownBun =
+    {
+        "................",
+        "......hhhh......",
+        ".....hHhhhh.....",
+        "......hhhh......",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hh......hh...",
+        "...h........h...",
+    };
+
+    static readonly string[] HairDownSpiky =
+    {
+        "................",
+        "................",
+        ".....h..h.h.....",
+        "....hh.hhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhghhhhhhhhh..",
+        "...hhhhhhhhhh...",
+        "...h.h....h.h...",
+        "...h........h...",
+    };
+
+    static readonly string[] HairDownBraids =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hh......hh...",
+        "..hh........hh..",
+        "..hh........hh..",
+        "..Hh........hH..",
+        "..hH........Hh..",
+        "..Hh........hH..",
+        "..hH........Hh..",
+        "..HH........HH..",
+    };
+
+    static readonly string[] HairUpShort =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+    };
+
+    static readonly string[] HairUpLong =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        "..hhhHhhhhHhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhHhhhhhh..",
+        "..hHhhhhhhhhHh..",
+        "...HhhhhhhhhH...",
+        ".....HHHHHH.....",
+    };
+
+    static readonly string[] HairUpPony =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+        ".......hh.......",
+        "......hhhh......",
+        "......hHhh......",
+        ".......hH.......",
+        ".......H........",
+    };
+
+    static readonly string[] HairUpBun =
+    {
+        "................",
+        "......hhhh......",
+        ".....hhhhhh.....",
+        "......hHhh......",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+    };
+
+    static readonly string[] HairUpSpiky =
+    {
+        "................",
+        "................",
+        ".....h..h.h.....",
+        "....hh.hhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+    };
+
+    static readonly string[] HairUpBraids =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+        "....hh....hh....",
+        "....Hh....hH....",
+        "....hH....Hh....",
+        "....Hh....hH....",
+        "....HH....HH....",
+    };
+
+    static readonly string[] HairSideShort =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "....hhhh........",
+        "....hhh.........",
+        "....hhh.........",
+        ".....hh.........",
+    };
+
+    static readonly string[] HairSideLong =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hhhhh........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhH..........",
+        "...hhH..........",
+        "....H...........",
+    };
+
+    static readonly string[] HairSidePony =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "..hhhhhhhhhhh...",
+        ".hhhhhhh........",
+        ".hh.hhh.........",
+        ".hH.hhh.........",
+        ".H...hh.........",
+        ".H..............",
+    };
+
+    static readonly string[] HairSideBun =
+    {
+        "................",
+        "................",
+        "...hhh..........",
+        "..hhHhh.........",
+        "...hhhhhhh......",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "....hhhh........",
+        "....hhh.........",
+        "....hhh.........",
+        ".....hh.........",
+    };
+
+    static readonly string[] HairSideSpiky =
+    {
+        "................",
+        "................",
+        "......h.h.h.....",
+        ".....hhhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "...hhhh.........",
+        "....hhh.........",
+        "....hhh.........",
+        ".....hh.........",
+    };
+
+    static readonly string[] HairSideBraids =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "....hhhh........",
+        "....hhh.........",
+        "....hhh.........",
+        "....hhh.........",
+        "....hH..........",
+        "....Hh..........",
+        "....hH..........",
+        "....HH..........",
+    };
+
+    // ───────────────────────── Hats ─────────────────────────
+
+    /// <summary>The rows of a hat, and which head row the first one sits on (negative for tall hats).</summary>
+    static (string[] Rows, int Y) HatRows(int dir, int style)
+    {
+        bool side = dir >= 2;
+        return style switch
+        {
+            ClothingDb.Beanie => (side ? BeanieSide : dir == 1 ? BeanieUp : BeanieDown, 1),
+            ClothingDb.StrawHat => (side ? StrawSide : StrawDown, 2),
+            ClothingDb.WizardHat => (side ? WizardSide : WizardDown, -4),
+            ClothingDb.FeatherCap => (side ? FeatherSide : FeatherDown, -2),
+            ClothingDb.HornedHelm => (side ? HornsSide : HornsDown, -1),
+            ClothingDb.Circlet => (side ? CircletSide : dir == 1 ? CircletUp : CircletDown, 5),
+            ClothingDb.Hood => (side ? HoodSide : dir == 1 ? HoodUp : HoodDown, 1),
+            _ => (side ? CapSide : dir == 1 ? CapUp : CapDown, 1),
+        };
+    }
+
+    static readonly string[] CapDown =
+    {
+        ".......nn.......",
+        ".....mmmmmm.....",
+        "....mllmmmmm....",
+        "....mlmmmmmm....",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] CapUp =
+    {
+        ".......nn.......",
+        ".....mmmmmm.....",
+        "....mmmmmmmm....",
+        "....mmmmmmmm....",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] CapSide =
+    {
+        "......nn........",
+        ".....mmmmmm.....",
+        "....mmmmmllm....",
+        "....mmmmmmmm....",
+        "....MMMMMMMMMM..",
+    };
+
+    static readonly string[] BeanieDown =
+    {
+        "......nnnn......",
+        ".....mmmmmm.....",
+        "....mmmmmmmm....",
+        "....mlmmmmmm....",
+        "...nnnnnnnnnn...",
+        "...nNnNnNnNnn...",
+    };
+
+    static readonly string[] BeanieUp =
+    {
+        "......nnnn......",
+        ".....mmmmmm.....",
+        "....mmmmmmmm....",
+        "....mmmmmmmm....",
+        "...nnnnnnnnnn...",
+        "...nNnNnNnNnn...",
+    };
+
+    static readonly string[] BeanieSide =
+    {
+        ".......nn.......",
+        ".....mmmmmm.....",
+        "....mmmmmmmm....",
+        "....mmmmmmlm....",
+        "....nnnnnnnnn...",
+        "....nNnNnNnNn...",
+    };
+
+    static readonly string[] StrawDown =
+    {
+        "......mmmm......",
+        ".....mmmmmm.....",
+        ".....nnnnnn.....",
+        ".mmmmmmmmmmmmmm.",
+        "..MMMMMMMMMMMM..",
+    };
+
+    static readonly string[] StrawSide =
+    {
+        "......mmmm......",
+        ".....mmmmmm.....",
+        ".....nnnnnn.....",
+        "..mmmmmmmmmmmm..",
+        "...MMMMMMMMMMM..",
+    };
+
+    static readonly string[] WizardDown =
+    {
+        "........n.......",
+        ".......mm.......",
+        "......mmmm......",
+        "......mmnm......",
+        ".....mmmmmm.....",
+        ".....mmmmnm.....",
+        "....mnmmmmmm....",
+        "....mmmmmmmm....",
+        "..MMMMMMMMMMMM..",
+        ".MMMMMMMMMMMMMM.",
+    };
+
+    static readonly string[] WizardSide =
+    {
+        "...n............",
+        "...mm...........",
+        "....mm..........",
+        "....mmm.........",
+        ".....mmmm.......",
+        ".....mmnmm......",
+        "....mmmmmmm.....",
+        "....mmmmmmmm....",
+        "..MMMMMMMMMMMM..",
+        "...MMMMMMMMMMM..",
+    };
+
+    static readonly string[] FeatherDown =
+    {
+        "..........n.....",
+        ".........nn.....",
+        "........nn......",
+        ".....mmmnm......",
+        "....mmmmmmm.....",
+        "....mlmmmmmm....",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] FeatherSide =
+    {
+        "..n.............",
+        "..nn............",
+        "...nn...........",
+        "....nnmmmm......",
+        ".....mmmmmmm....",
+        "....mmmmmmmll...",
+        "....MMMMMMMMMMM.",
+    };
+
+    static readonly string[] HornsDown =
+    {
+        ".n............n.",
+        ".nn..........nn.",
+        "..nn.mmmmmm.nn..",
+        "...nmmmmmmmmn...",
+        "....mlmmmmmm....",
+        "...MMMMMMMMMM...",
+        "...M.M.MM.M.M...",
+    };
+
+    static readonly string[] HornsSide =
+    {
+        "............n...",
+        "...........nn...",
+        ".....mmmmmnn....",
+        "....mmmmmmmn....",
+        "....mmmmmmllm...",
+        "....MMMMMMMMMM..",
+    };
+
+    static readonly string[] CircletDown = { "...mmmmnnmmmm..." };
+    static readonly string[] CircletUp = { "...mmmmmmmmmm..." };
+    static readonly string[] CircletSide = { "....mmmmmmmmn..." };
+
+    static readonly string[] HoodDown =
+    {
+        "......mmmm......",
+        ".....mmmmmm.....",
+        "....mmmmmmmm....",
+        "...mmmmmmmmmm...",
+        "...mmMMMMMMmm...",
+        "...mM......Mm...",
+        "...m........m...",
+        "...m........m...",
+        "...m........m...",
+        "....m......m....",
+        "....mm....mm....",
+    };
+
+    static readonly string[] HoodUp =
+    {
+        "......mmmm......",
+        ".....mmmmmm.....",
+        "....mmmmmmmm....",
+        "...mmmmmmmmmm...",
+        "...mmmmmmmmmm...",
+        "...mmmmmmmmmm...",
+        "...mmmmmmmmmm...",
+        "...mMmmmmmmMm...",
+        "...mmmmmmmmmm...",
+        "....mmmmmmmm....",
+        "....mmmmmmmm....",
+    };
+
+    static readonly string[] HoodSide =
+    {
+        ".....mmmm.......",
+        "....mmmmmmm.....",
+        "...mmmmmmmmm....",
+        "...mmmmmmmmmm...",
+        "...mmmmMMMMMm...",
+        "...mmmM.........",
+        "...mmmm.........",
+        "...mmm..........",
+        "...mmm..........",
+        "...mmm..........",
+        "....mmm.........",
+    };
+
+    // ───────────────────────── Tops ─────────────────────────
+
+    static string[] TopRows(int dir, int frame, int style)
+    {
+        if (dir >= 2) return SideTop(frame, style);
+        var rows = style switch
+        {
+            ClothingDb.Sweater => TopSweater,
+            ClothingDb.Vest => dir == 1 ? TopVestBack : TopVest,
+            ClothingDb.Robe => dir == 1 ? TopRobeBack : TopRobe,
+            ClothingDb.Dress => TopDress,
+            ClothingDb.Jerkin => TopJerkin,
+            _ => TopTunic,
+        };
+        if (dir == 1)
+        {
+            rows = (string[])rows.Clone();
+            rows[0] = "....mMMMMMMm....";
+        }
+        return rows;
+    }
+
+    static readonly string[] TopTunic =
+    {
+        "....mllllllm....",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMnnnnnnnnMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..ssMMMMMMMMss..",
+    };
+
+    static readonly string[] TopSweater =
+    {
+        "....nnnnnnnn....",
+        "..mMmmmmmmmmMm..",
+        "..mMnnnnnnnnMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMnnnnnnnnMm..",
+        "..mMmmmmmmmmMm..",
+        "..ssnnnnnnnnss..",
+    };
+
+    static readonly string[] TopVest =
+    {
+        "....nnnnnnnn....",
+        "..nNmmnnnnmmNn..",
+        "..nNmmnnnnmmNn..",
+        "..nNmmnnnnmmNn..",
+        "..nNmmMnnMmmNn..",
+        "..nNmmmmmmmmNn..",
+        "..ssMMMMMMMMss..",
+    };
+
+    static readonly string[] TopVestBack =
+    {
+        "....nnnnnnnn....",
+        "..nNmmmmmmmmNn..",
+        "..nNmmmmmmmmNn..",
+        "..nNmmmmmmmmNn..",
+        "..nNmmmmmmmmNn..",
+        "..nNmmmmmmmmNn..",
+        "..ssMMMMMMMMss..",
+    };
+
+    static readonly string[] TopRobe =
+    {
+        "....nmmmmmmn....",
+        "..mMmmmnnmmmMm..",
+        "..mMmmmnnmmmMm..",
+        "..mMmmmnnmmmMm..",
+        "..mMmmmnnmmmMm..",
+        "..mMmmmnnmmmMm..",
+        "..ssmmmnnmmmss..",
+    };
+
+    static readonly string[] TopRobeBack =
+    {
+        "....nmmmmmmn....",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..ssmmmmmmmmss..",
+    };
+
+    static readonly string[] TopDress =
+    {
+        "....nmmmmmmn....",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMnnnnnnnnMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..ssmmmmmmmmss..",
+    };
+
+    static readonly string[] TopJerkin =
+    {
+        "....mllllllm....",
+        "..mMmnmmmnmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMNNNNNNNNMm..",
+        "..mMmnmmmnmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..ssMMMMMMMMss..",
+    };
+
+    /// <summary>The lower half of robes and dresses, over the legs.</summary>
+    static string[] TopSkirt(int dir, int style)
+    {
+        if (dir >= 2)
+            return style == ClothingDb.Dress
+                ? new[] { "....mmmmmmm.....", "....mmmmmmmm....", "....nnnnnnnn...." }
+                : new[] { ".....mmmmmm.....", ".....mmmmmm.....", ".....nnnnnn....." };
+        if (style == ClothingDb.Dress)
+            return new[] { "...mmmmmmmmmm...", "...mmmmmmmmmm...", "...nnnnnnnnnn..." };
+        return dir == 1
+            ? new[] { "....mmmmmmmm....", "....mmmmmmmm....", "....nnnnnnnn...." }
+            : new[] { "....mmmnnmmm....", "....mmmnnmmm....", "....nnnnnnnn...." };
+    }
+
+    static readonly string[][] SideTunic =
+    {
+        new[]
+        {
+            ".....mllllm.....",
+            ".....mmmmmm.....",
+            ".....mmMMmm.....",
+            ".....nnMMnn.....",
+            ".....mmMMmm.....",
+            ".....mmMMmm.....",
+            ".....MMssMM.....",
+        },
+        new[]
+        {
+            ".....mllllm.....",
+            ".....mmmmmm.....",
+            ".....mmmMMm.....",
+            ".....nnnMMn.....",
+            ".....mmmMMm.....",
+            ".....mmmMMm.....",
+            ".....MMMMss.....",
+        },
+        new[]
+        {
+            ".....mllllm.....",
+            ".....mmmmmm.....",
+            ".....mMMmmm.....",
+            ".....nMMnnn.....",
+            ".....mMMmmm.....",
+            ".....mMMmmm.....",
+            ".....ssMMMM.....",
+        },
+    };
+
+    static string[] SideTop(int frame, int style)
+    {
+        var rows = SideTunic[frame].Select(r => r.ToCharArray()).ToArray();
+        switch (style)
+        {
+            case ClothingDb.Sweater:
+                Recolor(rows[0], 'l', 'n');
+                Recolor(rows[2], 'm', 'n');
+                Recolor(rows[3], 'n', 'm');
+                Recolor(rows[4], 'm', 'n');
+                break;
+            case ClothingDb.Vest:
+                Recolor(rows[0], 'l', 'n');
+                foreach (var r in rows.Take(6))
+                    for (int x = 9; x <= 10; x++)
+                        if (r[x] == 'm' || r[x] == 'n') r[x] = 'n';
+                Recolor(rows[3], 'n', 'm');
+                for (int x = 9; x <= 10; x++) if (rows[3][x] == 'm') rows[3][x] = 'n';
+                break;
+            case ClothingDb.Robe:
+                Recolor(rows[0], 'l', 'm');
+                Recolor(rows[3], 'n', 'm');
+                foreach (var r in rows.Take(6)) if (r[10] == 'm') r[10] = 'n';
+                break;
+            case ClothingDb.Jerkin:
+                Recolor(rows[3], 'n', 'N');
+                if (rows[1][9] == 'm') rows[1][9] = 'n';
+                break;
+            case ClothingDb.Dress:
+                Recolor(rows[0], 'l', 'm');
+                break;
+        }
+        return rows.Select(r => new string(r)).ToArray();
+    }
+
+    static void Recolor(char[] row, char from, char to)
+    {
+        for (int i = 0; i < row.Length; i++) if (row[i] == from) row[i] = to;
+    }
+
+    // ───────────────────────── Legs and shoes ─────────────────────────
+
+    static readonly string[][] FrontLegs =
+    {
+        new[] { ".....mmmmmm.....", ".....mm..mm.....", ".....mm..mm.....", "................", "................" },
+        new[] { ".....mmmmmm.....", ".....mm..mm.....", ".....mm.........", "................", "................" },
+        new[] { ".....mmmmmm.....", ".....mm..mm.....", "..........mm....", "................", "................" },
+    };
+
+    static readonly string[][] SideLegs =
+    {
+        new[] { ".....mmmmmm.....", "......mmmm......", "......mmmm......", "................", "................" },
+        new[] { ".....mmmmmm.....", ".....mm..mm.....", "....mm....mm....", "................", "................" },
+        new[] { ".....mmmmmm.....", ".....mm..mm.....", "....mm....mm....", "................", "................" },
+    };
+
+    static string[] Legs(int dir, int frame, int style)
+    {
+        var rows = (dir >= 2 ? SideLegs[frame] : FrontLegs[frame]).Select(r => r.ToCharArray()).ToArray();
+        // Shorts and skirts show the knees.
+        if (style is ClothingDb.Shorts or ClothingDb.Skirt) Recolor(rows[2], 'm', 's');
+        if (style == ClothingDb.Skirt)
+        {
+            rows[0] = (dir >= 2 ? "....mmmmmmm....." : "....mmmmmmmm....").ToCharArray();
+            rows[1] = (dir >= 2 ? "....MmmmmmmM...." : "....MmmmmmmM....").ToCharArray();
+        }
+        return rows.Select(r => new string(r)).ToArray();
+    }
+
+    static readonly string[][] FrontShoes =
+    {
+        new[] { "", "", "", "....mmm..mmm....", "....MMM..MMM...." },
+        new[] { "", "", "..........mmm...", "....mmm..MMM....", "....MMM........." },
+        new[] { "", "", "....mmm.........", "....MMM..mmm....", ".........MMM...." },
+    };
+
+    static readonly string[][] SideShoes =
+    {
+        new[] { "", "", "", "......mmmmm.....", "......MMMMM....." },
+        new[] { "", "", "", "....mmm...mmm...", "....MMM...MMM..." },
+        new[] { "", "", "", "....mmm...mmm...", "....MMM...MMM..." },
+    };
+
+    static string[] Shoes(int dir, int frame, int style)
+    {
+        var rows = (dir >= 2 ? SideShoes[frame] : FrontShoes[frame]).Select(r => r.ToCharArray()).ToArray();
+        if (style == 1) // fur boots: a pale cuff on top
+        {
+            int first = Array.FindIndex(rows, r => r.Length > 0);
+            if (first >= 0) Recolor(rows[first], 'm', 'n');
+        }
+        return rows.Select(r => new string(r)).ToArray();
+    }
+
+    // ───────────────────────── Cloaks ─────────────────────────
+
+    static readonly string[] CloakFront =
+    {
+        "...mmmmmmmmmm...",
+        ".mmmmmmmmmmmmmm.",
+        ".mmmmmmmmmmmmmm.",
+        ".mmmmmmmmmmmmmm.",
+        ".mmmmmmmmmmmmmm.",
+        ".mmmmmmmmmmmmmm.",
+        ".mmmmmmmmmmmmmm.",
+        ".MmmmmmmmmmmmmM.",
+        "..MmmmmmmmmmmM..",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] CloakBack =
+    {
+        "...nmmmmmmmmn...",
+        "..mmmmmmmmmmmm..",
+        "..mmmmmmmmmmmm..",
+        "..mmmmmMmmmmmm..",
+        "..mmmmmMmmmmmm..",
+        "..mmmmmMmmmmmm..",
+        "..mmmmmMmmmmmm..",
+        "..mmmmmMmmmmmm..",
+        "..MmmmmMmmmmmM..",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] CloakSide =
+    {
+        ".....nmm........",
+        "....mmmm........",
+        "...mmmmm........",
+        "...mmmmm........",
+        "..mmmmmm........",
+        "..mmmmmm........",
+        "..mmmmmm........",
+        "..Mmmmmm........",
+        "..MMmmmm........",
+        "...MMMM.........",
+    };
+
+    // ───────────────────────── Clothing icons ─────────────────────────
+
+    static readonly Dictionary<string, Texture2D> ClothingIcons = new();
+
+    /// <summary>A 16x16 picture of a piece of clothing, for the backpack and the merchant's shop.</summary>
+    public static Texture2D ClothingIcon(string id)
+    {
+        if (ClothingIcons.TryGetValue(id, out var tex)) return tex;
+        var def = ClothingDb.Get(id);
+        var c = new Canvas(16, 16);
+        if (def != null)
+        {
+            var pal = ClothPal(def, Hex(0xF2C29B));
+            switch (def.Slot)
+            {
+                case ClothingSlot.Hat:
+                {
+                    var (rows, y0) = HatRows(0, def.Style);
+                    int h = rows.Length;
+                    c.Ascii(rows, pal, 0, Math.Max(0, (16 - h) / 2) + (y0 < 0 ? 0 : 1));
+                    break;
+                }
+                case ClothingSlot.Top:
+                    c.Ascii(TopRows(0, 0, def.Style), pal, 0, 3);
+                    if (def.Style is ClothingDb.Robe or ClothingDb.Dress) c.Ascii(TopSkirt(0, def.Style), pal, 0, 10);
+                    break;
+                case ClothingSlot.Bottom:
+                    pal['s'] = Hex(0xF2C29B);
+                    c.Ascii(Legs(0, 0, def.Style), pal, 0, 4);
+                    c.Ascii(new[] { ".....mmmmmm.....", ".....mm..mm.....", ".....mm..mm....." }, def.Style == ClothingDb.Trousers ? pal : new Dictionary<char, Color>(), 0, 7);
+                    break;
+                case ClothingSlot.Shoes:
+                    c.Ascii(new[] { "....mmm..mmm....", "....mmm..mmm....", "...mmmm.mmmm....", "...MMMM.MMMM...." }, pal, 0, 6);
+                    if (def.Style == 1) c.Ascii(new[] { "....nnn..nnn...." }, pal, 0, 6);
+                    break;
+                default:
+                    c.Ascii(CloakBack, pal, 0, 3);
+                    break;
+            }
+        }
+        c.Outline(Outline);
+        tex = c.ToTexture(_gd);
+        ClothingIcons[id] = tex;
+        return tex;
+    }
+}

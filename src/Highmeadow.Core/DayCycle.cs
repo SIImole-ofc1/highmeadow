@@ -11,17 +11,24 @@ public sealed record DayReport(
     bool PassedOut,
     int GoldLost,
     bool NewSeason,
-    Weather Tomorrow);
+    Weather Tomorrow)
+{
+    /// <summary>Eggs, wool and milk waiting in the coops and barns this morning.</summary>
+    public int Produce { get; init; }
 
-/// <summary>What happens overnight: sales, crop growth, weather, and the meadow slowly growing back.</summary>
+    /// <summary>Name of the merchant coming down the road today, if any.</summary>
+    public string? Merchant { get; init; }
+}
+
+/// <summary>What happens overnight: sales, crop growth, weather, animals, and the valley slowly growing back.</summary>
 public static class DayCycle
 {
-    const int MaxForage = 8;
-    const int MaxWildWeeds = 60;
+    const int MaxForage = 14;
+    const int MaxWildWeeds = 90;
 
     public static DayReport EndDay(GameState s, bool passedOut)
     {
-        var w = s.World;
+        var w = s.Outdoors;
         int day = s.Clock.Day, year = s.Clock.Year;
         var season = s.Clock.Season;
 
@@ -52,6 +59,8 @@ public static class DayCycle
             w.Watered[i] = false;
         }
 
+        int produce = AnimalsOvernight(s);
+
         bool newSeason = s.Clock.NextDay();
         if (newSeason) WitherOutOfSeasonCrops(s);
 
@@ -60,11 +69,41 @@ public static class DayCycle
 
         SpawnOvernight(s, rng);
 
+        s.DaysSinceMerchant++;
+        s.Merchant = MerchantVisit.Roll(rng, s.DaysSinceMerchant, s.OwnedClothes, s.Clock.Season);
+        if (s.Merchant != null) s.DaysSinceMerchant = 0;
+
         s.Energy = passedOut ? s.MaxEnergy / 2f : s.MaxEnergy;
         s.GoatPettedToday = false;
         s.ReseedRng();
 
-        return new DayReport(day, season, year, sales, earned, passedOut, lost, newSeason, s.Weather);
+        return new DayReport(day, season, year, sales, earned, passedOut, lost, newSeason, s.Weather)
+        {
+            Produce = produce,
+            Merchant = s.Merchant?.Name,
+        };
+    }
+
+    /// <summary>Animals grow up and make eggs, wool and milk for the morning. Returns how many things were made.</summary>
+    static int AnimalsOvernight(GameState s)
+    {
+        int made = 0;
+        foreach (var a in s.Animals)
+        {
+            a.Days++;
+            bool loved = a.PettedToday;
+            a.PettedToday = false;
+            if (!loved) a.Hearts = Math.Max(0, a.Hearts - (a.Days % 3 == 0 ? 1 : 0));
+            if (!a.Grown || a.Days % a.ProduceEvery != 0) continue;
+            var home = s.Outdoors.BuildingById(a.Home);
+            if (home == null) continue;
+            int count = a.Hearts >= 6 && loved ? 2 : 1;
+            var stack = home.Produce.FirstOrDefault(p => p.Id == a.Product);
+            if (stack == null) home.Produce.Add(new ItemStack(a.Product, count));
+            else stack.Count = Math.Min(Inventory.MaxStack, stack.Count + count);
+            made += count;
+        }
+        return made;
     }
 
     public static Weather RollWeather(Season season, Random rng, int day)
@@ -88,7 +127,7 @@ public static class DayCycle
 
     static void WitherOutOfSeasonCrops(GameState s)
     {
-        foreach (var crop in s.World.Crops)
+        foreach (var crop in s.Outdoors.Crops)
             if (crop != null && !crop.Dead && !crop.Def.GrowsIn(s.Clock.Season))
                 crop.Dead = true;
     }
@@ -101,39 +140,70 @@ public static class DayCycle
         _ => "pine_cone",
     };
 
+    /// <summary>The rarer forage of each season, found in the woods.</summary>
+    public static string WoodForageFor(Season season) => season switch
+    {
+        Season.Spring => "morel",
+        Season.Summer => "mint",
+        Season.Fall => "hazelnut",
+        _ => "winter_root",
+    };
+
     static void SpawnOvernight(GameState s, Random rng)
     {
-        var w = s.World;
+        var w = s.Outdoors;
+        var season = s.Clock.Season;
 
-        // Forage appears in the wild parts of the meadow.
+        // Forage appears in the wild parts of the valley.
         int forage = w.Objects.Count(o => o.Type == ObjType.Forage);
-        int toSpawn = Math.Min(MaxForage - forage, 2 + rng.Next(3));
+        int toSpawn = Math.Min(MaxForage - forage, 3 + rng.Next(4));
         for (int i = 0; i < toSpawn; i++)
         {
             var spot = WorldGen.RandomWildTile(w, rng);
-            if (spot is { } p)
-                w.ObjectAt(p.X, p.Y) = WorldObject.Of(ObjType.Forage, rng.Next(2), 1, ForageFor(s.Clock.Season));
+            if (spot is not { } p) continue;
+            bool woods = p.X < 36 || p.X >= 178;
+            string item = woods && rng.NextDouble() < 0.6 ? WoodForageFor(season) : ForageFor(season);
+            w.ObjectAt(p.X, p.Y) = WorldObject.Of(ObjType.Forage, rng.Next(2), 1, item);
         }
 
         // Weeds creep back, a few at a time.
         int weeds = w.Objects.Count(o => o.Type == ObjType.Weed);
-        for (int i = 0; i < 3 && weeds < MaxWildWeeds; i++)
+        for (int i = 0; i < 4 && weeds < MaxWildWeeds; i++)
         {
             int x = rng.Next(2, w.Width - 2), y = rng.Next(w.Horizon + 1, w.Height - 2);
             if (w.GroundAt(x, y) != Ground.Grass || !w.IsClear(x, y) || w.IsNearBuildingOrPath(x, y, 1)) continue;
-            w.ObjectAt(x, y) = WorldObject.Of(ObjType.Weed, rng.Next(3));
+            w.ObjectAt(x, y) = WorldObject.Of(rng.NextDouble() < 0.5 ? ObjType.Weed : ObjType.TallGrass, rng.Next(3));
             weeds++;
         }
 
-        // Now and then a young tree takes root in the wilds.
-        if (rng.NextDouble() < 0.3)
-        {
-            var spot = WorldGen.RandomWildTile(w, rng);
-            if (spot is { } p && !w.Farm.Contains(p.X, p.Y) && (p.X >= 62 || p.Y > 24))
+        // Flowers seed themselves in spring and summer.
+        if (season is Season.Spring or Season.Summer)
+            for (int i = 0; i < 4; i++)
             {
-                bool birch = rng.NextDouble() < 0.4;
-                w.ObjectAt(p.X, p.Y) = WorldObject.Of(birch ? ObjType.Birch : ObjType.Pine, rng.Next(3), birch ? 5 : 6);
+                var spot = WorldGen.RandomWildTile(w, rng);
+                if (spot is not { } p) continue;
+                bool tall = rng.NextDouble() < 0.2;
+                w.ObjectAt(p.X, p.Y) = WorldObject.Of(tall ? ObjType.TallFlower : ObjType.Flower, rng.Next(tall ? 4 : 8));
             }
+
+        // Now and then a young tree takes root in the woods.
+        if (rng.NextDouble() < 0.4)
+        {
+            var spot = WorldGen.RandomWildTile(w, rng, where: (x, y) => x < 36 || x >= 112 || y > WorldGen.RoadY);
+            if (spot is { } p) w.ObjectAt(p.X, p.Y) = WorldGen.Tree(rng, 0.3, 0.2);
         }
+
+        // Berry bushes fruit again in summer and fall.
+        for (int i = 0; i < w.Objects.Length; i++)
+        {
+            ref var o = ref w.Objects[i];
+            if (o.Type != ObjType.BerryBush) continue;
+            if (season is Season.Summer or Season.Fall) { if (o.Hp == 0 && rng.NextDouble() < 0.4) o.Hp = 1; }
+            else o.Hp = 0;
+        }
+
+        // The quarry slowly refills.
+        int ores = 2 + rng.Next(3);
+        for (int i = 0; i < ores; i++) WorldGen.RegrowOre(w, rng);
     }
 }

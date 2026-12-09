@@ -4,23 +4,33 @@ namespace Highmeadow.Core;
 public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
+    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
-public enum InteractResult { None, Handled, OpenShop, AskSleep }
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit }
 
-/// <summary>Everything that gets saved: the meadow, the bag, the calendar and the farmer's stats.</summary>
+/// <summary>
+/// Everything that gets saved: the valley and the houses, the backpack, the calendar,
+/// the farmer's look and stats, the animals, and today's merchant.
+/// </summary>
 public sealed class GameState
 {
     public const float ToolEnergy = 2f;
     public const int StallOpens = 9 * 60;
     public const int StallCloses = 18 * 60;
 
-    public World World { get; set; }
+    /// <summary>The map the farmer is on right now: the valley, or the inside of a house.</summary>
+    public World World { get; private set; }
+
+    public World Outdoors { get; }
+    public Dictionary<int, World> Interiors { get; } = new();
+
     public Inventory Inventory { get; } = new();
     public GameClock Clock { get; } = new();
 
+    public string Name { get; set; } = "Highmeadow";
     public int Seed { get; set; }
     public int Gold { get; set; }
     public float Energy { get; set; }
@@ -32,26 +42,42 @@ public sealed class GameState
     public int GoatHearts { get; set; }
     public bool GoatPettedToday { get; set; }
 
+    public Appearance Look { get; set; } = new();
+    public HashSet<string> OwnedClothes { get; } = new();
+    public List<Animal> Animals { get; } = new();
+    public MerchantVisit? Merchant { get; set; }
+    public int DaysSinceMerchant { get; set; }
+    public int FishCaught { get; set; }
+    public int SlimesDefeated { get; set; }
+
     /// <summary>Randomness for today's actions. Re-seeded each morning so a day replays the same way.</summary>
     public Random Rng { get; private set; }
 
     public GameState(World world, int seed)
     {
         World = world;
+        Outdoors = world;
         Seed = seed;
         Rng = new Random(seed);
     }
 
-    public static GameState NewGame(int seed)
+    public static GameState NewGame(int seed, string name = "Highmeadow", Appearance? look = null)
     {
         var s = new GameState(WorldGen.Create(seed), seed)
         {
+            Name = name,
             Gold = 500,
             Energy = 100,
             Water = 40,
         };
-        foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe" }) s.Inventory.Add(id, 1);
+        if (look != null) s.Look = look.Clone();
+        foreach (var c in new[] { s.Look.Hat, s.Look.Top, s.Look.Bottom, s.Look.Shoes, s.Look.Cloak })
+            if (!string.IsNullOrEmpty(c)) s.OwnedClothes.Add(c);
+
+        foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
+            s.Inventory.Add(id, 1);
         s.Inventory.Add("radish_seeds", 15);
+        s.Inventory.Add("torch", 5);
         s.Inventory.Add("hot_cocoa", 2);
         s.ReseedRng();
         return s;
@@ -63,7 +89,28 @@ public sealed class GameState
 
     public bool StallOpen => Clock.Minutes >= StallOpens && Clock.Minutes < StallCloses;
 
+    public bool MerchantHere => Merchant != null && Clock.Minutes >= MerchantVisit.Arrives && Clock.Minutes < MerchantVisit.Leaves;
+
     void Spend(float energy) => Energy = Math.Max(0, Energy - energy);
+
+    // ───────────────────────── Going in and out ─────────────────────────
+
+    /// <summary>The building whose room the farmer is in, or null outdoors.</summary>
+    public Building? Inside => World.IsInterior ? Outdoors.BuildingById(World.BuildingId) : null;
+
+    public World InteriorOf(Building b)
+    {
+        if (!Interiors.TryGetValue(b.Id, out var room))
+        {
+            room = WorldGen.CreateInterior(b);
+            Interiors[b.Id] = room;
+        }
+        return room;
+    }
+
+    public void Enter(Building b) => World = InteriorOf(b);
+
+    public void GoOutside() => World = Outdoors;
 
     // ───────────────────────── Using the held item ─────────────────────────
 
@@ -79,9 +126,14 @@ public sealed class GameState
         switch (def.Kind)
         {
             case ItemKind.Tool:
-                return UseTool(def.Tool, x, y, ev);
+                return UseTool(def, x, y, ev);
+            case ItemKind.Weapon:
+                return true;
             case ItemKind.Seed:
                 Plant(def, x, y, ev);
+                return false;
+            case ItemKind.Placeable:
+                Place(def, x, y, ev);
                 return false;
             default:
                 if (def.Edible) Eat(def, ev);
@@ -90,21 +142,22 @@ public sealed class GameState
         }
     }
 
-    bool UseTool(ToolType tool, int x, int y, List<GameEvent> ev)
+    bool UseTool(ItemDef tool, int x, int y, List<GameEvent> ev)
     {
-        if (tool != ToolType.Scythe && tool != ToolType.WateringCan && Energy < 1f)
+        if (tool.Tool == ToolType.FishingRod) return false;
+        if (tool.Tool != ToolType.Scythe && tool.Tool != ToolType.WateringCan && Energy < 1f)
         {
             ev.Add(new(Fx.Fail, x, y, "You're too tired. Have a snack or head to bed."));
             return false;
         }
         if (!World.InBounds(x, y)) return true;
 
-        switch (tool)
+        switch (tool.Tool)
         {
             case ToolType.Hoe: UseHoe(x, y, ev); break;
             case ToolType.WateringCan: UseWateringCan(x, y, ev); break;
-            case ToolType.Axe: UseAxe(x, y, ev); break;
-            case ToolType.Pickaxe: UsePickaxe(x, y, ev); break;
+            case ToolType.Axe: UseAxe(tool.Tier, x, y, ev); break;
+            case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev); break;
             case ToolType.Scythe: UseScythe(x, y, ev); break;
         }
         return true;
@@ -113,7 +166,7 @@ public sealed class GameState
     void UseHoe(int x, int y, List<GameEvent> ev)
     {
         var g = World.GroundAt(x, y);
-        if (!World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return;
+        if (World.IsInterior || !World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return;
         World.SetGround(x, y, Ground.Tilled);
         if (Weather == Weather.Rain) World.Watered[World.Idx(x, y)] = true;
         Spend(ToolEnergy);
@@ -122,14 +175,16 @@ public sealed class GameState
 
     void UseWateringCan(int x, int y, List<GameEvent> ev)
     {
-        if (World.GroundAt(x, y) == Ground.Water || World.BuildingAt(x, y)?.Kind == BuildingKind.Well)
+        if (CanRefillAt(x, y))
         {
             Refill(x, y, ev);
             return;
         }
+        // Each patch of soil is watered once a day: watered soil and plain ground cost nothing.
+        if (!NeedsWater(x, y)) return;
         if (Water <= 0)
         {
-            ev.Add(new(Fx.Fail, x, y, "The watering can is empty. Refill it at the well or the pond."));
+            ev.Add(new(Fx.Fail, x, y, "The watering can is empty. Refill it at the well or any water."));
             return;
         }
         if (Energy < 1f)
@@ -139,8 +194,45 @@ public sealed class GameState
         }
         Water--;
         Spend(1);
-        if (World.GroundAt(x, y) == Ground.Tilled) World.Watered[World.Idx(x, y)] = true;
+        World.Watered[World.Idx(x, y)] = true;
         ev.Add(new(Fx.Water, x, y));
+    }
+
+    /// <summary>How far away, in tiles, the farmer can work and interact.</summary>
+    public const int Reach = 4;
+
+    /// <summary>Dry tilled soil: the only ground the watering can pours on.</summary>
+    public bool NeedsWater(int x, int y) =>
+        !World.IsInterior && World.InBounds(x, y) && World.GroundAt(x, y) == Ground.Tilled && !World.Watered[World.Idx(x, y)];
+
+    /// <summary>Water or the well, where the watering can fills up.</summary>
+    public bool CanRefillAt(int x, int y) =>
+        World.GroundAt(x, y) == Ground.Water || World.BuildingAt(x, y)?.Kind == BuildingKind.Well;
+
+    /// <summary>
+    /// The dry soil the watering can should go to next when the use button is held: the target
+    /// itself if it is dry, otherwise the closest dry patch within reach, crops first. Null when
+    /// everything in reach is watered.
+    /// </summary>
+    public (int X, int Y)? NextDrySoil(int fromX, int fromY, int targetX, int targetY, int reach = Reach)
+    {
+        if (NeedsWater(targetX, targetY)) return (targetX, targetY);
+        (int X, int Y)? best = null;
+        float bestScore = float.MaxValue;
+        for (int dy = -reach; dy <= reach; dy++)
+            for (int dx = -reach; dx <= reach; dx++)
+            {
+                int x = fromX + dx, y = fromY + dy;
+                if (!NeedsWater(x, y)) continue;
+                float score = dx * dx + dy * dy + (World.CropAt(x, y) == null ? 40 : 0)
+                              + 0.5f * ((x - targetX) * (x - targetX) + (y - targetY) * (y - targetY));
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = (x, y);
+                }
+            }
+        return best;
     }
 
     void Refill(int x, int y, List<GameEvent> ev)
@@ -149,66 +241,79 @@ public sealed class GameState
         ev.Add(new(Fx.Refill, x, y, "Watering can filled."));
     }
 
-    void UseAxe(int x, int y, List<GameEvent> ev)
+    void UseAxe(int tier, int x, int y, List<GameEvent> ev)
     {
         ref var obj = ref World.ObjectAt(x, y);
+        int hit = 1 + tier;
         switch (obj.Type)
         {
             case ObjType.Pine:
             case ObjType.Birch:
+            case ObjType.Oak:
                 Spend(ToolEnergy);
-                obj.Hp--;
+                obj.Hp = (sbyte)Math.Max(0, obj.Hp - hit);
                 if (obj.Hp > 0)
                 {
                     ev.Add(new(Fx.Chop, x, y));
                     return;
                 }
-                int wood = 5 + Rng.Next(3);
+                int wood = (obj.Type == ObjType.Oak ? 8 : 5) + Rng.Next(3);
                 if (!Inventory.CanAdd("wood", wood))
                 {
                     obj.Hp = 1;
-                    ev.Add(new(Fx.Fail, x, y, "Your bag is full."));
+                    ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
                     return;
                 }
                 var kind = obj.Type;
                 obj = WorldObject.Of(ObjType.Stump, kind == ObjType.Birch ? 1 : 0, 3);
                 ev.Add(new(Fx.TreeFall, x, y, Amount: (int)kind));
                 Give("wood", wood, x, y, ev);
+                if (kind == ObjType.Oak && Rng.NextDouble() < 0.5) Give("hazelnut", 1, x, y, ev);
                 return;
 
             case ObjType.Stump:
+            case ObjType.Log:
                 Spend(ToolEnergy);
-                obj.Hp--;
+                obj.Hp = (sbyte)Math.Max(0, obj.Hp - hit);
                 if (obj.Hp > 0)
                 {
                     ev.Add(new(Fx.Chop, x, y));
                     return;
                 }
-                if (!TryGiveAndClear(ref obj, "wood", 2, x, y, ev)) return;
+                if (!TryGiveAndClear(ref obj, "wood", obj.Type == ObjType.Log ? 5 : 2, x, y, ev)) return;
                 ev.Add(new(Fx.StumpBreak, x, y));
                 return;
 
             case ObjType.Twig:
             case ObjType.Bush:
+            case ObjType.BerryBush:
                 Spend(ToolEnergy / 2);
                 if (TryGiveAndClear(ref obj, "wood", 1, x, y, ev)) ev.Add(new(Fx.Chop, x, y));
+                return;
+
+            case ObjType.Placed:
+                PickUpPlaced(x, y, ev);
                 return;
         }
     }
 
-    void UsePickaxe(int x, int y, List<GameEvent> ev)
+    void UsePickaxe(int tier, int x, int y, List<GameEvent> ev)
     {
         ref var obj = ref World.ObjectAt(x, y);
+        int hit = 1 + tier;
         switch (obj.Type)
         {
             case ObjType.Rock:
                 Spend(ToolEnergy);
                 if (TryGiveAndClear(ref obj, "stone", 1 + (Rng.NextDouble() < 0.5 ? 1 : 0), x, y, ev))
+                {
                     ev.Add(new(Fx.RockBreak, x, y));
+                    if (Rng.NextDouble() < 0.12) Give("coal", 1, x, y, ev);
+                }
                 return;
             case ObjType.Boulder:
                 Spend(ToolEnergy);
-                obj.Hp--;
+                obj.Hp = (sbyte)Math.Max(0, obj.Hp - hit);
                 if (obj.Hp > 0)
                 {
                     ev.Add(new(Fx.Mine, x, y));
@@ -217,6 +322,40 @@ public sealed class GameState
                 if (TryGiveAndClear(ref obj, "stone", 6 + Rng.Next(3), x, y, ev))
                     ev.Add(new(Fx.RockBreak, x, y, Amount: 1));
                 else obj.Hp = 1;
+                return;
+            case ObjType.Ore:
+            {
+                string ore = obj.Item ?? "coal";
+                int need = WorldGen.OreTier(ore);
+                Spend(ToolEnergy);
+                if (tier < need)
+                {
+                    ev.Add(new(Fx.Fail, x, y, need == 1
+                        ? "Too hard! You need a copper pickaxe for iron."
+                        : "Too hard! You need an iron pickaxe for this."));
+                    return;
+                }
+                obj.Hp = (sbyte)Math.Max(0, obj.Hp - hit);
+                if (obj.Hp > 0)
+                {
+                    ev.Add(new(Fx.Mine, x, y));
+                    return;
+                }
+                int count = ore == "crystal" ? 1 : 1 + Rng.Next(2) + (ore == "copper_ore" ? 1 : 0);
+                if (!Inventory.CanAdd(ore, count))
+                {
+                    obj.Hp = 1;
+                    ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+                    return;
+                }
+                obj = default;
+                ev.Add(new(Fx.Ore, x, y, ItemId: ore));
+                Give(ore, count, x, y, ev);
+                Give("stone", 1, x, y, ev);
+                return;
+            }
+            case ObjType.Placed:
+                PickUpPlaced(x, y, ev);
                 return;
         }
 
@@ -237,11 +376,16 @@ public sealed class GameState
         switch (obj.Type)
         {
             case ObjType.Weed:
+            case ObjType.TallGrass:
+            case ObjType.Fern:
+            case ObjType.Reed:
                 obj = default;
                 ev.Add(new(Fx.Cut, x, y));
-                if (Rng.NextDouble() < 0.5) Give("fiber", 1, x, y, ev);
+                if (Rng.NextDouble() < 0.6) Give("fiber", 1, x, y, ev);
                 return;
             case ObjType.Flower:
+            case ObjType.TallFlower:
+            case ObjType.Mushroom:
                 obj = default;
                 ev.Add(new(Fx.Cut, x, y));
                 return;
@@ -267,7 +411,7 @@ public sealed class GameState
     {
         if (!Inventory.CanAdd(item, count))
         {
-            ev.Add(new(Fx.Fail, x, y, "Your bag is full."));
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
             return false;
         }
         obj = default;
@@ -275,12 +419,13 @@ public sealed class GameState
         return true;
     }
 
-    void Give(string item, int count, int x, int y, List<GameEvent> ev)
+    /// <summary>Puts items in the backpack and reports it.</summary>
+    public void Give(string item, int count, int x, int y, List<GameEvent> ev)
     {
         int left = Inventory.Add(item, count);
         int got = count - left;
         if (got > 0) ev.Add(new(Fx.Pickup, x, y, $"+{got} {ItemDb.Get(item).Name}", item, got));
-        if (left > 0) ev.Add(new(Fx.Fail, x, y, "Your bag is full."));
+        if (left > 0) ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
     }
 
     void Plant(ItemDef seed, int x, int y, List<GameEvent> ev)
@@ -309,17 +454,77 @@ public sealed class GameState
         ev.Add(new(Fx.Eat, 0, 0, $"Ate {food.Name}. +{food.Energy} energy", food.Id));
     }
 
+    // ───────────────────────── Placing things ─────────────────────────
+
+    /// <summary>Why the held item can't go on this tile, or null if it can. An empty reason means "just not there".</summary>
+    public string? CantPlace(ItemDef def, int x, int y)
+    {
+        var place = def.Place;
+        if (place == null || !World.InBounds(x, y)) return "";
+        var g = World.GroundAt(x, y);
+        if (place.Where == PlaceWhere.Wall)
+            return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "Paintings hang on the back wall of a room.";
+        if (place.Where == PlaceWhere.Indoors && !World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs inside a house.";
+        if (place.Where == PlaceWhere.Outdoors && World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
+        if (g is not (Ground.Grass or Ground.Path or Ground.Sand or Ground.Floor)) return "";
+        if (!World.IsClear(x, y)) return "";
+        if (World.IsInterior && (x, y) == WorldGen.RoomExit(World)) return "";
+        return null;
+    }
+
+    void Place(ItemDef def, int x, int y, List<GameEvent> ev)
+    {
+        var why = CantPlace(def, x, y);
+        if (why != null)
+        {
+            if (why.Length > 0) ev.Add(new(Fx.Fail, x, y, why));
+            return;
+        }
+        World.ObjectAt(x, y) = WorldObject.Placed(def.Id);
+        Inventory.RemoveFromSlot(Inventory.Selected, 1);
+        ev.Add(new(Fx.Place, x, y, ItemId: def.Id));
+    }
+
+    void PickUpPlaced(int x, int y, List<GameEvent> ev)
+    {
+        ref var obj = ref World.ObjectAt(x, y);
+        string item = obj.Item ?? "";
+        if (!ItemDb.Exists(item))
+        {
+            obj = default;
+            return;
+        }
+        int i = World.Idx(x, y);
+        if (item == "chest" && World.Chests.TryGetValue(i, out var slots) && slots.Any(s => s != null))
+        {
+            ev.Add(new(Fx.Fail, x, y, "Empty the chest before you move it."));
+            return;
+        }
+        if (!Inventory.CanAdd(item, 1))
+        {
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+            return;
+        }
+        obj = default;
+        World.Chests.Remove(i);
+        Inventory.Add(item, 1);
+        ev.Add(new(Fx.Remove, x, y, ItemId: item));
+    }
+
     // ───────────────────────── Interacting ─────────────────────────
 
     public InteractResult Interact(int x, int y, List<GameEvent> ev)
     {
+        if (World.IsInterior && (x, y) == WorldGen.RoomExit(World)) return InteractResult.Exit;
+
         var b = World.BuildingAt(x, y);
         if (b != null)
         {
             switch (b.Kind)
             {
                 case BuildingKind.Cabin:
-                    return InteractResult.AskSleep;
+                case BuildingKind.House:
+                    return InteractResult.Enter;
                 case BuildingKind.Stall:
                     if (StallOpen) return InteractResult.OpenShop;
                     ev.Add(new(Fx.Message, x, y, Clock.Minutes < StallOpens
@@ -333,7 +538,45 @@ public sealed class GameState
                     if (SelectedItem?.Tool == ToolType.WateringCan) Refill(x, y, ev);
                     else ev.Add(new(Fx.Message, x, y, "Cold, clear snowmelt. Hold your watering can to refill it."));
                     return InteractResult.Handled;
+                case BuildingKind.Coop:
+                case BuildingKind.Barn:
+                    Collect(b, x, y, ev);
+                    return InteractResult.Handled;
             }
+        }
+
+        if (!World.InBounds(x, y)) return InteractResult.None;
+        ref var obj = ref World.ObjectAt(x, y);
+
+        if (obj.Type == ObjType.Placed)
+        {
+            switch (obj.Item)
+            {
+                case "chest": return InteractResult.OpenChest;
+                case "workbench":
+                case "furnace":
+                case "campfire":
+                case "fireplace": return InteractResult.OpenCrafting;
+                case "bed": return InteractResult.AskSleep;
+                case "wardrobe": return InteractResult.OpenWardrobe;
+                case "gate":
+                    obj.Variant = (byte)(obj.Variant == 0 ? 1 : 0);
+                    ev.Add(new(Fx.Gate, x, y, Amount: obj.Variant));
+                    return InteractResult.Handled;
+            }
+        }
+
+        if (obj.Type == ObjType.BerryBush && obj.Hp > 0)
+        {
+            if (!Inventory.CanAdd("wild_berries", 2))
+            {
+                ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+                return InteractResult.Handled;
+            }
+            obj.Hp = 0;
+            Inventory.Add("wild_berries", 2);
+            ev.Add(new(Fx.Harvest, x, y, "+2 Wild Berries", "wild_berries", 2));
+            return InteractResult.Handled;
         }
 
         if (World.CropAt(x, y) is { IsMature: true })
@@ -342,13 +585,13 @@ public sealed class GameState
             return InteractResult.Handled;
         }
 
-        if (World.InBounds(x, y) && World.ObjectAt(x, y).Type == ObjType.Forage)
+        if (obj.Type == ObjType.Forage)
         {
             PickForage(x, y, ev);
             return InteractResult.Handled;
         }
 
-        if (World.InBounds(x, y) && World.GroundAt(x, y) == Ground.Water && SelectedItem?.Tool == ToolType.WateringCan)
+        if (World.GroundAt(x, y) == Ground.Water && SelectedItem?.Tool == ToolType.WateringCan)
         {
             Refill(x, y, ev);
             return InteractResult.Handled;
@@ -360,9 +603,14 @@ public sealed class GameState
     /// <summary>True when interacting with this tile would do something. Used to show the prompt.</summary>
     public bool CanInteract(int x, int y)
     {
+        if (!World.InBounds(x, y)) return false;
+        if (World.IsInterior && (x, y) == WorldGen.RoomExit(World)) return true;
         if (World.BuildingAt(x, y) != null) return true;
         if (World.CropAt(x, y) is { IsMature: true }) return true;
-        return World.InBounds(x, y) && World.ObjectAt(x, y).Type == ObjType.Forage;
+        var o = World.ObjectAt(x, y);
+        if (o.Type == ObjType.Forage) return true;
+        if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
+        return o.Type == ObjType.Placed && o.Item is "chest" or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate";
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)
@@ -373,7 +621,7 @@ public sealed class GameState
         int qty = def.Yield + (Rng.NextDouble() < 0.1 ? 1 : 0);
         if (!Inventory.CanAdd(def.Id, qty))
         {
-            ev.Add(new(Fx.Fail, x, y, "Your bag is full."));
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
             return;
         }
         if (def.Regrows) crop.ResetForRegrow();
@@ -388,7 +636,7 @@ public sealed class GameState
         string item = obj.Item ?? "wild_leek";
         if (!Inventory.CanAdd(item, 1))
         {
-            ev.Add(new(Fx.Fail, x, y, "Your bag is full."));
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
             return;
         }
         obj = default;
@@ -421,28 +669,216 @@ public sealed class GameState
     /// <summary>Total the shipping bin will pay out tonight.</summary>
     public int ShippedValue => Shipped.Sum(s => s.Count * s.Def.SellPrice);
 
-    // ───────────────────────── Shop ─────────────────────────
+    // ───────────────────────── Crafting and building ─────────────────────────
+
+    /// <summary>The crafting stations within reach of a tile on the current map.</summary>
+    public HashSet<Station> StationsNear(int x, int y, int radius = 2)
+    {
+        var set = new HashSet<Station> { Station.Hand };
+        for (int dy = -radius; dy <= radius; dy++)
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                int tx = x + dx, ty = y + dy;
+                if (!World.InBounds(tx, ty)) continue;
+                var o = World.ObjectAt(tx, ty);
+                if (o.Type == ObjType.Placed && o.Item != null) set.Add(RecipeDb.StationFor(o.Item));
+            }
+        return set;
+    }
+
+    public bool HasIngredients(Recipe r) => r.Needs.All(n => Inventory.Count(n) >= n.Count);
+
+    public bool Craft(Recipe r, ISet<Station> near, List<GameEvent> ev)
+    {
+        if (!near.Contains(r.Station))
+        {
+            ev.Add(new(Fx.Fail, 0, 0, $"You need to be next to a {r.Station.ToString().ToLowerInvariant()}."));
+            return false;
+        }
+        if (!HasIngredients(r))
+        {
+            ev.Add(new(Fx.Fail, 0, 0, "You don't have everything for that yet."));
+            return false;
+        }
+        // Check the result will fit once the ingredients are gone.
+        var trial = Inventory.Slots.Select(s => s?.Copy()).ToArray();
+        foreach (var n in r.Needs) RemoveFrom(trial, n);
+        if (!Inventory.CanAddTo(trial, r.Output, r.Count))
+        {
+            ev.Add(new(Fx.Fail, 0, 0, "Your backpack is full."));
+            return false;
+        }
+        foreach (var n in r.Needs) Inventory.Remove(n);
+        Inventory.Add(r.Output, r.Count);
+        ev.Add(new(Fx.Craft, 0, 0, $"Made {(r.Count > 1 ? r.Count + " " : "")}{r.Def.Name}", r.Output, r.Count));
+        return true;
+    }
+
+    static void RemoveFrom(ItemStack?[] slots, Need n)
+    {
+        int left = n.Count;
+        for (int i = slots.Length - 1; i >= 0 && left > 0; i--)
+        {
+            var s = slots[i];
+            if (s == null || !n.Matches(s.Def)) continue;
+            int take = Math.Min(left, s.Count);
+            s.Count -= take;
+            left -= take;
+            if (s.Count == 0) slots[i] = null;
+        }
+    }
+
+    public bool CanAfford(Blueprint bp) => Gold >= bp.Gold && bp.Needs.All(n => Inventory.Count(n) >= n.Count);
+
+    /// <summary>Why a building can't go with its top-left corner here, or null if it can.</summary>
+    public string? CantBuild(Blueprint bp, int x, int y)
+    {
+        var w = Outdoors;
+        if (World != Outdoors) return "Build outside, on the meadow.";
+        if (x < 1 || y < w.Horizon + 1 || x + bp.W > w.Width - 1 || y + bp.H > w.Height - 2) return "Too close to the edge.";
+        int level = w.LevelAt(x, y);
+        for (int ty = y; ty < y + bp.H + 1; ty++)
+            for (int tx = x; tx < x + bp.W; tx++)
+            {
+                if (ty == y + bp.H)
+                {
+                    // the tile in front of the door has to be walkable
+                    if (tx == x + bp.W / 2 && (w.IsSolid(tx, ty) || w.LevelAt(tx, ty) != level)) return "Leave room in front of the door.";
+                    continue;
+                }
+                var g = w.GroundAt(tx, ty);
+                if (g is not (Ground.Grass or Ground.Path or Ground.Sand)) return "The ground there isn't flat and clear.";
+                if (w.LevelAt(tx, ty) != level) return "The ground there isn't level.";
+                if (!w.IsClear(tx, ty)) return "Clear the space first.";
+            }
+        return null;
+    }
+
+    public bool Build(Blueprint bp, int x, int y, List<GameEvent> ev)
+    {
+        var why = CantBuild(bp, x, y);
+        if (why != null)
+        {
+            ev.Add(new(Fx.Fail, x, y, why));
+            return false;
+        }
+        if (!CanAfford(bp))
+        {
+            ev.Add(new(Fx.Fail, x, y, "You can't afford that yet."));
+            return false;
+        }
+        Gold -= bp.Gold;
+        foreach (var n in bp.Needs) Inventory.Remove(n);
+        var b = new Building(bp.Kind, x, y, bp.W, bp.H);
+        Outdoors.AddBuilding(b);
+        for (int ty = y; ty < y + bp.H; ty++)
+            for (int tx = x; tx < x + bp.W; tx++)
+                if (Outdoors.GroundAt(tx, ty) == Ground.Path) Outdoors.SetGround(tx, ty, Ground.Grass);
+        ev.Add(new(Fx.Build, x + bp.W / 2, y + bp.H - 1, $"Built a {bp.Name.ToLowerInvariant()}!"));
+        return true;
+    }
+
+    // ───────────────────────── Chests ─────────────────────────
+
+    public ItemStack?[] ChestAt(int x, int y) => World.ChestAt(x, y);
+
+    // ───────────────────────── Fishing and fighting ─────────────────────────
+
+    public void Catch(FishDef fish, List<GameEvent> ev)
+    {
+        FishCaught++;
+        int left = Inventory.Add(fish.Id, 1);
+        if (left > 0)
+        {
+            ev.Add(new(Fx.Fail, 0, 0, $"You caught a {fish.Name}, but your backpack is full. You let it go."));
+            return;
+        }
+        ev.Add(new(Fx.Catch, 0, 0, $"Caught a {fish.Name}!", fish.Id, 1));
+    }
+
+    /// <summary>A night slime was beaten: it leaves something behind.</summary>
+    public void SlimeDefeated(List<GameEvent> ev)
+    {
+        SlimesDefeated++;
+        int n = 1 + (Rng.NextDouble() < 0.3 ? 1 : 0);
+        int left = Inventory.Add("shadow_essence", n);
+        if (left < n) ev.Add(new(Fx.Pickup, 0, 0, $"+{n - left} Shadow Essence", "shadow_essence", n - left));
+        if (Rng.NextDouble() < 0.12) Inventory.Add("coal", 1);
+    }
+
+    /// <summary>A slime bumped into the farmer. It costs energy, not health.</summary>
+    public void Hurt(float energy) => Energy = Math.Max(0, Energy - energy);
+
+    // ───────────────────────── Shops ─────────────────────────
 
     public IReadOnlyList<ItemDef> ShopStock()
     {
         var list = CropDb.All.Where(c => c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)).ToList();
         list.Add(ItemDb.Get("hot_cocoa"));
         list.Add(ItemDb.Get("trail_mix"));
+        if (Outdoors.FindBuilding(BuildingKind.Coop) != null) list.Add(ItemDb.Get("chick"));
+        if (Outdoors.FindBuilding(BuildingKind.Barn) != null)
+        {
+            list.Add(ItemDb.Get("lamb"));
+            list.Add(ItemDb.Get("calf"));
+        }
         return list;
     }
 
-    public bool Buy(string itemId, int qty, List<GameEvent> ev)
+    public IReadOnlyList<ItemDef> MerchantStock() =>
+        Merchant?.Stock.Where(ItemDb.Exists).Select(ItemDb.Get).ToList() ?? new List<ItemDef>();
+
+    public static int PriceOf(ItemDef def, bool merchant) => merchant ? MerchantVisit.PriceOf(def) : def.BuyPrice;
+
+    public bool Buy(string itemId, int qty, List<GameEvent> ev, bool merchant = false)
     {
         var def = ItemDb.Get(itemId);
-        int price = def.BuyPrice * qty;
+        if (def.Kind is ItemKind.Clothing or ItemKind.Animal) qty = 1;
+        int price = PriceOf(def, merchant) * qty;
         if (Gold < price)
         {
             ev.Add(new(Fx.Fail, 0, 0, "Not enough gold."));
             return false;
         }
+
+        switch (def.Kind)
+        {
+            case ItemKind.Clothing:
+                if (!OwnedClothes.Add(itemId))
+                {
+                    ev.Add(new(Fx.Fail, 0, 0, "You already have that."));
+                    return false;
+                }
+                Gold -= price;
+                ev.Add(new(Fx.Buy, 0, 0, $"Bought the {def.Name}. Wear it from the Clothes tab of your backpack.", itemId, 1));
+                return true;
+
+            case ItemKind.Animal:
+            {
+                var kind = Animal.KindFor(itemId)!.Value;
+                var home = HomeWithRoom(kind);
+                if (home == null)
+                {
+                    ev.Add(new(Fx.Fail, 0, 0, kind == AnimalKind.Chicken ? "Your coops are full." : "Your barns are full."));
+                    return false;
+                }
+                Gold -= price;
+                var a = new Animal
+                {
+                    Id = Animals.Count == 0 ? 1 : Animals.Max(x => x.Id) + 1,
+                    Kind = kind,
+                    Home = home.Id,
+                    Name = Animal.RandomName(Rng, Animals),
+                };
+                Animals.Add(a);
+                ev.Add(new(Fx.Buy, 0, 0, $"{a.Name} the {def.Name.ToLowerInvariant()} moved into your {BlueprintDb.Get(home.Kind).Name.ToLowerInvariant()}!", itemId, 1));
+                return true;
+            }
+        }
+
         if (!Inventory.CanAdd(itemId, qty))
         {
-            ev.Add(new(Fx.Fail, 0, 0, "Your bag is full."));
+            ev.Add(new(Fx.Fail, 0, 0, "Your backpack is full."));
             return false;
         }
         Gold -= price;
@@ -451,7 +887,25 @@ public sealed class GameState
         return true;
     }
 
-    // ───────────────────────── Pebble the goat ─────────────────────────
+    Building? HomeWithRoom(AnimalKind kind)
+    {
+        var homeKind = kind == AnimalKind.Chicken ? BuildingKind.Coop : BuildingKind.Barn;
+        return Outdoors.Buildings.FirstOrDefault(b => b.Kind == homeKind && Animals.Count(a => a.Home == b.Id) < Animal.PerBuilding);
+    }
+
+    // ───────────────────────── Clothes ─────────────────────────
+
+    /// <summary>Puts on an owned piece of clothing. Wearing a hat or cloak again takes it off.</summary>
+    public void Wear(string clothingId, List<GameEvent> ev)
+    {
+        var c = ClothingDb.Get(clothingId);
+        if (c == null || !OwnedClothes.Contains(clothingId)) return;
+        bool off = Look.Worn(c.Slot) == clothingId && c.Slot is ClothingSlot.Hat or ClothingSlot.Cloak;
+        Look.Wear(c.Slot, off ? "" : clothingId);
+        ev.Add(new(Fx.Wear, 0, 0, ItemId: clothingId));
+    }
+
+    // ───────────────────────── Animals ─────────────────────────
 
     public void PetGoat(List<GameEvent> ev)
     {
@@ -464,5 +918,44 @@ public sealed class GameState
         GoatHearts = Math.Min(10, GoatHearts + 1);
         ev.Add(new(Fx.Pet, 0, 0, GoatHearts >= 3 ? "Pebble nuzzles your hand." : "Pebble bleats happily."));
         if (GoatHearts >= 3) Give("goat_milk", 1, 0, 0, ev);
+    }
+
+    public void Pet(Animal a, List<GameEvent> ev)
+    {
+        if (a.PettedToday)
+        {
+            ev.Add(new(Fx.Message, 0, 0, $"{a.Name} looks content."));
+            return;
+        }
+        a.PettedToday = true;
+        a.Hearts = Math.Min(10, a.Hearts + 1);
+        string sound = a.Kind switch { AnimalKind.Chicken => "clucks", AnimalKind.Sheep => "baas", _ => "moos" };
+        ev.Add(new(Fx.Pet, 0, 0, $"{a.Name} {sound} happily.", Amount: (int)a.Kind + 1));
+    }
+
+    void Collect(Building b, int x, int y, List<GameEvent> ev)
+    {
+        if (b.Produce.Count == 0)
+        {
+            int n = Animals.Count(a => a.Home == b.Id);
+            string what = b.Kind == BuildingKind.Coop ? "chickens" : "animals";
+            ev.Add(new(Fx.Message, x, y, n == 0
+                ? $"It's empty. Bruno sells {(b.Kind == BuildingKind.Coop ? "chicks" : "lambs and calves")} at his stall."
+                : $"Nothing to collect yet. Your {what} make something each morning."));
+            return;
+        }
+        foreach (var st in b.Produce.ToList())
+        {
+            int left = Inventory.Add(st.Id, st.Count);
+            int got = st.Count - left;
+            if (got > 0) ev.Add(new(Fx.Collect, x, y, $"+{got} {st.Def.Name}", st.Id, got));
+            st.Count = left;
+            if (left > 0)
+            {
+                ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+                break;
+            }
+        }
+        b.Produce.RemoveAll(st => st.Count <= 0);
     }
 }

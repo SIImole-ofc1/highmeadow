@@ -26,7 +26,11 @@ public sealed class Hud
     float _goldShown;
 
     public bool ShowTips { get; set; }
-    public static readonly Rectangle Hotbar = new(116, 241, 248, 28);
+    static int ViewW => HighmeadowGame.ViewW;
+    static int ViewH => HighmeadowGame.ViewH;
+
+    /// <summary>The hotbar, centred along the bottom of the screen.</summary>
+    public static Rectangle Hotbar => new(ViewW / 2 - (Inventory.HotbarSize * 20 + 8) / 2, ViewH - 29, Inventory.HotbarSize * 20 + 8, 28);
     static PixelFont Font => Gfx.Font;
 
     public void Notice(string text, float seconds = 3.2f)
@@ -74,7 +78,7 @@ public sealed class Hud
     /// <summary>Hotbar slot under the mouse, or -1.</summary>
     public static int SlotAt(Point p)
     {
-        for (int i = 0; i < Inventory.Size; i++)
+        for (int i = 0; i < Inventory.HotbarSize; i++)
             if (SlotRect(i).Contains(p)) return i;
         return -1;
     }
@@ -93,12 +97,12 @@ public sealed class Hud
         {
             var lines = Font.Wrap(_notice, 300);
             int w = lines.Max(l => Font.Measure(l)) + 16, h = lines.Count * 10 + 8;
-            var r = new Rectangle(240 - w / 2, Hotbar.Y - h - 18, w, h);
+            var r = new Rectangle(ViewW / 2 - w / 2, Hotbar.Y - h - 18, w, h);
             float a = Math.Min(1, _noticeTime * 3);
             sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * (0.82f * a));
             sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * (0.82f * a));
             for (int i = 0; i < lines.Count; i++)
-                Font.DrawCentered(sb, lines[i], new Vector2(240, r.Y + 4 + i * 10), Hex(0xFFF3D6) * a);
+                Font.DrawCentered(sb, lines[i], new Vector2(ViewW / 2, r.Y + 4 + i * 10), Hex(0xFFF3D6) * a);
         }
         else if (_nameTime > 0 && s.SelectedItem is { } item)
         {
@@ -106,16 +110,16 @@ public sealed class Hud
             string name = item.Name;
             if (item.Tool == ToolType.WateringCan) name += $"  ({s.Water}/{s.CanCapacity})";
             int w = Font.Measure(name) + 12;
-            var r = new Rectangle(240 - w / 2, Hotbar.Y - 16, w, 13);
+            var r = new Rectangle(ViewW / 2 - w / 2, Hotbar.Y - 16, w, 13);
             sb.Fill(r, Hex(0xF4E4C1) * a);
             sb.Border(r, Hex(0x5E3A20) * a);
-            Font.DrawCentered(sb, name, new Vector2(240, r.Y + 3), Gfx.TextDark * a);
+            Font.DrawCentered(sb, name, new Vector2(ViewW / 2, r.Y + 3), Gfx.TextDark * a);
         }
     }
 
     void DrawClock(SpriteBatch sb, GameState s)
     {
-        var r = new Rectangle(372, 4, 104, 42);
+        var r = new Rectangle(ViewW - 108, 4, 104, 42);
         sb.Panel(r);
         var c = s.Clock;
         Font.Draw(sb, $"{c.WeekDay}. {c.Day}", new Vector2(r.X + 8, r.Y + 7), Gfx.TextDark);
@@ -133,7 +137,7 @@ public sealed class Hud
             sb.Fill(new Rectangle(r.Right - 12, r.Y + 26, 3, 3), s.StallOpen ? Hex(0x5AAE4A) : Hex(0xB5452F));
         }
 
-        var g = new Rectangle(372, 47, 104, 17);
+        var g = new Rectangle(ViewW - 108, 47, 104, 17);
         sb.Panel(g);
         sb.Draw(Sprites.Coin, new Vector2(g.X + 7, g.Y + 5), Color.White);
         string gold = $"{(int)MathF.Round(_goldShown):N0}g";
@@ -142,7 +146,7 @@ public sealed class Hud
 
     void DrawEnergy(SpriteBatch sb, GameState s)
     {
-        var r = new Rectangle(460, 178, 16, 62);
+        var r = new Rectangle(ViewW - 20, ViewH - 92, 16, 62);
         sb.Panel(r, parchment: false);
         var inner = new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
         float k = s.Energy / s.MaxEnergy;
@@ -158,7 +162,7 @@ public sealed class Hud
     void DrawHotbar(SpriteBatch sb, GameState s)
     {
         sb.Panel(Hotbar, parchment: false);
-        for (int i = 0; i < Inventory.Size; i++)
+        for (int i = 0; i < Inventory.HotbarSize; i++)
         {
             var r = SlotRect(i);
             bool sel = i == s.Inventory.Selected;
@@ -201,14 +205,15 @@ public sealed class Hud
         }
     }
 
-    static readonly Rectangle TipsBox = new(6, 6, 112, 84);
+    static readonly Rectangle TipsBox = new(6, 6, 124, 4 + 11 * 13);
 
     void DrawTips(SpriteBatch sb)
     {
         var lines = new (string Key, string Text)[]
         {
-            ("WASD", "walk"), ("Space", "use tool / item"), ("E", "interact, harvest"),
-            ("1-0", "choose item"), ("Esc", "menu"), ("H", "hide tips"),
+            ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
+            ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "choose item"),
+            ("Q", "previous item"), ("Esc", "menu"), ("H", "hide tips"),
         };
         var r = TipsBox;
         sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * 0.7f);
