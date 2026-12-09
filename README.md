@@ -5,7 +5,34 @@ Clear the meadow, grow crops through four seasons, sell your harvest, and make f
 
 Written in C# with [MonoGame](https://monogame.net). Every picture, the font, the music and the sound effects are made by the code when the game starts, so there are no asset files.
 
-## Running it
+## Installing
+
+Download the newest `Highmeadow-<version>.dmg` from the [releases page](https://github.com/SIImole-ofc1/highmeadow/releases/latest), open it, and drag Highmeadow into Applications. It runs on Macs with Apple chips (M1 and newer).
+
+The app isn't notarized by Apple, so the first time you open a downloaded copy, macOS says it can't check it. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Highmeadow. You only need to do this once.
+
+## Updating
+
+Open **Settings** (on the title screen, or in the pause menu) and choose **Check for updates**. If there's a newer version, choose **Install**: the game downloads it, restarts, and opens the new version. The installed game also checks once each time it starts, and shows a note on the title screen when something new is out. Your farm and settings are kept.
+
+You can also update from Terminal:
+
+```sh
+/Applications/Highmeadow.app/Contents/MacOS/Highmeadow --update
+```
+
+## Publishing a new version
+
+Every commit gets its own version number (`1.0.<number of commits>`). To publish one:
+
+```sh
+git add -A && git commit -m "What changed"
+scripts/release.sh
+```
+
+In VS Code you can run the task **Release new version** instead. The script runs the tests, builds the app and the installer, pushes the code to GitHub and creates a release with the commit messages as notes. Then **Check for updates** in the game finds it. To build the installer without publishing, run `scripts/build-mac.sh`; everything goes into the `build` folder.
+
+## Running from the code
 
 You need the .NET SDK (11 or newer).
 
@@ -13,7 +40,7 @@ You need the .NET SDK (11 or newer).
 dotnet run --project src/Highmeadow
 ```
 
-In VS Code, press **F5** ("Play Highmeadow"). The second launch setting starts straight on the farm with a field of crops, for trying things out. That mode never saves.
+In VS Code, press **F5** ("Play Highmeadow"). The second launch setting starts straight on the farm with a field of crops, for trying things out. That mode never saves. A copy started from the code can check for updates but can't install them: that only works in the installed app.
 
 Run the tests with:
 
@@ -32,7 +59,7 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | Q / Tab / mouse wheel | Previous / next slot |
 | H | Show or hide the tips |
 | Esc | Pause menu |
-| M | Mute |
+| M | Mute (volume is in Settings) |
 | F11 or Alt+Enter | Fullscreen |
 
 A gamepad works too. Hold Space (or the mouse button) to keep swinging, or to plant seeds as you walk.
@@ -65,7 +92,7 @@ With the mouse, you can aim at any tile next to the farmer.
 
 ## Where things are saved
 
-The game saves to `~/Library/Application Support/Highmeadow/save.json` on macOS, `~/.local/share/Highmeadow/save.json` on Linux, and `%LOCALAPPDATA%\Highmeadow\save.json` on Windows.
+The game saves to `~/Library/Application Support/Highmeadow/save.json` on macOS (settings go in `settings.json` next to it), `~/.local/share/Highmeadow/save.json` on Linux, and `%LOCALAPPDATA%\Highmeadow\save.json` on Windows.
 
 ## Project layout
 
@@ -78,6 +105,8 @@ src/Highmeadow/        The game window.
   Play/                The meadow on screen: sky and mountains, world, weather, particles, HUD, menus.
   Scenes/              The title screen and the farm.
 tests/                 Tests for the rules.
+scripts/               build-mac.sh builds the app and installer; release.sh publishes a version.
+packaging/             The Mac app's Info.plist.
 ```
 
 ## Options for development
@@ -88,11 +117,14 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|pause|controls|sleep|summary|dialogue   --frames N
+#   --menu shop|pause|settings|controls|sleep|summary|dialogue   --frames N
 
 # Play six days automatically, through the same code as a real player, and print a report:
 dotnet run --project src/Highmeadow -- --scene play --bot
 
 # Write every sprite to labelled sheet pages:
 dotnet run --project src/Highmeadow -- --sheet sprites.png
+
+# Paint the app icon:
+dotnet run --project src/Highmeadow -- --icon icon.png
 ```
