@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Highmeadow.Core/Highmeadow.Core.csproj" />
+    <Project Path="src/Highmeadow/Highmeadow.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Highmeadow.Core.Tests/Highmeadow.Core.Tests.csproj" />
+  </Folder>
+</Solution>

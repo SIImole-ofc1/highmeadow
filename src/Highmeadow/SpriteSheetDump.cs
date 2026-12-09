@@ -1,0 +1,52 @@
+using Highmeadow.Art;
+using Highmeadow.Engine;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Highmeadow;
+
+/// <summary>Development helper: writes every sprite, labelled, to a set of PNG pages.</summary>
+public static class SpriteSheetDump
+{
+    public static void Write(GraphicsDevice gd, SpriteBatch sb, string outPath)
+    {
+        const int width = 1600, scale = 2, pageH = 640;
+        var placed = new List<(Texture2D T, string N, int X, int Y)>();
+        int x = 8, y = 8, rowH = 0;
+        foreach (var (name, tex) in Sprites.Catalog)
+        {
+            int s = tex.Width > 300 ? 1 : scale;
+            int w = Math.Max(tex.Width * s, Gfx.Font.Measure(name)) + 8;
+            int h = tex.Height * s + 14;
+            if (x + w > width)
+            {
+                x = 8;
+                y += rowH;
+                rowH = 0;
+            }
+            placed.Add((tex, name, x, y));
+            x += w;
+            rowH = Math.Max(rowH, h);
+        }
+        int height = y + rowH + 8;
+        for (int page = 0; page * pageH < height; page++)
+        {
+            using var rt = new RenderTarget2D(gd, width, pageH);
+            gd.SetRenderTarget(rt);
+            gd.Clear(new Color(110, 140, 120));
+            sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: Matrix.CreateTranslation(0, -page * pageH, 0));
+            foreach (var (t, n, px, py) in placed)
+            {
+                int s = t.Width > 300 ? 1 : scale;
+                sb.Draw(t, new Rectangle(px, py, t.Width * s, t.Height * s), Color.White);
+                Gfx.Font.Draw(sb, n, new Vector2(px, py + t.Height * s + 2), Color.Black);
+            }
+            sb.End();
+            gd.SetRenderTarget(null);
+            var path = outPath.Replace(".png", $"_{page}.png");
+            using var fs = File.Create(path);
+            rt.SaveAsPng(fs, width, pageH);
+            Console.WriteLine("wrote " + path);
+        }
+    }
+}

@@ -1,0 +1,325 @@
+using Highmeadow.Engine;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Art;
+
+public static partial class Sprites
+{
+    /// <summary>How fast each mountain layer moves with the camera (far to near).</summary>
+    public static readonly float[] LayerParallax = { 0.2f, 0.4f, 0.65f, 0.85f };
+    public static readonly int[] LayerWidth = { 760, 920, 1080, 1240 };
+    public static readonly int[] LayerHeight = { 140, 112, 74, 38 };
+
+    public static Texture2D[][] Mountains = null!; // [season][layer]
+    public static Texture2D[] Clouds = null!;
+    public static Texture2D Sun = null!, Moon = null!;
+    public static Texture2D Bird = null!; // 2 frames of 5x3
+
+    static void BuildSky()
+    {
+        Mountains = new Texture2D[4][];
+        for (int s = 0; s < 4; s++)
+        {
+            Mountains[s] = new Texture2D[4];
+            Mountains[s][0] = Bake(MakePeaks(s, 0), $"mtn{s}0");
+            Mountains[s][1] = Bake(MakePeaks(s, 1), $"mtn{s}1");
+            Mountains[s][2] = Bake(MakeHills(s), $"mtn{s}2");
+            Mountains[s][3] = Bake(MakeTreeline(s), $"mtn{s}3");
+        }
+
+        Clouds = new[] { Bake(MakeCloud(56, 20, 1), "cloud0"), Bake(MakeCloud(72, 24, 2), "cloud1"), Bake(MakeCloud(40, 16, 3), "cloud2") };
+
+        var sun = new Canvas(16, 16);
+        sun.Ellipse(8, 8, 7, 7, Hex(0xFFE08A));
+        sun.Ellipse(8, 8, 5.6f, 5.6f, Hex(0xFFF2C2));
+        sun.Ellipse(7, 7, 2.5f, 2.5f, Hex(0xFFFBEA));
+        Sun = Bake(sun, "sun");
+
+        var moon = new Canvas(12, 12);
+        moon.Ellipse(6, 6, 5.5f, 5.5f, Hex(0xF2F0E6));
+        moon.Ellipse(4, 5, 1.4f, 1.4f, Hex(0xD6D2C2));
+        moon.Ellipse(8, 8, 1.1f, 1.1f, Hex(0xD6D2C2));
+        moon.Set(7, 3, Hex(0xD6D2C2));
+        Moon = Bake(moon, "moon");
+
+        var bird = new Canvas(10, 3);
+        var bp = new Dictionary<char, Color> { ['#'] = Hex(0x2E3440) };
+        bird.Ascii(new[] { "#...#", ".#.#.", "..#.." }, bp, 0, 0);
+        bird.Ascii(new[] { ".....", "##.##", "..#.." }, bp, 5, 0);
+        Bird = Bake(bird, "bird");
+    }
+
+    static Canvas MakePeaks(int s, int layer)
+    {
+        int w = LayerWidth[layer], h = LayerHeight[layer];
+        var c = new Canvas(w, h);
+        var rng = new Random(4242 + layer * 17);
+
+        Color lit, shade, snowLit, snowShade, haze;
+        if (layer == 0)
+        {
+            lit = Hex(0xA9B4D0); shade = Hex(0x8792B5); snowLit = Hex(0xF6F8FD); snowShade = Hex(0xCBD5EA); haze = Hex(0xC9D3E8);
+        }
+        else
+        {
+            lit = Hex(0x8090B2); shade = Hex(0x5F6C92); snowLit = Hex(0xEEF3FA); snowShade = Hex(0xB4C1DB); haze = Hex(0xA9B6D2);
+        }
+        float snowDepth = (s, layer) switch
+        {
+            (3, _) => 999,
+            (0, 0) => 52, (1, 0) => 36, (2, 0) => 44,
+            (0, 1) => 26, (1, 1) => 12, _ => 20,
+        };
+
+        // Peaks as overlapping triangles.
+        var peaks = new List<(float X, float H, float SlopeL, float SlopeR, float Wander)>();
+        float px = -30;
+        while (px < w + 40)
+        {
+            float ph = layer == 0 ? 82 + (float)rng.NextDouble() * 50 : 52 + (float)rng.NextDouble() * 50;
+            if (rng.NextDouble() < 0.25) ph *= 0.75f;
+            peaks.Add((px, ph, 0.75f + (float)rng.NextDouble() * 0.55f, 0.75f + (float)rng.NextDouble() * 0.55f,
+                ((float)rng.NextDouble() - 0.5f) * 0.6f));
+            px += (layer == 0 ? 70 : 55) + (float)rng.NextDouble() * (layer == 0 ? 80 : 60);
+        }
+
+        // Each peak gets a depth; where peaks overlap, the front one wins, so the seams between
+        // mountains follow their slopes instead of running straight down.
+        var depth = peaks.Select(_ => rng.NextDouble()).ToArray();
+        float Height(int i, int x)
+        {
+            var p = peaks[i];
+            float dx = x - p.X;
+            return p.H - Math.Abs(dx) * (dx < 0 ? p.SlopeL : p.SlopeR);
+        }
+
+        var owner = new int[w * h];
+        for (int x = 0; x < w; x++)
+        {
+            float jag = (Noise.Smooth(x * 0.18f, 0, 50 + layer) - 0.5f) * 4f;
+            for (int y = 0; y < h; y++)
+            {
+                float alt = h - y;
+                int best = -1;
+                for (int i = 0; i < peaks.Count; i++)
+                {
+                    if (Height(i, x) + jag < alt) continue;
+                    if (best < 0 || depth[i] > depth[best]) best = i;
+                }
+                owner[y * w + x] = best;
+            }
+        }
+
+        for (int x = 0; x < w; x++)
+            for (int y = 0; y < h; y++)
+            {
+                int o = owner[y * w + x];
+                if (o < 0) continue;
+                var p = peaks[o];
+                float peakTop = h - p.H;
+                float ridgeX = p.X + (y - peakTop) * p.Wander;
+                bool isLit = x < ridgeX;
+                float alt = h - y;
+                float snowLine = p.H - snowDepth + (Noise.Smooth(x * 0.12f, y * 0.04f, 60 + layer) - 0.5f) * 18f;
+                bool snow = alt > snowLine || s == 3;
+                Color col = snow ? (isLit ? snowLit : snowShade) : (isLit ? lit : shade);
+                if (!snow && Noise.Hash(x / 2, y, 80 + layer) < 0.05f) col = isLit ? lit.Mul(0.93f) : shade.Mul(0.92f);
+                if (s == 3 && alt < p.H - 34 && Noise.Smooth(x * 0.09f, y * 0.11f, 90 + layer) > 0.66f) col = isLit ? lit : shade;
+
+                // Light rim where this peak's edge stands in front of something else.
+                int above = y > 0 ? owner[(y - 1) * w + x] : -1;
+                if (above != o) col = above < 0 ? col.Mul(1.05f) : (isLit ? snowLit : col.Mul(1.12f));
+
+                float hz = MathHelper.Clamp((y - (h - 40f)) / 40f, 0, 1) * (layer == 0 ? 0.45f : 0.3f);
+                c.Set(x, y, Color.Lerp(col, haze, hz));
+            }
+        return c;
+    }
+
+    static Canvas MakeHills(int s)
+    {
+        int w = LayerWidth[2], h = LayerHeight[2];
+        var c = new Canvas(w, h);
+        Color lit, shade, tree, treeLight;
+        switch (s)
+        {
+            case 2: lit = Hex(0x8A7A4A); shade = Hex(0x6E603C); tree = Hex(0x4E5A3A); treeLight = Hex(0xB58A3E); break;
+            case 3: lit = Hex(0xDDE6F0); shade = Hex(0xB5C3D6); tree = Hex(0x3E5A58); treeLight = Hex(0x5E7A78); break;
+            default: lit = Hex(0x55806E); shade = Hex(0x416656); tree = Hex(0x2E5048); treeLight = Hex(0x6A9480); break;
+        }
+
+        var ridge = new float[w];
+        for (int x = 0; x < w; x++)
+            ridge[x] = 38 + MathF.Sin(x * 0.012f + 1.3f) * 10 + MathF.Sin(x * 0.031f) * 6 + MathF.Sin(x * 0.07f + 2) * 3;
+
+        for (int x = 0; x < w; x++)
+        {
+            int top = (int)(h - ridge[x]);
+            float slope = ridge[Math.Min(w - 1, x + 2)] - ridge[Math.Max(0, x - 2)];
+            for (int y = top; y < h; y++)
+            {
+                float t = MathHelper.Clamp(slope * 0.6f + 0.5f, 0, 1);
+                c.Set(x, y, Color.Lerp(shade, lit, t));
+            }
+        }
+        // Forest on the slopes: rows of tiny pines.
+        var rng = new Random(77);
+        for (int y = 6; y < h + 6; y += 5)
+            for (int x = (y / 5 % 2) * 3; x < w; x += 4 + rng.Next(4))
+            {
+                int baseY = y + rng.Next(3);
+                if (baseY - 4 < h - ridge[Math.Clamp(x, 0, w - 1)] + 3) continue;
+                int th = 3 + rng.Next(3);
+                for (int k = 0; k < th; k++)
+                    for (int dx = -(k / 2); dx <= k / 2; dx++)
+                        c.Tint(x + dx, baseY - th + k, dx < 0 ? tree.Mul(1.15f) : tree);
+                if (s == 3) c.Tint(x, baseY - th, Snow);
+            }
+        // Little pines along the crest
+        for (int x = 2; x < w - 2; x += 3 + rng.Next(4))
+        {
+            int baseY = (int)(h - ridge[x]) + 2;
+            int th = 5 + rng.Next(6);
+            for (int k = 0; k < th; k++)
+            {
+                int half = (int)(k * 0.45f);
+                for (int dx = -half; dx <= half; dx++)
+                    c.Set(x + dx, baseY - th + k, dx < 0 ? tree : tree.Mul(0.85f));
+            }
+            if (s == 3) c.Set(x, baseY - th, Snow);
+        }
+        return c;
+    }
+
+    static Canvas MakeTreeline(int s)
+    {
+        int w = LayerWidth[3], h = LayerHeight[3];
+        var c = new Canvas(w, h);
+        Color dark = Hex(0x284A3D), mid = Hex(0x2F5545), light = Hex(0x3E6A55);
+        Color[] autumn = { Hex(0xD9822E), Hex(0xE8B04A), Hex(0xB0582A) };
+        // Ground band
+        for (int x = 0; x < w; x++)
+            for (int y = h - 10; y < h; y++)
+                c.Set(x, y, s == 3 ? Hex(0xC9D6E6) : dark);
+
+        var rng = new Random(91);
+        for (int x = -4; x < w + 4; x += 3 + rng.Next(3))
+        {
+            int th = 12 + rng.Next(15);
+            int baseY = h - 6 + rng.Next(3);
+            bool round = s == 2 && rng.NextDouble() < 0.3;
+            if (round)
+            {
+                var col = autumn[rng.Next(autumn.Length)];
+                c.Ball(x, baseY - 7, 5, 6, col.Mul(1.15f), col, col.Mul(0.75f));
+                c.VLine(x, baseY - 2, baseY + 2, Hex(0x3E2716));
+                continue;
+            }
+            for (int k = 0; k < th; k++)
+            {
+                int half = (int)(k * 0.38f) + (k % 3 == 2 ? 1 : 0);
+                for (int dx = -half; dx <= half; dx++)
+                {
+                    Color col = dx < -half / 2 ? light : dx > half / 2 ? dark : mid;
+                    c.Set(x + dx, baseY - th + k, col);
+                }
+            }
+            if (s == 3)
+            {
+                for (int k = 0; k < th; k += 3)
+                {
+                    int half = (int)(k * 0.38f);
+                    c.Set(x - half, baseY - th + k, Snow);
+                    c.Set(x - half + 1, baseY - th + k, Snow);
+                }
+                c.Set(x, baseY - th, Snow);
+            }
+        }
+        return c;
+    }
+
+    static Canvas MakeCloud(int w, int h, int seed)
+    {
+        var c = new Canvas(w, h);
+        var rng = new Random(seed * 31);
+        int puffs = w / 7;
+        for (int i = 0; i < puffs; i++)
+        {
+            float t = (i + 0.5f) / puffs;
+            float cx = 6 + t * (w - 12) + ((float)rng.NextDouble() - 0.5f) * 4;
+            float bulge = 1 - MathF.Abs(t - 0.5f) * 1.5f;
+            float r = 3 + bulge * h * 0.42f + (float)rng.NextDouble() * 2.5f;
+            float cy = h - 4 - r * 0.7f;
+            c.Ellipse(cx, cy, r * 1.1f, r, Color.White);
+        }
+        c.Rect(4, h - 6, w - 8, 3, Color.White);
+        // Shade the underside
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                if (!c.Has(x, y)) continue;
+                if (!c.Has(x, y + 2) || y >= h - 4) c.Set(x, y, Hex(0xD3DDEC));
+                else if (!c.Has(x, y - 1)) c.Set(x, y, Color.White);
+                else c.Set(x, y, Hex(0xF2F6FB));
+            }
+        return c;
+    }
+
+    // ───────────────────────── HUD icons ─────────────────────────
+
+    public static Texture2D Coin = null!;
+    public static Texture2D[] WeatherIcon = null!; // sunny, rain, snow
+    public static Texture2D[] SeasonIcon = null!;  // spring, summer, fall, winter
+    public static Texture2D Drop = null!;
+
+    static void BuildUi()
+    {
+        var coin = new Canvas(8, 8);
+        coin.Ball(4, 4, 3.6f, 3.6f, Hex(0xFFE08A), Gfx.Gold, Hex(0xC9932E));
+        coin.Set(4, 3, Hex(0xC9932E));
+        coin.Set(4, 4, Hex(0xC9932E));
+        coin.Outline(Hex(0x7A4A1A));
+        Coin = Bake(coin, "coin");
+
+        var sun = new Canvas(11, 11);
+        sun.Ellipse(5.5f, 5.5f, 3, 3, Hex(0xF2C14E));
+        foreach (var (x, y) in new[] { (5, 0), (5, 10), (0, 5), (10, 5), (2, 2), (8, 2), (2, 8), (8, 8) }) sun.Set(x, y, Hex(0xF2A93E));
+        sun.Set(4, 4, Hex(0xFFE9A8));
+        var rain = new Canvas(11, 11);
+        rain.Ellipse(4, 4, 3, 2.4f, Hex(0xC4CEDA));
+        rain.Ellipse(7, 3.5f, 3, 2.8f, Hex(0xDDE4EC));
+        rain.Rect(2, 4, 8, 2, Hex(0xC4CEDA));
+        foreach (var (x, y) in new[] { (3, 8), (6, 9), (8, 7) }) { rain.Set(x, y, Hex(0x4B90C2)); rain.Set(x, y - 1, Hex(0x6CAEDC)); }
+        var snow = new Canvas(11, 11);
+        snow.Line(5, 1, 5, 9, Hex(0x8FB8E0));
+        snow.Line(1, 5, 9, 5, Hex(0x8FB8E0));
+        snow.Line(2, 2, 8, 8, Hex(0xBFD8F0));
+        snow.Line(2, 8, 8, 2, Hex(0xBFD8F0));
+        snow.Set(5, 5, Color.White);
+        WeatherIcon = new[] { Bake(sun, "w_sun"), Bake(rain, "w_rain"), Bake(snow, "w_snow") };
+
+        var spring = new Canvas(9, 9);
+        foreach (var (x, y) in new[] { (4, 1), (1, 4), (7, 4), (4, 7), (2, 2), (6, 2), (2, 6), (6, 6) }) spring.Set(x, y, Hex(0xEC7FA4));
+        spring.Ellipse(4.5f, 4.5f, 2, 2, Hex(0xF7B6CC));
+        spring.Set(4, 4, Hex(0xF2D14B));
+        var summer = new Canvas(9, 9);
+        summer.Ellipse(4.5f, 4.5f, 3, 3, Hex(0xF2C14E));
+        summer.Set(3, 3, Hex(0xFFE9A8));
+        var fall = new Canvas(9, 9);
+        fall.Poly(Hex(0xD9822E), new Vector2(4.5f, 0), new Vector2(8.5f, 4), new Vector2(4.5f, 8.5f), new Vector2(0.5f, 4));
+        fall.Line(4, 2, 4, 8, Hex(0x9A4A1E));
+        var winter = new Canvas(9, 9);
+        winter.Line(4, 0, 4, 8, Hex(0x8FB8E0));
+        winter.Line(0, 4, 8, 4, Hex(0x8FB8E0));
+        winter.Line(1, 1, 7, 7, Hex(0xBFD8F0));
+        winter.Line(1, 7, 7, 1, Hex(0xBFD8F0));
+        SeasonIcon = new[] { Bake(spring, "s_spring"), Bake(summer, "s_summer"), Bake(fall, "s_fall"), Bake(winter, "s_winter") };
+
+        var drop = new Canvas(5, 7);
+        drop.Ascii(new[] { "..b..", "..b..", ".bbb.", "bblbb", "bbbbb", "bbbbb", ".bbb." },
+            new Dictionary<char, Color> { ['b'] = Hex(0x4B90C2), ['l'] = Hex(0xBFE3F5) });
+        Drop = Bake(drop, "drop");
+    }
+}

@@ -1,0 +1,59 @@
+using Highmeadow.Core;
+
+namespace Highmeadow;
+
+/// <summary>
+/// Command-line switches for development: take a screenshot of a chosen moment and exit,
+/// or dump all sprites. None of them touch the player's save file.
+/// </summary>
+public sealed class DevOptions
+{
+    public string? ShotPath;
+    public string? SheetPath;
+    public int Frames = 120;
+    public string Scene = "title";
+    public float? Hour;
+    public Season? Season;
+    public Weather? Weather;
+    public int? Day;
+    public string? Menu;
+    public (int X, int Y)? Pos;
+    public int? Facing;
+    public bool Demo;
+    public bool Silent;
+    public string? HoldItem;
+    public bool Bot;
+
+    public bool IsShot => ShotPath != null;
+
+    public static DevOptions Parse(string[] args)
+    {
+        var o = new DevOptions();
+        for (int i = 0; i < args.Length; i++)
+        {
+            string Next() => i + 1 < args.Length ? args[++i] : "";
+            switch (args[i])
+            {
+                case "--shot": o.ShotPath = Next(); o.Silent = true; break;
+                case "--sheet": o.SheetPath = Next(); o.Silent = true; break;
+                case "--frames": o.Frames = int.Parse(Next()); break;
+                case "--scene": o.Scene = Next(); break;
+                case "--hour": o.Hour = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
+                case "--season": o.Season = Enum.Parse<Season>(Next(), ignoreCase: true); break;
+                case "--weather": o.Weather = Enum.Parse<Weather>(Next(), ignoreCase: true); break;
+                case "--day": o.Day = int.Parse(Next()); break;
+                case "--menu": o.Menu = Next(); break;
+                case "--pos":
+                    var p = Next().Split(',');
+                    o.Pos = (int.Parse(p[0]), int.Parse(p[1]));
+                    break;
+                case "--face": o.Facing = int.Parse(Next()); break;
+                case "--demo": o.Demo = true; break;
+                case "--silent": o.Silent = true; break;
+                case "--hold": o.HoldItem = Next(); break;
+                case "--bot": o.Bot = true; o.Silent = true; break;
+            }
+        }
+        return o;
+    }
+}

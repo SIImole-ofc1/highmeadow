@@ -1,0 +1,101 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
+namespace Highmeadow.Engine;
+
+/// <summary>Keyboard, mouse and gamepad, with "pressed this frame" helpers.</summary>
+public sealed class Input
+{
+    KeyboardState _k, _pk;
+    MouseState _m, _pm;
+    GamePadState _g, _pg;
+
+    /// <summary>Mouse position in game pixels (the 480x270 view).</summary>
+    public Point Mouse { get; private set; }
+    public bool MouseInView { get; private set; }
+    public float MouseIdle { get; private set; } = 99f;
+    public int Wheel { get; private set; }
+
+    /// <summary>Text typed this frame (unused for now, kept for name entry).</summary>
+    public bool AnyKeyPressed { get; private set; }
+
+    public void Update(float dt, Func<Point, (Point Pos, bool Inside)> toVirtual, bool active)
+    {
+        _pk = _k;
+        _pm = _m;
+        _pg = _g;
+        _k = active ? Keyboard.GetState() : default;
+        _m = active ? Microsoft.Xna.Framework.Input.Mouse.GetState() : _pm;
+        _g = active ? GamePad.GetState(PlayerIndex.One) : default;
+
+        var (pos, inside) = toVirtual(_m.Position);
+        MouseIdle = _m.Position != _pm.Position ? 0 : MouseIdle + dt;
+        Mouse = pos;
+        MouseInView = inside;
+        Wheel = Math.Sign(_m.ScrollWheelValue - _pm.ScrollWheelValue);
+        AnyKeyPressed = _k.GetPressedKeyCount() > 0 && _pk.GetPressedKeyCount() == 0;
+    }
+
+    public bool Down(Keys k) => _k.IsKeyDown(k);
+    public bool Pressed(Keys k) => _k.IsKeyDown(k) && !_pk.IsKeyDown(k);
+    public bool PadDown(Buttons b) => _g.IsConnected && _g.IsButtonDown(b);
+    public bool PadPressed(Buttons b) => _g.IsConnected && _g.IsButtonDown(b) && !_pg.IsButtonDown(b);
+
+    public bool LeftPressed => _m.LeftButton == ButtonState.Pressed && _pm.LeftButton == ButtonState.Released;
+    public bool LeftDown => _m.LeftButton == ButtonState.Pressed;
+    public bool RightPressed => _m.RightButton == ButtonState.Pressed && _pm.RightButton == ButtonState.Released;
+
+    public bool Shift => Down(Keys.LeftShift) || Down(Keys.RightShift);
+
+    public Vector2 Move
+    {
+        get
+        {
+            var v = Vector2.Zero;
+            if (Down(Keys.A) || Down(Keys.Left)) v.X -= 1;
+            if (Down(Keys.D) || Down(Keys.Right)) v.X += 1;
+            if (Down(Keys.W) || Down(Keys.Up)) v.Y -= 1;
+            if (Down(Keys.S) || Down(Keys.Down)) v.Y += 1;
+            if (_g.IsConnected)
+            {
+                var stick = _g.ThumbSticks.Left;
+                if (stick.LengthSquared() > 0.09f) v += new Vector2(stick.X, -stick.Y);
+                if (_g.DPad.Left == ButtonState.Pressed) v.X -= 1;
+                if (_g.DPad.Right == ButtonState.Pressed) v.X += 1;
+                if (_g.DPad.Up == ButtonState.Pressed) v.Y -= 1;
+                if (_g.DPad.Down == ButtonState.Pressed) v.Y += 1;
+            }
+            if (v.LengthSquared() > 1) v.Normalize();
+            return v;
+        }
+    }
+
+    // Menu navigation
+    public bool MenuUp => Pressed(Keys.W) || Pressed(Keys.Up) || PadPressed(Buttons.DPadUp) || PadPressed(Buttons.LeftThumbstickUp);
+    public bool MenuDown => Pressed(Keys.S) || Pressed(Keys.Down) || PadPressed(Buttons.DPadDown) || PadPressed(Buttons.LeftThumbstickDown);
+    public bool MenuLeft => Pressed(Keys.A) || Pressed(Keys.Left) || PadPressed(Buttons.DPadLeft);
+    public bool MenuRight => Pressed(Keys.D) || Pressed(Keys.Right) || PadPressed(Buttons.DPadRight);
+    public bool Confirm => Pressed(Keys.Enter) || Pressed(Keys.Space) || PadPressed(Buttons.A);
+    public bool Cancel => Pressed(Keys.Escape) || PadPressed(Buttons.B) || PadPressed(Buttons.Start);
+
+    // In-game actions
+    public bool UseHeld => Down(Keys.Space) || Down(Keys.C) || PadDown(Buttons.X);
+    public bool UsePressed => Pressed(Keys.Space) || Pressed(Keys.C) || PadPressed(Buttons.X);
+    public bool InteractPressed => Pressed(Keys.E) || Pressed(Keys.X) || Pressed(Keys.Enter) || PadPressed(Buttons.A);
+    public bool PausePressed => Pressed(Keys.Escape) || PadPressed(Buttons.Start);
+    public bool NextSlot => Pressed(Keys.Tab) && !Shift || PadPressed(Buttons.RightShoulder);
+    public bool PrevSlot => Pressed(Keys.Tab) && Shift || Pressed(Keys.Q) || PadPressed(Buttons.LeftShoulder);
+
+    static readonly Keys[] SlotKeys =
+    {
+        Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9, Keys.D0, Keys.OemMinus, Keys.OemPlus,
+    };
+
+    /// <summary>Hotbar slot chosen with the number row this frame, or -1.</summary>
+    public int SlotKey()
+    {
+        for (int i = 0; i < SlotKeys.Length; i++)
+            if (Pressed(SlotKeys[i])) return i;
+        return -1;
+    }
+}

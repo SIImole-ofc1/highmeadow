@@ -1,0 +1,130 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Highmeadow.Engine;
+
+/// <summary>Shared textures and small drawing helpers for SpriteBatch.</summary>
+public static class Gfx
+{
+    public static Texture2D Pixel { get; private set; } = null!;
+
+    /// <summary>Soft round light, bright in the middle and fading to nothing.</summary>
+    public static Texture2D Glow { get; private set; } = null!;
+
+    /// <summary>Vertical gradient from opaque white (top) to transparent (bottom).</summary>
+    public static Texture2D FadeDown { get; private set; } = null!;
+
+    public static PixelFont Font { get; private set; } = null!;
+
+    public static readonly BlendState Multiply = new()
+    {
+        ColorSourceBlend = Blend.DestinationColor,
+        ColorDestinationBlend = Blend.Zero,
+        ColorBlendFunction = BlendFunction.Add,
+        AlphaSourceBlend = Blend.One,
+        AlphaDestinationBlend = Blend.Zero,
+    };
+
+    public static void Init(GraphicsDevice gd)
+    {
+        Pixel = new Texture2D(gd, 1, 1);
+        Pixel.SetData(new[] { Color.White });
+
+        const int g = 64;
+        var glow = new Canvas(g, g);
+        for (int y = 0; y < g; y++)
+            for (int x = 0; x < g; x++)
+            {
+                float dx = (x + 0.5f - g / 2f) / (g / 2f), dy = (y + 0.5f - g / 2f) / (g / 2f);
+                float d = MathF.Sqrt(dx * dx + dy * dy);
+                float a = MathF.Max(0, 1 - d);
+                a = a * a * (3 - 2 * a);
+                glow.Set(x, y, new Color(255, 255, 255, (int)(a * 255)));
+            }
+        Glow = glow.ToTexture(gd);
+
+        var fade = new Canvas(1, 128);
+        for (int y = 0; y < 128; y++) fade.Set(0, y, new Color(255, 255, 255, 255 - y * 2));
+        FadeDown = fade.ToTexture(gd);
+
+        Font = new PixelFont(gd);
+    }
+
+    public static void Fill(this SpriteBatch sb, Rectangle r, Color c) => sb.Draw(Pixel, r, c);
+
+    public static void Fill(this SpriteBatch sb, float x, float y, float w, float h, Color c) =>
+        sb.Draw(Pixel, new Rectangle((int)MathF.Round(x), (int)MathF.Round(y), (int)MathF.Round(w), (int)MathF.Round(h)), c);
+
+    public static void Border(this SpriteBatch sb, Rectangle r, Color c, int t = 1)
+    {
+        sb.Fill(new Rectangle(r.X, r.Y, r.Width, t), c);
+        sb.Fill(new Rectangle(r.X, r.Bottom - t, r.Width, t), c);
+        sb.Fill(new Rectangle(r.X, r.Y + t, t, r.Height - 2 * t), c);
+        sb.Fill(new Rectangle(r.Right - t, r.Y + t, t, r.Height - 2 * t), c);
+    }
+
+    static readonly Color Ink = ColorX.Hex(0x2B1D14);
+    static readonly Color WoodDark = ColorX.Hex(0x5E3A20);
+    static readonly Color Wood = ColorX.Hex(0x8A5A33);
+    static readonly Color WoodLight = ColorX.Hex(0xB07A45);
+    public static readonly Color Parchment = ColorX.Hex(0xF4E4C1);
+    public static readonly Color ParchmentDark = ColorX.Hex(0xE2CDA0);
+    public static readonly Color TextDark = ColorX.Hex(0x4A2E1A);
+    public static readonly Color TextMid = ColorX.Hex(0x7A5636);
+    public static readonly Color Gold = ColorX.Hex(0xF2C14E);
+
+    /// <summary>A wooden frame with a parchment inside, with rounded corners.</summary>
+    public static void Panel(this SpriteBatch sb, Rectangle r, bool parchment = true)
+    {
+        // Outer ink line with the corners knocked off.
+        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Ink);
+        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Ink);
+        // Wood frame.
+        var wood = new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2);
+        sb.Fill(wood, Wood);
+        sb.Fill(new Rectangle(wood.X, wood.Y, wood.Width, 1), WoodLight);
+        sb.Fill(new Rectangle(wood.X, wood.Y, 1, wood.Height), WoodLight);
+        sb.Fill(new Rectangle(wood.X, wood.Bottom - 1, wood.Width, 1), WoodDark);
+        sb.Fill(new Rectangle(wood.Right - 1, wood.Y, 1, wood.Height), WoodDark);
+        // Inner face.
+        var inner = new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
+        sb.Fill(new Rectangle(inner.X - 1, inner.Y - 1, inner.Width + 2, inner.Height + 2), WoodDark);
+        if (parchment)
+        {
+            sb.Fill(inner, Parchment);
+            sb.Fill(new Rectangle(inner.X, inner.Y, inner.Width, 1), ParchmentDark);
+            sb.Fill(new Rectangle(inner.X, inner.Y, 1, inner.Height), ParchmentDark);
+        }
+        else
+        {
+            sb.Fill(inner, ColorX.Hex(0x6B4426));
+        }
+    }
+
+    /// <summary>A single inventory-style slot.</summary>
+    public static void Slot(this SpriteBatch sb, Rectangle r, bool selected)
+    {
+        sb.Fill(r, selected ? ColorX.Hex(0xFFE7A8) : ColorX.Hex(0xE9D3A6));
+        sb.Fill(new Rectangle(r.X, r.Y, r.Width, 1), ColorX.Hex(0xC9AE7C));
+        sb.Fill(new Rectangle(r.X, r.Y, 1, r.Height), ColorX.Hex(0xC9AE7C));
+        if (selected)
+        {
+            sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), ColorX.Hex(0xD9502F), 1);
+            sb.Border(new Rectangle(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), ColorX.Hex(0xF2C14E), 1);
+        }
+    }
+
+    /// <summary>A small keyboard key cap with a letter, used in prompts.</summary>
+    public static void KeyCap(this SpriteBatch sb, Vector2 pos, string key)
+    {
+        int w = Math.Max(9, Font.Measure(key) + 5);
+        var r = new Rectangle((int)pos.X, (int)pos.Y, w, 11);
+        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Ink);
+        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Ink);
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 3), ColorX.Hex(0xF4E4C1));
+        sb.Fill(new Rectangle(r.X + 1, r.Bottom - 2, r.Width - 2, 1), ColorX.Hex(0xBFA57A));
+        Font.Draw(sb, key, new Vector2(r.X + (r.Width - Font.Measure(key)) / 2f, r.Y + 2), TextDark);
+    }
+
+    public static int KeyCapWidth(string key) => Math.Max(9, Font.Measure(key) + 5);
+}

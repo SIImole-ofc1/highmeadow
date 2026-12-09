@@ -1,0 +1,226 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Highmeadow.Engine;
+
+/// <summary>
+/// A hand-drawn proportional pixel font (capitals 7 px tall, with descenders),
+/// baked into a texture at startup.
+/// </summary>
+public sealed class PixelFont
+{
+    public const int LineHeight = 10;
+    const int Cell = 10;
+
+    static readonly Dictionary<char, string> Glyphs = new()
+    {
+        ['A'] = ".###./#...#/#...#/#####/#...#/#...#/#...#",
+        ['B'] = "####./#...#/#...#/####./#...#/#...#/####.",
+        ['C'] = ".###./#...#/#..../#..../#..../#...#/.###.",
+        ['D'] = "####./#...#/#...#/#...#/#...#/#...#/####.",
+        ['E'] = "#####/#..../#..../####./#..../#..../#####",
+        ['F'] = "#####/#..../#..../####./#..../#..../#....",
+        ['G'] = ".###./#...#/#..../#.###/#...#/#...#/.####",
+        ['H'] = "#...#/#...#/#...#/#####/#...#/#...#/#...#",
+        ['I'] = "###/.#./.#./.#./.#./.#./###",
+        ['J'] = "..###/...#./...#./...#./#..#./#..#./.##..",
+        ['K'] = "#...#/#..#./#.#../##.../#.#../#..#./#...#",
+        ['L'] = "#..../#..../#..../#..../#..../#..../#####",
+        ['M'] = "#...#/##.##/#.#.#/#.#.#/#...#/#...#/#...#",
+        ['N'] = "#...#/##..#/#.#.#/#..##/#...#/#...#/#...#",
+        ['O'] = ".###./#...#/#...#/#...#/#...#/#...#/.###.",
+        ['P'] = "####./#...#/#...#/####./#..../#..../#....",
+        ['Q'] = ".###./#...#/#...#/#...#/#.#.#/#..#./.##.#",
+        ['R'] = "####./#...#/#...#/####./#.#../#..#./#...#",
+        ['S'] = ".####/#..../#..../.###./....#/....#/####.",
+        ['T'] = "#####/..#../..#../..#../..#../..#../..#..",
+        ['U'] = "#...#/#...#/#...#/#...#/#...#/#...#/.###.",
+        ['V'] = "#...#/#...#/#...#/#...#/#...#/.#.#./..#..",
+        ['W'] = "#...#/#...#/#...#/#.#.#/#.#.#/#.#.#/.#.#.",
+        ['X'] = "#...#/#...#/.#.#./..#../.#.#./#...#/#...#",
+        ['Y'] = "#...#/#...#/.#.#./..#../..#../..#../..#..",
+        ['Z'] = "#####/....#/...#./..#../.#.../#..../#####",
+
+        ['a'] = "...../...../.###./....#/.####/#...#/.####",
+        ['b'] = "#..../#..../####./#...#/#...#/#...#/####.",
+        ['c'] = "...../...../.###./#..../#..../#...#/.###.",
+        ['d'] = "....#/....#/.####/#...#/#...#/#...#/.####",
+        ['e'] = "...../...../.###./#...#/#####/#..../.###.",
+        ['f'] = "..##/.#../####/.#../.#../.#../.#..",
+        ['g'] = "...../...../.####/#...#/#...#/#...#/.####/....#/.###.",
+        ['h'] = "#..../#..../####./#...#/#...#/#...#/#...#",
+        ['i'] = "#/./#/#/#/#/#",
+        ['j'] = "..#/.../..#/..#/..#/..#/..#/#.#/.#.",
+        ['k'] = "#.../#.../#..#/#.#./##../#.#./#..#",
+        ['l'] = "#./#./#./#./#./#./.#",
+        ['m'] = "...../...../##.#./#.#.#/#.#.#/#.#.#/#.#.#",
+        ['n'] = "...../...../####./#...#/#...#/#...#/#...#",
+        ['o'] = "...../...../.###./#...#/#...#/#...#/.###.",
+        ['p'] = "...../...../####./#...#/#...#/#...#/####./#..../#....",
+        ['q'] = "...../...../.####/#...#/#...#/#...#/.####/....#/....#",
+        ['r'] = "...../...../#.##./##..#/#..../#..../#....",
+        ['s'] = "...../...../.####/#..../.###./....#/####.",
+        ['t'] = ".#../.#../####/.#../.#../.#../..##",
+        ['u'] = "...../...../#...#/#...#/#...#/#...#/.####",
+        ['v'] = "...../...../#...#/#...#/#...#/.#.#./..#..",
+        ['w'] = "...../...../#...#/#...#/#.#.#/#.#.#/.#.#.",
+        ['x'] = "...../...../#...#/.#.#./..#../.#.#./#...#",
+        ['y'] = "...../...../#...#/#...#/#...#/#...#/.####/....#/.###.",
+        ['z'] = "...../...../#####/...#./..#../.#.../#####",
+
+        ['0'] = ".###./#...#/#..##/#.#.#/##..#/#...#/.###.",
+        ['1'] = ".#./##./.#./.#./.#./.#./###",
+        ['2'] = ".###./#...#/....#/...#./..#../.#.../#####",
+        ['3'] = "#####/...#./..#../...#./....#/#...#/.###.",
+        ['4'] = "...#./..##./.#.#./#..#./#####/...#./...#.",
+        ['5'] = "#####/#..../####./....#/....#/#...#/.###.",
+        ['6'] = "..##./.#.../#..../####./#...#/#...#/.###.",
+        ['7'] = "#####/....#/...#./..#../.#.../.#.../.#...",
+        ['8'] = ".###./#...#/#...#/.###./#...#/#...#/.###.",
+        ['9'] = ".###./#...#/#...#/.####/....#/...#./.##..",
+
+        ['.'] = "././././././#",
+        [','] = "../../../../../.#/.#/#.",
+        [':'] = "././#/././#/.",
+        [';'] = "../../.#/../../.#/.#/#.",
+        ['!'] = "#/#/#/#/#/./#",
+        ['?'] = ".###./#...#/....#/...#./..#../...../..#..",
+        ['\''] = "#/#/./././././.",
+        ['"'] = "#.#/#.#/.../.../.../.../...",
+        ['-'] = "..../..../..../####/..../..../....",
+        ['+'] = "...../...../..#../.###./..#../...../.....",
+        ['/'] = "....#/...#./...#./..#../.#.../.#.../#....",
+        ['('] = ".#/#./#./#./#./#./.#",
+        [')'] = "#./.#/.#/.#/.#/.#/#.",
+        ['%'] = "##..#/##.#./...#./..#../.#.../.#.##/#..##",
+        ['$'] = "..#../.####/#.#../.###./..#.#/####./..#..",
+        ['#'] = ".#.#./#####/.#.#./.#.#./.#.#./#####/.#.#.",
+        ['&'] = ".##../#..#./#.#../.#.../#.#.#/#..#./.##.#",
+        ['*'] = "...../#.#.#/.###./#####/.###./#.#.#/.....",
+        ['<'] = "...#/..#./.#../#.../.#../..#./...#",
+        ['>'] = "#.../.#../..#./...#/..#./.#../#...",
+        ['='] = "..../..../####/..../####/..../....",
+        ['['] = "##/#./#./#./#./#./##",
+        [']'] = "##/.#/.#/.#/.#/.#/##",
+        ['_'] = "...../...../...../...../...../...../#####",
+        ['~'] = "...../...../.#.../#.#.#/...#./...../.....",
+        ['@'] = ".###./#...#/#.###/#.#.#/#.##./#..../.###.",
+        // A few symbols the HUD uses: heart, arrow, middle dot, multiplication sign.
+        ['♥'] = "...../.#.#./#####/#####/.###./..#../.....",
+        ['►'] = "#.../##../###./####/###./##../#...",
+        ['·'] = "./././#/./././.",
+        ['×'] = "...../...../#...#/.#.#./..#../.#.#./#...#",
+    };
+
+    readonly Texture2D _atlas;
+    readonly Dictionary<char, Rectangle> _src = new();
+    readonly Dictionary<char, int> _width = new();
+
+    public PixelFont(GraphicsDevice gd)
+    {
+        int cols = 16, rows = (Glyphs.Count + cols - 1) / cols;
+        var canvas = new Canvas(cols * Cell, rows * Cell);
+        int i = 0;
+        foreach (var (ch, data) in Glyphs)
+        {
+            var lines = data.Split('/');
+            int w = lines.Max(l => l.Length);
+            // Trim empty columns on both sides so the font is proportional.
+            int left = 0, right = w - 1;
+            while (left < w && lines.All(l => left >= l.Length || l[left] != '#')) left++;
+            while (right > left && lines.All(l => right >= l.Length || l[right] != '#')) right--;
+            int gw = Math.Max(1, right - left + 1);
+
+            int cx = i % cols * Cell, cy = i / cols * Cell;
+            for (int y = 0; y < lines.Length; y++)
+                for (int x = left; x <= right && x < lines[y].Length; x++)
+                    if (lines[y][x] == '#') canvas.Set(cx + x - left, cy + y, Color.White);
+
+            _src[ch] = new Rectangle(cx, cy, gw, Cell);
+            _width[ch] = gw;
+            i++;
+        }
+        _atlas = canvas.ToTexture(gd);
+    }
+
+    int Advance(char c) => c == ' ' ? 3 : (_width.TryGetValue(c, out int w) ? w : _width['?']) + 1;
+
+    public int Measure(string text)
+    {
+        int best = 0, cur = 0;
+        foreach (char c in text)
+        {
+            if (c == '\n')
+            {
+                best = Math.Max(best, cur);
+                cur = 0;
+                continue;
+            }
+            cur += Advance(c);
+        }
+        return Math.Max(best, cur) - (text.Length > 0 ? 1 : 0);
+    }
+
+    public void Draw(SpriteBatch sb, string text, Vector2 pos, Color color, int scale = 1)
+    {
+        float x = pos.X, y = pos.Y;
+        foreach (char c in text)
+        {
+            if (c == '\n')
+            {
+                x = pos.X;
+                y += LineHeight * scale;
+                continue;
+            }
+            if (c != ' ')
+            {
+                var src = _src.TryGetValue(c, out var r) ? r : _src['?'];
+                sb.Draw(_atlas, new Rectangle((int)x, (int)y, src.Width * scale, src.Height * scale), src, color);
+            }
+            x += Advance(c) * scale;
+        }
+    }
+
+    public void DrawShadowed(SpriteBatch sb, string text, Vector2 pos, Color color, Color shadow, int scale = 1)
+    {
+        Draw(sb, text, pos + new Vector2(scale, scale), shadow, scale);
+        Draw(sb, text, pos, color, scale);
+    }
+
+    public void DrawOutlined(SpriteBatch sb, string text, Vector2 pos, Color color, Color outline, int scale = 1)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (dx != 0 || dy != 0)
+                    Draw(sb, text, pos + new Vector2(dx * scale, dy * scale), outline, scale);
+        Draw(sb, text, pos, color, scale);
+    }
+
+    public void DrawCentered(SpriteBatch sb, string text, Vector2 center, Color color, int scale = 1)
+    {
+        int w = Measure(text) * scale;
+        Draw(sb, text, new Vector2(MathF.Round(center.X - w / 2f), center.Y), color, scale);
+    }
+
+    /// <summary>Breaks text into lines no wider than maxWidth pixels.</summary>
+    public List<string> Wrap(string text, int maxWidth)
+    {
+        var lines = new List<string>();
+        foreach (var para in text.Split('\n'))
+        {
+            var line = "";
+            foreach (var word in para.Split(' '))
+            {
+                var attempt = line.Length == 0 ? word : line + " " + word;
+                if (Measure(attempt) > maxWidth && line.Length > 0)
+                {
+                    lines.Add(line);
+                    line = word;
+                }
+                else line = attempt;
+            }
+            lines.Add(line);
+        }
+        return lines;
+    }
+}

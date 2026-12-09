@@ -1,0 +1,244 @@
+using Highmeadow.Art;
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Play;
+
+/// <summary>Clock, gold, energy, the hotbar, pickup toasts and short messages.</summary>
+public sealed class Hud
+{
+    sealed class Toast
+    {
+        public string? Item;
+        public int Amount;
+        public string Text = "";
+        public float Time;
+    }
+
+    readonly List<Toast> _toasts = new();
+    string? _notice;
+    float _noticeTime;
+    float _nameTime;
+    int _lastSelected = -1;
+    float _goldShown;
+
+    public bool ShowTips { get; set; }
+    public static readonly Rectangle Hotbar = new(116, 241, 248, 28);
+    static PixelFont Font => Gfx.Font;
+
+    public void Notice(string text, float seconds = 3.2f)
+    {
+        _notice = text;
+        _noticeTime = seconds;
+    }
+
+    public void Pickup(string itemId, int amount)
+    {
+        var last = _toasts.LastOrDefault();
+        if (last != null && last.Item == itemId && last.Time > 1.2f)
+        {
+            last.Amount += amount;
+            last.Time = 3f;
+            return;
+        }
+        _toasts.Add(new Toast { Item = itemId, Amount = amount, Time = 3f });
+        if (_toasts.Count > 5) _toasts.RemoveAt(0);
+    }
+
+    public void Info(string text)
+    {
+        _toasts.Add(new Toast { Text = text, Time = 3.2f });
+        if (_toasts.Count > 5) _toasts.RemoveAt(0);
+    }
+
+    public void Update(float dt, GameState s)
+    {
+        foreach (var t in _toasts) t.Time -= dt;
+        _toasts.RemoveAll(t => t.Time <= 0);
+        _noticeTime -= dt;
+        _nameTime -= dt;
+        if (s.Inventory.Selected != _lastSelected)
+        {
+            _lastSelected = s.Inventory.Selected;
+            _nameTime = 2.2f;
+        }
+        _goldShown = MathHelper.Lerp(_goldShown, s.Gold, Math.Min(1, dt * 8));
+        if (Math.Abs(_goldShown - s.Gold) < 1) _goldShown = s.Gold;
+    }
+
+    public void SnapGold(int gold) => _goldShown = gold;
+
+    /// <summary>Hotbar slot under the mouse, or -1.</summary>
+    public static int SlotAt(Point p)
+    {
+        for (int i = 0; i < Inventory.Size; i++)
+            if (SlotRect(i).Contains(p)) return i;
+        return -1;
+    }
+
+    static Rectangle SlotRect(int i) => new(Hotbar.X + 5 + i * 20, Hotbar.Y + 5, 18, 18);
+
+    public void Draw(SpriteBatch sb, GameState s, float time)
+    {
+        DrawClock(sb, s);
+        DrawEnergy(sb, s);
+        DrawHotbar(sb, s);
+        if (ShowTips) DrawTips(sb);
+        DrawToasts(sb, ShowTips ? TipsBox.Bottom + 4 : 6);
+
+        if (_noticeTime > 0 && _notice != null)
+        {
+            var lines = Font.Wrap(_notice, 300);
+            int w = lines.Max(l => Font.Measure(l)) + 16, h = lines.Count * 10 + 8;
+            var r = new Rectangle(240 - w / 2, Hotbar.Y - h - 18, w, h);
+            float a = Math.Min(1, _noticeTime * 3);
+            sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * (0.82f * a));
+            sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * (0.82f * a));
+            for (int i = 0; i < lines.Count; i++)
+                Font.DrawCentered(sb, lines[i], new Vector2(240, r.Y + 4 + i * 10), Hex(0xFFF3D6) * a);
+        }
+        else if (_nameTime > 0 && s.SelectedItem is { } item)
+        {
+            float a = Math.Min(1, _nameTime * 3);
+            string name = item.Name;
+            if (item.Tool == ToolType.WateringCan) name += $"  ({s.Water}/{s.CanCapacity})";
+            int w = Font.Measure(name) + 12;
+            var r = new Rectangle(240 - w / 2, Hotbar.Y - 16, w, 13);
+            sb.Fill(r, Hex(0xF4E4C1) * a);
+            sb.Border(r, Hex(0x5E3A20) * a);
+            Font.DrawCentered(sb, name, new Vector2(240, r.Y + 3), Gfx.TextDark * a);
+        }
+    }
+
+    void DrawClock(SpriteBatch sb, GameState s)
+    {
+        var r = new Rectangle(372, 4, 104, 42);
+        sb.Panel(r);
+        var c = s.Clock;
+        Font.Draw(sb, $"{c.WeekDay}. {c.Day}", new Vector2(r.X + 8, r.Y + 7), Gfx.TextDark);
+        string season = c.Season.ToString();
+        int sw = Font.Measure(season);
+        Font.Draw(sb, season, new Vector2(r.Right - 8 - sw, r.Y + 7), Gfx.TextMid);
+        sb.Draw(Sprites.SeasonIcon[(int)c.Season], new Vector2(r.Right - 20 - sw, r.Y + 6), Color.White);
+        sb.Fill(new Rectangle(r.X + 6, r.Y + 18, r.Width - 12, 1), Gfx.ParchmentDark);
+        sb.Draw(Sprites.WeatherIcon[(int)s.Weather], new Vector2(r.X + 7, r.Y + 22), Color.White);
+        bool late = c.Minutes >= 24 * 60;
+        Font.DrawShadowed(sb, c.TimeText, new Vector2(r.X + 22, r.Y + 24), late ? Hex(0xB5452F) : Gfx.TextDark, Gfx.ParchmentDark);
+        if (s.World.FindBuilding(BuildingKind.Stall) != null)
+        {
+            // A tiny dot shows whether Bruno's stall is open.
+            sb.Fill(new Rectangle(r.Right - 12, r.Y + 26, 3, 3), s.StallOpen ? Hex(0x5AAE4A) : Hex(0xB5452F));
+        }
+
+        var g = new Rectangle(372, 47, 104, 17);
+        sb.Panel(g);
+        sb.Draw(Sprites.Coin, new Vector2(g.X + 7, g.Y + 5), Color.White);
+        string gold = $"{(int)MathF.Round(_goldShown):N0}g";
+        Font.Draw(sb, gold, new Vector2(g.Right - 8 - Font.Measure(gold), g.Y + 5), Gfx.TextDark);
+    }
+
+    void DrawEnergy(SpriteBatch sb, GameState s)
+    {
+        var r = new Rectangle(460, 178, 16, 62);
+        sb.Panel(r, parchment: false);
+        var inner = new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
+        float k = s.Energy / s.MaxEnergy;
+        int fill = (int)MathF.Round(inner.Height * k);
+        var col = k > 0.5f ? Color.Lerp(Hex(0xF2C14E), Hex(0x6DBE4A), (k - 0.5f) * 2) : Color.Lerp(Hex(0xD9502F), Hex(0xF2C14E), k * 2);
+        sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, inner.Width, fill), col);
+        sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, 2, fill), Color.White * 0.25f);
+        var tab = new Rectangle(r.X + 2, r.Y - 11, 12, 12);
+        sb.Panel(tab, parchment: false);
+        Font.Draw(sb, "E", new Vector2(tab.X + 4, tab.Y + 3), Hex(0xF2C14E));
+    }
+
+    void DrawHotbar(SpriteBatch sb, GameState s)
+    {
+        sb.Panel(Hotbar, parchment: false);
+        for (int i = 0; i < Inventory.Size; i++)
+        {
+            var r = SlotRect(i);
+            bool sel = i == s.Inventory.Selected;
+            sb.Slot(r, sel);
+            var st = s.Inventory.Slots[i];
+            if (st == null) continue;
+            sb.Draw(Sprites.Icon(st.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
+            if (st.Count > 1)
+            {
+                string n = st.Count.ToString();
+                Font.DrawOutlined(sb, n, new Vector2(r.Right - Font.Measure(n) - 1, r.Bottom - 8), Color.White, Hex(0x2B1D14));
+            }
+            if (st.Def.Tool == ToolType.WateringCan)
+            {
+                sb.Fill(new Rectangle(r.X + 2, r.Bottom - 3, 14, 2), Hex(0x2B1D14));
+                sb.Fill(new Rectangle(r.X + 2, r.Bottom - 3, (int)(14f * s.Water / s.CanCapacity), 2), Hex(0x4B90C2));
+            }
+        }
+    }
+
+    void DrawToasts(SpriteBatch sb, int y)
+    {
+        foreach (var t in _toasts)
+        {
+            float a = Math.Min(1, t.Time * 2.5f);
+            string text = t.Item != null ? $"+{t.Amount} {ItemDb.Get(t.Item).Name}" : t.Text;
+            int w = Font.Measure(text) + (t.Item != null ? 26 : 12);
+            var r = new Rectangle(6, y, w, 18);
+            sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Hex(0xF4E4C1) * (0.92f * a));
+            sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Hex(0xF4E4C1) * (0.92f * a));
+            sb.Fill(new Rectangle(r.X + 1, r.Bottom - 1, r.Width - 2, 1), Hex(0xC9AE7C) * a);
+            int tx = r.X + 6;
+            if (t.Item != null)
+            {
+                sb.Draw(Sprites.Icon(t.Item), new Vector2(r.X + 3, r.Y + 1), Color.White * a);
+                tx = r.X + 21;
+            }
+            Font.Draw(sb, text, new Vector2(tx, r.Y + 5), Gfx.TextDark * a);
+            y += 21;
+        }
+    }
+
+    static readonly Rectangle TipsBox = new(6, 6, 112, 84);
+
+    void DrawTips(SpriteBatch sb)
+    {
+        var lines = new (string Key, string Text)[]
+        {
+            ("WASD", "walk"), ("Space", "use tool / item"), ("E", "interact, harvest"),
+            ("1-0", "choose item"), ("Esc", "menu"), ("H", "hide tips"),
+        };
+        var r = TipsBox;
+        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * 0.7f);
+        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * 0.7f);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var (key, text) = lines[i];
+            sb.KeyCap(new Vector2(r.X + 4, r.Y + 4 + i * 13), key);
+            Font.Draw(sb, text, new Vector2(r.X + 8 + Gfx.KeyCapWidth(key), r.Y + 6 + i * 13), Hex(0xFFF3D6));
+        }
+    }
+
+    /// <summary>A small "E" bubble over something you can interact with.</summary>
+    public static void DrawPrompt(SpriteBatch sb, Vector2 screen, float time, string key = "E")
+    {
+        float bob = MathF.Round(MathF.Sin(time * 4) * 1.5f);
+        sb.KeyCap(new Vector2(MathF.Round(screen.X - Gfx.KeyCapWidth(key) / 2f), screen.Y - 12 + bob), key);
+    }
+
+    /// <summary>Corner brackets around the targeted tile.</summary>
+    public static void DrawCursor(SpriteBatch sb, Vector2 tileScreen, float time, Color color)
+    {
+        float pulse = 0.65f + 0.35f * MathF.Sin(time * 6);
+        var c = color * pulse;
+        int x = (int)tileScreen.X, y = (int)tileScreen.Y;
+        foreach (var (cx, cy, dx, dy) in new[] { (x, y, 1, 1), (x + 15, y, -1, 1), (x, y + 15, 1, -1), (x + 15, y + 15, -1, -1) })
+        {
+            sb.Fill(cx, cy, 1, 1, c);
+            sb.Fill(dx > 0 ? cx : cx - 2, cy, 3, 1, c);
+            sb.Fill(cx, dy > 0 ? cy : cy - 2, 1, 3, c);
+        }
+    }
+}

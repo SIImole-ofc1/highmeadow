@@ -1,0 +1,91 @@
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Art;
+
+/// <summary>Colours that change with the seasons.</summary>
+public sealed class SeasonPalette
+{
+    public required Color GrassDark, Grass, GrassLight, GrassHi;
+    public required Color LeafDark, Leaf, LeafLight;
+    public required Color PineDark, Pine, PineLight;
+    public required Color[] Flowers;
+    public bool Snow;
+}
+
+/// <summary>
+/// Every sprite in the game, painted in code at startup. Split across several files by theme.
+/// </summary>
+public static partial class Sprites
+{
+    public static readonly SeasonPalette[] Pal =
+    {
+        new() // Spring
+        {
+            GrassDark = Hex(0x4B8F3F), Grass = Hex(0x62A848), GrassLight = Hex(0x7DBD55), GrassHi = Hex(0xA3D46E),
+            LeafDark = Hex(0x4F8E3A), Leaf = Hex(0x6FB04A), LeafLight = Hex(0x9BD06A),
+            PineDark = Hex(0x1E4A3B), Pine = Hex(0x2A5F47), PineLight = Hex(0x3D7A55),
+            Flowers = new[] { Hex(0xF2D14B), Hex(0x4A6FD1), Hex(0xF7F4EA), Hex(0xEC7FA4) },
+        },
+        new() // Summer
+        {
+            GrassDark = Hex(0x3F8236), Grass = Hex(0x569A3F), GrassLight = Hex(0x6FB04B), GrassHi = Hex(0x93C862),
+            LeafDark = Hex(0x3A7430), Leaf = Hex(0x529A3C), LeafLight = Hex(0x78BA52),
+            PineDark = Hex(0x1C4536), Pine = Hex(0x275A43), PineLight = Hex(0x387350),
+            Flowers = new[] { Hex(0xE0533D), Hex(0x9067D6), Hex(0xF5C842), Hex(0xF7F4EA) },
+        },
+        new() // Fall
+        {
+            GrassDark = Hex(0x6E7434), Grass = Hex(0x8A8A3E), GrassLight = Hex(0xA69C4B), GrassHi = Hex(0xC4B464),
+            LeafDark = Hex(0xB0582A), Leaf = Hex(0xD9822E), LeafLight = Hex(0xF0B04A),
+            PineDark = Hex(0x1F4536), Pine = Hex(0x2B5A43), PineLight = Hex(0x3B7050),
+            Flowers = new[] { Hex(0x8E6AC8), Hex(0xE08A3A), Hex(0xC9453A), Hex(0xE8B83E) },
+        },
+        new() // Winter
+        {
+            GrassDark = Hex(0xB9C8DC), Grass = Hex(0xDCE6F1), GrassLight = Hex(0xEEF3F9), GrassHi = Hex(0xFFFFFF),
+            LeafDark = Hex(0x6B5444), Leaf = Hex(0x85695A), LeafLight = Hex(0x9C8070),
+            PineDark = Hex(0x22463D), Pine = Hex(0x2E5A4A), PineLight = Hex(0x406E58),
+            Flowers = new[] { Hex(0xFFFFFF), Hex(0xFFFFFF), Hex(0xFFFFFF), Hex(0xFFFFFF) },
+            Snow = true,
+        },
+    };
+
+    // Shared materials
+    public static readonly Color Outline = Hex(0x2A1E22);
+    public static readonly Color WoodDark = Hex(0x5E3A20), Wood = Hex(0x8A5A33), WoodLight = Hex(0xA8723F), WoodHi = Hex(0xC79058);
+    public static readonly Color StoneDark = Hex(0x5E5F6B), Stone = Hex(0x8A8C98), StoneLight = Hex(0xAEB0BB), StoneHi = Hex(0xCDCFD8);
+    public static readonly Color MetalDark = Hex(0x5D6672), Metal = Hex(0x9AA4B0), MetalLight = Hex(0xD4DBE3);
+    public static readonly Color Snow = Hex(0xF4F8FC), SnowShade = Hex(0xC6D4E6);
+
+    static GraphicsDevice _gd = null!;
+
+    /// <summary>All sprites with names, for the debug sprite sheet.</summary>
+    public static readonly List<(string Name, Texture2D Tex)> Catalog = new();
+
+    static Texture2D Bake(Canvas c, string name)
+    {
+        var t = c.ToTexture(_gd);
+        Catalog.Add((name, t));
+        return t;
+    }
+
+    public static void Build(GraphicsDevice gd)
+    {
+        _gd = gd;
+        Catalog.Clear();
+        BuildTerrain();
+        BuildNature();
+        BuildBuildings();
+        BuildCharacters();
+        BuildItems();
+        BuildCrops();
+        BuildSky();
+        BuildUi();
+    }
+
+    static float H(int x, int y, int seed) => Noise.Hash(x, y, seed);
+}
