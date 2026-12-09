@@ -23,6 +23,7 @@ public sealed class DevOptions
     public bool Silent;
     public string? HoldItem;
     public bool Bot;
+    public string? IconPath;
 
     public bool IsShot => ShotPath != null;
 
@@ -52,6 +53,7 @@ public sealed class DevOptions
                 case "--silent": o.Silent = true; break;
                 case "--hold": o.HoldItem = Next(); break;
                 case "--bot": o.Bot = true; o.Silent = true; break;
+                case "--icon": o.IconPath = Next(); o.Silent = true; break;
             }
         }
         return o;

@@ -5,17 +5,44 @@
             "label": "build",
             "type": "process",
             "command": "dotnet",
-            "args": ["build", "${workspaceFolder}/Highmeadow.slnx"],
+            "args": [
+                "build",
+                "${workspaceFolder}/Highmeadow.slnx"
+            ],
             "problemMatcher": "$msCompile",
-            "group": { "kind": "build", "isDefault": true }
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
         },
         {
             "label": "test",
             "type": "process",
             "command": "dotnet",
-            "args": ["test", "--project", "${workspaceFolder}/tests/Highmeadow.Core.Tests"],
+            "args": [
+                "test",
+                "--project",
+                "${workspaceFolder}/tests/Highmeadow.Core.Tests"
+            ],
             "problemMatcher": "$msCompile",
-            "group": { "kind": "test", "isDefault": true }
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "Release new version",
+            "detail": "Builds the Mac app and installer and publishes them on GitHub. Commit your changes first.",
+            "type": "process",
+            "command": "${workspaceFolder}/scripts/release.sh",
+            "problemMatcher": []
+        },
+        {
+            "label": "Build Mac installer",
+            "detail": "Builds Highmeadow.app and the installer into the build folder, without publishing.",
+            "type": "process",
+            "command": "${workspaceFolder}/scripts/build-mac.sh",
+            "problemMatcher": []
         }
     ]
 }

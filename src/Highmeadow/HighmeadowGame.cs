@@ -29,10 +29,16 @@ public sealed class HighmeadowGame : Game
     public AudioManager Audio { get; } = new();
     public DevOptions Dev => _dev;
     public float Time { get; private set; }
+    public Settings Settings { get; }
+    public Updater Updater { get; } = new();
+
+    /// <summary>True when started for screenshots or testing: nothing gets written to disk.</summary>
+    public bool IsDevRun => _dev.IsShot || _dev.Bot || _dev.Scene == "play";
 
     public HighmeadowGame(DevOptions dev)
     {
         _dev = dev;
+        Settings = dev.IsShot || dev.Bot ? new Settings() : Settings.Load();
         _gdm = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = ViewW * 3,
@@ -54,6 +60,15 @@ public sealed class HighmeadowGame : Game
         Gfx.Init(GraphicsDevice);
         Sprites.Build(GraphicsDevice);
         Audio.Init(_dev.Silent);
+        ApplyAudioSettings();
+        if (Settings.Fullscreen) SetFullscreen(true);
+
+        if (_dev.IconPath != null)
+        {
+            IconMaker.Write(GraphicsDevice, Batch, _dev.IconPath);
+            Exit();
+            return;
+        }
 
         if (_dev.SheetPath != null)
         {
@@ -66,6 +81,36 @@ public sealed class HighmeadowGame : Game
     }
 
     public void SwitchTo(IScene scene) => _nextScene = scene;
+
+    public void ApplyAudioSettings()
+    {
+        Audio.MusicVolume = Settings.MusicVolume;
+        Audio.SfxVolume = Settings.SoundVolume;
+    }
+
+    public void SaveSettings()
+    {
+        if (!_dev.IsShot && !_dev.Bot) Settings.Save();
+    }
+
+    public bool Fullscreen => _gdm.IsFullScreen;
+
+    public void SetFullscreen(bool on)
+    {
+        if (_gdm.IsFullScreen == on) return;
+        _gdm.IsFullScreen = on;
+        if (on)
+        {
+            _gdm.PreferredBackBufferWidth = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width;
+            _gdm.PreferredBackBufferHeight = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height;
+        }
+        else
+        {
+            _gdm.PreferredBackBufferWidth = ViewW * 3;
+            _gdm.PreferredBackBufferHeight = ViewH * 3;
+        }
+        _gdm.ApplyChanges();
+    }
 
     void UpdateDest()
     {
@@ -93,20 +138,18 @@ public sealed class HighmeadowGame : Game
 
         if (Input.Pressed(Keys.F11) || (Input.Pressed(Keys.Enter) && (Input.Down(Keys.LeftAlt) || Input.Down(Keys.RightAlt))))
         {
-            _gdm.IsFullScreen = !_gdm.IsFullScreen;
-            if (_gdm.IsFullScreen)
-            {
-                _gdm.PreferredBackBufferWidth = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width;
-                _gdm.PreferredBackBufferHeight = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height;
-            }
-            else
-            {
-                _gdm.PreferredBackBufferWidth = ViewW * 3;
-                _gdm.PreferredBackBufferHeight = ViewH * 3;
-            }
-            _gdm.ApplyChanges();
+            SetFullscreen(!Fullscreen);
+            Settings.Fullscreen = Fullscreen;
+            SaveSettings();
         }
         if (Input.Pressed(Keys.M)) Audio.ToggleMute();
+
+        // A downloaded update is waiting: quit so it can be put in place, and the game starts again.
+        if (Updater.ReadyToQuit)
+        {
+            Exit();
+            return;
+        }
 
         _scene.Update(dt);
         if (_nextScene != null)

@@ -15,6 +15,8 @@ public sealed class TitleScene : IScene
     readonly GameState _s;
     readonly MeadowView _view = new();
     readonly ChoiceBox _confirm = new();
+    readonly SettingsMenu _settings;
+    bool _inSettings;
     readonly List<string> _options = new();
     readonly bool _hasSave;
     int _sel;
@@ -38,8 +40,20 @@ public sealed class TitleScene : IScene
         _hasSave = SaveSystem.Exists();
         if (_hasSave) _options.Add("Continue");
         _options.Add("New farm");
+        _options.Add("Settings");
         _options.Add("Quit");
         _view.Ambient.Reset(Cam(0));
+
+        _settings = new SettingsMenu(g, inGame: false);
+        if (d.Menu == "settings")
+        {
+            _settings.Open();
+            _inSettings = true;
+        }
+
+        // The installed game looks for a new version once per start, without bothering anyone if it can't.
+        if (!d.IsShot && Updater.AppBundlePath != null && g.Updater.Stage == UpdateStage.Idle)
+            g.Updater.Check(quiet: true);
     }
 
     static Vector2 Cam(float t)
@@ -82,6 +96,11 @@ public sealed class TitleScene : IScene
         }
 
         var input = _g.Input;
+        if (_inSettings)
+        {
+            _inSettings = _settings.Update(dt);
+            return;
+        }
         if (_confirming)
         {
             int c = _confirm.Update(input, n => _g.Audio.Play(n));
@@ -115,6 +134,10 @@ public sealed class TitleScene : IScene
                     _confirming = true;
                 }
                 else Start(() => PlayScene.NewGame(_g));
+                break;
+            case "Settings":
+                _settings.Open(_g.Updater.Stage == UpdateStage.Available ? 3 : 0);
+                _inSettings = true;
                 break;
             case "Quit":
                 _g.Exit();
@@ -169,6 +192,20 @@ public sealed class TitleScene : IScene
 
         string hint = "M mute  ·  F11 fullscreen";
         f.DrawOutlined(sb, hint, new Vector2(240 - f.Measure(hint) / 2, 256), Hex(0xFFF3D6) * 0.85f, Hex(0x2A1E22) * 0.85f);
+        f.DrawOutlined(sb, "v" + Updater.VersionText(Updater.CurrentVersion), new Vector2(5, 256), Hex(0xFFF3D6) * 0.7f, Hex(0x2A1E22) * 0.7f);
+
+        if (_g.Updater.Stage == UpdateStage.Available && !_inSettings && _error == null)
+        {
+            string news = $"Version {Updater.VersionText(_g.Updater.Latest!.Version)} is out! Open Settings to update.";
+            int nw = f.Measure(news) + 16;
+            var banner = new Rectangle(240 - nw / 2, box.Bottom + 7, nw, 15);
+            sb.Fill(new Rectangle(banner.X + 1, banner.Y, banner.Width - 2, banner.Height), Hex(0x2A1E22));
+            sb.Fill(new Rectangle(banner.X, banner.Y + 1, banner.Width, banner.Height - 2), Hex(0x2A1E22));
+            sb.Fill(new Rectangle(banner.X + 1, banner.Y + 1, banner.Width - 2, banner.Height - 2), Hex(0x3F8236));
+            f.Draw(sb, news, new Vector2(banner.X + 8, banner.Y + 4), Hex(0xFFF3D6));
+        }
+
+        if (_inSettings) _settings.Draw(sb, _t);
 
         if (_confirming) _confirm.Draw(sb, _t, 0.5f);
 

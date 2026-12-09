@@ -194,8 +194,6 @@ public sealed class ChoiceBox
         _box = new Rectangle(240 - w / 2, 135 - h / 2, w, h);
     }
 
-    public void SetOption(int i, string text) => _options[i] = text;
-
     Rectangle Row(int i) => new(_box.X + 8, _box.Y + 24 + i * 14, _box.Width - 16, 13);
 
     /// <summary>Returns the chosen index, -2 for cancel, or -1 while still choosing.</summary>

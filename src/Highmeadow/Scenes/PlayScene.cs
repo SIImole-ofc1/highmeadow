@@ -13,7 +13,7 @@ namespace Highmeadow.Scenes;
 /// <summary>The farm: walking, farming, the shop, menus, and going to bed.</summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Pause, Controls, SleepConfirm, FadeOut, Summary, FadeIn }
+    enum Mode { Playing, Dialogue, Shop, Pause, Controls, Settings, SleepConfirm, FadeOut, Summary, FadeIn }
 
     /// <summary>How far below the top of the view the farmer stands, so the peaks stay in sight.</summary>
     const float CamOffsetY = 168;
@@ -30,6 +30,7 @@ public sealed partial class PlayScene : IScene
     readonly ChoiceBox _choice = new();
     readonly DialogueBox _dialogue = new();
     readonly SummaryPanel _summary = new();
+    readonly SettingsMenu _settings;
     readonly List<GameEvent> _ev = new();
     readonly Random _rng = new();
 
@@ -59,6 +60,7 @@ public sealed partial class PlayScene : IScene
         _g = g;
         _s = s;
         _canSave = canSave;
+        _settings = new SettingsMenu(g, inGame: true);
         _player.PlaceAt(WorldGen.CabinDoorFront.X, WorldGen.CabinDoorFront.Y, 0);
         PlaceGoat();
         _hud.SnapGold(s.Gold);
@@ -125,6 +127,7 @@ public sealed partial class PlayScene : IScene
             case "shop": scene.OpenShop(); break;
             case "pause": scene.OpenPause(); break;
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
+            case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
             case "summary":
@@ -184,7 +187,7 @@ public sealed partial class PlayScene : IScene
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         UpdateBot(dt);
         float hour = _s.Clock.SmoothHour;
-        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Summary);
+        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary);
 
         if (worldRuns)
         {
@@ -217,8 +220,11 @@ public sealed partial class PlayScene : IScene
                 if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
                 {
                     Sfx("menu");
-                    OpenPause(1);
+                    OpenPause(2);
                 }
+                break;
+            case Mode.Settings:
+                if (!_settings.Update(dt)) OpenPause(1);
                 break;
             case Mode.SleepConfirm:
                 int c = _choice.Update(In, Sfx);
@@ -527,7 +533,7 @@ public sealed partial class PlayScene : IScene
             Mode.FadeOut => 1 - _fade,
             Mode.Summary => 0,
             Mode.FadeIn => 1 - _fade,
-            Mode.Pause or Mode.Controls => 0.5f,
+            Mode.Pause or Mode.Controls or Mode.Settings => 0.5f,
             _ => 1,
         };
         bool rain = !asleep && _s.Weather == Weather.Rain;
@@ -553,12 +559,10 @@ public sealed partial class PlayScene : IScene
 
     void OpenPause(int selected = 0)
     {
-        _choice.Open("Paused", selected, "Resume", "Controls", SoundLabel, "Quit to title", "Quit game");
+        _choice.Open("Paused", selected, "Resume", "Settings", "Controls", "Quit to title", "Quit game");
         _mode = Mode.Pause;
         if (selected == 0) Sfx("menu");
     }
-
-    string SoundLabel => _g.Audio.Muted ? "Sound: off" : "Sound: on";
 
     void UpdatePause()
     {
@@ -569,11 +573,11 @@ public sealed partial class PlayScene : IScene
                 _mode = Mode.Playing;
                 break;
             case 1:
-                _mode = Mode.Controls;
+                _settings.Open();
+                _mode = Mode.Settings;
                 break;
             case 2:
-                _g.Audio.ToggleMute();
-                _choice.SetOption(2, SoundLabel);
+                _mode = Mode.Controls;
                 break;
             case 3:
                 _g.SwitchTo(new TitleScene(_g));
@@ -703,6 +707,9 @@ public sealed partial class PlayScene : IScene
                 break;
             case Mode.Controls:
                 ControlsPanel.Draw(sb);
+                break;
+            case Mode.Settings:
+                _settings.Draw(sb, t);
                 break;
             case Mode.SleepConfirm:
                 _choice.Draw(sb, t, 0.25f);
