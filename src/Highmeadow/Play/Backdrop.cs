@@ -180,8 +180,21 @@ public sealed class Backdrop
         }
     }
 
-    float LayerTop(int layer, float horizonScreen) =>
-        horizonScreen + LayerOverlap[layer] - Sprites.LayerHeight[layer];
+    static float LayerTop(int layer, float horizonScreen) =>
+        horizonScreen - (Sprites.LayerHeight[layer] - LayerOverlap[layer]) * Squash(horizonScreen);
+
+    /// <summary>
+    /// How tall the mountain range stands, from 1 (full height) down. When there is less sky on
+    /// screen than the far peaks need (zoomed in, or a short window), every layer slides down in
+    /// proportion to its height: the far peaks stay just inside the top of the screen, the
+    /// near hills still hide their feet, and the ranges gain a little vertical parallax.
+    /// </summary>
+    static float Squash(float horizonScreen)
+    {
+        const float TopMargin = 3;
+        float span = Sprites.LayerHeight[0] - LayerOverlap[0];
+        return Math.Clamp((horizonScreen - TopMargin) / span, 0.3f, 1f);
+    }
 
     /// <summary>Draws everything behind the meadow. horizonY is the world y of the meadow's far edge.</summary>
     public void Draw(SpriteBatch sb, Vector2 cam, int season, Lighting light, float hour, Weather weather, float horizonY, float time)
@@ -362,7 +375,7 @@ public sealed class Backdrop
     {
         float sx = _dragonPos.X - cam.X * DragonParallax;
         // It glides in front of the far ranges, above the forested hills, where it can be seen.
-        float sy = horizonScreen - 108 - _dragonPos.Y * 46 + MathF.Sin(_dragonFlap * 0.9f) * 6;
+        float sy = horizonScreen - (108 + _dragonPos.Y * 46) * Squash(horizonScreen) + MathF.Sin(_dragonFlap * 0.9f) * 6;
         return new Vector2(sx, Math.Max(4, sy));
     }
 
