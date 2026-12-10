@@ -187,6 +187,44 @@ public sealed partial class PlayScene
                              && w.ObjectAt(_target.X, _target.Y).Item != "torch", "using a torch stows it instead of placing it");
                 }
 
+                // Make a waystone at the workbench, set it by the well, and travel to it from the home stone.
+                _s.Inventory.Add("stone", 20);
+                _s.Inventory.Add("copper_bar", 2);
+                _s.Inventory.Add("coal", 2);
+                _s.Craft(RecipeDb.All.First(r => r.Output == Waystones.Id), new HashSet<Station> { Station.Workbench }, _ev);
+                HandleEvents();
+                BotCheck(_s.Inventory.Count(Waystones.Id) == 1, "crafted a waystone at the workbench");
+                var homeStone = _s.Waystones.FirstOrDefault(ws => ws.Name == "Home");
+                BotCheck(homeStone != null, "the home waystone stands by the cabin");
+                Point? stoneSpot = null;
+                for (int r = 2; r < 12 && stoneSpot == null; r++)
+                    for (int dx = -r; dx <= r && stoneSpot == null; dx++)
+                    {
+                        var p = new Point(well.X + dx, well.Y + r);
+                        if (_s.CantPlace(ItemDb.Get(Waystones.Id), p.X, p.Y) == null && !w.IsSolid(p.X, p.Y + 1)) stoneSpot = p;
+                    }
+                if (homeStone != null && stoneSpot is { } spot && BotSelect(Waystones.Id))
+                {
+                    _player.PlaceAt(spot.X, spot.Y + 1, 1);
+                    _target = spot;
+                    _s.UseSelected(spot.X, spot.Y, _ev);
+                    string why = string.Join("; ", _ev.Where(e => e.Kind == Fx.Fail).Select(e => e.Text));
+                    HandleEvents();
+                    var placedStone = Waystones.At(_s, spot.X, spot.Y);
+                    BotCheck(placedStone != null, "placed a waystone and it joined the list" + (why.Length > 0 ? $" ({why})" : ""));
+                    _player.PlaceAt(homeStone.X, homeStone.Y + 1, 1);
+                    BotInteract(new Point(homeStone.X, homeStone.Y));
+                    BotCheck(_mode == Mode.Waystones, "pressing E at the home stone opens the waystone list");
+                    if (placedStone != null && _mode == Mode.Waystones)
+                    {
+                        StartTeleport(placedStone);
+                        foreach (var x in WaitForMode(Mode.Playing, 5)) yield return x;
+                        var (lx, ly) = Waystones.Landing(_s.Outdoors, placedStone);
+                        BotCheck(_player.Tile == new Point(lx, ly) && _player.Vanish == 0, "travelled to the new waystone and stepped out of the light");
+                    }
+                    else _mode = Mode.Playing;
+                }
+
                 // The backpack opens and closes.
                 OpenBackpack(Backpack.Tab.Craft, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
                 yield return 0.3f;

@@ -208,6 +208,7 @@ public sealed partial class PlayScene
     /// <summary>The farmer's own light: a warm torch held high, or just enough to see by in the dark.</summary>
     void AddSceneLights(Lights lights, Vector2 cam, float dark, float t)
     {
+        AddTeleportLight(lights, cam);
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
         if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
         {

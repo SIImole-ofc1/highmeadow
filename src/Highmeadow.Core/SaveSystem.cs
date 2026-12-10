@@ -59,6 +59,9 @@ public sealed class SaveData
     public Dictionary<string, int> Counters { get; set; } = new();
     public Dictionary<string, int> Achieved { get; set; } = new();
     public List<string> Visited { get; set; } = new();
+
+    /// <summary>Null in worlds saved before waystones, which get their home stone when loaded.</summary>
+    public List<Waystone>? Waystones { get; set; }
     public List<Villager> Villagers { get; set; } = new();
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
@@ -158,6 +161,7 @@ public static class SaveSystem
             Counters = new Dictionary<string, int>(s.Counters),
             Achieved = new Dictionary<string, int>(s.Achieved),
             Visited = s.Visited.ToList(),
+            Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Select(ToMap).ToList(),
@@ -296,6 +300,10 @@ public static class SaveSystem
             else if (b != null && b.HasInterior) spot = new SavedSpot(b.Id, d.PlayerX, d.PlayerY);
         }
         Irrigation.Refresh(s.Outdoors);
+        if (d.Waystones == null) Waystones.PlaceHome(s);
+        else foreach (var w in d.Waystones) s.Waystones.Add(new Waystone { X = w.X, Y = w.Y, Name = w.Name ?? "", Starred = w.Starred });
+        Waystones.Sync(s);
+        foreach (var w in s.Waystones.Where(w => string.IsNullOrWhiteSpace(w.Name))) w.Name = Waystones.DefaultName(s, w.X, w.Y, w);
         s.ReseedRng();
         return s;
     }

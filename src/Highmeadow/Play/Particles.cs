@@ -87,6 +87,17 @@ public sealed class Particles
             });
     }
 
+    /// <summary>A mote of light around a waystone traveller: rising as they go, settling as they arrive.</summary>
+    public void Mote(Vector2 at, Color color, bool rising)
+    {
+        _list.Add(new Particle
+        {
+            Kind = PKind.Sparkle, Pos = at - new Vector2(0, rising ? R(0, 10) : R(30, 60)),
+            Vel = new Vector2(R(-5, 5), rising ? R(-60, -30) : R(14, 30)),
+            Life = R(0.5f, 0.9f), MaxLife = 0.9f, Color = Color.Lerp(color, Color.White, R(0, 0.5f)), Size = 1,
+        });
+    }
+
     public void Hearts(Vector2 at, int count)
     {
         for (int i = 0; i < count; i++)

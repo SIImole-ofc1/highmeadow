@@ -42,7 +42,7 @@ public sealed partial class PlayScene
     /// <summary>Banners wait while a full page, a door or the night's fade is up.</summary>
     bool AchievementBannerShows =>
         _mode is not (Mode.Summary or Mode.FadeOut or Mode.FadeIn or Mode.Door or Mode.Pause or Mode.Controls
-            or Mode.Settings or Mode.Achievements or Mode.Backpack);
+            or Mode.Settings or Mode.Achievements or Mode.Backpack or Mode.Teleport);
 
     void DrawAchievementBanner(SpriteBatch sb, float t)
     {

@@ -463,6 +463,7 @@ public sealed class WorldRenderer
         int frame = id switch
         {
             "gate" or "snowman" => Math.Min(o.Variant, frames.Length - 1),
+            "waystone" => (int)(time * 2.2f + bx * 0.013f) % frames.Length, // the rune breathes slowly
             Irrigation.Pump => Irrigation.IsWet(o) ? (int)(time * 4) % frames.Length : 0,
             Irrigation.Sprinkler or Irrigation.IronSprinkler => SprinklersOn && Irrigation.IsWet(o) ? (int)(time * 7) % frames.Length : 0,
             _ => (int)(time * 6) % frames.Length,
@@ -595,7 +596,9 @@ public sealed class WorldRenderer
                         bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier";
                         float fl = Flicker(time, tx * 31 + ty * 7, fire);
                         float r = place.Light * fl;
-                        var col = fire ? new Color(255, 170, 90) : o.Item == "winter_tree" ? new Color(255, 200, 170) : Warm;
+                        if (o.Item == "waystone") height = 16;
+                        var col = fire ? new Color(255, 170, 90) : o.Item == "winter_tree" ? new Color(255, 200, 170)
+                            : o.Item == "waystone" ? new Color(120, 235, 225) : Warm;
                         // Indoors the lights burn all day; outside they only matter after dark.
                         float k = (w.IsInterior ? 1 : Math.Max(night, 0.15f)) * fl;
                         lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k);
@@ -649,8 +652,19 @@ public sealed class WorldRenderer
         }
         if (w.IsInterior) return;
 
-        // Christmas tree bulbs: each twinkles on its own beat, with a slow wave running up the tree.
         var (x0, y0, x1, y1) = Range(w, cam, 3);
+
+        // Waystone runes glow in the dark, breathing slowly.
+        for (int ty = y0; ty <= y1; ty++)
+            for (int tx = x0; tx <= x1; tx++)
+            {
+                if (w.ObjectAt(tx, ty) is not { Type: ObjType.Placed, Item: "waystone" }) continue;
+                float breathe = 0.65f + 0.35f * MathF.Sin(time * 2.2f + tx * 0.7f);
+                var c = new Vector2(tx * 16 - cam.X, (ty + 1) * 16 - 30 - cam.Y) + Sprites.RuneCentre;
+                sb.Draw(Gfx.Glow, new Rectangle((int)c.X - 9, (int)c.Y - 11, 18, 22), Sprites.RuneMid * (0.55f * breathe * night));
+            }
+
+        // Christmas tree bulbs: each twinkles on its own beat, with a slow wave running up the tree.
         var bulbs = Sprites.TreeBulbs;
         for (int ty = y0; ty <= y1; ty++)
             for (int tx = x0; tx <= x1; tx++)

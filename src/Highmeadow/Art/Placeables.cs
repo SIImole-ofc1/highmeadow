@@ -39,6 +39,7 @@ public static partial class Sprites
         }).ToArray();
         Add("campfire", MakeCampfire(0), MakeCampfire(1));
         Add("brazier", MakeBrazier(0), MakeBrazier(1));
+        Add("waystone", MakeWaystone(0), MakeWaystone(1), MakeWaystone(2), MakeWaystone(1));
         Add("snowman", MakeSnowman(0), MakeSnowman(1), MakeSnowman(2));
         Add("winter_tree", MakeWinterTree());
         Add("chest", MakeChest());

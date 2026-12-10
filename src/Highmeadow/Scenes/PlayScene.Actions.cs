@@ -465,6 +465,9 @@ public sealed partial class PlayScene
             case InteractResult.Sit:
                 SitOn(_target);
                 break;
+            case InteractResult.OpenWaystones:
+                OpenWaystones(_target);
+                break;
         }
         return true;
     }

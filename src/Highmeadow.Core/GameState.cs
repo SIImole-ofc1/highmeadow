@@ -9,7 +9,7 @@ public enum Fx
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
-public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit }
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones }
 
 /// <summary>
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
@@ -75,6 +75,9 @@ public sealed class GameState
     /// <summary>The villages and kinds of land the farmer has walked through.</summary>
     public HashSet<string> Visited { get; } = new();
 
+    /// <summary>The waystones standing in the valley, with their names and stars.</summary>
+    public List<Waystone> Waystones { get; } = new();
+
     public int Counter(string key) => Counters.TryGetValue(key, out var n) ? n : 0;
     public void Bump(string key, int by = 1) => Counters[key] = Counter(key) + by;
 
@@ -108,6 +111,7 @@ public sealed class GameState
         s.Inventory.Add("torch", 5);
         s.Inventory.Add("hot_cocoa", 2);
         s.Villagers.AddRange(VillagerDb.Create(s.Outdoors, seed));
+        Core.Waystones.PlaceHome(s);
         s.ReseedRng();
         return s;
     }
@@ -536,6 +540,12 @@ public sealed class GameState
         Inventory.RemoveFromSlot(Inventory.Selected, 1);
         ev.Add(new(Fx.Place, x, y, ItemId: def.Id));
         if (Irrigation.IsPart(def.Id)) RefreshIrrigation(ev);
+        if (def.Id == Core.Waystones.Id && !World.IsInterior)
+        {
+            var ws = new Waystone { X = x, Y = y, Name = Core.Waystones.DefaultName(this, x, y) };
+            Waystones.Add(ws);
+            ev.Add(new(Fx.Message, x, y, $"The {ws.Name} waystone hums awake. Press E at any waystone to travel."));
+        }
     }
 
     /// <summary>
@@ -576,6 +586,26 @@ public sealed class GameState
         Inventory.Add(item, 1);
         ev.Add(new(Fx.Remove, x, y, ItemId: item));
         if (Irrigation.IsPart(item)) RefreshIrrigation(ev);
+        if (item == Core.Waystones.Id && !World.IsInterior) Waystones.RemoveAll(w => w.X == x && w.Y == y);
+    }
+
+    // ───────────────────────── Waystones ─────────────────────────
+
+    /// <summary>Takes a waystone out of the valley and back into the backpack, from the travel list.</summary>
+    public bool RemoveWaystone(Waystone ws, List<GameEvent> ev)
+    {
+        var w = Outdoors;
+        if (!Inventory.CanAdd(Core.Waystones.Id, 1))
+        {
+            ev.Add(new(Fx.Fail, ws.X, ws.Y, "Your backpack is full."));
+            return false;
+        }
+        if (w.InBounds(ws.X, ws.Y) && w.ObjectAt(ws.X, ws.Y) is { Type: ObjType.Placed, Item: Core.Waystones.Id })
+            w.ObjectAt(ws.X, ws.Y) = default;
+        Waystones.Remove(ws);
+        Inventory.Add(Core.Waystones.Id, 1);
+        ev.Add(new(Fx.Message, ws.X, ws.Y, $"The {ws.Name} waystone is back in your backpack."));
+        return true;
     }
 
     // ───────────────────────── Interacting ─────────────────────────
@@ -637,6 +667,7 @@ public sealed class GameState
                     AdmireTree(x, y, ev);
                     return InteractResult.Handled;
                 case "chair": return InteractResult.Sit;
+                case Core.Waystones.Id when !World.IsInterior: return InteractResult.OpenWaystones;
             }
         }
         if (obj.Type == ObjType.Bench) return InteractResult.Sit;
@@ -699,7 +730,7 @@ public sealed class GameState
         if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
-            or "snowman" or "winter_tree" or "chair";
+            or "snowman" or "winter_tree" or "chair" or Core.Waystones.Id;
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)

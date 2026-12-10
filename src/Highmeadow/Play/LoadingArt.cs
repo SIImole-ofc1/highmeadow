@@ -23,6 +23,7 @@ public static class LoadingArt
     {
         "Hold C or E with the watering can and it waters every dry patch in reach.",
         "Night slimes keep away from light. Keep a torch in your torch slot, and the farmer lights it at dusk.",
+        "Press E at the waystone by your cabin to travel. Make more at the workbench and set them wherever you roam.",
         "In winter only frost kale grows in the cold. Keep other crops warm with a brazier or a campfire.",
         "Village elders sell land. Wild land is cheaper than land near a village.",
         "Talk to villagers every day. Good friends sometimes have a little gift for you.",

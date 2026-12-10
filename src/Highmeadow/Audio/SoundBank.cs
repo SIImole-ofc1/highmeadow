@@ -257,6 +257,25 @@ public static class SoundBank
             for (int i = 0; i < 6; i++) Tone(b, 0.36f + i * 0.07f, 0.06f, 3200 + i * 260, 3400 + i * 260, 0.035f, Wave.Triangle, decay: 30);
             Reverb(b, 0.35f);
         });
+        d["teleport"] = make(2.0f, b =>
+        {
+            // A rising shimmer: a breathy swell, a glassy sweep up and a run of bells climbing away.
+            Noise(b, 0, 1.0f, 0.10f, 900, 5200, attack: 0.5f, decay: 3);
+            Tone(b, 0.05f, 1.0f, 330, 990, 0.10f, Wave.Triangle, attack: 0.4f, decay: 3, vibratoHz: 7, vibratoDepth: 12);
+            Tone(b, 0.05f, 1.0f, 495, 1485, 0.06f, Wave.Sine, attack: 0.45f, decay: 3);
+            int[] notes = { 74, 79, 83, 86, 91 };
+            for (int i = 0; i < notes.Length; i++) Bell(b, (int)((0.25f + i * 0.13f) * Rate), Midi(notes[i]), 0.9f, 0.07f);
+            Reverb(b, 0.45f);
+        });
+        d["arrive"] = make(1.6f, b =>
+        {
+            // Settling: a soft low hum and two bells, falling.
+            Tone(b, 0, 0.6f, 660, 330, 0.08f, Wave.Triangle, attack: 0.02f, decay: 4);
+            Bell(b, 0, Midi(86), 1.1f, 0.08f);
+            Bell(b, (int)(0.12f * Rate), Midi(79), 1.2f, 0.08f);
+            Noise(b, 0, 0.4f, 0.05f, 4000, 1200, decay: 8, seed: 91);
+            Reverb(b, 0.4f);
+        });
         d["place"] = make(0.2f, b =>
         {
             Tone(b, 0, 0.12f, 160, 100, 0.4f, decay: 35);

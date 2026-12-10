@@ -133,6 +133,7 @@ public static class ItemDb
         Placeable("lamp_post", "Lamp Post", 40, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "A tall lamp for paths.");
         Placeable("snowman", "Snowman", 0, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Say hello to him now and then. He melts in spring.");
         Placeable("winter_tree", "Christmas Tree", 0, new PlaceInfo(true, 50, PlaceWhere.Outdoors), "Twinkling lights for the long winter nights.");
+        Placeable("waystone", "Waystone", 60, new PlaceInfo(true, 40, PlaceWhere.Outdoors), "A standing stone with a glowing rune. Press E at any waystone to travel to another; rename and star them in the list.");
         Placeable("brazier", "Brazier", 45, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "An iron fire bowl. Crops within 4 tiles stay warm enough to grow in winter.");
         Placeable("pump", "Water Pump", 40, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Set it beside a lake, a stream or the well. It fills the water channels joined to it.");
         Placeable("pipe", "Water Channel", 1, new PlaceInfo(false, 0, PlaceWhere.Outdoors) { Flat = true }, "A wooden channel that carries water from a pump. Joins up with its neighbours; you can walk over it.");

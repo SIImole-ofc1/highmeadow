@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport }
 
     const float ImpactDelay = 0.13f;
 
@@ -230,6 +230,19 @@ public sealed partial class PlayScene : IScene
                 scene.OpenAchievements(achPage);
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
+            case "waystones": scene.DevWaystones(); break;
+            case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
+            case "teleport":
+            case "arrive":
+                scene.DevWaystones();
+                if (s.Waystones.Count > 1)
+                {
+                    scene.StartTeleport(Waystones.Ordered(s).Last());
+                    // Shots count frames from here: start part-way through the journey.
+                    scene._tpT = d.Menu == "teleport" ? 0.35f : TpBack + 0.1f;
+                    if (d.Menu == "arrive") scene.UpdateTeleport(0);
+                }
+                break;
             case "achieve":
                 scene._achFirstCheck = false;
                 scene._achToast.Add(Achievements.Get("green_thumb")!);
@@ -433,6 +446,12 @@ public sealed partial class PlayScene : IScene
                 break;
             case Mode.Wheel:
                 UpdateWheel(dt);
+                break;
+            case Mode.Waystones:
+                UpdateWaystoneMenu(dt);
+                break;
+            case Mode.Teleport:
+                UpdateTeleport(dt);
                 break;
             case Mode.Land:
                 Idle(dt);
@@ -924,6 +943,9 @@ public sealed partial class PlayScene : IScene
             case Mode.Wheel:
                 _wheel.Draw(sb, _s, t);
                 break;
+            case Mode.Waystones:
+                _stones.Draw(sb, t);
+                break;
             case Mode.Land:
                 DrawLandBanner(sb);
                 break;
@@ -945,6 +967,7 @@ public sealed partial class PlayScene : IScene
                 _choice.Draw(sb, t, 0.25f);
                 break;
         }
+        DrawTeleportFlash(sb);
         float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
         float fade = Math.Max(Math.Max(_fade, _enterFade), door);
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
@@ -964,6 +987,7 @@ public sealed partial class PlayScene : IScene
     void DrawOverlay(SpriteBatch sb, Vector2 cam, float t)
     {
         DrawSprinklerJets(sb, cam, t);
+        DrawTeleportBeam(sb, cam, t);
         if (_fishing.Active) _fishing.DrawWorld(sb, cam, _player.RodTip, t);
         if (_mode == Mode.Building)
         {

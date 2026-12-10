@@ -271,9 +271,20 @@ public sealed class Player : IActor
 
     public void Draw(SpriteBatch sb, Vector2 cam) => Draw(sb, cam, Look);
 
+    /// <summary>
+    /// 0 normally; rising toward 1 the farmer thins into a column of light (travelling by
+    /// waystone), and at 1 is gone.
+    /// </summary>
+    public float Vanish;
+
     public void Draw(SpriteBatch sb, Vector2 cam, Appearance look)
     {
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
+        if (Vanish > 0)
+        {
+            DrawVanishing(sb, feet, look);
+            return;
+        }
         // The shadow stays on the ground and shrinks while jumping. On a seat, the seat has its own.
         float shrink = Math.Clamp(Z / 40f, 0, 0.45f);
         int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
@@ -297,6 +308,20 @@ public sealed class Player : IActor
         if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
         if (TorchShown && !TorchHand.Behind) DrawHandTorch(sb, cam);
         if (swinging && _swingTool == ToolType.WateringCan) DrawPour(sb, cam, e);
+    }
+
+    /// <summary>Thinner, taller, paler and fainter as <see cref="Vanish"/> rises.</summary>
+    void DrawVanishing(SpriteBatch sb, Vector2 feet, Appearance look)
+    {
+        float v = Math.Clamp(Vanish, 0, 1);
+        if (v >= 1) return;
+        float k = 1 - v;
+        sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 6), Color.Black * (0.35f * k));
+        var src = Sprites.FarmerFrame(Dir, Frame);
+        var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        var tint = Color.Lerp(Color.White, new Color(170, 255, 245), Math.Min(1, v * 2.5f)) * Math.Min(1, k * 1.6f);
+        var scale = new Vector2(1 - v * 0.75f, 1 + v * 0.45f);
+        sb.Draw(Sprites.FarmerSheet(look), feet - new Vector2(0, MathF.Round(Z) + v * 6), src, tint, 0, new Vector2(8, 25), scale, fx, 0);
     }
 
     /// <summary>A stream of drops arcing from the can's spout to the soil in front.</summary>
