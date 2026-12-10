@@ -14,6 +14,9 @@ public sealed class Settings
 
     public int MusicLevel { get; set; } = 7;
     public int SoundLevel { get; set; } = 8;
+
+    /// <summary>Which music to play: 0 a mix of every style, then acoustic, orchestral, chiptune, lo-fi.</summary>
+    public int MusicStyle { get; set; }
     public bool Fullscreen { get; set; } = true;
 
     /// <summary>How big each game pixel is on screen. 0 picks a size to suit the screen.</summary>
@@ -42,6 +45,7 @@ public sealed class Settings
                     s.MusicLevel = Math.Clamp(s.MusicLevel, 0, MaxLevel);
                     s.SoundLevel = Math.Clamp(s.SoundLevel, 0, MaxLevel);
                     s.Zoom = Math.Clamp(s.Zoom, 0, 12);
+                    s.MusicStyle = Math.Clamp(s.MusicStyle, 0, 4);
                     if (s.Version < 2)
                     {
                         // Older versions opened in a small window; the game now fills the screen.

@@ -1,13 +1,15 @@
+using Highmeadow.Audio.Music;
+using Highmeadow.Core;
 using Microsoft.Xna.Framework.Audio;
 
 namespace Highmeadow.Audio;
 
-public enum MusicMood { None, Day, Night }
-
 /// <summary>
-/// Plays sound effects, the ambient loops, and the music. Music comes as whole tracks: each one
-/// fades away at its end, the valley is quiet for ten seconds, and then a new track begins.
-/// If the machine has no audio device the game simply runs silently.
+/// Plays sound effects, the ambient loops, and the music. Music comes as whole tracks, picked
+/// from the <see cref="Library"/> to suit the hour, season and weather, and composed in the
+/// background while the previous one plays. Each track ends on its own, the valley is quiet for
+/// ten seconds, and then a new one begins. If the machine has no audio device the game simply
+/// runs silently.
 /// </summary>
 public sealed class AudioManager
 {
@@ -25,14 +27,23 @@ public sealed class AudioManager
     // Music: the track playing now, and the next one being composed in the background.
     SoundEffect? _track;
     SoundEffectInstance? _trackInst;
+    TrackSpec? _trackSpec;
     float _trackFade = 1;
-    Task<float[]>? _composing;
-    bool _composingNight;
-    float[]? _ready;
-    bool _readyNight;
-    int _trackNo;
-    readonly int _seedBase = Environment.TickCount & 0xFFFF;
+    Task<(TrackSpec Spec, byte[] Pcm)>? _composing;
+    TrackSpec? _readySpec;
+    byte[]? _ready;
+    readonly List<string> _recent = new();
     float _silence = 1.5f;
+    bool _skipping;
+
+    /// <summary>Which styles of music to play.</summary>
+    public StylePick Style { get; set; }
+
+    /// <summary>The track playing now, if any.</summary>
+    public TrackSpec? NowPlaying => _trackInst != null ? _trackSpec : null;
+
+    /// <summary>Goes up by one each time a track begins, so the game can show its name.</summary>
+    public int TracksStarted { get; private set; }
 
     public bool Muted { get; private set; }
     public float MusicVolume { get; set; } = 0.55f;
@@ -48,6 +59,8 @@ public sealed class AudioManager
     public void Init(bool silent)
     {
         if (silent) return;
+        // The first track starts composing now, so it is ready by the time the title appears.
+        StartComposing(new MusicContext(true, 9, Season.Spring, false, false, false));
         _prep = Task.Run(() =>
         {
             var effects = SoundBank.Effects();
@@ -179,15 +192,18 @@ public sealed class AudioManager
         if (volume > 0) _asked[name] = Math.Max(volume, _asked.GetValueOrDefault(name));
     }
 
-    /// <summary>Call every frame with what should be heard right now.</summary>
-    public void Update(float dt, MusicMood mood, bool rain, bool wind, bool crickets, float musicDuck = 1f)
+    /// <summary>
+    /// Call every frame with what should be heard right now. <paramref name="music"/> describes
+    /// the moment for choosing tracks; null fades the music away (asleep, or leaving).
+    /// </summary>
+    public void Update(float dt, MusicContext? music, bool rain, bool wind, bool crickets, float musicDuck = 1f)
     {
         if (!_ok)
         {
             _asked.Clear();
             return;
         }
-        UpdateMusic(dt, mood, musicDuck);
+        UpdateMusic(dt, music, musicDuck);
 
         if (rain) Loop("rain", 0.35f);
         if (wind) Loop("wind", 0.3f);
@@ -208,32 +224,40 @@ public sealed class AudioManager
         }
     }
 
-    void UpdateMusic(float dt, MusicMood mood, float duck)
+    /// <summary>Fades out the track playing now and moves on to the next one soon after.</summary>
+    public void Skip()
     {
-        bool night = mood == MusicMood.Night;
+        if (_trackInst != null) _skipping = true;
+        else _silence = Math.Min(_silence, 0.5f);
+    }
 
-        // Keep the next track composing for the time of day it will play in.
-        if (_composing is { IsCompleted: true })
+    void StartComposing(MusicContext ctx)
+    {
+        var spec = Library.Pick(ctx, Style, _recent, _rng);
+        _composing = Task.Run(() => (spec, Composer.Compose(spec).Render()));
+    }
+
+    void UpdateMusic(float dt, MusicContext? ctx, float duck)
+    {
+        if (_composing is { IsCompleted: true } done)
         {
-            if (_composing.IsCompletedSuccessfully)
-            {
-                _ready = _composing.Result;
-                _readyNight = _composingNight;
-            }
-            else Log("Couldn't compose a track: " + _composing.Exception?.GetBaseException().Message);
+            if (done.IsCompletedSuccessfully) (_readySpec, _ready) = done.Result;
+            else Log("Couldn't compose a track: " + done.Exception?.GetBaseException());
             _composing = null;
         }
-        if (_composing == null && mood != MusicMood.None && (_ready == null || _readyNight != night))
+        // A track composed for the morning is thrown away if night has fallen (or the style changed) before it played.
+        if (_ready != null && ctx != null && !Library.Suits(_readySpec!, ctx, Style))
         {
-            _composingNight = night;
-            int seed = _seedBase + _trackNo++ * 7919;
-            _composing = Task.Run(() => DarkMusic.Compose(night, seed));
+            _ready = null;
+            _readySpec = null;
         }
+        if (_composing == null && _ready == null && ctx != null) StartComposing(ctx);
 
         if (_trackInst != null)
         {
-            // A track plays to its own end. Going to sleep or leaving the game fades it early.
-            _trackFade = mood == MusicMood.None ? Math.Max(0, _trackFade - dt * 0.4f) : Math.Min(1, _trackFade + dt * 0.5f);
+            // A track plays to its own end. Going to sleep, leaving the game or skipping fades it early.
+            bool fading = ctx == null || _skipping;
+            _trackFade = fading ? Math.Max(0, _trackFade - dt * (_skipping ? 0.9f : 0.4f)) : Math.Min(1, _trackFade + dt * 0.5f);
             _trackInst.Volume = Math.Clamp(MusicVolume * duck * _trackFade, 0, 1);
             if (_trackInst.State == SoundState.Stopped || _trackFade <= 0)
             {
@@ -241,20 +265,25 @@ public sealed class AudioManager
                 _track?.Dispose();
                 _trackInst = null;
                 _track = null;
-                _silence = GapSeconds;
+                _silence = _skipping ? 1f : GapSeconds;
+                _skipping = false;
             }
             return;
         }
 
         _silence -= dt;
-        if (_silence > 0 || mood == MusicMood.None || _ready == null || _readyNight != night) return;
+        if (_silence > 0 || ctx == null || _ready == null) return;
         try
         {
-            _track = Synth.ToEffect(_ready);
+            _track = Dsp.ToEffect(_ready);
             _trackInst = _track.CreateInstance();
             _trackInst.Volume = Math.Clamp(MusicVolume * duck, 0, 1);
             _trackInst.Play();
             _trackFade = 1;
+            _trackSpec = _readySpec;
+            _recent.Add(_readySpec!.Name);
+            if (_recent.Count > 30) _recent.RemoveAt(0);
+            TracksStarted++;
         }
         catch (Exception e) when (e is InvalidOperationException or InstancePlayLimitException or ArgumentException)
         {
@@ -262,5 +291,6 @@ public sealed class AudioManager
             _silence = GapSeconds;
         }
         _ready = null;
+        _readySpec = null;
     }
 }

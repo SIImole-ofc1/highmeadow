@@ -254,6 +254,7 @@ public sealed partial class PlayScene : IScene
                 scene._achToast.Add(Achievements.Get("green_thumb")!);
                 break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
+            case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
             case "sit": scene._player.SitDown(); break;
@@ -942,6 +943,7 @@ public sealed partial class PlayScene : IScene
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
             if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Wheel) _hud.ShowTips = false;
+            _hud.SongMovesDown = _achToast.Busy && AchievementBannerShows;
             _hud.Draw(sb, _s, t);
             _hud.ShowTips = tips;
         }

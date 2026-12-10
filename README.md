@@ -110,7 +110,13 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
   - **Fall** turns the valley orange, with falling leaves and more rain. Late in the season the trees go bare and leaves pile up on the grass.
   - **Winter** covers everything in snow. Only frost kale grows in the cold: any other crop needs a campfire (3 tiles) or a brazier (4 tiles) nearby to keep it warm, and Bruno sells spring seeds for those warm beds. Scoop snowballs from the drifts around the homestead and make a snowman (3 snowballs, 2 wood and a stone for the eyes); say hello to him for a little cheer. A Christmas tree appears next to the cabin with twinkling lights, and from the 25th there's a present under it. Everything melts in spring.
 - **Pebble the goat** wanders the lower meadow. Pet her once a day. When she trusts you, she gives you milk.
-- **Music.** The soundtrack is composed by the game as you play: dark fantasy pieces for day and night, with ten quiet seconds between tracks.
+- **Music.** 56 named tracks in four styles, each a real piece with an intro, a main tune that comes back three times with a fuller band, a contrasting middle and an ending that slows to a final chord:
+  - **Cozy acoustic**: fingerpicked and strummed guitars, fiddle, flute, tin whistle, accordion, clarinet and mandolin, with upright bass, shakers, tambourine and brushes. A few waltzes among them.
+  - **Orchestral fantasy**: string sections, solo cello and violin, woodwinds, horns, harp, choir, celesta and timpani in a big hall.
+  - **Chiptune**: two pulse channels, a stepped triangle bass and a noise drum channel, with the old echo trick.
+  - **Lo-fi**: dusty electric piano and soft jazz chords, a round sub bass, lazy swung beats, tape wobble and vinyl crackle.
+
+  The game picks what suits the moment: morning tunes at dawn, quiet pieces at night, rainy-day tracks in the rain, winter tracks in the snow, cosier ones indoors. Each track is composed in the background while the previous one plays, then there are ten quiet seconds before the next. Its name slides in under the clock when it begins. **Settings → Music style** plays just one style (or a mix of all four), and **Now playing** shows the track and skips to the next.
 - **Wildlife and sounds.** Rabbits nibble in the meadows (white in winter), squirrels dash between the trees, songbirds peck along the paths, ducks paddle on the lakes and deer graze at the edge of the woods at dawn and dusk. Get too close and they hop, fly or bound away. Your footsteps sound different on grass, paths, floors, stone, sand, soil, snow and wet ground. Birdsong changes with the place, the season and the hour, with a dawn chorus in spring, crows in fall and winter, owls in the woods at night and frogs by the water on warm evenings. You'll hear water lapping by the lakes, leaves rustling in the woods, rain drumming on the roof when you're indoors, and thunder far away on stormy days.
 - **Achievements.** Each world has its own 36 achievements to earn: planting your first seed, felling 25 trees, catching every kind of fish, visiting every village and kind of land, making friends, buying land, staying up past midnight and more. A gold banner slides in under the clock when you reach one. **Achievements** in the pause menu shows them all, eight to a page (A/D or the arrows to turn pages), with how far along you are and the day you earned each. A fresh world starts from nothing; achievements are never shared between worlds.
 
@@ -138,7 +144,8 @@ src/Highmeadow.Core/   The rules: world, crops, items, clock, a day ending overn
 src/Highmeadow/        The game window.
   Engine/              Drawing helpers, the pixel font, input, and the GLSL effect builder.
   Art/                 Every sprite, painted pixel by pixel in code.
-  Audio/               The synthesizer, the sound effects and the music composer.
+  Audio/               The synthesizer, the sound effects and the ambient loops.
+    Music/             The instruments, harmony, the composer and the track library.
   Play/                The meadow on screen: sky and mountains, world, weather, particles, HUD, menus.
   Scenes/              The title screen, the world and farmer creator, and the farm.
 tests/                 Tests for the rules.
@@ -154,7 +161,7 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers|waystones|rename|teleport|arrive|bagmove|bagclose|hop
+#   --menu shop|merchant|pause|settings|song|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers|waystones|rename|teleport|arrive|bagmove|bagclose|hop
 #   --menu achievements (or achievements2-5 for a later page)
 #   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
 #   --flat   draws without the light and colour shaders, to compare
@@ -175,6 +182,12 @@ dotnet run --project src/Highmeadow -- --scene play --perf 600
 # Write every sprite to labelled sheet pages:
 dotnet run --project src/Highmeadow -- --sheet sprites.png
 #   --only rabbit,deer   shows just those sprites, drawn big
+
+# The music, without opening the game:
+dotnet run --project src/Highmeadow -- --music-list              # every track
+dotnet run --project src/Highmeadow -- --music-check [filter]    # compose them all; loudness, clipping, melody on the chords
+dotnet run --project src/Highmeadow -- --music-wav music/ [filter]  # write tracks as .wav files (filter: number, name or style)
+dotnet run --project src/Highmeadow -- --music-score 0 [part]    # print a part's notes bar by bar
 
 # Paint the app icon:
 dotnet run --project src/Highmeadow -- --icon icon.png

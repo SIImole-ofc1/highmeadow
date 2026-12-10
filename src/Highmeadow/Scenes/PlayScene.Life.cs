@@ -1,5 +1,6 @@
 using Highmeadow.Art;
 using Highmeadow.Audio;
+using Highmeadow.Audio.Music;
 using Highmeadow.Core;
 using Highmeadow.Engine;
 using Highmeadow.Play;
@@ -559,7 +560,7 @@ public sealed partial class PlayScene
         var season = _s.Clock.Season;
         bool inside = _s.World.IsInterior;
         bool asleep = _mode is Mode.Summary || _mode == Mode.FadeOut && _fade > 0.9f;
-        var mood = asleep ? MusicMood.None : hour >= 6 && hour < 19.5f ? MusicMood.Day : MusicMood.Night;
+        var music = asleep ? null : new MusicContext(false, hour, season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, inside);
         float duck = _mode switch
         {
             Mode.FadeOut => 1 - _fade,
@@ -571,8 +572,15 @@ public sealed partial class PlayScene
         bool wind = !asleep && !inside && (_s.Weather == Weather.Snow || season == Season.Winter);
         bool crickets = !asleep && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);
         AskLoops(hour, asleep);
-        _g.Audio.Update(dt, mood, rain, wind, crickets, duck);
+        _g.Audio.Update(dt, music, rain, wind, crickets, duck);
+        if (_g.Audio.TracksStarted != _tracksSeen)
+        {
+            _tracksSeen = _g.Audio.TracksStarted;
+            if (_g.Audio.NowPlaying is { } song) _hud.SongStarted(song.Name);
+        }
     }
+
+    int _tracksSeen;
 
     float NearPlayer(Vector2 at, float volume)
     {

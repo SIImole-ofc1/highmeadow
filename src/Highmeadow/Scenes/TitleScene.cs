@@ -1,4 +1,5 @@
 using Highmeadow.Audio;
+using Highmeadow.Audio.Music;
 using Highmeadow.Core;
 using Highmeadow.Engine;
 using Highmeadow.Play;
@@ -181,7 +182,7 @@ public sealed class TitleScene : IScene
                 _g.SwitchTo(new NewWorldScene(_g, _bg));
                 break;
             case "Settings":
-                _settings.Open(_g.Updater.Stage == UpdateStage.Available ? 6 : 0);
+                _settings.Open(_g.Updater.Stage == UpdateStage.Available ? 8 : 0);
                 _inSettings = true;
                 break;
             case "Quit":
@@ -379,7 +380,8 @@ public sealed class TitleBackdrop
     {
         Time += dt;
         _view.Update(dt, _s, Cam(Time), Vector2.Zero);
-        _g.Audio.Update(dt, MusicMood.Day, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, false, musicLevel);
+        _g.Audio.Update(dt, new MusicContext(true, 9, _s.Clock.Season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, false),
+            _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, false, musicLevel);
     }
 
     public void Draw(SpriteBatch sb) => _view.Draw(sb, _s, Cam(Time), Time, Array.Empty<IActor>(), null, brunoHere: false);

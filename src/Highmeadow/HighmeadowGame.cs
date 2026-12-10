@@ -112,8 +112,8 @@ public sealed class HighmeadowGame : Game
         bool loadingScreen = !_dev.IsShot && !_dev.Bot && _dev.Perf == 0 && _dev.MapPath == null && _dev.IconPath == null
             && _dev.SheetPath == null && _dev.Scene == "title";
         if (!loadingScreen) Sprites.Build(GraphicsDevice);
-        Audio.Init(_dev.Silent);
         ApplyAudioSettings();
+        Audio.Init(_dev.Silent);
         if (Settings.Fullscreen && !_fixedView) SetFullscreen(true);
         UpdateView(force: true);
 
@@ -167,6 +167,7 @@ public sealed class HighmeadowGame : Game
     {
         Audio.MusicVolume = Settings.MusicVolume;
         Audio.SfxVolume = Settings.SoundVolume;
+        Audio.Style = (Audio.Music.StylePick)Settings.MusicStyle;
     }
 
     public void SaveSettings()

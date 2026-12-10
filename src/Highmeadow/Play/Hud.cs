@@ -33,6 +33,13 @@ public sealed class Hud
     const float FlyTime = 0.5f, BumpTime = 0.3f;
     string? _notice;
     float _noticeTime;
+    string? _song;
+    float _songTime;
+
+    /// <summary>Set while an achievement banner is showing in the same place: the track's name waits below it.</summary>
+    public bool SongMovesDown { get; set; }
+    float _songDrop;
+    const float SongShown = 5f;
     float _nameTime;
     int _lastSelected = -1;
     float _goldShown;
@@ -97,6 +104,30 @@ public sealed class Hud
     public static Rectangle Hotbar => new(ViewW / 2 - (Inventory.HotbarSize * 20 + 8) / 2, ViewH - 29, Inventory.HotbarSize * 20 + 8, 28);
     static PixelFont Font => Gfx.Font;
 
+    /// <summary>Shows the name of a track that has just begun, under the clock, for a few seconds.</summary>
+    public void SongStarted(string name)
+    {
+        _song = name;
+        _songTime = SongShown;
+    }
+
+    void DrawSong(SpriteBatch sb)
+    {
+        if (_songTime <= 0 || _song == null) return;
+        string text = "♪ " + _song;
+        int w = Font.Measure(text) + 12;
+        float shown = SongShown - _songTime;
+        // Slides in from the right edge, rests, then slides back out.
+        float slide = Math.Min(Ease(Math.Min(1, shown * 2.5f)), Ease(Math.Min(1, _songTime * 2.5f)));
+        int x = ViewW - 4 - (int)MathF.Round(w * slide);
+        var r = new Rectangle(x, 66 + (int)MathF.Round(_songDrop * 34), w, 17);
+        sb.Panel(r);
+        Font.Draw(sb, "♪", new Vector2(r.X + 6, r.Y + 5), Hex(0xA8723F));
+        Font.Draw(sb, _song, new Vector2(r.X + 6 + Font.Measure("♪ "), r.Y + 5), Gfx.TextDark);
+
+        static float Ease(float t) => 1 - (1 - t) * (1 - t) * (1 - t);
+    }
+
     public void Notice(string text, float seconds = 3.2f)
     {
         _notice = text;
@@ -155,6 +186,8 @@ public sealed class Hud
         }
         _toasts.RemoveAll(t => t.Time <= 0);
         _noticeTime -= dt;
+        _songTime -= dt;
+        _songDrop += ((SongMovesDown ? 1 : 0) - _songDrop) * Math.Min(1, dt * 10);
         _nameTime -= dt;
         if (s.Inventory.Selected != _lastSelected)
         {
@@ -248,6 +281,7 @@ public sealed class Hud
     public void Draw(SpriteBatch sb, GameState s, float time)
     {
         DrawClock(sb, s);
+        DrawSong(sb);
         DrawEnergy(sb, s);
         DrawHotbar(sb, s);
         DrawTorchSlot(sb, s, time);

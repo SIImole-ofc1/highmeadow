@@ -9,10 +9,12 @@ namespace Highmeadow.Play;
 /// <summary>Volume, fullscreen, zoom, lighting, night creatures, and checking for a new version of the game.</summary>
 public sealed class SettingsMenu
 {
-    enum Row { Music, Sound, Fullscreen, Zoom, Lighting, Creatures, Update, Back }
+    enum Row { Music, Style, Track, Sound, Fullscreen, Zoom, Lighting, Creatures, Update, Back }
 
     static Rectangle Box => Ui.Center(280, 262);
-    const int RowCount = 8;
+    const int RowCount = 10;
+
+    static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi" };
 
     readonly HighmeadowGame _g;
     readonly bool _inGame;
@@ -73,6 +75,23 @@ public sealed class SettingsMenu
                     _g.ApplyAudioSettings();
                     _g.SaveSettings();
                     Sfx("select");
+                }
+                break;
+            case Row.Style:
+                if (click || input.Confirm) step = 1;
+                if (step != 0)
+                {
+                    _g.Settings.MusicStyle = (_g.Settings.MusicStyle + step + StyleNames.Length) % StyleNames.Length;
+                    _g.ApplyAudioSettings();
+                    _g.SaveSettings();
+                    Sfx("select");
+                }
+                break;
+            case Row.Track:
+                if (click || input.Confirm || input.InteractPressed || step > 0)
+                {
+                    _g.Audio.Skip();
+                    Sfx("menu");
                 }
                 break;
             case Row.Fullscreen:
@@ -188,6 +207,19 @@ public sealed class SettingsMenu
                     f.Draw(sb, "Music", label, text);
                     DrawBar(sb, i, _g.Settings.MusicLevel);
                     break;
+                case Row.Style:
+                    f.Draw(sb, "Music style", label, text);
+                    f.Draw(sb, "◄ " + StyleNames[_g.Settings.MusicStyle] + " ►", value, text);
+                    break;
+                case Row.Track:
+                {
+                    f.Draw(sb, "Now playing", label, text);
+                    var now = _g.Audio.NowPlaying;
+                    string full = now == null ? "(quiet for a moment)" : "♪ " + now.Name, name = full, skip = sel ? "  ►►" : "";
+                    for (int cut = full.Length; cut > 4 && f.Measure(name + skip) > Box.Right - 10 - value.X; cut--) name = full[..cut] + "..";
+                    f.Draw(sb, name + skip, value, now == null ? Ui.Muted : text);
+                    break;
+                }
                 case Row.Sound:
                     f.Draw(sb, "Sound effects", label, text);
                     DrawBar(sb, i, _g.Settings.SoundLevel);

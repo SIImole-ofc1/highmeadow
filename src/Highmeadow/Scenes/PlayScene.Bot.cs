@@ -25,6 +25,7 @@ public sealed partial class PlayScene
         if (!_bot.MoveNext())
         {
             _bot = null;
+            if (_g.Audio.TracksStarted > 0) Console.WriteLine($"bot: music played {_g.Audio.TracksStarted} track(s), now \"{_g.Audio.NowPlaying?.Name}\"");
             Console.WriteLine($"bot: done. {_s.Clock.Season} {_s.Clock.Day}, gold {_s.Gold}, radish {_s.Inventory.Count("radish")}, " +
                               $"wood {_s.Inventory.Count("wood")}, goat hearts {_s.GoatHearts}, fish {_s.FishCaught}, " +
                               $"slimes {_s.SlimesDefeated}, problems {_botFailures}");
