@@ -75,6 +75,7 @@ public sealed partial class PlayScene : IScene
         _hud.ShowTips = s.Clock.TotalDays == 1;
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
+        DayCycle.ApplySeasonDecor(s);
         SyncAnimals(force: true);
         SyncVillagers();
         SnapCamera();
@@ -160,6 +161,22 @@ public sealed partial class PlayScene : IScene
         }
         if (d.Demo) PlantDemo(s);
         if (d.Farm) DevFarm(s);
+        if (s.Clock.Season == Season.Winter)
+        {
+            // A snowman and a few drifts by the cabin, to see them in screenshots.
+            DayCycle.ApplySeasonDecor(s);
+            var door = s.Outdoors.Layout.CabinDoorFront;
+            int placed = 0;
+            for (int dx = -7; dx <= 7 && placed < 4; dx++)
+            {
+                int x = door.X + dx, y = door.Y + 3 + Math.Abs(dx) % 2;
+                if (Math.Abs(dx) < 2 || !s.Outdoors.IsClear(x, y) || s.Outdoors.GroundAt(x, y) != Ground.Grass) continue;
+                s.Outdoors.ObjectAt(x, y) = placed == 0 ? WorldObject.Placed("snowman") : WorldObject.Of(ObjType.SnowPile, placed % 2);
+                if (placed == 0) s.Outdoors.ObjectAt(x, y).Variant = 1;
+                placed++;
+                dx += 2;
+            }
+        }
         if (d.Merchant) s.Merchant = new MerchantVisit { Name = "Mira the Tailor", LookSeed = 5, Stock = { "wizard_hat", "cloak_shadow", "robe_night", "crystal", "lamp_post", "painting" } };
         if (d.HoldItem is { } item && ItemDb.Exists(item))
         {
@@ -313,7 +330,7 @@ public sealed partial class PlayScene : IScene
         Prof.Start();
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         UpdateBot(dt);
-        float hour = _s.Clock.SmoothHour;
+        float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
         bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary);
 
         if (worldRuns)
@@ -322,11 +339,11 @@ public sealed partial class PlayScene : IScene
             Prof.Mark("view");
             UpdateLife(dt, hour);
             Prof.Mark("life");
-            UpdateAmbientFx(dt, hour);
+            UpdateAmbientFx(dt, sky);
             Prof.Mark("ambient");
         }
         _hud.Update(dt, _s);
-        UpdateAudio(dt, hour);
+        UpdateAudio(dt, sky);
         Prof.Mark("hud+audio");
         _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
 

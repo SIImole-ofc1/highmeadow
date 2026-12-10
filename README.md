@@ -88,11 +88,15 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Homes.** Walk through a door to go inside. Furniture (beds, tables, chairs, rugs, lamps, a fireplace, a wardrobe and more) can be placed indoors or out; tap it with the axe or pickaxe to pick it up again. Use the wardrobe, or **Clothes** in the backpack, to change outfits.
 - **Animals.** Chickens lay eggs, sheep grow wool and cows give milk. They go out to graze on sunny days and come home in the evening. Pet them every day.
 - **Fishing.** Face water with the rod and press C to cast. When the bobber dips, press again to strike, then hold the button to lift the green bar and keep the fish inside it until the catch meter fills.
-- **Day and night.** A day lasts 10 minutes, from 6 am to 8 pm, and the night 5 more minutes, until 2 am. Nights are foggy, with fires burning on the hills. Carry a torch or place lamps to see.
+- **Day and night.** A whole day lasts 15 minutes, from 6 am until 2 am, but the light changes with the season: summer days last 11 minutes and night falls at 9 pm; spring is 10 and 5; fall 9 and 6; and in winter it stays dark until half past 7 and night falls at half past 5, so the nights are longer than the days. Nights are foggy, with fires burning on the hills. Lamps and windows glow warmly, wavering a little and blinking now and then. Carry a torch or place lamps to see.
 - **Slimes** come out at night (you can turn them off in Settings). They stay away from light. Jump over them, or fight them with a sword: they drop shadow essence, which goes into the crystal sword.
 - **Energy.** Tools and slime bites use energy. Eat hot cocoa, trail mix, cooked food, goat milk or most forage to get some back, and sleep to refill it.
 - **Days.** Go to bed to end the day. If you're still out at 2 am you pass out, wake up at home and lose a little gold.
-- **Seasons.** Each season is 28 days. Crops that don't grow in the new season wither. Rain waters your crops for you, and in winter only frost kale will grow.
+- **Seasons.** Each season is 28 days. Crops that don't grow in the new season wither, and rain waters your crops for you.
+  - **Spring** starts with old snow melting away over the first days. The trees are bare with buds, then covered in blossom for a week, then in leaf.
+  - **Summer** has long days and shafts of sunlight that drift past as you walk.
+  - **Fall** turns the valley orange, with falling leaves and more rain. Late in the season the trees go bare and leaves pile up on the grass.
+  - **Winter** covers everything in snow. Only frost kale grows in the cold: any other crop needs a campfire (3 tiles) or a brazier (4 tiles) nearby to keep it warm, and Bruno sells spring seeds for those warm beds. Scoop snowballs from the drifts around the homestead and make a snowman (3 snowballs, 2 wood and a stone for the eyes); say hello to him for a little cheer. A Christmas tree appears next to the cabin with twinkling lights, and from the 25th there's a present under it. Everything melts in spring.
 - **Pebble the goat** wanders the lower meadow. Pet her once a day. When she trusts you, she gives you milk.
 - **Music.** The soundtrack is composed by the game as you play: dark fantasy pieces for day and night, with ten quiet seconds between tracks.
 

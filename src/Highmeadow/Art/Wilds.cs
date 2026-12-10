@@ -1,3 +1,4 @@
+using Highmeadow.Core;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -9,6 +10,7 @@ namespace Highmeadow.Art;
 public static partial class Sprites
 {
     public static Sprite[][] Oak = null!;          // [season][variant] 40x52
+    public static Sprite[][] OakLook = null!;      // [TreeLook][variant]: buds, blossom, bare (index 0 unused)
     public static Sprite[][] Fern = null!;         // [season][variant] 16x16
     public static Sprite[][][] TallGrass = null!;  // [season][variant][sway frame] 16x20
     public static Sprite[][] BerryBush = null!;    // [season][0 bare, 1 with berries] 16x16
@@ -37,6 +39,12 @@ public static partial class Sprites
         for (int s = 0; s < 4; s++)
         {
             Oak[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeOak(s, v), $"oak{s}{v}")).ToArray();
+            if (s == 0)
+            {
+                OakLook = new Sprite[4][];
+                for (int l = 1; l < 4; l++)
+                    OakLook[l] = Enumerable.Range(0, 3).Select(v => Bake(MakeOak(l == 3 ? 2 : 0, v, (TreeLook)l), $"oaklook{l}{v}")).ToArray();
+            }
             Fern[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeFern(s, v), $"fern{s}{v}")).ToArray();
             TallGrass[s] = Enumerable.Range(0, 3)
                 .Select(v => Enumerable.Range(0, 2).Select(f => Bake(MakeTallGrass(s, v, f), $"tallgrass{s}{v}{f}")).ToArray()).ToArray();
@@ -121,7 +129,7 @@ public static partial class Sprites
 
     // ───────────────────────── Trees ─────────────────────────
 
-    static Canvas MakeOak(int s, int v)
+    static Canvas MakeOak(int s, int v, TreeLook look = TreeLook.Normal)
     {
         var p = Pal[s];
         var c = new Canvas(40, 52);
@@ -141,15 +149,21 @@ public static partial class Sprites
         c.Line(19, 30, 12, 22, bark, 2);
         c.Line(20, 30, 28, 21, bark, 2);
 
-        if (p.Snow)
+        if (p.Snow || look is TreeLook.Buds or TreeLook.Bare)
         {
             c.Line(12, 22, 8, 14, bark);
             c.Line(28, 21, 32, 13, bark);
             c.Line(19, 26, 19, 12, bark, 2);
             c.Line(19, 16, 24, 9, bark);
             c.Line(10, 18, 6, 16, barkLight);
+            c.Line(8, 14, 5, 10, bark);
+            c.Line(32, 13, 35, 9, bark);
+            c.Line(24, 9, 27, 5, bark);
+            c.Line(19, 12, 16, 5, bark);
             c.Outline(Outline);
-            SnowCap(c, 0, 0.5f, 3010 + v);
+            if (look == TreeLook.Buds) Sprinkle(c, 0, 28, 0.24f, 3040 + v, onOutline: true, Hex(0x9BD06A), Hex(0xC8E68A));
+            else if (look == TreeLook.Bare) Sprinkle(c, 0, 28, 0.14f, 3050 + v, onOutline: true, Hex(0xD9822E), Hex(0xB0582A), Hex(0xF0B04A));
+            else SnowCap(c, 0, 0.5f, 3010 + v);
             return c;
         }
 
@@ -170,6 +184,7 @@ public static partial class Sprites
             for (int i = 0; i < 10; i++)
                 c.Set(6 + (int)(H(i, v, 3030) * 28), 6 + (int)(H(i, v, 3031) * 22), Hex(0xF0B04A));
         c.Outline(Outline);
+        if (look == TreeLook.Blossom) Sprinkle(c, 0, 32, 0.16f, 3060 + v, onOutline: false, Hex(0xF4A6C0), Hex(0xFBD3E0), Hex(0xFFF3F6));
         return c;
     }
 

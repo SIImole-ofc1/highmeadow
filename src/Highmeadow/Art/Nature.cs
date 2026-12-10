@@ -1,3 +1,4 @@
+using Highmeadow.Core;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -9,6 +10,11 @@ public static partial class Sprites
 {
     public static Sprite[][] Pine = null!;    // [season][variant] 32x48
     public static Sprite[][] Birch = null!;   // [season][variant] 32x48
+    public static Sprite[][] BirchLook = null!; // [TreeLook][variant]: buds, blossom, bare (index 0 unused)
+    public static Sprite[] SnowPatch = null!;   // melting snow on grass, [variant] 16x16
+    public static Sprite[] LeafLitter = null!;  // fallen leaves on grass, [variant] 16x16
+    public static Sprite[] SnowPile = null!;    // a winter drift to scoop snowballs from, [variant] 16x16
+    public static Sprite[] SnowFringe = null!;  // a snowfield's ragged edge reaching into the next tile: [up, down, left, right]
     public static Sprite[] Stump = null!;     // [pine, birch] 16x16
     public static Sprite[][] Rock = null!;    // [season][variant] 16x16
     public static Sprite[] Boulder = null!;   // [season] 24x22
@@ -48,6 +54,13 @@ public static partial class Sprites
             Bush[s] = Enumerable.Range(0, 2).Select(v => Bake(MakeBush(s, v), $"bush{s}{v}")).ToArray();
             Bench[s] = Bake(MakeBench(s), $"bench{s}");
         }
+        BirchLook = new Sprite[4][];
+        for (int l = 1; l < 4; l++)
+            BirchLook[l] = Enumerable.Range(0, 3).Select(v => Bake(MakeBirch(l == 3 ? 2 : 0, v, (TreeLook)l), $"birchlook{l}{v}")).ToArray();
+        SnowPatch = Enumerable.Range(0, 6).Select(v => Bake(MakeSnowPatch(v), $"snowpatch{v}")).ToArray();
+        LeafLitter = Enumerable.Range(0, 4).Select(v => Bake(MakeLeafLitter(v), $"litter{v}")).ToArray();
+        SnowFringe = Enumerable.Range(0, 4).Select(d => Bake(MakeSnowFringe(d), $"snowfringe{d}")).ToArray();
+        SnowPile = Enumerable.Range(0, 2).Select(v => Bake(MakeSnowPile(v), $"snowpile{v}")).ToArray();
         Stump = new[] { Bake(MakeStump(false), "stump0"), Bake(MakeStump(true), "stump1") };
         Twig = new[] { Bake(MakeTwig(0), "twig0"), Bake(MakeTwig(1), "twig1") };
         Lilypad = Enumerable.Range(0, 3).Select(v => Bake(MakeLilypad(v), $"lily{v}")).ToArray();
@@ -132,13 +145,13 @@ public static partial class Sprites
         return c;
     }
 
-    static Canvas MakeBirch(int s, int v)
+    static Canvas MakeBirch(int s, int v, TreeLook look = TreeLook.Normal)
     {
         var p = Pal[s];
         var c = new Canvas(32, 48);
         Color bark = Hex(0xE8E4DA), barkLight = Hex(0xF6F3EC), barkShade = Hex(0xBDB6A8), mark = Hex(0x3A3530);
 
-        bool bare = p.Snow;
+        bool bare = p.Snow || look is TreeLook.Buds or TreeLook.Bare;
         int trunkTop = bare ? 6 : 20;
         for (int y = trunkTop; y <= 46; y++)
         {
@@ -172,7 +185,9 @@ public static partial class Sprites
             c.Line(10, 7, 9, 4, twig);
             c.Line(22, 6, 24, 3, twig);
             c.Outline(Hex(0x3A302A));
-            SnowCap(c, 0, 0.3f, 1110 + v);
+            if (look == TreeLook.Buds) Sprinkle(c, 0, 30, 0.2f, 1150 + v, onOutline: true, Hex(0x9BD06A), Hex(0xC8E68A));
+            else if (look == TreeLook.Bare) Sprinkle(c, 0, 30, 0.1f, 1160 + v, onOutline: true, Hex(0xD9822E), Hex(0xB0582A), Hex(0xF0B04A));
+            else SnowCap(c, 0, 0.3f, 1110 + v);
             return c;
         }
 
@@ -203,6 +218,113 @@ public static partial class Sprites
             c.Set(25, 30, p.Leaf);
         }
         c.Outline(s == 2 ? Hex(0x5A2A14) : Hex(0x1E3A1A));
+        // Catkins and little white flowers all over the fresh leaves.
+        if (look == TreeLook.Blossom) Sprinkle(c, 0, 28, 0.13f, 1170 + v, onOutline: false, Hex(0xFFF8EC), Hex(0xF3E7A0), Hex(0xF7D8E0));
+        return c;
+    }
+
+    /// <summary>
+    /// Dots colour over a sprite: on the painted pixels (blossom on leaves), or on the outline
+    /// (buds and the last leaves on bare twigs).
+    /// </summary>
+    static void Sprinkle(Canvas c, int minY, int maxY, float chance, int seed, bool onOutline, params Color[] colors)
+    {
+        var outline = c.W > 0 ? c.Get(0, 0) : Color.Transparent;
+        for (int y = minY; y < Math.Min(maxY, c.H); y++)
+            for (int x = 0; x < c.W; x++)
+            {
+                if (!c.Has(x, y)) continue;
+                bool edge = !c.Has(x, y - 1) || !c.Has(x - 1, y) || !c.Has(x + 1, y);
+                if (onOutline != edge) continue;
+                float n = H(x, y, seed);
+                if (n < chance) c.Set(x, y, colors[(int)(H(x, y, seed + 1) * colors.Length) % colors.Length]);
+            }
+    }
+
+    /// <summary>
+    /// Old snow lying on the grass, melting at the edges. Variants 0-1 are small patches, 2-5 big
+    /// ones that cover most of the tile but leave ragged edges, so no square corners show.
+    /// </summary>
+    static Canvas MakeSnowPatch(int v)
+    {
+        var c = new Canvas(16, 16);
+        bool big = v >= 2;
+        int n = big ? 1 : 2 + v % 2;
+        for (int i = 0; i < n; i++)
+        {
+            float cx = big ? 7.5f + (H(i, v, 1185) - 0.5f) * 2 : 3 + H(i, v, 1180) * 10;
+            float cy = big ? 7.5f + (H(i, v, 1186) - 0.5f) * 2 : 4 + H(i, v, 1181) * 9;
+            float rx = big ? 8.6f : 3 + H(i, v, 1182) * 3, ry = big ? 8.4f : 2 + H(i, v, 1183) * 2;
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++)
+                {
+                    float dx = (x - cx) / rx, dy = (y - cy) / ry, d = dx * dx + dy * dy;
+                    float ragged = (H(x, y, 1184 + v) - 0.5f) * (big ? 0.5f : 0.6f) + (big ? MathF.Sin(x * 1.7f + y * 0.9f + v) * 0.12f : 0);
+                    if (d > 1 + ragged) continue;
+                    c.Set(x, y, d > 0.78f ? SnowShade : y < cy - ry * 0.3f ? Snow : Hex(0xE6EEF6));
+                }
+        }
+        // Grass poking through.
+        if (big)
+            for (int k = 0; k < 3; k++)
+            {
+                int x = 3 + (int)(H(k, v, 1187) * 10), y = 4 + (int)(H(k, v, 1188) * 9);
+                c.Set(x, y, Hex(0x7DBD55));
+                c.Set(x, y - 1, Hex(0xA3D46E));
+            }
+        return c;
+    }
+
+    /// <summary>
+    /// The edge of a snowfield spilling a few ragged pixels into the grass next to it, so melting
+    /// snow has soft, uneven borders instead of tile corners. d: the side the snow is on.
+    /// </summary>
+    static Canvas MakeSnowFringe(int d)
+    {
+        var c = new Canvas(16, 16);
+        for (int i = 0; i < 16; i++)
+        {
+            int depth = 1 + (int)(MathF.Sin(i * 0.9f + d) * 1.5f + 1.5f + H(i, d, 1195) * 2.2f);
+            for (int k = 0; k < depth; k++)
+            {
+                var col = k == depth - 1 ? SnowShade : Snow;
+                switch (d)
+                {
+                    case 0: c.Set(i, k, col); break;
+                    case 1: c.Set(i, 15 - k, col); break;
+                    case 2: c.Set(k, i, col); break;
+                    default: c.Set(15 - k, i, col); break;
+                }
+            }
+        }
+        return c;
+    }
+
+    /// <summary>A soft heap of drifted snow with a blue shadow.</summary>
+    static Canvas MakeSnowPile(int v)
+    {
+        var c = new Canvas(16, 16);
+        c.Ball(8, 11.5f, 6.5f, 3.6f, Snow, Hex(0xE6EEF6), SnowShade, 0.3f, -0.5f);
+        c.Ball(v == 0 ? 6 : 10, 9.5f, 3.6f, 2.8f, Snow, Hex(0xEEF3F9), SnowShade, 0.3f, -0.5f);
+        c.Set(v == 0 ? 5 : 9, 8, Hex(0xFFFFFF));
+        c.Outline(Hex(0x8FA4BE));
+        return c;
+    }
+
+    /// <summary>A few fallen leaves: orange, red and brown.</summary>
+    static Canvas MakeLeafLitter(int v)
+    {
+        var c = new Canvas(16, 16);
+        Color[] cols = { Hex(0xD9822E), Hex(0xB0582A), Hex(0xF0B04A), Hex(0x8A4A26) };
+        int n = 4 + v;
+        for (int i = 0; i < n; i++)
+        {
+            int x = 1 + (int)(H(i, v, 1190) * 13), y = 1 + (int)(H(i, v, 1191) * 13);
+            var col = cols[(int)(H(i, v, 1192) * cols.Length) % cols.Length];
+            c.Set(x, y, col);
+            c.Set(x + 1, y, col);
+            if (H(i, v, 1193) < 0.5f) c.Set(x, y + 1, Hex(0x6B3A1E));
+        }
         return c;
     }
 

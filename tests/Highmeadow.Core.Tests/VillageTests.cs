@@ -117,3 +117,71 @@ public class VillageTests
         Assert.False(s.SellTo(new Villager { Role = VillagerRole.Elder }, "wood", 1, ev));
     }
 }
+
+public class WinterTests
+{
+    [Fact]
+    public void In_winter_only_crops_near_a_fire_grow_except_frost_kale()
+    {
+        var s = GameState.NewGame(31);
+        var w = s.Outdoors;
+        s.Clock.Season = Season.Winter;
+        var p = w.Layout.PreTilled;
+        int y = p.Y;
+        var ev = new List<GameEvent>();
+
+        // Radish in the cold: refused.
+        s.Inventory.Add("radish_seeds", 5);
+        s.Inventory.Selected = Array.FindIndex(s.Inventory.Slots, st => st?.Id == "radish_seeds");
+        s.UseSelected(p.X, y, ev);
+        Assert.Null(w.CropAt(p.X, y));
+        Assert.Contains(ev, e => e.Kind == Fx.Fail && e.Text!.Contains("brazier"));
+
+        // A brazier warms the bed: now it can be planted and it grows.
+        w.ObjectAt(p.X + 1, y - 2) = WorldObject.Placed("brazier");
+        Assert.True(w.IsHeated(p.X, y));
+        Assert.False(w.IsHeated(p.X + 6, y + 3));
+        ev.Clear();
+        s.UseSelected(p.X, y, ev);
+        Assert.NotNull(w.CropAt(p.X, y));
+
+        // Frost kale grows anywhere.
+        s.Inventory.Add("frost_kale_seeds", 1);
+        s.Inventory.Selected = Array.FindIndex(s.Inventory.Slots, st => st?.Id == "frost_kale_seeds");
+        int fx = p.X + 4;
+        while (w.IsHeated(fx, y + 2)) fx++;
+        if (w.GroundAt(fx, y + 2) != Ground.Tilled) w.SetGround(fx, y + 2, Ground.Tilled);
+        s.UseSelected(fx, y + 2, ev);
+        Assert.NotNull(w.CropAt(fx, y + 2));
+
+        int before = w.CropAt(p.X, y)!.Stage + w.CropAt(p.X, y)!.DaysInStage;
+        w.Watered[w.Idx(p.X, y)] = true;
+        DayCycle.EndDay(s, false);
+        Assert.True(w.CropAt(p.X, y)!.Stage + w.CropAt(p.X, y)!.DaysInStage > before);
+    }
+
+    [Fact]
+    public void Winter_brings_a_tree_and_snow_and_spring_melts_them()
+    {
+        var s = GameState.NewGame(8);
+        var w = s.Outdoors;
+        s.Clock.Season = Season.Fall;
+        s.Clock.Day = GameClock.DaysPerSeason;
+        DayCycle.EndDay(s, false); // into winter
+        Assert.Equal(Season.Winter, s.Clock.Season);
+        Assert.Contains(w.Objects, o => o.Type == ObjType.Placed && o.Item == "winter_tree");
+        for (int i = 0; i < 4; i++) DayCycle.EndDay(s, false);
+        Assert.Contains(w.Objects, o => o.Type == ObjType.SnowPile);
+
+        // Snowballs make a snowman.
+        var pile = Array.FindIndex(w.Objects, o => o.Type == ObjType.SnowPile);
+        var ev = new List<GameEvent>();
+        s.Interact(pile % w.Width, pile / w.Width, ev);
+        Assert.Equal(2, s.Inventory.Count("snowball"));
+
+        s.Clock.Day = GameClock.DaysPerSeason;
+        DayCycle.EndDay(s, false); // into spring
+        Assert.DoesNotContain(w.Objects, o => o.Type == ObjType.SnowPile || o.Item is "winter_tree" or "snowman");
+        Assert.Equal(0, s.Inventory.Count("snowball"));
+    }
+}

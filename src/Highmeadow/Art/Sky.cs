@@ -32,17 +32,35 @@ public static partial class Sprites
         return t;
     }
 
+    /// <summary>
+    /// The near meadow: low rolling grass with round trees and bushes, between the forest on the
+    /// horizon and the farm. It tiles sideways, so it can be any width.
+    /// </summary>
+    public const int MeadowW = 640, MeadowH = 44;
+    static readonly Sprite?[] MeadowCache = new Sprite?[4];
+
+    public static Sprite Meadow(int season) => MeadowCache[season] ??= MakeMeadow(season).ToTexture(_gd);
+
+    /// <summary>How high the near meadow rises above its bottom edge; repeats every MeadowW pixels.</summary>
+    public static float MeadowRidge(float x)
+    {
+        float t = x / MeadowW * MathF.PI * 2;
+        return 15 + MathF.Sin(t) * 4 + MathF.Sin(t * 3 + 1.3f) * 3.5f + MathF.Sin(t * 7 + 0.4f) * 1.5f;
+    }
+
     public static Sprite[] Clouds = null!;
     public static Sprite Sun = null!, Moon = null!;
     public static Sprite Bird = null!; // 2 frames of 5x3
     public static Sprite Dragon = null!; // 4 frames of 64x32, facing right
     public static Sprite Fog = null!;    // tiles sideways
+    public static Sprite SunBeam = null!; // a soft slanted shaft of light, 40x200
 
     public const int DragonW = 64, DragonH = 32;
 
     static void BuildSky()
     {
         foreach (var seasonLayers in MountainCache) Array.Clear(seasonLayers);
+        Array.Clear(MeadowCache);
 
         Clouds = new[] { Bake(MakeCloud(56, 20, 1), "cloud0"), Bake(MakeCloud(72, 24, 2), "cloud1"), Bake(MakeCloud(40, 16, 3), "cloud2") };
 
@@ -69,6 +87,7 @@ public static partial class Sprites
         for (int f = 0; f < 4; f++) dragon.Blit(MakeDragon(f), f * DragonW, 0);
         Dragon = Bake(dragon, "dragon");
         Fog = Bake(MakeFog(), "fog");
+        SunBeam = Bake(MakeSunBeam(), "sunbeam");
     }
 
     static Canvas MakePeaks(int s, int layer)
@@ -275,6 +294,86 @@ public static partial class Sprites
                     c.Set(x - half + 1, baseY - th + k, Snow);
                 }
                 c.Set(x, baseY - th, Snow);
+            }
+        }
+        return c;
+    }
+
+    static Canvas MakeMeadow(int s)
+    {
+        var p = Pal[s];
+        int w = MeadowW, h = MeadowH;
+        var c = new Canvas(w, h);
+        var ridge = new float[w];
+        for (int x = 0; x < w; x++) ridge[x] = MeadowRidge(x);
+
+        // Rolling grass: lit where it faces the sky, a little shade on the far slopes, and fading
+        // into exactly the farm's own grass colour at the bottom.
+        for (int x = 0; x < w; x++)
+        {
+            int top = (int)MathF.Round(h - ridge[x]);
+            float slope = ridge[(x + 3) % w] - ridge[(x - 3 + w) % w];
+            for (int y = top; y < h; y++)
+            {
+                float depth = (y - top) / 6f;
+                Color col = depth < 1
+                    ? Color.Lerp(slope > 0 ? p.GrassLight : p.GrassDark, p.Grass, depth)
+                    : p.Grass;
+                float n = H(x, y, 1400 + s);
+                if (y > top + 1 && n < 0.06f) col = p.GrassDark;
+                else if (y > top + 1 && n > 0.95f) col = p.GrassLight;
+                c.Set(x, y, col.Mul(0.96f));
+            }
+            // A soft rim of grass blades on the crest.
+            if (!p.Snow && H(x, 0, 1410 + s) < 0.5f) c.Set(x, top - 1, p.GrassLight.Mul(0.96f));
+        }
+
+        // Round trees and bushes along the slopes; never on the seam where the band repeats.
+        var rng = new Random(4242 + s);
+        Color leafDark = p.LeafDark, leaf = p.Leaf, leafLight = p.LeafLight;
+        if (p.Snow) { leafDark = SnowShade; leaf = Hex(0xE6EEF6); leafLight = Snow; }
+        for (int x = 20 + rng.Next(30); x < w - 24; x += 34 + rng.Next(70))
+        {
+            int baseY = (int)(h - ridge[x]) + 4 + rng.Next(4);
+            bool tree = rng.NextDouble() < 0.55;
+            if (tree)
+            {
+                float r = 5 + (float)rng.NextDouble() * 3;
+                c.VLine(x, baseY - 5, baseY, TrunkDarkSky);
+                c.Ball(x, baseY - 5 - r * 0.8f, r, r * 0.85f, leafLight, leaf, leafDark, 0.4f, -0.25f);
+                if (rng.NextDouble() < 0.5)
+                {
+                    int x2 = x + 7 + rng.Next(4);
+                    c.VLine(x2, baseY - 3, baseY + 1, TrunkDarkSky);
+                    c.Ball(x2, baseY - 4 - r * 0.6f, r * 0.75f, r * 0.65f, leafLight, leaf, leafDark, 0.4f, -0.25f);
+                }
+            }
+            else
+            {
+                for (int k = 0; k < 3; k++)
+                    c.Ball(x + k * 4 - 4, baseY - 2 - (k == 1 ? 1 : 0), 3.2f, 2.6f, leafLight, leaf, leafDark, 0.4f, -0.25f);
+            }
+        }
+        return c;
+    }
+
+    static readonly Color TrunkDarkSky = Hex(0x4A3424);
+
+    /// <summary>A shaft of sunlight: slanting down to the right, bright at the top and fading out below.</summary>
+    static Canvas MakeSunBeam()
+    {
+        const int W = 40, H = 200;
+        var c = new Canvas(W, H);
+        for (int y = 0; y < H; y++)
+        {
+            float t = y / (float)H;
+            float center = 10 + y * 0.1f, half = 5 + y * 0.03f;
+            float fade = MathF.Pow(1 - t, 0.9f) * MathF.Min(1, y / 24f);
+            for (int x = 0; x < W; x++)
+            {
+                float d = (x - center) / half;
+                float a = MathF.Exp(-d * d * 1.1f) * fade;
+                if (a > 0.01f) c.Set(x, y, new Color(255, 255, 255, (int)(a * 255)));
             }
         }
         return c;

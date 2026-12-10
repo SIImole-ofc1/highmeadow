@@ -254,11 +254,15 @@ public sealed partial class PlayScene
     Point? SoilToSow(ItemDef seed)
     {
         var w = _s.World;
-        bool Empty(int x, int y) => w.InBounds(x, y) && w.GroundAt(x, y) == Ground.Tilled && w.IsClear(x, y) && w.CropAt(x, y) == null;
-        if (Empty(_target.X, _target.Y)) return _target;
-        if (!In.UseHeld && !In.LeftDown) return null;
         var crop = seed.CropId != null ? CropDb.Get(seed.CropId) : null;
-        if (crop != null && !crop.GrowsIn(_s.Clock.Season)) return null;
+        // Out of season, seeds only go where it's warm: next to a fire in winter.
+        bool cold = crop != null && !crop.GrowsIn(_s.Clock.Season);
+        bool Empty(int x, int y) => w.InBounds(x, y) && w.GroundAt(x, y) == Ground.Tilled && w.IsClear(x, y) && w.CropAt(x, y) == null
+            && (!cold || w.IsHeated(x, y));
+        if (Empty(_target.X, _target.Y) || (cold && w.InBounds(_target.X, _target.Y) && w.GroundAt(_target.X, _target.Y) == Ground.Tilled
+            && w.IsClear(_target.X, _target.Y) && w.CropAt(_target.X, _target.Y) == null)) return _target;
+        if (!In.UseHeld && !In.LeftDown) return null;
+        if (cold && _s.Clock.Season != Season.Winter) return null;
         var me = _player.Tile;
         Point? best = null;
         float bestScore = float.MaxValue;

@@ -16,6 +16,19 @@ public static class Gfx
 
     public static PixelFont Font { get; private set; } = null!;
 
+    /// <summary>Adds light using the texture's own premultiplied alpha, so soft edges stay soft.</summary>
+
+    public static readonly BlendState AddSoft = new()
+
+    {
+
+        ColorSourceBlend = Blend.One, ColorDestinationBlend = Blend.One,
+
+        AlphaSourceBlend = Blend.Zero, AlphaDestinationBlend = Blend.One,
+
+    };
+
+
     public static readonly BlendState Multiply = new()
     {
         ColorSourceBlend = Blend.DestinationColor,

@@ -50,7 +50,9 @@ public static class DayCycle
         for (int i = 0; i < w.Ground.Length; i++)
         {
             var crop = w.Crops[i];
-            if (crop != null && w.Watered[i]) crop.Grow();
+            // In winter only frost kale grows in the cold; everything else needs a fire nearby.
+            if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(i % w.Width, i / w.Width)))
+                crop.Grow();
             if (crop == null && w.Ground[i] == Ground.Tilled && !w.Watered[i] && rng.NextDouble() < 0.08)
             {
                 int x = i % w.Width, y = i / w.Width;
@@ -63,6 +65,7 @@ public static class DayCycle
 
         bool newSeason = s.Clock.NextDay();
         if (newSeason) WitherOutOfSeasonCrops(s);
+        ApplySeasonDecor(s);
 
         s.Weather = RollWeather(s.Clock.Season, rng, s.Clock.Day);
         if (s.Weather == Weather.Rain) WaterAllSoil(w);
@@ -132,9 +135,14 @@ public static class DayCycle
 
     static void WitherOutOfSeasonCrops(GameState s)
     {
-        foreach (var crop in s.Outdoors.Crops)
-            if (crop != null && !crop.Dead && !crop.Def.GrowsIn(s.Clock.Season))
-                crop.Dead = true;
+        var w = s.Outdoors;
+        for (int i = 0; i < w.Crops.Length; i++)
+        {
+            var crop = w.Crops[i];
+            if (crop == null || crop.Dead || crop.Def.GrowsIn(s.Clock.Season)) continue;
+            if (s.Clock.Season == Season.Winter && w.IsHeated(i % w.Width, i / w.Width)) continue; // kept warm
+            crop.Dead = true;
+        }
     }
 
     public static string ForageFor(Season season) => season switch
@@ -154,10 +162,64 @@ public static class DayCycle
         _ => "winter_root",
     };
 
+    /// <summary>
+    /// Winter brings a Christmas tree next to the cabin, and snow drifts to make snowballs from.
+    /// When winter ends the tree goes back in its box, and snowmen and snowballs melt away.
+    /// </summary>
+    public static void ApplySeasonDecor(GameState s)
+    {
+        var w = s.Outdoors;
+        if (s.Clock.Season == Season.Winter)
+        {
+            bool hasTree = s.Inventory.Count("winter_tree") > 0 || Array.Exists(w.Objects, o => o.Type == ObjType.Placed && o.Item == "winter_tree");
+            if (!hasTree && FindTreeSpot(w) is { } spot) w.ObjectAt(spot.X, spot.Y) = WorldObject.Placed("winter_tree");
+            return;
+        }
+        for (int i = 0; i < w.Objects.Length; i++)
+        {
+            var o = w.Objects[i];
+            if (o.Type == ObjType.SnowPile || (o.Type == ObjType.Placed && o.Item is "snowman" or "winter_tree")) w.Objects[i] = default;
+        }
+        foreach (var id in new[] { "snowball", "snowman", "winter_tree" })
+        {
+            int n = s.Inventory.Count(id);
+            if (n > 0) s.Inventory.Remove(id, n);
+        }
+    }
+
+    /// <summary>A free grass tile beside the cabin, a few steps from the door.</summary>
+    static (int X, int Y)? FindTreeSpot(World w)
+    {
+        var door = w.Layout.CabinDoorFront;
+        (int, int)[] tries = { (3, 0), (-3, 0), (4, 1), (-4, 1), (3, 2), (-3, 2), (5, 0), (-5, 0), (2, 3), (-2, 3), (6, 2), (-6, 2) };
+        foreach (var (dx, dy) in tries)
+        {
+            int x = door.X + dx, y = door.Y + dy;
+            if (!w.InBounds(x, y) || w.GroundAt(x, y) != Ground.Grass || !w.IsClear(x, y) || w.BuildingAt(x, y) != null) continue;
+            if (w.BuildingAt(x, y - 1) is { } b && b.Door == (x, y - 1)) continue;
+            return (x, y);
+        }
+        return null;
+    }
+
     static void SpawnOvernight(GameState s, Random rng)
     {
         var w = s.Outdoors;
         var season = s.Clock.Season;
+
+        // Snow drifts pile up around the homestead in winter.
+        if (season == Season.Winter)
+        {
+            int piles = w.Objects.Count(o => o.Type == ObjType.SnowPile);
+            var door = w.Layout.CabinDoorFront;
+            for (int i = 0; i < 8 && piles < 16; i++)
+            {
+                int x = door.X + rng.Next(-30, 31), y = rng.Next(w.Horizon + 1, w.Height - 2);
+                if (!w.InBounds(x, y) || w.GroundAt(x, y) != Ground.Grass || !w.IsClear(x, y) || w.IsNearBuildingOrPath(x, y, 1)) continue;
+                w.ObjectAt(x, y) = WorldObject.Of(ObjType.SnowPile, rng.Next(2));
+                piles++;
+            }
+        }
 
         // Forage appears in the wild parts of the valley.
         int forage = w.Objects.Count(o => o.Type == ObjType.Forage);

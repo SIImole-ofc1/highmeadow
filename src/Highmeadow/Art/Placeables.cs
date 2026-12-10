@@ -29,6 +29,9 @@ public static partial class Sprites
 
         Add("torch", MakeTorch(0), MakeTorch(1));
         Add("campfire", MakeCampfire(0), MakeCampfire(1));
+        Add("brazier", MakeBrazier(0), MakeBrazier(1));
+        Add("snowman", MakeSnowman(0), MakeSnowman(1), MakeSnowman(2));
+        Add("winter_tree", MakeWinterTree());
         Add("chest", MakeChest());
         Add("workbench", MakeWorkbench());
         Add("furnace", MakeFurnace(0), MakeFurnace(1));
@@ -108,6 +111,119 @@ public static partial class Sprites
         PaintFlame(c, 10, 16, 1.25f, frame);
         return c;
     }
+
+    /// <summary>An iron fire bowl on three legs, glowing coals and a flame.</summary>
+    static Canvas MakeBrazier(int frame)
+    {
+        var c = new Canvas(16, 22);
+        c.Line(4, 21, 6, 15, MetalDark);
+        c.Line(11, 21, 9, 15, MetalDark);
+        c.VLine(8, 15, 21, MetalDark);
+        c.HLine(5, 10, 18, MetalDark);
+        // The bowl, with a lit rim.
+        for (int y = 11; y <= 15; y++)
+        {
+            int half = 6 - (y - 11);
+            for (int x = 8 - half; x < 8 + half; x++) c.Set(x, y, x < 8 - half + 2 ? MetalLight : y == 15 ? MetalDark : Metal);
+        }
+        c.HLine(1, 14, 11, MetalLight);
+        // Glowing coals.
+        foreach (var (x, col) in new[] { (4, Hex(0xC0392B)), (6, Hex(0xF08A3A)), (8, Hex(0xE0533D)), (10, Hex(0xF5C842)), (11, Hex(0xC0392B)) })
+            c.Set(x, 10, col);
+        PaintFlame(c, 8, 11, 1.05f, frame);
+        return c;
+    }
+
+    /// <summary>Three balls of snow, pebble eyes, a carrot nose and stick arms. 0: red scarf, 1: top hat, 2: bucket.</summary>
+    static Canvas MakeSnowman(int look)
+    {
+        var c = new Canvas(20, 28);
+        Color lit = Snow, mid = Hex(0xE6EEF6), shade = SnowShade;
+        c.Ball(10, 22, 7, 5.5f, lit, mid, shade, 0.35f, -0.4f);
+        c.Ball(10, 14, 5.2f, 4.5f, lit, mid, shade, 0.35f, -0.4f);
+        c.Ball(10, 8, 4, 3.6f, lit, mid, shade, 0.35f, -0.4f);
+        // Stick arms.
+        c.Line(5, 14, 1, 10, Wood);
+        c.Set(1, 9, Wood);
+        c.Line(15, 14, 19, 11, Wood);
+        c.Set(19, 10, Wood);
+        // Pebble eyes and buttons, a carrot nose.
+        c.Set(8, 7, StoneDark);
+        c.Set(11, 7, StoneDark);
+        c.Set(10, 13, StoneDark);
+        c.Set(10, 16, StoneDark);
+        c.Set(10, 20, StoneDark);
+        c.HLine(10, 12, 9, Hex(0xE8822E));
+        c.Set(10, 8, Hex(0xC0602A));
+        switch (look)
+        {
+            case 0: // red scarf
+                c.HLine(6, 14, 11, Hex(0xC0392B));
+                c.HLine(7, 13, 12, Hex(0x8E2A20));
+                c.VLine(13, 12, 15, Hex(0xC0392B));
+                c.Set(13, 16, Hex(0xF2D14B));
+                break;
+            case 1: // top hat
+                c.Rect(7, 1, 7, 4, Hex(0x2E2A33));
+                c.HLine(5, 15, 5, Hex(0x2E2A33));
+                c.HLine(7, 13, 4, Hex(0x8E2A20));
+                c.HLine(7, 12, 1, Hex(0x4A4552));
+                break;
+            default: // an old bucket and a blue scarf
+                c.Rect(7, 1, 7, 4, Hex(0x8A8C98));
+                c.HLine(6, 14, 4, Hex(0x5E5F6B));
+                c.HLine(7, 13, 1, Hex(0xAEB0BB));
+                c.HLine(6, 14, 11, Hex(0x4A6FD1));
+                c.VLine(7, 12, 15, Hex(0x4A6FD1));
+                break;
+        }
+        return c;
+    }
+
+    /// <summary>A little fir in a wooden tub, hung with garlands, baubles, unlit bulbs and a star.</summary>
+    static Canvas MakeWinterTree()
+    {
+        var c = new Canvas(24, 40);
+        Color dark = Hex(0x1E4A3B), mid = Hex(0x2A5F47), light = Hex(0x3D7A55);
+        // Tub.
+        c.Rect(8, 34, 8, 5, Wood);
+        c.HLine(8, 15, 34, WoodHi);
+        c.HLine(8, 15, 37, WoodDark);
+        // Three tiers of branches.
+        foreach (var (top, bottom, half) in new[] { (4, 15, 6), (11, 24, 9), (19, 33, 11) })
+            for (int y = top; y <= bottom; y++)
+            {
+                int w = (int)((y - top) / (float)(bottom - top) * half) + 1;
+                for (int x = 12 - w; x <= 11 + w; x++)
+                    c.Set(x, y, x < 12 - w / 2 ? light : x > 11 + w / 2 ? dark : mid);
+            }
+        // Snow on the tips.
+        foreach (var (x, y) in new[] { (6, 15), (17, 15), (3, 24), (20, 24), (1, 33), (22, 33) }) c.Set(x, y, Snow);
+        // Gold garlands swooping across.
+        c.Line(8, 12, 15, 14, Hex(0xE8B83E));
+        c.Line(5, 20, 18, 23, Hex(0xE8B83E));
+        c.Line(3, 29, 20, 31, Hex(0xE8B83E));
+        // Baubles.
+        foreach (var (x, y, col) in TreeBaubles) c.Set(x, y, col);
+        // The star.
+        c.Set(12, 1, Hex(0xFFE08A));
+        c.HLine(11, 13, 2, Hex(0xFFE08A));
+        c.Set(12, 3, Hex(0xF5C842));
+        c.Set(12, 2, Hex(0xFFFBEA));
+        return c;
+    }
+
+    static readonly (int X, int Y, Color Col)[] TreeBaubles =
+    {
+        (10, 9, Hex(0xC0392B)), (14, 17, Hex(0x4A6FD1)), (7, 18, Hex(0xC0392B)), (12, 26, Hex(0xF5C842)), (17, 27, Hex(0xC0392B)), (6, 31, Hex(0x4A6FD1)),
+    };
+
+    /// <summary>Where the little bulbs hang on the Christmas tree, relative to its top-left corner.</summary>
+    public static readonly (int X, int Y)[] TreeBulbs =
+    {
+        (12, 6), (9, 11), (15, 12), (7, 16), (12, 15), (16, 19), (5, 22), (10, 21), (14, 24), (19, 25),
+        (4, 28), (9, 27), (15, 30), (20, 32), (7, 32), (12, 33),
+    };
 
     static Canvas MakeChest()
     {

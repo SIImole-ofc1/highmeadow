@@ -154,6 +154,12 @@ public static partial class Sprites
             c.Ellipse(12.5f, 8.5f, 2.6f, 3.6f, Hex(0xD9AE78));
             c.Ellipse(12.5f, 8.5f, 1.2f, 1.8f, Hex(0xB08A5E));
         });
+        Add("snowball", c =>
+        {
+            c.Ball(8, 9, 5.2f, 5, Snow, Hex(0xE6EEF6), SnowShade);
+            c.Set(6, 7, Hex(0xFFFFFF));
+            c.Set(10, 11, Hex(0xB4C4D8));
+        }, Hex(0x7A8CA6));
         Add("stone", c =>
         {
             c.Ball(8, 9.5f, 5.8f, 4.6f, StoneLight, Stone, StoneDark);

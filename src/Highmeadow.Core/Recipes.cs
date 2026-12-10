@@ -32,6 +32,7 @@ public static class RecipeDb
     {
         R("torch", 2, Station.Hand, ("wood", 1), ("fiber", 1)),
         R("campfire", 1, Station.Hand, ("wood", 10), ("stone", 5)),
+        R("snowman", 1, Station.Hand, ("snowball", 3), ("wood", 2), ("stone", 1)),
         R("workbench", 1, Station.Hand, ("wood", 25)),
         R("chest", 1, Station.Hand, ("wood", 30)),
         R("fence", 2, Station.Hand, ("wood", 2)),
@@ -52,6 +53,7 @@ public static class RecipeDb
         R("iron_sword", 1, Station.Workbench, ("iron_bar", 4), ("copper_bar", 1)),
         R("crystal_sword", 1, Station.Workbench, ("iron_bar", 3), ("crystal", 3), ("shadow_essence", 5)),
         R("lamp_post", 1, Station.Workbench, ("stone", 4), ("copper_bar", 1), ("coal", 1)),
+        R("brazier", 1, Station.Workbench, ("stone", 8), ("copper_bar", 1), ("coal", 2)),
         R("bed", 1, Station.Workbench, ("wood", 20), ("fiber", 15)),
         R("table", 1, Station.Workbench, ("wood", 15)),
         R("chair", 1, Station.Workbench, ("wood", 8), ("fiber", 2)),

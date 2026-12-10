@@ -52,6 +52,8 @@ public sealed class SaveData
     public int SlimesDefeated { get; set; }
     public int TotalEarned { get; set; }
     public int LandBought { get; set; }
+    public int SnowmanCheerDay { get; set; }
+    public int PresentYear { get; set; }
     public List<Villager> Villagers { get; set; } = new();
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
@@ -144,6 +146,8 @@ public static class SaveSystem
             SlimesDefeated = s.SlimesDefeated,
             TotalEarned = s.TotalEarned,
             LandBought = s.LandBought,
+            SnowmanCheerDay = s.SnowmanCheerDay,
+            PresentYear = s.PresentYear,
             Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Select(ToMap).ToList(),
@@ -253,6 +257,8 @@ public static class SaveSystem
             SlimesDefeated = d.SlimesDefeated,
             TotalEarned = d.TotalEarned,
             LandBought = d.LandBought,
+            SnowmanCheerDay = d.SnowmanCheerDay,
+            PresentYear = d.PresentYear,
         };
         foreach (var m in d.Interiors) s.Interiors[m.BuildingId] = FromMap(m);
         s.Clock.Year = d.Year;

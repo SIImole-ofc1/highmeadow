@@ -23,7 +23,7 @@ public sealed class MeadowView
 
     public void Update(float dt, GameState s, Vector2 cam, Vector2 farmer)
     {
-        float hour = s.Clock.SmoothHour;
+        float hour = s.Clock.SolarHour;
         Renderer.Update(dt, s.World, farmer);
         Fx.Update(dt, farmer);
         Backdrop.Update(dt, hour >= 6 && hour < 19.5f && s.Weather == Weather.Sunny, hour, cam.X);
@@ -40,8 +40,9 @@ public sealed class MeadowView
         bool brunoHere, Action<SpriteBatch>? overlay = null, Action<Lights, float>? extraLights = null)
     {
         var w = s.World;
-        float hour = s.Clock.SmoothHour;
+        float hour = s.Clock.SolarHour;
         var light = DayLight.At(hour, s.Weather);
+        Renderer.Look = SeasonLook.For(s.Clock);
         int season = (int)s.Clock.Season;
         bool inside = w.IsInterior;
         float horizonY = w.Horizon * World.Tile;
@@ -77,20 +78,33 @@ public sealed class MeadowView
         }
         sb.End();
 
-        if (!useMap) return;
+        if (useMap)
+        {
+            // Darken everything the lights don't reach...
+            sb.Begin(blendState: Gfx.Multiply, samplerState: SamplerState.LinearClamp);
+            sb.Draw(_lightMap!, new Rectangle(0, 0, _lightMap!.Width * 2, _lightMap.Height * 2), Color.White);
+            sb.End();
+        }
+        else if (inside) return;
 
-        // Darken everything the lights don't reach...
-        sb.Begin(blendState: Gfx.Multiply, samplerState: SamplerState.LinearClamp);
-        sb.Draw(_lightMap!, new Rectangle(0, 0, _lightMap!.Width * 2, _lightMap.Height * 2), Color.White);
-        sb.End();
-
-        // ...then a soft glow around flames and lamps, and the things that shine by themselves.
+        // ...then a soft glow around flames and lamps, the things that shine by themselves,
+        // and sunbeams by day.
         sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
-        foreach (var l in _lights.Items)
-            if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.32f, l.Color * (l.Halo * 0.42f));
-        WorldRenderer.DrawGlowing(sb, w, cam, light.Night);
+        if (useMap)
+        {
+            foreach (var l in _lights.Items)
+                if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.32f, l.Color * (l.Halo * 0.42f));
+            WorldRenderer.DrawGlowing(sb, w, cam, light.Night, time);
+        }
         if (!inside) Ambient.DrawGlowing(sb, cam, time, light.Night);
         sb.End();
+
+        if (!inside && Ambient.BeamsOn)
+        {
+            sb.Begin(blendState: Gfx.AddSoft, samplerState: SamplerState.LinearClamp);
+            Ambient.DrawSunBeams(sb, cam, time, light.Night);
+            sb.End();
+        }
     }
 
     void PaintLightMap(SpriteBatch sb, Color ambient)

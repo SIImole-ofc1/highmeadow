@@ -288,6 +288,36 @@ public sealed class Backdrop
             if (layer == 1 && _dragon) DrawDragon(sb, cam, light, horizonScreen, time);
             if (layer == 2) DrawFiresAndSmoke(sb, cam, light, horizonScreen, time);
         }
+        DrawNearMeadow(sb, cam, season, light, weather, horizonScreen);
+    }
+
+    /// <summary>
+    /// Softens the edge between the farm and the mountains: mist at the foot of the forest, then
+    /// low rolling meadow with round trees, hazy at the top and turning into the farm's own grass
+    /// right where the farm begins.
+    /// </summary>
+    void DrawNearMeadow(SpriteBatch sb, Vector2 cam, int season, Lighting light, Weather weather, float horizonScreen)
+    {
+        int w = HighmeadowGame.ViewW;
+        var haze = Color.Lerp(light.SkyHorizon, Color.White, 0.15f);
+        if (weather != Weather.Sunny) haze = Color.Lerp(haze, Hex(0xC9D0D8), 0.4f);
+
+        // Mist rising from the forest floor.
+        const int MistH = 52;
+        sb.Draw(Gfx.FadeDown, new Rectangle(0, (int)horizonScreen - MistH - 6, w, MistH), null, haze * 0.42f, 0, Vector2.Zero,
+            SpriteEffects.FlipVertically, 0);
+
+        // The meadow itself, sliding a little slower than the farm.
+        var tex = Sprites.Meadow(season);
+        const float Parallax = 0.78f;
+        float bottom = MathF.Round(horizonScreen + 4);
+        float x = -((cam.X * Parallax) % Sprites.MeadowW);
+        for (float px = x; px < w; px += Sprites.MeadowW)
+            sb.Draw(tex, new Vector2(MathF.Round(px), bottom - Sprites.MeadowH), Color.White);
+
+        // Haze on the far slopes, gone by the farm's edge.
+        float crest = bottom - 26;
+        sb.Draw(Gfx.FadeDown, new Rectangle(0, (int)crest, w, (int)(bottom - 4 - crest)), haze * 0.3f);
     }
 
     void DrawDragon(SpriteBatch sb, Vector2 cam, Lighting light, float horizonScreen, float time)

@@ -111,6 +111,40 @@ public class ValleyTests
         Assert.InRange(t, 299, 301);
     }
 
+    [Theory]
+    [InlineData(Season.Summer, 660, 240)]
+    [InlineData(Season.Fall, 540, 360)]
+    [InlineData(Season.Winter, 390, 510)]
+    public void Days_are_long_in_summer_and_nights_long_in_winter(Season season, double day, double night)
+    {
+        var c = new GameClock { Season = season };
+        double t = 0;
+        while (!c.IsNight)
+        {
+            c.Advance(0.5);
+            t += 0.5;
+        }
+        Assert.InRange(t, day - 1, day + 1);
+        t = 0;
+        while (!c.IsPastPassOut)
+        {
+            c.Advance(0.5);
+            t += 0.5;
+        }
+        Assert.InRange(t, night - 1, night + 1);
+    }
+
+    [Fact]
+    public void The_sky_follows_the_season()
+    {
+        // Spring is the reference; winter dusk at 5:30 looks like a spring evening at 8.
+        Assert.Equal(15f, GameClock.ToSolar(15f, Season.Spring), 3);
+        Assert.Equal(20f, GameClock.ToSolar(17.5f, Season.Winter), 3);
+        Assert.True(GameClock.ToSolar(7f, Season.Winter) < 6.3f);  // still dark at 7 in winter
+        Assert.True(GameClock.ToSolar(20.5f, Season.Summer) < 20f); // still light at half past 8 in summer
+        Assert.InRange(GameClock.ToSolar(1f, Season.Winter), 0f, 4f);   // and deep night after midnight
+    }
+
     [Fact]
     public void Crafting_needs_the_ingredients_and_the_station()
     {

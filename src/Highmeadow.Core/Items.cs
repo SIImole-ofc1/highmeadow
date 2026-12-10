@@ -91,6 +91,7 @@ public static class ItemDb
         Resource("iron_ore", "Iron Ore", 20, "Smelt 5 in a furnace for a bar.");
         Resource("gold_ore", "Gold Ore", 40, "Smelt 5 in a furnace for a bar.");
         Resource("crystal", "Crystal", 120, "A cold blue shard from the high quarry.");
+        Resource("snowball", "Snowball", 0, "Packed snow from a winter drift. Three make a snowman. Melts in spring.");
         Resource("copper_bar", "Copper Bar", 60, "For tools, swords and lamps.");
         Resource("iron_bar", "Iron Bar", 120, "For better tools and swords.");
         Resource("gold_bar", "Gold Bar", 250, "Gleams even at night.");
@@ -123,13 +124,16 @@ public static class ItemDb
             Add(new ItemDef(f.Id, f.Name, ItemKind.Fish, f.Price, 0, ToolType.None, null, 0, f.Description));
 
         Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Lights up the dark. Night slimes stay away.");
-        Placeable("campfire", "Campfire", 20, new PlaceInfo(true, 120, PlaceWhere.Outdoors), "Cook on it. Warm and bright.");
+        Placeable("campfire", "Campfire", 20, new PlaceInfo(true, 120, PlaceWhere.Outdoors), "Cook on it. Warm and bright: crops within 3 tiles grow even in winter.");
         Placeable("chest", "Chest", 30, new PlaceInfo(true), "Holds 24 stacks of things.");
         Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");
         Placeable("furnace", "Furnace", 50, new PlaceInfo(true, 30), "Smelts ore into bars.");
         Placeable("fence", "Fence", 2, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Keeps animals in. Joins up with its neighbours.");
         Placeable("gate", "Gate", 6, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Opens = true }, "A fence you can open.");
         Placeable("lamp_post", "Lamp Post", 40, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "A tall lamp for paths.");
+        Placeable("snowman", "Snowman", 0, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Say hello to him now and then. He melts in spring.");
+        Placeable("winter_tree", "Christmas Tree", 0, new PlaceInfo(true, 50, PlaceWhere.Outdoors), "Twinkling lights for the long winter nights.");
+        Placeable("brazier", "Brazier", 45, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "An iron fire bowl. Crops within 4 tiles stay warm enough to grow in winter.");
         Placeable("bed", "Bed", 60, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Sleep here to end the day.");
         Placeable("table", "Table", 30, new PlaceInfo(true, 0, PlaceWhere.Indoors), "A solid pine table.");
         Placeable("chair", "Chair", 15, new PlaceInfo(false, 0, PlaceWhere.Indoors), "Has a cushion. Fancy.");

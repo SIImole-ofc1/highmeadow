@@ -353,6 +353,18 @@ public sealed partial class PlayScene
                         _hud.Pickup(e.ItemId, 1);
                     }
                     break;
+                case Fx.Snowman:
+                    Sfx("pet", 0.7f, 0.1f);
+                    _view.Renderer.Shake(_s.World, e.X, e.Y);
+                    Parts.Burst(at - new Vector2(0, 14), Sprites.Snow, 6, 25, 30, 1);
+                    if (e.Text != null) _hud.Notice(e.Text, 3);
+                    break;
+                case Fx.Twinkle:
+                    Sfx("coin", 0.4f, 0.2f);
+                    Parts.Sparkle(at - new Vector2(0, 24), new Color(255, 230, 150), 6);
+                    if (e.ItemId != null) _hud.Pickup(e.ItemId, e.Amount);
+                    if (e.Text != null) _hud.Notice(e.Text, 3.5f);
+                    break;
                 case Fx.Talk:
                     Parts.Hearts(_eventOrigin, 1);
                     break;

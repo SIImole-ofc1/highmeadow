@@ -9,7 +9,7 @@ public enum Ground : byte { Backdrop, Grass, Path, Tilled, Water, Cliff, Stairs,
 public enum ObjType : byte
 {
     None, Pine, Birch, Stump, Rock, Boulder, Weed, Twig, Flower, Fence, Lantern, Bush, Bench, Forage, Lilypad,
-    Oak, Fern, TallGrass, BerryBush, Reed, Log, Ore, Mushroom, TallFlower, Placed,
+    Oak, Fern, TallGrass, BerryBush, Reed, Log, Ore, Mushroom, TallFlower, Placed, SnowPile,
 }
 
 /// <summary>Something standing on a tile: a tree, a rock, a weed, a torch the farmer put down...</summary>
@@ -190,6 +190,25 @@ public sealed class World
     public void SetGround(int x, int y, Ground g) => Ground[Idx(x, y)] = g;
     public int LevelAt(int x, int y) => InBounds(x, y) ? Level[Idx(x, y)] : 0;
     public ref WorldObject ObjectAt(int x, int y) => ref Objects[Idx(x, y)];
+
+    /// <summary>How many tiles around it a fire keeps warm enough for crops in winter.</summary>
+    public static int HeatOf(string? item) => item switch { "campfire" => 3, "brazier" => 4, _ => 0 };
+
+    public const int MaxHeat = 4;
+
+    /// <summary>True when a campfire or brazier stands close enough to keep this tile warm.</summary>
+    public bool IsHeated(int x, int y)
+    {
+        for (int dy = -MaxHeat; dy <= MaxHeat; dy++)
+            for (int dx = -MaxHeat; dx <= MaxHeat; dx++)
+            {
+                int tx = x + dx, ty = y + dy;
+                if (!InBounds(tx, ty)) continue;
+                var o = Objects[Idx(tx, ty)];
+                if (o.Type == ObjType.Placed && HeatOf(o.Item) >= Math.Max(Math.Abs(dx), Math.Abs(dy))) return true;
+            }
+        return false;
+    }
     public Crop? CropAt(int x, int y) => InBounds(x, y) ? Crops[Idx(x, y)] : null;
     public bool IsWatered(int x, int y) => InBounds(x, y) && Watered[Idx(x, y)];
 

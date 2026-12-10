@@ -34,7 +34,8 @@ public sealed class Ambient
     float _flockTimer = 8, _fogDrift;
     readonly Drop[] _drift = new Drop[16]; // petals or leaves
     readonly List<(Vector2 Pos, float Life)> _splashes = new();
-    float _butterflyAmount, _fireflyAmount, _rainAmount, _snowAmount, _driftAmount;
+    float _butterflyAmount, _fireflyAmount, _rainAmount, _snowAmount, _driftAmount, _beamAmount;
+    float _hour;
     int _season;
 
     float R(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
@@ -78,6 +79,16 @@ public sealed class Ambient
         _rainAmount = Approach(_rainAmount, weather == Weather.Rain);
         _snowAmount = Approach(_snowAmount, weather == Weather.Snow);
         _driftAmount = Approach(_driftAmount, weather != Weather.Rain && season is Season.Spring or Season.Fall && hour is > 6 and < 20);
+        // Shafts of sunlight on clear days: strongest in summer, golden in fall, none in winter.
+        float beams = weather != Weather.Sunny || hour is < 7.2f or > 18.6f ? 0 : season switch
+        {
+            Season.Summer => 1f,
+            Season.Fall => 0.7f,
+            Season.Spring => 0.55f,
+            _ => 0f,
+        };
+        _beamAmount += Math.Clamp(beams - _beamAmount, -dt * 0.4f, dt * 0.4f);
+        _hour = hour;
 
         float minY = Math.Max(cam.Y + 20, horizonY + 8);
         for (int i = 0; i < _butterflies.Length; i++)
@@ -280,6 +291,39 @@ public sealed class Ambient
     }
 
     /// <summary>The bright dot of each firefly, drawn on top of the light.</summary>
+    /// <summary>
+    /// Soft shafts of sunlight slanting down over the valley. They sit between the farmer and the
+    /// sky, so they slide past more slowly than the ground as you walk, and slowly breathe.
+    /// </summary>
+    public bool BeamsOn => _beamAmount > 0.01f;
+
+    public void DrawSunBeams(SpriteBatch sb, Vector2 cam, float time, float night)
+    {
+        float amount = _beamAmount * (1 - night);
+        if (amount < 0.01f) return;
+        // Warm in the morning and evening, white at midday, golden in fall.
+        float noon = 1 - Math.Clamp(Math.Abs(_hour - 13) / 6, 0, 1);
+        var col = Color.Lerp(new Color(255, 200, 130), new Color(255, 246, 215), noon);
+        if (_season == (int)Season.Fall) col = Color.Lerp(col, new Color(255, 196, 110), 0.5f);
+        bool morning = _hour < 13; // the sun is in the east, so the light slants down to the right
+        var fx = morning ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+        const int Count = 6;
+        float span = ViewW + 300;
+        int h = (int)(ViewH * 1.05f);
+        for (int i = 0; i < Count; i++)
+        {
+            float x = (i * 237 + 90 - cam.X * 0.62f) % span;
+            if (x < 0) x += span;
+            x -= 150;
+            int w = (int)(84 + (i * 37 % 5) * 14);
+            float breathe = 0.55f + 0.45f * MathF.Sin(time * 0.33f + i * 1.9f);
+            // Drawn with Gfx.AddSoft: the colour is added as is, weighted by the beam's soft alpha.
+            float k = amount * breathe * 0.19f;
+            var tint = new Color((int)(col.R * k), (int)(col.G * k), (int)(col.B * k), 255);
+            sb.Draw(Sprites.SunBeam, new Rectangle((int)x, -8, w, h), null, tint, 0, Vector2.Zero, fx, 0);
+        }
+    }
+
     public void DrawGlowing(SpriteBatch sb, Vector2 cam, float time, float night)
     {
         if (_fireflyAmount < 0.01f) return;

@@ -67,6 +67,9 @@ public sealed class WorldRenderer
 
     // ───────────────────────── Ground ─────────────────────────
 
+    /// <summary>Melting snow, buds and blossom, bare trees and fallen leaves for the current day.</summary>
+    public SeasonLook Look;
+
     public void DrawGround(SpriteBatch sb, World w, int season, Vector2 cam, float time)
     {
         var (x0, y0, x1, y1) = Range(w, cam, 1);
@@ -89,6 +92,7 @@ public sealed class WorldRenderer
                         if (w.LevelAt(tx, ty) > 0) shade = Math.Min(1, shade + 0.04f * w.LevelAt(tx, ty));
                         sb.Draw(Sprites.Grass[season][v], pos, new Color(shade, shade, shade));
                         if (ty == w.Horizon) sb.Draw(Sprites.GrassLip[season], pos - new Vector2(0, 6), Color.White);
+                        if (!w.IsInterior) DrawSeasonCover(sb, w, tx, ty, pos, shade);
                         break;
                     }
                     case Ground.Path:
@@ -102,7 +106,7 @@ public sealed class WorldRenderer
                         break;
                     case Ground.Tilled:
                     {
-                        var tex = w.IsWatered(tx, ty) ? Sprites.TilledWet : winter ? Sprites.TilledFrost : Sprites.TilledDry;
+                        var tex = w.IsWatered(tx, ty) ? Sprites.TilledWet : winter && !w.IsHeated(tx, ty) ? Sprites.TilledFrost : Sprites.TilledDry;
                         sb.Draw(tex, pos, Color.White);
                         if (w.GroundAt(tx, ty - 1) != Ground.Tilled) sb.Fill(pos.X, pos.Y, 16, 1, TilledRim);
                         if (w.GroundAt(tx, ty + 1) != Ground.Tilled) sb.Fill(pos.X, pos.Y + 15, 16, 1, TilledRim);
@@ -259,6 +263,40 @@ public sealed class WorldRenderer
         }
     }
 
+    /// <summary>
+    /// Old snow lying in patches in early spring, melting away over the first days, and fallen
+    /// leaves piling up in late fall. Snow lingers in clumps, not tile by tile.
+    /// </summary>
+    void DrawSeasonCover(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, float shade)
+    {
+        float cover = Look.SnowCover;
+        if (cover > 0)
+        {
+            if (Snowfield(w, tx, ty, cover))
+            {
+                float k = Noise.Hash(tx, ty, 11);
+                sb.Draw(Sprites.Grass[3][k < 0.1f ? 3 : (int)(k * 3) % 3], pos, new Color(shade, shade, shade));
+            }
+            else
+            {
+                // Ragged edges from the snow next door, and the odd small patch left behind.
+                if (Snowfield(w, tx, ty - 1, cover)) sb.Draw(Sprites.SnowFringe[0], pos, Color.White);
+                if (Snowfield(w, tx, ty + 1, cover)) sb.Draw(Sprites.SnowFringe[1], pos, Color.White);
+                if (Snowfield(w, tx - 1, ty, cover)) sb.Draw(Sprites.SnowFringe[2], pos, Color.White);
+                if (Snowfield(w, tx + 1, ty, cover)) sb.Draw(Sprites.SnowFringe[3], pos, Color.White);
+                if (SnowNoise(tx, ty) < cover - 0.13f) sb.Draw(Sprites.SnowPatch[(int)(Noise.Hash(tx, ty, 48) * 2) % 2], pos, Color.White);
+            }
+        }
+        if (Look.Litter > 0 && Noise.Hash(tx, ty, 49) < Look.Litter)
+            sb.Draw(Sprites.LeafLitter[(int)(Noise.Hash(tx, ty, 50) * 4) % 4], pos, Color.White);
+    }
+
+    /// <summary>Snow lingers in clumps, in the same places as it melts away day by day.</summary>
+    static float SnowNoise(int tx, int ty) => Noise.Smooth(tx * 0.22f, ty * 0.22f, 9) * 0.8f + Noise.Hash(tx, ty, 47) * 0.2f;
+
+    static bool Snowfield(World w, int tx, int ty, float cover) =>
+        w.GroundAt(tx, ty) == Ground.Grass && SnowNoise(tx, ty) < cover - 0.2f;
+
     static bool IsFlat(in WorldObject o) => o.Type is ObjType.Weed or ObjType.Flower or ObjType.Twig or ObjType.Forage or ObjType.Mushroom;
 
     void DrawObject(SpriteBatch sb, World w, int tx, int ty, int season, Vector2 cam, float time, Player? player)
@@ -274,14 +312,16 @@ public sealed class WorldRenderer
             case ObjType.Pine:
             case ObjType.Birch:
             {
-                var tex = o.Type == ObjType.Pine ? Sprites.Pine[season][o.Variant % 3] : Sprites.Birch[season][o.Variant % 3];
+                var tex = o.Type == ObjType.Pine
+                    ? Sprites.Pine[Look.PineSnow ? 3 : season][o.Variant % 3]
+                    : Look.Trees != TreeLook.Normal ? Sprites.BirchLook[(int)Look.Trees][o.Variant % 3] : Sprites.Birch[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 2, (int)by - 6, 20, 8), Color.Black * 0.3f);
                 sb.Draw(tex, new Vector2(bx - 8 + sh, by - 47), Color.White * CanopyAlpha(player, tx, ty, 36, 38));
                 break;
             }
             case ObjType.Oak:
             {
-                var tex = Sprites.Oak[season][o.Variant % 3];
+                var tex = Look.Trees != TreeLook.Normal ? Sprites.OakLook[(int)Look.Trees][o.Variant % 3] : Sprites.Oak[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 8, (int)by - 7, 32, 10), Color.Black * 0.32f);
                 sb.Draw(tex, new Vector2(bx - 12 + sh, by - 51), Color.White * CanopyAlpha(player, tx, ty, 44, 44));
                 break;
@@ -366,6 +406,9 @@ public sealed class WorldRenderer
             case ObjType.Placed:
                 DrawPlaced(sb, o, bx, by, season, time, sh);
                 break;
+            case ObjType.SnowPile:
+                sb.Draw(Sprites.SnowPile[o.Variant % 2], new Vector2(bx, by - 16), Color.White);
+                break;
         }
     }
 
@@ -389,7 +432,7 @@ public sealed class WorldRenderer
             sb.Draw(Sprites.Icon(id), new Vector2(bx, by - 16), Color.White);
             return;
         }
-        int frame = id == "gate" ? Math.Min(o.Variant, frames.Length - 1) : (int)(time * 6) % frames.Length;
+        int frame = id is "gate" or "snowman" ? Math.Min(o.Variant, frames.Length - 1) : (int)(time * 6) % frames.Length;
         var tex = frames[frame];
         float x = bx + 8 - tex.Width / 2f + shake;
         if (id == "painting")
@@ -400,6 +443,40 @@ public sealed class WorldRenderer
         if (tex.Width > 12)
             sb.Draw(Gfx.Glow, new Rectangle((int)(bx + 8 - tex.Width / 2f), (int)by - 5, tex.Width, 7), Color.Black * 0.25f);
         sb.Draw(tex, new Vector2(MathF.Round(x), by - tex.Height), Color.White);
+        if (id == "winter_tree")
+        {
+            // The bulbs by day: small and coloured, unlit.
+            var bulbs = Sprites.TreeBulbs;
+            for (int i = 0; i < bulbs.Length; i++)
+                sb.Fill(MathF.Round(x) + bulbs[i].X, by - tex.Height + bulbs[i].Y, 1, 1, BulbColors[i % BulbColors.Length] * 0.75f);
+        }
+    }
+
+    static readonly Color[] BulbColors = { new(255, 90, 80), new(255, 214, 90), new(110, 170, 255), new(120, 230, 140), new(255, 140, 210) };
+
+    /// <summary>
+    /// How bright a lamp burns right now: a gentle waver (livelier for flames), and once in a
+    /// long while a quick blink or two, as if a draught caught the wick. Each lamp has its own rhythm.
+    /// </summary>
+    public static float Flicker(float time, int seed, bool fire)
+    {
+        float k = fire
+            ? 0.9f + 0.07f * MathF.Sin(time * 9 + seed) + 0.04f * MathF.Sin(time * 23 + seed * 1.7f)
+            : 0.96f + 0.025f * MathF.Sin(time * 2.3f + seed) + 0.015f * MathF.Sin(time * 7.1f + seed * 0.7f);
+        float slot = time / 4f + (seed & 255) * 0.37f;
+        int si = (int)MathF.Floor(slot);
+        if (Noise.Hash(si, seed, 71) < (fire ? 0.1f : 0.07f))
+        {
+            float f = (slot - si) * 4; // seconds into the slot
+            float start = 0.5f + Noise.Hash(si, seed, 72) * 2.5f;
+            bool twice = Noise.Hash(si, seed, 73) < 0.4f;
+            for (int n = 0; n < (twice ? 2 : 1); n++)
+            {
+                float d = (f - start - n * 0.22f) / 0.14f;
+                if (d is > 0 and < 1) k *= 1 - (fire ? 0.3f : 0.5f) * MathF.Sin(d * MathF.PI);
+            }
+        }
+        return k;
     }
 
     static void DrawCrop(SpriteBatch sb, Crop c, int tx, int ty, Vector2 cam)
@@ -466,24 +543,27 @@ public sealed class WorldRenderer
             for (int tx = x0; tx <= x1; tx++)
             {
                 var o = w.ObjectAt(tx, ty);
-                float flicker = 0.9f + 0.1f * MathF.Sin(time * 9 + tx * 3 + ty);
                 var foot = new Vector2(tx * 16 + 8 - cam.X, (ty + 1) * 16 - cam.Y);
                 switch (o.Type)
                 {
                     case ObjType.Lantern:
-                        lights.Add(foot - new Vector2(0, 24), 78 * flicker, Warm * night, 0.6f * night);
+                    {
+                        float fl = Flicker(time, tx * 31 + ty * 7, true);
+                        lights.Add(foot - new Vector2(0, 24), 78 * fl, Warm * (night * fl), 0.6f * night * fl);
                         break;
+                    }
                     case ObjType.Mushroom when o.Variant == 2:
                         lights.Add(foot - new Vector2(0, 6), 18, new Color(110, 190, 255) * night, 0.5f * night);
                         break;
                     case ObjType.Placed when o.Item != null && ItemDb.Exists(o.Item) && ItemDb.Get(o.Item).Place is { Light: > 0 } place:
                     {
-                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, _ => 8 };
-                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace";
-                        float r = place.Light * (fire ? flicker : 1);
-                        var col = fire ? new Color(255, 170, 90) : Warm;
+                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, _ => 8 };
+                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier";
+                        float fl = Flicker(time, tx * 31 + ty * 7, fire);
+                        float r = place.Light * fl;
+                        var col = fire ? new Color(255, 170, 90) : o.Item == "winter_tree" ? new Color(255, 200, 170) : Warm;
                         // Indoors the lights burn all day; outside they only matter after dark.
-                        float k = w.IsInterior ? 1 : Math.Max(night, 0.15f);
+                        float k = (w.IsInterior ? 1 : Math.Max(night, 0.15f)) * fl;
                         lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k);
                         break;
                     }
@@ -495,6 +575,9 @@ public sealed class WorldRenderer
             if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse)) continue;
             float left = b.X * 16 - cam.X, top = (b.Y + b.H) * 16 - 64 - cam.Y;
             if (left < -120 || left > HighmeadowGame.ViewW + 60 || top < -120 || top > HighmeadowGame.ViewH + 40) continue;
+            // Lamplight behind the windows wavers a little, and now and then blinks.
+            float night0 = night;
+            night *= Flicker(time, b.Id * 13 + 5, false);
             if (b.Kind == BuildingKind.Cabin)
             {
                 lights.Add(new Vector2(left + 19, top + 46), 56, Warm * (0.9f * night), 0.35f * night);
@@ -513,19 +596,46 @@ public sealed class WorldRenderer
                 lights.Add(new Vector2(left + 13, bottom - 23), 50, Warm * (0.9f * night), 0.35f * night);
                 lights.Add(new Vector2(left + 53, bottom - 23), 50, Warm * (0.9f * night), 0.35f * night);
             }
+            night = night0;
         }
     }
 
-    /// <summary>Things lit from inside: the cabin windows at night.</summary>
-    public static void DrawGlowing(SpriteBatch sb, World w, Vector2 cam, float night)
+    /// <summary>Things lit from inside: windows at night, and the bulbs on the Christmas tree.</summary>
+    public static void DrawGlowing(SpriteBatch sb, World w, Vector2 cam, float night, float time)
     {
         if (night < 0.02f) return;
         foreach (var b in w.Buildings)
         {
             float left = b.X * 16 - cam.X, bottom = (b.Y + b.H) * 16 - cam.Y;
-            if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - 64), Color.White * night);
-            else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - 72), Color.White * night);
-            else if (b.Kind == BuildingKind.VillagerHouse) sb.Draw(Sprites.CottageGlow, new Vector2(left, bottom - 64), Color.White * night);
+            if (left < -120 || left > HighmeadowGame.ViewW + 60) continue;
+            var glow = Color.White * (night * Flicker(time, b.Id * 13 + 5, false));
+            if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - 64), glow);
+            else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - 72), glow);
+            else if (b.Kind == BuildingKind.VillagerHouse) sb.Draw(Sprites.CottageGlow, new Vector2(left, bottom - 64), glow);
         }
+        if (w.IsInterior) return;
+
+        // Christmas tree bulbs: each twinkles on its own beat, with a slow wave running up the tree.
+        var (x0, y0, x1, y1) = Range(w, cam, 3);
+        var bulbs = Sprites.TreeBulbs;
+        for (int ty = y0; ty <= y1; ty++)
+            for (int tx = x0; tx <= x1; tx++)
+            {
+                if (w.ObjectAt(tx, ty) is not { Type: ObjType.Placed, Item: "winter_tree" }) continue;
+                float left = MathF.Round(tx * 16 + 8 - 12 - cam.X), top = (ty + 1) * 16 - 40 - cam.Y;
+                for (int i = 0; i < bulbs.Length; i++)
+                {
+                    float beat = MathF.Sin(time * (1.7f + i % 3 * 0.6f) + i * 2.1f) * 0.5f + 0.5f;
+                    float wave = MathF.Sin(time * 2.4f - bulbs[i].Y * 0.25f) * 0.5f + 0.5f;
+                    float on = Math.Clamp(0.25f + beat * 0.5f + wave * 0.4f, 0, 1) * night;
+                    var col = BulbColors[i % BulbColors.Length];
+                    var p = new Vector2(left + bulbs[i].X, top + bulbs[i].Y);
+                    sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 4, 9, 9), col * (0.45f * on));
+                    sb.Fill(p.X, p.Y, 1, 1, Color.Lerp(col, Color.White, 0.4f) * on);
+                }
+                // The star.
+                float star = 0.7f + 0.3f * MathF.Sin(time * 3.1f + tx);
+                sb.Draw(Gfx.Glow, new Rectangle((int)left + 7, (int)top - 3, 11, 11), new Color(255, 230, 150) * (0.6f * star * night));
+            }
     }
 }

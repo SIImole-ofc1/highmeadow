@@ -4,7 +4,7 @@ namespace Highmeadow.Core;
 public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
-    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land,
+    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -52,6 +52,8 @@ public sealed class GameState
     public int SlimesDefeated { get; set; }
     public int TotalEarned { get; set; }
     public int LandBought { get; set; }
+    public int SnowmanCheerDay { get; set; }   // the day a snowman last cheered you up
+    public int PresentYear { get; set; }       // the year you last found a present under the tree
 
     /// <summary>Randomness for today's actions. Re-seeded each morning so a day replays the same way.</summary>
     public Random Rng { get; private set; }
@@ -443,8 +445,15 @@ public sealed class GameState
         if (World.GroundAt(x, y) != Ground.Tilled || !World.IsClear(x, y)) return;
         if (!crop.GrowsIn(Clock.Season))
         {
-            ev.Add(new(Fx.Fail, x, y, $"{crop.Name} won't grow in {Clock.Season}. It needs {crop.SeasonText}."));
-            return;
+            // In winter, anything grows next to a fire.
+            bool warm = Clock.Season == Season.Winter && World.IsHeated(x, y);
+            if (!warm)
+            {
+                ev.Add(new(Fx.Fail, x, y, Clock.Season == Season.Winter
+                    ? $"Too cold for {crop.Name.ToLowerInvariant()}. Plant it near a brazier or a campfire, or grow frost kale."
+                    : $"{crop.Name} won't grow in {Clock.Season}. It needs {crop.SeasonText}."));
+                return;
+            }
         }
         World.Crops[World.Idx(x, y)] = new Crop(crop.Id);
         Inventory.RemoveFromSlot(Inventory.Selected, 1);
@@ -490,6 +499,7 @@ public sealed class GameState
             return;
         }
         World.ObjectAt(x, y) = WorldObject.Placed(def.Id);
+        if (def.Id == "snowman") World.ObjectAt(x, y).Variant = (byte)Rng.Next(3); // a scarf, a hat, or a bucket
         Inventory.RemoveFromSlot(Inventory.Selected, 1);
         ev.Add(new(Fx.Place, x, y, ItemId: def.Id));
     }
@@ -572,7 +582,26 @@ public sealed class GameState
                     obj.Variant = (byte)(obj.Variant == 0 ? 1 : 0);
                     ev.Add(new(Fx.Gate, x, y, Amount: obj.Variant));
                     return InteractResult.Handled;
+                case "snowman":
+                    GreetSnowman(x, y, ev);
+                    return InteractResult.Handled;
+                case "winter_tree":
+                    AdmireTree(x, y, ev);
+                    return InteractResult.Handled;
             }
+        }
+
+        if (obj.Type == ObjType.SnowPile)
+        {
+            if (!Inventory.CanAdd("snowball", 2))
+            {
+                ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+                return InteractResult.Handled;
+            }
+            obj = default;
+            Inventory.Add("snowball", 2);
+            ev.Add(new(Fx.Pickup, x, y, "+2 Snowball", "snowball", 2));
+            return InteractResult.Handled;
         }
 
         if (obj.Type == ObjType.BerryBush && obj.Hp > 0)
@@ -617,9 +646,10 @@ public sealed class GameState
         if (World.BuildingAt(x, y) != null) return true;
         if (World.CropAt(x, y) is { IsMature: true }) return true;
         var o = World.ObjectAt(x, y);
-        if (o.Type == ObjType.Forage) return true;
+        if (o.Type is ObjType.Forage or ObjType.SnowPile) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
-        return o.Type == ObjType.Placed && o.Item is "chest" or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate";
+        return o.Type == ObjType.Placed && o.Item is "chest" or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
+            or "snowman" or "winter_tree";
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)
@@ -819,6 +849,56 @@ public sealed class GameState
     /// <summary>A slime bumped into the farmer. It costs energy, not health.</summary>
     public void Hurt(float energy) => Energy = Math.Max(0, Energy - energy);
 
+    // ───────────────────────── Winter ─────────────────────────
+
+    static readonly string[] SnowmanLines =
+    {
+        "The snowman grins his pebble grin.",
+        "\"Cold out, isn't it? I love it.\"",
+        "The snowman looks very proud of his stick arms.",
+        "A bit of snow slides off his head. He doesn't seem to mind.",
+        "\"Don't tell anyone, but I'm scared of spring.\"",
+        "You straighten his scarf. He looks happier already.",
+    };
+
+    void GreetSnowman(int x, int y, List<GameEvent> ev)
+    {
+        string line = SnowmanLines[Rng.Next(SnowmanLines.Length)];
+        // Once a day his grin lifts your spirits a little.
+        if (SnowmanCheerDay != Clock.TotalDays && Energy < MaxEnergy)
+        {
+            SnowmanCheerDay = Clock.TotalDays;
+            Energy = Math.Min(MaxEnergy, Energy + 8);
+            line += " You feel a little warmer inside. (+8 energy)";
+        }
+        ev.Add(new(Fx.Snowman, x, y, line));
+    }
+
+    void AdmireTree(int x, int y, List<GameEvent> ev)
+    {
+        // A present waits under the tree from the 25th of winter.
+        if (Clock.Season == Season.Winter && Clock.Day >= 25 && PresentYear != Clock.Year)
+        {
+            string[] gifts = { "hot_cocoa", "berry_tart", "trail_mix" };
+            if (Inventory.CanAdd("hot_cocoa", 3))
+            {
+                PresentYear = Clock.Year;
+                foreach (var g in gifts)
+                    if (ItemDb.Exists(g)) Inventory.Add(g, g == "hot_cocoa" ? 3 : 1);
+                Gold += 250;
+                ev.Add(new(Fx.Twinkle, x, y, "A present under the tree! Hot cocoa, a berry tart, trail mix and 250g. Happy winter!", "hot_cocoa", 3));
+                return;
+            }
+        }
+        string[] lines =
+        {
+            "The little lights twinkle in the cold air.",
+            "It smells of pine and warm wax.",
+            Clock.Day < 25 ? $"{25 - Clock.Day} more days until the winter feast. Something might turn up under the tree..." : "Happy winter!",
+        };
+        ev.Add(new(Fx.Twinkle, x, y, lines[Rng.Next(lines.Length)]));
+    }
+
     // ───────────────────────── Villagers ─────────────────────────
 
     /// <summary>Says hello. The first chat each day makes you better friends, and good friends sometimes have a gift.</summary>
@@ -894,6 +974,9 @@ public sealed class GameState
     public IReadOnlyList<ItemDef> ShopStock()
     {
         var list = CropDb.All.Where(c => c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)).ToList();
+        // In winter, spring seeds for beds kept warm by a fire.
+        if (Clock.Season == Season.Winter)
+            list.AddRange(CropDb.All.Where(c => c.GrowsIn(Season.Spring) && !c.GrowsIn(Season.Winter)).Select(c => ItemDb.Get(c.SeedId)));
         list.Add(ItemDb.Get("hot_cocoa"));
         list.Add(ItemDb.Get("trail_mix"));
         if (Outdoors.FindBuilding(BuildingKind.Coop) != null) list.Add(ItemDb.Get("chick"));

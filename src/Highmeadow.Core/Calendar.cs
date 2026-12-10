@@ -4,6 +4,38 @@ public enum Season { Spring, Summer, Fall, Winter }
 
 public enum Weather { Sunny, Rain, Snow }
 
+/// <summary>How the leafy trees look: as usual for the season, or in one of the in-between stages.</summary>
+public enum TreeLook { Normal, Buds, Blossom, Bare }
+
+/// <summary>
+/// The look of the valley on a given day: snow melting away in early spring, buds, then blossom,
+/// then leaves; in late fall the trees go bare and leaves pile up on the grass.
+/// </summary>
+public readonly record struct SeasonLook(float SnowCover, TreeLook Trees, float Litter, bool PineSnow)
+{
+    public static SeasonLook For(GameClock c)
+    {
+        // How far into the season we are, in days, counting the time of day.
+        float t = c.Day - 1 + Math.Clamp((c.Minutes - GameClock.DayStart) / 1200f, 0, 1);
+        switch (c.Season)
+        {
+            case Season.Spring:
+            {
+                float snow = Math.Clamp(0.85f - t * 0.24f, 0, 1); // gone by the middle of day 4
+                var trees = t < 3 ? TreeLook.Buds : t < 10 ? TreeLook.Blossom : TreeLook.Normal;
+                return new SeasonLook(snow, trees, 0, snow > 0.45f);
+            }
+            case Season.Fall:
+            {
+                float litter = Math.Clamp((t - 12) / 14f, 0, 1) * 0.55f;
+                return new SeasonLook(0, t >= 20 ? TreeLook.Bare : TreeLook.Normal, litter, false);
+            }
+            default:
+                return new SeasonLook(0, TreeLook.Normal, 0, false);
+        }
+    }
+}
+
 public static class SeasonExtensions
 {
     public static Season Next(this Season s) => (Season)(((int)s + 1) % 4);
@@ -11,22 +43,51 @@ public static class SeasonExtensions
 
 /// <summary>
 /// In-game calendar and clock. Time moves in 10-minute ticks from 6:00 am until 2:00 am,
-/// when the farmer passes out. The day (6 am to 8 pm) takes 10 real minutes and the night
-/// (8 pm to 2 am) takes 5. Each season lasts 28 days.
+/// when the farmer passes out. Each season lasts 28 days. A whole day takes 15 real minutes,
+/// but how much of that is daylight changes with the season: summer days are long and its
+/// nights short, winter nights long. In spring the day (6 am to 8 pm) takes 10 minutes and
+/// the night 5; summer is 11 and 4, fall 9 and 6, and winter 6½ and 8½, with night at 5:30 pm.
 /// </summary>
 public sealed class GameClock
 {
     public const int DaysPerSeason = 28;
     public const int DayStart = 6 * 60;
-    public const int NightStart = 20 * 60;
+    public const int NightStart = 20 * 60; // in spring; see NightStartIn
     public const int PassOutTime = 26 * 60; // 2:00 am the next morning
     public const int MinutesPerTick = 10;
 
-    /// <summary>Real seconds the day and the night last.</summary>
-    public const double DaySeconds = 600, NightSeconds = 300;
+    /// <summary>Real seconds a whole day lasts, from waking up until passing out.</summary>
+    public const double FullDaySeconds = 900;
 
-    public static readonly double DayTick = DaySeconds / ((NightStart - DayStart) / MinutesPerTick);
-    public static readonly double NightTick = NightSeconds / ((PassOutTime - NightStart) / MinutesPerTick);
+    /// <summary>When night falls in each season.</summary>
+    public static int NightStartIn(Season s) => s switch
+    {
+        Season.Summer => 21 * 60,
+        Season.Fall => 19 * 60,
+        Season.Winter => 17 * 60 + 30,
+        _ => 20 * 60,
+    };
+
+    /// <summary>Real seconds of daylight in each season; the night gets the rest of the 15 minutes.</summary>
+    public static double DaySecondsIn(Season s) => s switch
+    {
+        Season.Summer => 660,
+        Season.Fall => 540,
+        Season.Winter => 390,
+        _ => 600,
+    };
+
+    public static double DayTickIn(Season s) => DaySecondsIn(s) / ((NightStartIn(s) - DayStart) / MinutesPerTick);
+    public static double NightTickIn(Season s) => (FullDaySeconds - DaySecondsIn(s)) / ((PassOutTime - NightStartIn(s)) / MinutesPerTick);
+
+    /// <summary>When the sky starts to brighten: late in winter, early in summer.</summary>
+    public static float DawnIn(Season s) => s switch
+    {
+        Season.Summer => 5.9f,
+        Season.Fall => 6.7f,
+        Season.Winter => 7.6f,
+        _ => 6.3f,
+    };
 
     static readonly string[] WeekDays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
 
@@ -41,14 +102,14 @@ public sealed class GameClock
     /// <summary>Real seconds for one 10-minute tick of game time right now. Can be fixed for testing.</summary>
     public double SecondsPerTick
     {
-        get => _fixedTick ?? (Minutes < NightStart ? DayTick : NightTick);
+        get => _fixedTick ?? (Minutes < NightStartIn(Season) ? DayTickIn(Season) : NightTickIn(Season));
         set => _fixedTick = value;
     }
 
     public int TotalDays => (Year - 1) * DaysPerSeason * 4 + (int)Season * DaysPerSeason + Day;
     public string WeekDay => WeekDays[(Day - 1) % 7];
     public bool IsPastPassOut => Minutes >= PassOutTime;
-    public bool IsNight => Minutes >= NightStart;
+    public bool IsNight => Minutes >= NightStartIn(Season);
 
     /// <summary>Fractional hour of the day (6.0 .. 26.0), smooth between ticks. Used for lighting.</summary>
     public float SmoothHour
@@ -59,6 +120,27 @@ public sealed class GameClock
             double frac = Math.Clamp(_accumulator / SecondsPerTick, 0, 1);
             return (float)((Minutes + frac * MinutesPerTick) / 60.0);
         }
+    }
+
+    /// <summary>
+    /// The hour as the sky sees it: the time of a spring day with the same light. Dawn and dusk
+    /// move with the seasons, so in winter it's still dark at 7 and night by half past 5, and in
+    /// summer the light lasts until 9. Sky, sun, lamps and night sounds follow this hour, while
+    /// shops, people and crops keep to the clock.
+    /// </summary>
+    public float SolarHour => ToSolar(SmoothHour, Season);
+
+    public static float ToSolar(float hour, Season season)
+    {
+        float dawn = DawnIn(season), dusk = NightStartIn(season) / 60f;
+        const float SpringDawn = 6.3f, SpringDusk = 20f, Noon = 13f;
+        float h = hour < 4 ? hour + 24 : hour;
+        float solar;
+        if (h < dawn) solar = 4 + (h - 4) / (dawn - 4) * (SpringDawn - 4);
+        else if (h < Noon) solar = SpringDawn + (h - dawn) / (Noon - dawn) * (Noon - SpringDawn);
+        else if (h < dusk) solar = Noon + (h - Noon) / (dusk - Noon) * (SpringDusk - Noon);
+        else solar = SpringDusk + (h - dusk) / (28 - dusk) * (28 - SpringDusk);
+        return solar >= 24 ? solar - 24 : solar;
     }
 
     /// <summary>Advances the clock by real seconds. Returns how many 10-minute ticks passed.</summary>
