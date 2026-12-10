@@ -41,6 +41,7 @@ public sealed partial class PlayScene : IScene
 
     Mode _mode = Mode.Playing;
     Vector2 _cam;
+    readonly Minimap _minimap = new();
     float _shake;
     float _fade;          // black over the screen while going to bed and waking up
     float _enterFade = 1; // fade in from the title screen
@@ -470,6 +471,7 @@ public sealed partial class PlayScene : IScene
         if (_mode != Mode.Backpack) _backpack.Settle(dt);
         _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(dt, _s);
+        if (_g.Settings.Minimap) _minimap.Update(dt, _s, _player.Pos);
         UpdateTorch(dt);
         UpdateAchievements(dt);
         UpdateAudio(dt, sky);
@@ -881,10 +883,6 @@ public sealed partial class PlayScene : IScene
     // ───────────────────────── Camera ─────────────────────────
 
     /// <summary>
-    /// Outdoors the camera keeps the mountains in sight: it only lets the horizon slide out of
-    /// view when the farmer walks too far down the valley for both to fit. Rooms sit in the middle.
-    /// </summary>
-    /// <summary>
     /// How many times bigger a room is drawn, so a small cabin fills a big screen instead of
     /// floating in the dark. The valley outside is always 1.
     /// </summary>
@@ -924,17 +922,20 @@ public sealed partial class PlayScene : IScene
             return new Vector2(MathF.Round(rx), MathF.Round(ry));
         }
 
-        // The valley grows at both ends, so the camera stops at whichever end there is right now.
+        // Outdoors the farmer stays in the middle of the screen. The valley grows at both ends, so
+        // the camera stops at whichever end there is right now; it shows no more than a strip of sky
+        // over the peaks, and nothing below the valley floor.
         float left = w.MinX * World.Tile;
         float x = Math.Clamp(focus.X - vw / 2f, left, Math.Max(left, worldW - vw));
         float horizon = w.Horizon * World.Tile;
-        float y = focus.Y - vh * 0.55f;
-        y = Math.Min(y, horizon - Math.Max(140, vh * 0.36f)); // keep the peaks in sight
-        y = Math.Max(y, focus.Y - (vh - 44));                // but never lose the farmer
-        y = Math.Min(y, worldH - vh);                         // nothing below the valley floor
-        y = Math.Max(y, horizon - vh * 0.62f);                // and not too much empty sky
+        float y = focus.Y - CenterFromTop(vh);
+        y = Math.Min(y, worldH - vh);
+        y = Math.Max(y, horizon - vh * 0.62f);
         return new Vector2(x, y);
     }
+
+    /// <summary>How far below the top of the screen the farmer's feet sit, so their middle is in the middle.</summary>
+    static float CenterFromTop(int vh) => vh / 2f + 8;
 
     void SnapCamera() => _cam = CamTarget();
 
@@ -993,7 +994,9 @@ public sealed partial class PlayScene : IScene
             bool tips = _hud.ShowTips;
             if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Wheel) _hud.ShowTips = false;
             _hud.SongMovesDown = _achToast.Busy && AchievementBannerShows;
+            Hud.MinimapShown = _g.Settings.Minimap && !_s.World.IsInterior;
             _hud.Draw(sb, _s, t);
+            if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;
         }
         if (!_s.World.IsInterior && _mode is not (Mode.Summary or Mode.Backpack)) DrawPopups(sb);

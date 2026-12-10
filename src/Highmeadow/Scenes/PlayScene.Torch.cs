@@ -39,6 +39,7 @@ public sealed partial class PlayScene
         }
         _player.TorchLit = has && (_torchOverride ?? dark);
         _hud.TorchLit = _player.TorchLit;
+        _player.Carrying = _s.SelectedItem is { IsTool: true } tool ? tool.Id : null;
         if (_player.TorchLit != was && _mode == Mode.Playing) Sfx(_player.TorchLit ? "fire" : "swing", 0.4f, 0.1f);
 
         if (_player.TorchShown)

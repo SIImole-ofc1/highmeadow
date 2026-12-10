@@ -100,11 +100,22 @@ public sealed class Hud
     static int ViewW => HighmeadowGame.ViewW;
     static int ViewH => HighmeadowGame.ViewH;
 
-    /// <summary>The hearts, under the gold.</summary>
-    static Rectangle HeartsBox => new(ViewW - 108, 65, 104, 14);
+    /// <summary>The clock, with the date, the time and how long until the next season.</summary>
+    static Rectangle ClockBox => new(ViewW - 108, 4, 104, 54);
 
-    /// <summary>Where banners and the track's name go on the right: just under the hearts.</summary>
-    public const int StackTop = 82;
+    static Rectangle GoldBox => new(ViewW - 108, ClockBox.Bottom + 1, 104, 17);
+
+    /// <summary>The hearts, under the gold.</summary>
+    static Rectangle HeartsBox => new(ViewW - 108, GoldBox.Bottom + 1, 104, 14);
+
+    /// <summary>The top of the minimap, under the hearts.</summary>
+    public static int MinimapTop => HeartsBox.Bottom + 2;
+
+    /// <summary>Whether the minimap is on screen this frame: set by the scene.</summary>
+    public static bool MinimapShown;
+
+    /// <summary>Where banners and the track's name go on the right: just under the hearts, or the minimap.</summary>
+    public static int StackTop => (MinimapShown ? Minimap.Box.Bottom : HeartsBox.Bottom) + 3;
 
     public bool Noticing => _noticeTime > 0;
 
@@ -352,7 +363,7 @@ public sealed class Hud
 
     void DrawClock(SpriteBatch sb, GameState s)
     {
-        var r = new Rectangle(ViewW - 108, 4, 104, 42);
+        var r = ClockBox;
         sb.Panel(r);
         var c = s.Clock;
         Font.Draw(sb, $"{c.WeekDay}. {c.Day}", new Vector2(r.X + 8, r.Y + 7), Gfx.TextDark);
@@ -370,11 +381,23 @@ public sealed class Hud
             sb.Fill(new Rectangle(r.Right - 12, r.Y + 26, 3, 3), s.StallOpen ? Hex(0x5AAE4A) : Hex(0xB5452F));
         }
 
-        var g = new Rectangle(ViewW - 108, 47, 104, 17);
+        // How long until the next season begins.
+        sb.Fill(new Rectangle(r.X + 6, r.Y + 36, r.Width - 12, 1), Gfx.ParchmentDark);
+        Font.DrawCentered(sb, SeasonCountdown(c), new Vector2(r.Center.X, r.Y + 40), Gfx.TextMid);
+
+        var g = GoldBox;
         sb.Panel(g);
         sb.Draw(Sprites.Coin, new Vector2(g.X + 7, g.Y + 5), Color.White);
         string gold = $"{(int)MathF.Round(_goldShown):N0}g";
         Font.Draw(sb, gold, new Vector2(g.Right - 8 - Font.Measure(gold), g.Y + 5), Gfx.TextDark);
+    }
+
+    /// <summary>"Summer in 12 days", or "Summer tomorrow" on the last day of spring.</summary>
+    public static string SeasonCountdown(GameClock c)
+    {
+        string next = ((Season)(((int)c.Season + 1) % 4)).ToString();
+        int days = GameClock.DaysPerSeason - c.Day + 1;
+        return days <= 1 ? $"{next} tomorrow" : $"{next} in {days} days";
     }
 
     /// <summary>

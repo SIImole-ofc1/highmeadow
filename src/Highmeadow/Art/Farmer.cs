@@ -18,7 +18,10 @@ public static partial class Sprites
     public const int FarmerW = 16, FarmerH = 28;
 
     /// <summary>Frames on a farmer sheet after the three walking ones.</summary>
-    public const int PoseSit = 3, PoseWaveA = 4, PoseWaveB = 5, PoseCrouch = 6, PoseBlink = 7, FarmerFrames = 8;
+    public const int PoseSit = 3, PoseWaveA = 4, PoseWaveB = 5, PoseCrouch = 6, PoseBlink = 7;
+
+    /// <summary>The three walking frames again with an arm held out in front, to carry a torch (side view).</summary>
+    public const int PoseTorch = 8, FarmerFrames = 11;
 
     /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
     const int Top = 4;
@@ -95,7 +98,8 @@ public static partial class Sprites
         var body = BodyPal(a);
         var skin = body['s'];
         bool sit = frame == PoseSit, crouch = frame == PoseCrouch, wave = frame is PoseWaveA or PoseWaveB;
-        int walk = frame <= 2 ? frame : 0;                 // the walking frame the clothes are drawn from
+        bool torch = frame >= PoseTorch;
+        int walk = torch ? frame - PoseTorch : frame <= 2 ? frame : 0; // the walking frame the clothes are drawn from
         int drop = sit ? 4 : crouch ? 3 : 0;               // how far the upper body sinks
         int bob = walk == 0 ? 0 : 1;
         int head = Top + bob + drop;
@@ -159,6 +163,7 @@ public static partial class Sprites
         }
 
         if (wave) RaiseArm(c, dir, frame == PoseWaveB, topPal, skin);
+        if (torch && dir >= 2) HoldOut(c, topPal, skin, bob);
         if (crouch && dir >= 2)
         {
             // Reaching forward and down to the ground.
@@ -202,6 +207,25 @@ public static partial class Sprites
         c.Set(hx, y - 3, skin);
         c.Set(hx, y - 4, skin);
         c.Set(hx == 14 ? 13 : 14, y - 3, skin);
+    }
+
+    /// <summary>
+    /// From the side, tucks away the arm that hangs down the middle and holds it out in front at
+    /// waist height, the hand closed round a torch at (13, shoulders + 3).
+    /// </summary>
+    static void HoldOut(Canvas c, Dictionary<char, Color> top, Color skin, int bob)
+    {
+        Color sleeve = top['m'], shade = top['M'];
+        int y = Top + 12 + bob; // the shoulders
+        for (int yy = y + 2; yy <= y + 5; yy++)
+            for (int x = 6; x <= 9; x++)
+                if (c.Get(x, yy) == shade) c.Set(x, yy, sleeve);
+        for (int x = 6; x <= 9; x++)
+            if (c.Get(x, y + 6) == skin) c.Set(x, y + 6, shade);
+        c.Set(11, y + 2, sleeve);
+        c.Set(12, y + 3, sleeve);
+        c.Set(13, y + 3, skin);
+        c.Set(13, y + 4, skin);
     }
 
     // ───────────────────────── Sitting and crouching ─────────────────────────

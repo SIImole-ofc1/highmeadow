@@ -345,11 +345,17 @@ public sealed class Player : IActor
                 case Pose.Wave: return (int)(_poseT * 6) % 2 == 0 ? Sprites.PoseWaveA : Sprites.PoseWaveB;
                 case Pose.Crouch: return Sprites.PoseCrouch;
             }
-            if (InAir) return 1;
-            if (!Moving) return _blink < 0 && SwingTimer <= 0 ? Sprites.PoseBlink : 0;
-            return ((int)(_anim * 7.5f) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
+            int f = InAir ? 1
+                : !Moving ? (_blink < 0 && SwingTimer <= 0 ? Sprites.PoseBlink : 0)
+                : ((int)(_anim * 7.5f) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
+            // From the side, a torch is held out in front.
+            if (TorchShown && Dir >= 2) f = Sprites.PoseTorch + (f == Sprites.PoseBlink ? 0 : f);
+            return f;
         }
     }
+
+    /// <summary>How far the body has dipped in this step: 1 in the walking frames with a foot forward.</summary>
+    int BodyBob => Frame is 1 or 2 || Frame == Sprites.PoseTorch + 1 || Frame == Sprites.PoseTorch + 2 ? 1 : 0;
 
     public Rectangle Bounds => new((int)Pos.X - 7, (int)(Pos.Y - Z) - 24, 14, 26);
 
@@ -388,12 +394,16 @@ public sealed class Player : IActor
         var kind = swinging ? _swingTool : ToolType.FishingRod;
         float e = swinging ? SwingProgress : 1;
         if (Sitting || Posing == Pose.Wave) tool = null; // hands are busy
+        // Between swings the chosen tool is carried small at the side.
+        string? carried = tool == null && !Sitting && Posing is not (Pose.Wave or Pose.Crouch) ? Carrying : null;
+        if (carried != null && CarryHand.Behind) DrawCarried(sb, cam, carried);
         if (tool != null && Dir == 1) DrawTool(sb, cam, tool, kind, e);
         if (TorchShown && TorchHand.Behind) DrawHandTorch(sb, cam);
         var src = Sprites.FarmerFrame(Dir, Frame);
         var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? new Color(255, 150, 150) : Color.White;
         sb.Draw(Sprites.FarmerSheet(look), at, src, tint, 0, Vector2.Zero, 1, fx, 0);
+        if (carried != null && !CarryHand.Behind) DrawCarried(sb, cam, carried);
         if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
         if (TorchShown && !TorchHand.Behind) DrawHandTorch(sb, cam);
         if (swinging && _swingTool == ToolType.WateringCan) DrawPour(sb, cam, e);
@@ -443,14 +453,55 @@ public sealed class Player : IActor
     /// <summary>Whether the torch can be seen: not while waving or crouching, when that hand is busy.</summary>
     public bool TorchShown => TorchLit && Posing is not (Pose.Wave or Pose.Crouch);
 
-    /// <summary>Where the other hand holds the torch, from the feet, and whether that's behind the body.</summary>
-    (Vector2 Hand, bool Behind) TorchHand => Dir switch
+    /// <summary>
+    /// How the torch is held: the hand, from the feet; whether the torch is behind the body; and how
+    /// far it leans, in degrees. Facing us or away it's in the hand at one side. From the side the
+    /// arm is held out in front (see <see cref="Sprites.PoseTorch"/>) and the torch leans forward, so
+    /// the flame goes ahead of the face; it's drawn behind so the hand closes over the stick.
+    /// </summary>
+    (Vector2 Hand, bool Behind, float Lean) TorchHand => (Dir, Sitting) switch
     {
-        0 => (new Vector2(-7, -9), false),
-        1 => (new Vector2(-6, -11), true),
-        2 => (new Vector2(7, -10), true),
-        _ => (new Vector2(-7, -10), true),
+        (0, _) => (new Vector2(-6, -5 + TorchBob), false, 0),
+        (1, _) => (new Vector2(5, -5 + TorchBob), true, 0),
+        (_, true) => (new Vector2(Dir == 2 ? -1 : 1, -6), false, 0),
+        (2, _) => (new Vector2(-6, -5 + BodyBob), true, -40),
+        _ => (new Vector2(5, -5 + BodyBob), true, 40),
     };
+
+    /// <summary>The point of the torch sprite the hand holds: the stick, just under its sleeve.</summary>
+    static readonly Vector2 TorchGrip = new(4, 11);
+
+    /// <summary>The selected tool, carried small in the other hand between swings; set by the scene.</summary>
+    public string? Carrying;
+
+    /// <summary>
+    /// Where the carried tool hangs, from the feet; whether it's behind the body; and how far it
+    /// leans. From the side it points forward, below the face; with a torch held out in front, the
+    /// tool is in the far hand, behind.
+    /// </summary>
+    (Vector2 Hand, bool Behind, float Lean) CarryHand => Dir switch
+    {
+        0 => (new Vector2(5, -4), false, 0),
+        1 => (new Vector2(-6, -4), true, 0),
+        2 => (new Vector2(0, -4 + BodyBob), TorchShown, -35),
+        _ => (new Vector2(-1, -4 + BodyBob), TorchShown, 35),
+    };
+
+    /// <summary>How big a carried tool is drawn, next to its size in a swing.</summary>
+    const float CarryScale = 0.6f;
+
+    void DrawCarried(SpriteBatch sb, Vector2 cam, string item)
+    {
+        var icon = Sprites.Icon(item);
+        // Tool icons lie corner to corner, the handle's end at the bottom left: hold it there.
+        bool flip = Dir == 2 || Dir == 1;
+        var origin = flip ? new Vector2(12, 13) : new Vector2(3, 13);
+        var (hand, _, lean) = CarryHand;
+        float bob = Dir < 2 && Moving && Posing == Pose.None ? (int)(_anim * 7.5f + 1) % 2 : 0;
+        var grip = Pos - cam + hand + new Vector2(0, -MathF.Round(Z) + HandDrop + bob);
+        sb.Draw(icon, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, Color.White, MathHelper.ToRadians(lean), origin,
+            CarryScale, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+    }
 
     /// <summary>How far the hands drop in the sitting poses.</summary>
     float HandDrop => Posing switch { Pose.SitGround => 7, Pose.Sit => 4, _ => 0 };
@@ -458,15 +509,27 @@ public sealed class Player : IActor
     float TorchBob => Moving && Posing == Pose.None ? (int)(_anim * 7.5f) % 2 : 0;
 
     /// <summary>The middle of the carried torch's flame, in world pixels: where its light comes from.</summary>
-    public Vector2 TorchFlame => Pos + TorchHand.Hand + new Vector2(1, -8 - Z + HandDrop + TorchBob);
+    public Vector2 TorchFlame
+    {
+        get
+        {
+            var (hand, _, lean) = TorchHand;
+            var flame = new Vector2(Dir == 2 ? -1 : 1, -5.5f); // from the grip, upright
+            float r = MathHelper.ToRadians(lean);
+            var turned = new Vector2(flame.X * MathF.Cos(r) - flame.Y * MathF.Sin(r), flame.X * MathF.Sin(r) + flame.Y * MathF.Cos(r));
+            return Pos + hand + turned + new Vector2(0, -MathF.Round(Z) + HandDrop);
+        }
+    }
 
     void DrawHandTorch(SpriteBatch sb, Vector2 cam)
     {
         var frames = Sprites.HandTorch;
         if (frames.Length == 0) return;
         var tex = frames[(int)(_clock * 8) % frames.Length];
-        var grip = Pos - cam + TorchHand.Hand + new Vector2(0, -Z + HandDrop + TorchBob);
-        sb.Draw(tex, new Vector2(MathF.Round(grip.X - 4), MathF.Round(grip.Y - 12)), Color.White);
+        var (hand, _, lean) = TorchHand;
+        var grip = Pos - cam + hand + new Vector2(0, -MathF.Round(Z) + HandDrop);
+        sb.Draw(tex, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, Color.White, MathHelper.ToRadians(lean),
+            TorchGrip, 1, Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 
     /// <summary>Time left of the red flash after a night monster's blow: no more harm comes until it's over.</summary>

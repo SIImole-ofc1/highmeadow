@@ -6,13 +6,16 @@ using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Play;
 
-/// <summary>Volume, fullscreen, zoom, lighting, night creatures, and checking for a new version of the game.</summary>
+/// <summary>Volume, fullscreen, zoom, lighting, night creatures, the minimap, and checking for a new version of the game.</summary>
 public sealed class SettingsMenu
 {
-    enum Row { Music, Style, Track, Sound, Fullscreen, Zoom, Lighting, Creatures, Update, Back }
+    enum Row { Music, Style, Track, Sound, Fullscreen, Zoom, Lighting, Creatures, Minimap, Update, Back }
 
     static Rectangle Box => Ui.Center(280, 262);
-    const int RowCount = 10;
+    const int RowCount = 11;
+
+    /// <summary>The row with the button that checks for and installs a new version.</summary>
+    public const int UpdateRow = (int)Row.Update;
 
     static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi" };
 
@@ -28,9 +31,9 @@ public sealed class SettingsMenu
 
     public void Open(int selected = 0) => _sel = selected;
 
-    static Rectangle RowRect(int i) => new(Box.X + 8, Box.Y + 25 + i * 16, Box.Width - 16, 15);
+    static Rectangle RowRect(int i) => new(Box.X + 8, Box.Y + 25 + i * 15, Box.Width - 16, 14);
 
-    static Rectangle BarCell(int row, int cell) => new(Box.X + 128 + cell * 8, RowRect(row).Y + 4, 6, 7);
+    static Rectangle BarCell(int row, int cell) => new(Box.X + 128 + cell * 8, RowRect(row).Y + 3, 6, 7);
 
     void Sfx(string name) => _g.Audio.Play(name);
 
@@ -65,7 +68,7 @@ public sealed class SettingsMenu
                 if (click)
                 {
                     for (int c = 0; c < Settings.MaxLevel; c++)
-                        if (BarCell(_sel, c).Contains(input.Mouse) || new Rectangle(BarCell(_sel, c).X - 1, RowRect(_sel).Y, 8, 15).Contains(input.Mouse))
+                        if (BarCell(_sel, c).Contains(input.Mouse) || new Rectangle(BarCell(_sel, c).X - 1, RowRect(_sel).Y, 8, 14).Contains(input.Mouse))
                             next = level == c + 1 && c == 0 ? 0 : c + 1;
                 }
                 if (next != level)
@@ -137,6 +140,14 @@ public sealed class SettingsMenu
                     Sfx("menu");
                 }
                 break;
+            case Row.Minimap:
+                if (step != 0 || click || input.Confirm || input.InteractPressed)
+                {
+                    _g.Settings.Minimap = !_g.Settings.Minimap;
+                    _g.SaveSettings();
+                    Sfx("menu");
+                }
+                break;
             case Row.Update:
                 if (click || input.Confirm || input.InteractPressed) UpdateAction();
                 break;
@@ -196,11 +207,11 @@ public sealed class SettingsMenu
             if (sel)
             {
                 sb.Fill(r, Ui.Highlight);
-                f.Draw(sb, "►", new Vector2(r.X + 3 + MathF.Round(MathF.Sin(time * 8)), r.Y + 4), Hex(0xD9502F));
+                f.Draw(sb, "►", new Vector2(r.X + 3 + MathF.Round(MathF.Sin(time * 8)), r.Y + 3), Hex(0xD9502F));
             }
             var text = sel ? Gfx.TextDark : Gfx.TextMid;
-            var label = new Vector2(r.X + 14, r.Y + 4);
-            var value = new Vector2(Box.X + 128, r.Y + 4);
+            var label = new Vector2(r.X + 14, r.Y + 3);
+            var value = new Vector2(Box.X + 128, r.Y + 3);
             switch ((Row)i)
             {
                 case Row.Music:
@@ -244,6 +255,10 @@ public sealed class SettingsMenu
                 case Row.Creatures:
                     f.Draw(sb, "Night monsters", label, text);
                     f.Draw(sb, _g.Settings.NightCreatures ? "On" : "Off", value, text);
+                    break;
+                case Row.Minimap:
+                    f.Draw(sb, "Minimap", label, text);
+                    f.Draw(sb, _g.Settings.Minimap ? "On" : "Off", value, text);
                     break;
                 case Row.Update:
                     f.Draw(sb, "Updates", label, text);
@@ -312,6 +327,6 @@ public sealed class SettingsMenu
             sb.Fill(cell, on ? Hex(0xD9A441) : Hex(0xD8C39A));
             sb.Fill(new Rectangle(cell.X, cell.Bottom - 1, cell.Width, 1), on ? Hex(0xA8723F) : Hex(0xC9AE7C));
         }
-        Gfx.Font.Draw(sb, level == 0 ? "off" : (level * 10) + "%", new Vector2(BarCell(row, 9).Right + 6, RowRect(row).Y + 4), Ui.Muted);
+        Gfx.Font.Draw(sb, level == 0 ? "off" : (level * 10) + "%", new Vector2(BarCell(row, 9).Right + 6, RowRect(row).Y + 3), Ui.Muted);
     }
 }
