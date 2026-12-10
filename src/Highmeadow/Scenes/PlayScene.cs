@@ -236,10 +236,7 @@ public sealed partial class PlayScene : IScene
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
-            case "sit":
-                if (s.World.IsInterior) break;
-                scene._player.SitDown();
-                break;
+            case "sit": scene._player.SitDown(); break;
             case "wave": scene.WaveHello(); break;
             case "wheel":
                 foreach (var fav in new[] { "watering_can", "hoe", "radish_seeds", "torch" })
@@ -544,8 +541,8 @@ public sealed partial class PlayScene : IScene
         UpdatePlaceName(dt);
         UpdateActions(dt);
         HandleEvents();
-        // Standing about for a while outdoors, the farmer sits down on the grass to rest.
-        if (_player.IdleTime > 25 && !_s.World.IsInterior && !_fishing.Active && _bot == null) _player.SitDown();
+        // Standing about for a while, the farmer sits down to rest: on the grass outdoors, on the floor at home.
+        if (_player.IdleTime > 25 && !_fishing.Active && _bot == null && !InDoorway) _player.SitDown();
     }
 
     /// <summary>Runs the clock and the late-night warnings. Returns false when the farmer passes out.</summary>

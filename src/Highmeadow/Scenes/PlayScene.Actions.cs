@@ -479,6 +479,17 @@ public sealed partial class PlayScene
         _s.Bump(Achievements.Sat);
     }
 
+    /// <summary>Standing in a room's doorway, where sitting would block the way out.</summary>
+    bool InDoorway
+    {
+        get
+        {
+            if (!_s.World.IsInterior) return false;
+            var (ex, ey) = WorldGen.RoomExit(_s.World);
+            return Math.Abs(_player.Tile.X - ex) <= 1 && _player.Tile.Y >= ey - 1;
+        }
+    }
+
     /// <summary>Waves hello; villagers close by stop and wave back.</summary>
     void WaveHello()
     {
