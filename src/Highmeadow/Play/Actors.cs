@@ -289,11 +289,13 @@ public sealed class Player : IActor
         float e = swinging ? SwingProgress : 1;
         if (Sitting || Posing == Pose.Wave) tool = null; // hands are busy
         if (tool != null && Dir == 1) DrawTool(sb, cam, tool, kind, e);
+        if (TorchShown && TorchHand.Behind) DrawHandTorch(sb, cam);
         var src = Sprites.FarmerFrame(Dir, Frame);
         var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? new Color(255, 150, 150) : Color.White;
         sb.Draw(Sprites.FarmerSheet(look), at, src, tint, 0, Vector2.Zero, 1, fx, 0);
         if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
+        if (TorchShown && !TorchHand.Behind) DrawHandTorch(sb, cam);
         if (swinging && _swingTool == ToolType.WateringCan) DrawPour(sb, cam, e);
     }
 
@@ -320,6 +322,38 @@ public sealed class Player : IActor
 
     /// <summary>The rod held out while waiting for a bite, or null.</summary>
     public string? Holding;
+
+    /// <summary>A lit torch in the other hand: set by the scene when it's dark and the torch slot has one.</summary>
+    public bool TorchLit;
+
+    /// <summary>Whether the torch can be seen: not while waving or crouching, when that hand is busy.</summary>
+    public bool TorchShown => TorchLit && Posing is not (Pose.Wave or Pose.Crouch);
+
+    /// <summary>Where the other hand holds the torch, from the feet, and whether that's behind the body.</summary>
+    (Vector2 Hand, bool Behind) TorchHand => Dir switch
+    {
+        0 => (new Vector2(-7, -9), false),
+        1 => (new Vector2(-6, -11), true),
+        2 => (new Vector2(7, -10), true),
+        _ => (new Vector2(-7, -10), true),
+    };
+
+    /// <summary>How far the hands drop in the sitting poses.</summary>
+    float HandDrop => Posing switch { Pose.SitGround => 7, Pose.Sit => 4, _ => 0 };
+
+    float TorchBob => Moving && Posing == Pose.None ? (int)(_anim * 7.5f) % 2 : 0;
+
+    /// <summary>The middle of the carried torch's flame, in world pixels: where its light comes from.</summary>
+    public Vector2 TorchFlame => Pos + TorchHand.Hand + new Vector2(1, -8 - Z + HandDrop + TorchBob);
+
+    void DrawHandTorch(SpriteBatch sb, Vector2 cam)
+    {
+        var frames = Sprites.HandTorch;
+        if (frames.Length == 0) return;
+        var tex = frames[(int)(_clock * 8) % frames.Length];
+        var grip = Pos - cam + TorchHand.Hand + new Vector2(0, -Z + HandDrop + TorchBob);
+        sb.Draw(tex, new Vector2(MathF.Round(grip.X - 4), MathF.Round(grip.Y - 12)), Color.White);
+    }
 
     /// <summary>Time left of the red flash after being bumped by a slime.</summary>
     public float HurtFlash;

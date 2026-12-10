@@ -397,6 +397,7 @@ public sealed partial class PlayScene : IScene
             Prof.Mark("ambient");
         }
         _hud.Update(dt, _s);
+        UpdateTorch(dt);
         UpdateAchievements(dt);
         UpdateAudio(dt, sky);
         Prof.Mark("hud+audio");

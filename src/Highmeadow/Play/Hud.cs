@@ -38,6 +38,42 @@ public sealed class Hud
     float _goldShown;
 
     public bool ShowTips { get; set; }
+
+    /// <summary>Whether the farmer is carrying the torch lit, to show on the torch slot.</summary>
+    public bool TorchLit { get; set; }
+    float _torchBump;
+
+    public void BumpTorch() => _torchBump = BumpTime;
+
+    /// <summary>The torch slot, just left of the hotbar.</summary>
+    public static Rectangle TorchBox => new(Hotbar.X - 29, Hotbar.Y, 27, 28);
+
+    void DrawTorchSlot(SpriteBatch sb, GameState s, float time)
+    {
+        var box = TorchBox;
+        sb.Panel(box, parchment: false);
+        var r = new Rectangle(box.X + 5, box.Y + 5, 18, 18);
+        if (TorchLit)
+        {
+            float g = 0.55f + 0.12f * MathF.Sin(time * 9) + 0.06f * MathF.Sin(time * 23);
+            sb.Draw(Gfx.Glow, new Rectangle(r.X - 9, r.Y - 9, r.Width + 18, r.Height + 18), new Color(255, 170, 80) * (0.5f * g));
+        }
+        sb.Slot(r, false);
+        if (TorchLit)
+        {
+            float g = 0.75f + 0.25f * MathF.Sin(time * 11);
+            sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Color.Lerp(Hex(0xE8642A), Hex(0xFFC24A), g));
+        }
+        var st = s.Inventory.Torch;
+        int hop = _torchBump > 0 ? (int)MathF.Round(MathF.Sin(_torchBump / BumpTime * MathF.PI) * 3) : 0;
+        sb.Draw(Sprites.Icon(Inventory.TorchId), new Vector2(r.X + 1, r.Y + 1 - hop), Color.White * (st == null ? 0.25f : 1));
+        if (st is { Count: > 1 })
+        {
+            string n = st.Count.ToString();
+            Font.DrawOutlined(sb, n, new Vector2(r.Right - Font.Measure(n) - 1, r.Bottom - 8), Color.White, Hex(0x2B1D14));
+        }
+        Font.DrawOutlined(sb, "T", new Vector2(r.X + 1, r.Y), Hex(0xFFE7A8), Hex(0x2B1D14));
+    }
     static int ViewW => HighmeadowGame.ViewW;
     static int ViewH => HighmeadowGame.ViewH;
 
@@ -71,6 +107,8 @@ public sealed class Hud
         _flyers.Add(new Flyer { Item = itemId, From = from, T = -delay / FlyTime });
     }
 
+    static bool IntoTorchSlot(GameState s, string item) => item == Inventory.TorchId && s.Inventory.Torch != null;
+
     static int SlotOf(GameState s, string item)
     {
         for (int i = 0; i < Inventory.HotbarSize; i++)
@@ -87,6 +125,7 @@ public sealed class Hud
     public void Update(float dt, GameState s)
     {
         foreach (var t in _toasts) t.Time -= dt;
+        _torchBump = Math.Max(0, _torchBump - dt);
         for (int i = 0; i < _bump.Length; i++) _bump[i] = Math.Max(0, _bump[i] - dt);
         for (int i = _flyers.Count - 1; i >= 0; i--)
         {
@@ -94,7 +133,8 @@ public sealed class Hud
             f.T += dt / FlyTime;
             if (f.T < 1) continue;
             int slot = SlotOf(s, f.Item);
-            if (slot >= 0) _bump[slot] = BumpTime;
+            if (IntoTorchSlot(s, f.Item)) _torchBump = BumpTime;
+            else if (slot >= 0) _bump[slot] = BumpTime;
             _flyers.RemoveAt(i);
         }
         _toasts.RemoveAll(t => t.Time <= 0);
@@ -126,6 +166,7 @@ public sealed class Hud
         DrawClock(sb, s);
         DrawEnergy(sb, s);
         DrawHotbar(sb, s);
+        DrawTorchSlot(sb, s, time);
         DrawFlyers(sb, s);
         if (ShowTips) DrawTips(sb);
         DrawToasts(sb, ShowTips ? TipsBox.Bottom + 4 : 6);
@@ -202,7 +243,9 @@ public sealed class Hud
         {
             if (f.T <= 0) continue;
             int slot = SlotOf(s, f.Item);
-            var to = slot >= 0 ? SlotRect(slot).Center.ToVector2() : new Vector2(Hotbar.Center.X, Hotbar.Y);
+            bool torch = IntoTorchSlot(s, f.Item);
+            if (torch) slot = 0;
+            var to = torch ? TorchBox.Center.ToVector2() : slot >= 0 ? SlotRect(slot).Center.ToVector2() : new Vector2(Hotbar.Center.X, Hotbar.Y);
             float k = f.T * f.T * (3 - 2 * f.T);
             // An arc: up a little first, then down into the slot.
             var mid = new Vector2((f.From.X + to.X) / 2, Math.Min(f.From.Y, to.Y) - 30);
@@ -259,16 +302,18 @@ public sealed class Hud
         }
     }
 
-    static readonly Rectangle TipsBox = new(6, 6, 124, 4 + 11 * 13);
+    static readonly (string Key, string Text)[] TipLines =
+    {
+        ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
+        ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "choose item"),
+        ("Q", "previous item"), ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("Esc", "menu"), ("H", "hide tips"),
+    };
+
+    static readonly Rectangle TipsBox = new(6, 6, 124, 5 + TipLines.Length * 13);
 
     void DrawTips(SpriteBatch sb)
     {
-        var lines = new (string Key, string Text)[]
-        {
-            ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
-            ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "choose item"),
-            ("Q", "previous item"), ("RMB", "hold for actions"), ("Esc", "menu"), ("H", "hide tips"),
-        };
+        var lines = TipLines;
         var r = TipsBox;
         sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * 0.7f);
         sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * 0.7f);

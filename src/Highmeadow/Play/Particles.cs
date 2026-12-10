@@ -5,7 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash }
+public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember }
 
 public struct Particle
 {
@@ -64,6 +64,16 @@ public sealed class Particles
             Kind = PKind.Splash, Pos = from, Vel = (to - from) / flight, Z = height, VZ = vz,
             Life = flight + 0.1f, MaxLife = flight + 0.1f,
             Color = Color.Lerp(new Color(130, 190, 235), Color.White, R(0.15f, 0.65f)), Size = size,
+        });
+    }
+
+    /// <summary>A spark drifting up from a flame, cooling from yellow to red as it goes.</summary>
+    public void Ember(Vector2 at)
+    {
+        _list.Add(new Particle
+        {
+            Kind = PKind.Ember, Pos = at + new Vector2(R(-1.5f, 1.5f), 0), Vel = new Vector2(R(-6, 6), R(-26, -14)),
+            Life = R(0.5f, 0.9f), MaxLife = 0.9f, Color = new Color(255, 220, 120), Size = 1,
         });
     }
 
@@ -156,6 +166,10 @@ public sealed class Particles
                 case PKind.Leaf:
                     p.Pos += new Vector2(p.Vel.X + MathF.Sin(p.Life * 6) * 10, p.Vel.Y) * dt;
                     break;
+                case PKind.Ember:
+                    p.Pos += new Vector2(p.Vel.X + MathF.Sin(p.Life * 11) * 5, p.Vel.Y) * dt;
+                    p.Color = Color.Lerp(new Color(230, 70, 40), new Color(255, 220, 120), p.Life / p.MaxLife);
+                    break;
                 case PKind.Smoke:
                     p.Pos += p.Vel * dt;
                     p.Size += dt * 2.2f;
@@ -179,6 +193,7 @@ public sealed class Particles
                 case PKind.Chunk:
                 case PKind.Splash:
                 case PKind.Leaf:
+                case PKind.Ember:
                     sb.Fill(MathF.Round(at.X), MathF.Round(at.Y), p.Size, p.Size, p.Color * Math.Min(1, k * 2.5f));
                     break;
                 case PKind.Sparkle:

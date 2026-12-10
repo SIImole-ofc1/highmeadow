@@ -429,6 +429,7 @@ public static class ControlsPanel
         ("Hold C or E", "Water each dry patch once"),
         ("Hold right click", "Action wheel: sit, wave, more"),
         ("F in backpack", "Star an item for the wheel"),
+        ("T", "Raise or lower your torch"),
         ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),
         ("Q / Wheel", "Previous / next slot"),
@@ -441,14 +442,14 @@ public static class ControlsPanel
     {
         var f = Ui.Font;
         Ui.Dim(sb, 0.5f);
-        var box = Ui.Center(280, 236);
+        var box = Ui.Center(280, 250);
         sb.Panel(box);
         f.DrawCentered(sb, "Controls", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
         Ui.Rule(sb, box.X + 8, box.Y + 22, box.Width - 16);
         for (int i = 0; i < Rows.Length; i++)
         {
             var (k, w) = Rows[i];
-            int y = box.Y + 30 + i * 15;
+            int y = box.Y + 30 + i * 13;
             f.Draw(sb, k, new Vector2(box.X + 16, y), Hex(0xB5452F));
             f.Draw(sb, w, new Vector2(box.X + 118, y), Gfx.TextDark);
         }

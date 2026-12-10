@@ -187,7 +187,7 @@ public sealed partial class PlayScene
         foreach (var b in w.Buildings)
             if (b.Kind is BuildingKind.Cabin or BuildingKind.House)
                 _safeLights.Add((new Vector2((b.X + b.W / 2f) * 16, (b.Y + b.H) * 16), 52));
-        if (!_s.World.IsInterior && _s.SelectedItem?.Id == "torch") _safeLights.Add((_player.Pos, 56));
+        if (!_s.World.IsInterior && (_player.TorchLit || _s.SelectedItem?.Id == "torch")) _safeLights.Add((_player.Pos, 56));
     }
 
     // ───────────────────────── Drawing helpers ─────────────────────────
@@ -209,10 +209,11 @@ public sealed partial class PlayScene
     void AddSceneLights(Lights lights, Vector2 cam, float dark, float t)
     {
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
-        if (_s.SelectedItem?.Id == "torch")
+        if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
         {
             float flicker = 1 + 0.06f * MathF.Sin(t * 13) + 0.04f * MathF.Sin(t * 29 + 1);
-            lights.Add(p + new Vector2(_player.Dir == 2 ? -6 : 6, -4), 118 * flicker, new Color(255, 186, 110), 0.75f * dark);
+            var at = _player.TorchShown ? _player.TorchFlame - cam : p + new Vector2(_player.Dir == 2 ? -6 : 6, -4);
+            lights.Add(at, 118 * flicker, new Color(255, 186, 110), 0.75f * Math.Max(dark, 0.3f));
         }
         else if (dark > 0.2f)
         {
@@ -349,6 +350,11 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Spray:
                     StartSpray(e);
+                    break;
+                case Fx.Stow:
+                    Sfx("pickup", 0.6f);
+                    if (e.Text != null) _hud.Notice(e.Text, 5f);
+                    _hud.BumpTorch();
                     break;
                 case Fx.Craft:
                     Sfx("craft");

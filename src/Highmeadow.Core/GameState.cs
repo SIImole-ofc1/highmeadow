@@ -4,7 +4,7 @@ namespace Highmeadow.Core;
 public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
-    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray,
+    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray, Stow,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -160,6 +160,13 @@ public sealed class GameState
                 return true;
             case ItemKind.Seed:
                 Plant(def, x, y, ev);
+                return false;
+            case ItemKind.Placeable when def.Id == Inventory.TorchId:
+                // Torches aren't planted in the ground any more: they go in the torch slot, to be carried.
+                int moved = Inventory.StowTorches(Inventory.Selected);
+                ev.Add(moved > 0
+                    ? new(Fx.Stow, 0, 0, "Torches go in your torch slot now. You'll carry one in your other hand when it gets dark (T to raise or lower it).", def.Id, moved)
+                    : new(Fx.Fail, 0, 0, "Your torch slot is full."));
                 return false;
             case ItemKind.Placeable:
                 Place(def, x, y, ev);

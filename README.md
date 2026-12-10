@@ -60,6 +60,7 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | Hold C or E with the watering can | Water every dry patch in reach, one after another |
 | Hold right click | Action wheel: interact, backpack, craft, build, clothes, sit, wave, menu, and your starred items |
 | F in the backpack | Star an item for the action wheel |
+| T | Raise or lower the torch in your other hand |
 | Tab or I | Backpack: your bag, crafting, building and clothes |
 | 1–0, -, = | Choose a hotbar slot |
 | Q / mouse wheel | Previous / next slot |
@@ -68,7 +69,7 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | M | Mute (volume is in Settings) |
 | F11 or Alt+Enter | Fullscreen |
 
-A gamepad works too. Hold C (or the mouse button) to keep swinging, to plant seeds as you walk, or to place fences and torches one after another.
+A gamepad works too. Hold C (or the mouse button) to keep swinging, to plant seeds as you walk, or to place fences one after another.
 
 The game fills your screen at any size. **Settings → Zoom** makes everything, the HUD included, bigger or smaller.
 
@@ -88,13 +89,14 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Taking it easy.** Press E at a bench or a chair to sit on it, and any key to get up. Stand still for a while and the farmer sits down: on the grass outdoors, or on the floor at home (the action wheel's **Sit** works anywhere). They blink, crouch to pick crops and plant seeds, kneel to scoop water from a lake, and pour a stream from the watering can. Things you pick up fly into their hotbar slot.
 - **Getting about.** Each time the game starts it shows one of six painted loading scenes, picked at random, with a tip. Going through a door fades to a short card naming where you're headed, and walking into a new place (a village, a pine forest, your own land) shows its name at the top of the screen.
 - **Clearing and mining.** The axe chops trees and stumps for wood, the pickaxe breaks rocks for stone, coal and ore, and the scythe cuts weeds for fiber. Coal and copper turn up in the highlands; iron, gold and crystal are up in the quarry, and need a copper or iron pickaxe.
+- **Torches.** Torches live in the torch slot, just left of the hotbar (and in the backpack under your farmer, as the "torch hand"). With one there, the farmer lights a torch in their other hand at dusk and puts it away at dawn, so both tools and light are at hand; sparks drift up from the flame and night slimes keep their distance. Press T to raise or lower it yourself until the light next changes. Torches aren't planted in the ground any more: using one from the hotbar moves it into the torch slot. Torches set out in older worlds still burn, and tapping them with the axe or pickaxe puts them back in the slot.
 - **Crafting.** Open the backpack and go to **Craft**. Torches, fences, gates, chests, a campfire, a workbench and a furnace are made by hand. Smelt 5 ore and a coal into a bar at the furnace. Stand by the workbench for better tools, swords, a fishing rod, lamp posts and furniture, and by a campfire to cook.
 - **Building.** **Build** in the backpack lets you put up a second house, a chicken coop or a barn. Move the outline with the arrow keys or the mouse, and press C or click to build.
 - **Sprinklers.** At the workbench, make a water pump, water channels and sprinklers. Set the pump right beside a lake, a stream or the well, then lay channels from it: they join up with each other by themselves, and you can see the water running along them once the pump fills them. Each sprinkler on the water (copper: the 8 patches around it; iron: everything within 2 tiles) waters the soil every morning, spraying from dawn until half past seven, and gives a first spray as soon as it's connected. Channels and sprinklers can go on tilled soil; walk over channels freely, and tap any part with the axe or pickaxe to pick it up.
 - **Homes.** Walk through a door to go inside. Furniture (beds, tables, chairs, rugs, lamps, a fireplace, a wardrobe and more) can be placed indoors or out; tap it with the axe or pickaxe to pick it up again. Use the wardrobe, or **Clothes** in the backpack, to change outfits.
 - **Animals.** Chickens lay eggs, sheep grow wool and cows give milk. They go out to graze on sunny days and come home in the evening. Pet them every day.
 - **Fishing.** Face water with the rod and press C to cast. When the bobber dips, press again to strike, then hold the button to lift the green bar and keep the fish inside it until the catch meter fills.
-- **Day and night.** A whole day lasts 15 minutes, from 6 am until 2 am, but the light changes with the season: summer days last 11 minutes and night falls at 9 pm; spring is 10 and 5; fall 9 and 6; and in winter it stays dark until half past 7 and night falls at half past 5, so the nights are longer than the days. Nights are foggy, with fires burning on the hills. Lamps and windows glow warmly, wavering a little and blinking now and then. Carry a torch or place lamps to see.
+- **Day and night.** A whole day lasts 15 minutes, from 6 am until 2 am, but the light changes with the season: summer days last 11 minutes and night falls at 9 pm; spring is 10 and 5; fall 9 and 6; and in winter it stays dark until half past 7 and night falls at half past 5, so the nights are longer than the days. Nights are foggy, with fires burning on the hills. Lamps and windows glow warmly, wavering a little and blinking now and then. Carry a torch or place lamp posts, campfires and braziers to see.
 - **Slimes** come out at night (you can turn them off in Settings). They stay away from light. Jump over them, or fight them with a sword: they drop shadow essence, which goes into the crystal sword.
 - **Energy.** Tools and slime bites use energy. Eat hot cocoa, trail mix, cooked food, goat milk or most forage to get some back, and sleep to refill it.
 - **Days.** Go to bed to end the day. If you're still out at 2 am you pass out, wake up at home and lose a little gold.

@@ -43,15 +43,50 @@ public sealed class Inventory
 
     public ItemStack? SelectedStack => Slots[Selected];
 
-    /// <summary>Adds items, filling existing stacks first. Returns how many did not fit.</summary>
-    public int Add(string id, int count) => AddTo(Slots, id, count);
+    public const string TorchId = "torch";
 
-    public bool CanAdd(string id, int count) => CanAddTo(Slots, id, count);
+    /// <summary>
+    /// The torch slot: torches here are carried in the farmer's other hand, lit when it gets dark,
+    /// so the hotbar stays free for tools. A one-slot array, so it works like any other slot.
+    /// </summary>
+    public ItemStack?[] TorchSlot { get; } = new ItemStack?[1];
+    public ItemStack? Torch => TorchSlot[0];
 
-    public int Count(string id) => Slots.Where(s => s?.Id == id).Sum(s => s!.Count);
+    /// <summary>Adds items, filling existing stacks first (torches fill the torch slot first). Returns how many did not fit.</summary>
+    public int Add(string id, int count)
+    {
+        if (id == TorchId) count = AddTo(TorchSlot, id, count);
+        return count == 0 ? 0 : AddTo(Slots, id, count);
+    }
+
+    public bool CanAdd(string id, int count)
+    {
+        if (id == TorchId)
+        {
+            int room = Torch == null ? ItemDb.Get(id).MaxStack : Math.Max(0, Torch.Def.MaxStack - Torch.Count);
+            if (count <= room) return true;
+            count -= room;
+        }
+        return CanAddTo(Slots, id, count);
+    }
+
+    public int Count(string id) => Slots.Where(s => s?.Id == id).Sum(s => s!.Count) + (id == TorchId ? Torch?.Count ?? 0 : 0);
+
+    /// <summary>Moves torches from a bag slot into the torch slot, as many as fit. Returns how many moved.</summary>
+    public int StowTorches(int slot)
+    {
+        var st = Slots[slot];
+        if (st?.Id != TorchId) return 0;
+        int left = AddTo(TorchSlot, TorchId, st.Count);
+        int moved = st.Count - left;
+        if (left == 0) Slots[slot] = null;
+        else st.Count = left;
+        return moved;
+    }
 
     /// <summary>How many items match a recipe ingredient.</summary>
-    public int Count(Need need) => Slots.Where(s => s != null && need.Matches(s.Def)).Sum(s => s!.Count);
+    public int Count(Need need) =>
+        Slots.Where(s => s != null && need.Matches(s.Def)).Sum(s => s!.Count) + (Torch != null && need.Matches(Torch.Def) ? Torch.Count : 0);
 
     /// <summary>Removes items of a kind from anywhere in the bag. Fails without change if there are too few.</summary>
     public bool Remove(string id, int count) => Remove(new Need(id, count));
@@ -68,6 +103,12 @@ public sealed class Inventory
             s.Count -= take;
             left -= take;
             if (s.Count == 0) Slots[i] = null;
+        }
+        // The torch slot gives up its torches last.
+        if (left > 0 && Torch != null && need.Matches(Torch.Def))
+        {
+            Torch.Count -= left;
+            if (Torch.Count <= 0) TorchSlot[0] = null;
         }
         return true;
     }

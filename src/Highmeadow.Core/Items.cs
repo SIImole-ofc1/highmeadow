@@ -123,7 +123,7 @@ public static class ItemDb
         foreach (var f in FishDb.All)
             Add(new ItemDef(f.Id, f.Name, ItemKind.Fish, f.Price, 0, ToolType.None, null, 0, f.Description));
 
-        Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Lights up the dark. Night slimes stay away.");
+        Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Carried in your other hand from the torch slot: lit when it gets dark (T raises or lowers it). Night slimes keep away.");
         Placeable("campfire", "Campfire", 20, new PlaceInfo(true, 120, PlaceWhere.Outdoors), "Cook on it. Warm and bright: crops within 3 tiles grow even in winter.");
         Placeable("chest", "Chest", 30, new PlaceInfo(true), "Holds 24 stacks of things.");
         Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");

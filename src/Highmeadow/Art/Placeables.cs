@@ -14,6 +14,9 @@ public static partial class Sprites
     /// <summary>World sprites by item id: animation frames, or [closed, open] for the gate.</summary>
     public static readonly Dictionary<string, Sprite[]> Placed = new();
 
+    /// <summary>The torch the farmer carries in their other hand: two flickers of flame.</summary>
+    public static Sprite[] HandTorch = Array.Empty<Sprite>();
+
     static readonly Color FlameL = Hex(0xFFF6C0), FlameM = Hex(0xFFC24A), FlameD = Hex(0xE8642A);
     static readonly Color Quilt = Hex(0xB5452F), QuiltLight = Hex(0xD9663E), QuiltDark = Hex(0x7A2A22);
 
@@ -28,6 +31,12 @@ public static partial class Sprites
         }
 
         Add("torch", MakeTorch(0), MakeTorch(1));
+        HandTorch = new[] { 0, 1 }.Select(f =>
+        {
+            var c = MakeHandTorch(f);
+            c.Outline(Outline);
+            return Bake(c, $"hand_torch{f}");
+        }).ToArray();
         Add("campfire", MakeCampfire(0), MakeCampfire(1));
         Add("brazier", MakeBrazier(0), MakeBrazier(1));
         Add("snowman", MakeSnowman(0), MakeSnowman(1), MakeSnowman(2));
@@ -95,6 +104,18 @@ public static partial class Sprites
         c.Rect(6, 9, 4, 3, Hex(0x5A3E26));
         c.HLine(6, 9, 10, Hex(0x7A5A3A));
         PaintFlame(c, 8, 10, 1f, frame);
+        return c;
+    }
+
+    /// <summary>A short torch for carrying: the grip is at (4, 12).</summary>
+    static Canvas MakeHandTorch(int frame)
+    {
+        var c = new Canvas(9, 17);
+        c.Rect(4, 9, 2, 8, Wood);
+        c.VLine(4, 9, 16, WoodLight);
+        c.Rect(3, 8, 4, 3, Hex(0x5A3E26));
+        c.HLine(3, 6, 9, Hex(0x7A5A3A));
+        PaintFlame(c, 5, 9, 0.8f, frame);
         return c;
     }
 

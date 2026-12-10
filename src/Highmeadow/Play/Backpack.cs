@@ -66,10 +66,18 @@ public sealed class Backpack
 
     int ChestCount => _chest?.Length ?? 0;
 
-    /// <summary>Slot index i: 0..ChestSize-1 are chest slots (when a chest is open), the rest are the bag.</summary>
+    /// <summary>The torch slot's index, after the bag. It shows in the farmer card, so not with a chest open.</summary>
+    const int TorchIndex = Inventory.ChestSize + Inventory.Size;
+
+    /// <summary>Slot index i: 0..ChestSize-1 are chest slots (when a chest is open), then the bag, then the torch slot.</summary>
     Rectangle SlotRect(int i)
     {
         var inside = Inside;
+        if (i == TorchIndex)
+        {
+            int cardY = SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6;
+            return new Rectangle(inside.X + 60, cardY + 52, SlotSize, SlotSize);
+        }
         int x0 = inside.X + (inside.Width - Cols * Pitch) / 2 + 1;
         if (i < Inventory.ChestSize)
         {
@@ -85,13 +93,14 @@ public sealed class Backpack
     }
 
     (ItemStack?[] Slots, int Index) SlotRef(int i, GameState s) =>
-        i < Inventory.ChestSize ? (_chest!, i) : (s.Inventory.Slots, i - Inventory.ChestSize);
+        i == TorchIndex ? (s.Inventory.TorchSlot, 0) : i < Inventory.ChestSize ? (_chest!, i) : (s.Inventory.Slots, i - Inventory.ChestSize);
 
     IEnumerable<int> AllSlots()
     {
         if (_chest != null)
             for (int i = 0; i < _chest.Length; i++) yield return i;
         for (int i = 0; i < Inventory.Size; i++) yield return Inventory.ChestSize + i;
+        if (_chest == null) yield return TorchIndex;
     }
 
     int SlotUnderMouse()
@@ -193,6 +202,22 @@ public sealed class Backpack
     void Click(GameState s, int slot, bool shift, bool half)
     {
         var (arr, idx) = SlotRef(slot, s);
+        // Only torches go in the torch slot.
+        if (slot == TorchIndex && _held != null && _held.Id != Inventory.TorchId)
+        {
+            Sfx("fail", 0.5f);
+            return;
+        }
+        if (shift && _held == null && slot == TorchIndex)
+        {
+            if (Inventory.Transfer(arr, idx, s.Inventory.Slots)) Sfx("pickup", 0.5f);
+            return;
+        }
+        if (shift && _held == null && _chest == null && arr[idx]?.Id == Inventory.TorchId)
+        {
+            if (s.Inventory.StowTorches(idx) > 0) Sfx("pickup", 0.5f);
+            return;
+        }
         if (shift && _held == null)
         {
             // Send the stack across: chest <-> bag, or hotbar <-> the rest of the bag.
@@ -552,6 +577,12 @@ public sealed class Backpack
         {
             f.Draw(sb, "Bag", new Vector2(inside.X + 6, SlotRect(Inventory.ChestSize + Cols).Y - 10), Gfx.TextMid);
             DrawFarmerCard(sb, s, time, SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6);
+            // The torch slot: the farmer's other hand.
+            var tr = SlotRect(TorchIndex);
+            DrawSlotAt(sb, tr, s.Inventory.Torch, _cursor == TorchIndex, false);
+            if (s.Inventory.Torch == null) sb.Draw(Sprites.Icon(Inventory.TorchId), new Vector2(tr.X + 1, tr.Y + 1), Color.White * 0.25f);
+            f.Draw(sb, "Torch hand", new Vector2(tr.Right + 5, tr.Y + 1), Gfx.TextMid);
+            f.Draw(sb, "lit at dusk, T to raise or lower", new Vector2(tr.Right + 5, tr.Y + 10), Ui.Muted);
         }
     }
 

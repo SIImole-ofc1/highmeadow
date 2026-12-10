@@ -22,7 +22,7 @@ public static class LoadingArt
     public static readonly string[] Tips =
     {
         "Hold C or E with the watering can and it waters every dry patch in reach.",
-        "Night slimes keep away from light. A torch by the door is all it takes.",
+        "Night slimes keep away from light. Keep a torch in your torch slot, and the farmer lights it at dusk.",
         "In winter only frost kale grows in the cold. Keep other crops warm with a brazier or a campfire.",
         "Village elders sell land. Wild land is cheaper than land near a village.",
         "Talk to villagers every day. Good friends sometimes have a little gift for you.",

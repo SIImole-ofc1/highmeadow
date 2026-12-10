@@ -183,22 +183,20 @@ public class ValleyTests
     }
 
     [Fact]
-    public void Torches_can_be_placed_and_picked_up_again()
+    public void Torches_already_standing_can_be_picked_up_into_the_torch_slot()
     {
+        // Torches aren't placed any more, but ones placed in older worlds still stand.
         var s = GameState.NewGame(10);
         var (x, y) = ClearFarmTile(s);
         var ev = new List<GameEvent>();
-        Select(s, "torch");
+        s.World.ObjectAt(x, y) = WorldObject.Placed("torch");
         int torches = s.Inventory.Count("torch");
-
-        s.UseSelected(x, y, ev);
-        Assert.Equal("torch", s.World.ObjectAt(x, y).Item);
-        Assert.Equal(torches - 1, s.Inventory.Count("torch"));
 
         Select(s, "pickaxe");
         s.UseSelected(x, y, ev);
         Assert.True(s.World.ObjectAt(x, y).IsEmpty);
-        Assert.Equal(torches, s.Inventory.Count("torch"));
+        Assert.Equal(torches + 1, s.Inventory.Count("torch"));
+        Assert.Equal(torches + 1, s.Inventory.Torch?.Count);
     }
 
     [Fact]

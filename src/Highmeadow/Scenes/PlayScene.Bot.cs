@@ -165,18 +165,26 @@ public sealed partial class PlayScene
                     yield return 0.4f;
                 }
 
-                // Craft at hand from the backpack and place a torch.
+                // Craft torches at hand: they go to the torch slot, and using one from the hotbar stows it there too.
                 _s.Inventory.Add("fiber", 4);
                 int torches = _s.Inventory.Count("torch");
                 _s.Craft(RecipeDb.All.First(r => r.Output == "torch"), new HashSet<Station> { Station.Hand }, _ev);
                 HandleEvents();
                 BotCheck(_s.Inventory.Count("torch") == torches + 2, "crafted two torches");
+                BotCheck(_s.Inventory.Torch?.Count == torches + 2, "new torches went into the torch slot");
                 _player.PlaceAt(well.X + 3, well.Y + 3, 3);
-                BotSelect("torch");
-                _target = _player.Facing;
-                _s.UseSelected(_target.X, _target.Y, _ev);
-                HandleEvents();
-                BotCheck(w.ObjectAt(_target.X, _target.Y).Item == "torch", "placed a torch");
+                int free = Array.FindIndex(_s.Inventory.Slots, 0, Inventory.HotbarSize, st => st == null);
+                if (free >= 0)
+                {
+                    _s.Inventory.Slots[free] = new ItemStack("torch", 1);
+                    _s.Inventory.Torch!.Count--;
+                    _s.Inventory.Selected = free;
+                    _target = _player.Facing;
+                    _s.UseSelected(_target.X, _target.Y, _ev);
+                    HandleEvents();
+                    BotCheck(_s.Inventory.Slots[free] == null && _s.Inventory.Torch?.Count == torches + 2
+                             && w.ObjectAt(_target.X, _target.Y).Item != "torch", "using a torch stows it instead of placing it");
+                }
 
                 // The backpack opens and closes.
                 OpenBackpack(Backpack.Tab.Craft, _s.StationsNear(_player.Tile.X, _player.Tile.Y));

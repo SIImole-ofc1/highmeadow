@@ -41,6 +41,7 @@ public sealed class SaveData
     public bool GoatPettedToday { get; set; }
     public int Selected { get; set; }
     public List<ItemStack?> Slots { get; set; } = new();
+    public ItemStack? Torch { get; set; }
     public List<ItemStack> Shipped { get; set; } = new();
 
     public Appearance Look { get; set; } = new();
@@ -140,6 +141,7 @@ public static class SaveSystem
             GoatPettedToday = s.GoatPettedToday,
             Selected = s.Inventory.Selected,
             Slots = s.Inventory.Slots.Select(x => x?.Copy()).ToList(),
+            Torch = s.Inventory.Torch?.Copy(),
             Shipped = s.Shipped.Select(x => x.Copy()).ToList(),
             Look = s.Look.Clone(),
             OwnedClothes = s.OwnedClothes.ToList(),
@@ -274,6 +276,9 @@ public static class SaveSystem
         s.Clock.Day = d.Day;
         s.Clock.Minutes = Math.Clamp(d.Minutes, GameClock.DayStart, GameClock.PassOutTime - GameClock.MinutesPerTick);
         RestoreBag(s, d.Slots, d.Selected);
+        if (d.Torch is { Id: Inventory.TorchId, Count: > 0 } torch) s.Inventory.TorchSlot[0] = new ItemStack(torch.Id, Math.Min(torch.Count, torch.Def.MaxStack));
+        // Worlds from before the torch slot: torches in the bag move into it.
+        for (int i = 0; i < Inventory.Size; i++) s.Inventory.StowTorches(i);
         foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
         foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
         foreach (var f in (d.Favourites ?? new()).Where(ItemDb.Exists).Distinct().Take(GameState.MaxFavourites)) s.Favourites.Add(f);
