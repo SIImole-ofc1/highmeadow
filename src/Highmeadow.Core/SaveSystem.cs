@@ -6,6 +6,11 @@ namespace Highmeadow.Core;
 public sealed class MapData
 {
     public int BuildingId { get; set; }
+
+    /// <summary>The first column: below 0 once the valley has grown west.</summary>
+    public int MinX { get; set; }
+
+    /// <summary>How many columns there are.</summary>
     public int Width { get; set; }
     public int Height { get; set; }
     public int Horizon { get; set; }
@@ -186,7 +191,8 @@ public static class SaveSystem
         var m = new MapData
         {
             BuildingId = w.BuildingId,
-            Width = w.Width,
+            MinX = w.MinX,
+            Width = w.Span,
             Height = w.Height,
             Horizon = w.Horizon,
             Farm = w.Farm,
@@ -216,7 +222,7 @@ public static class SaveSystem
 
     static World FromMap(MapData m)
     {
-        var w = new World(m.Width, m.Height, m.Horizon) { Farm = m.Farm, BuildingId = m.BuildingId };
+        var w = new World(m.Width, m.Height, m.Horizon, m.MinX) { Farm = m.Farm, BuildingId = m.BuildingId };
         if (m.BuildingId == 0) w.Layout = m.Layout ?? WorldLayout.Legacy(m.Width, m.Farm);
         var ground = Convert.FromBase64String(m.Ground);
         var level = Convert.FromBase64String(m.Level);

@@ -37,6 +37,7 @@ public static class LoadingArt
         "Travelling merchants bring clothes you can't find anywhere else.",
         "Copper is in the highlands. Iron, gold and crystal are up in the quarry. Mined ore grows back in a few nights.",
         "The backpack's Decor tab makes walls, floors and ornaments. Walls join up, and monsters can't get past them.",
+        "The valley never ends. Keep walking east or west and new land, lakes and villages grow ahead of you.",
         "Rain waters your crops for you. Enjoy a day off!",
         "Press H to show or hide the controls.",
         "A present waits under the Christmas tree from the 25th of winter.",

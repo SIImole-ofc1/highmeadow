@@ -74,8 +74,9 @@ public static class Achievements
         new("bone_collector", "Bone Collector", "Defeat 15 night skeletons.", "bone", s => (s.Counter(Skeletons), 15)),
         new("night_watch", "Night Watch", "Defeat 100 night monsters.", "iron_sword", s => (s.Counter(Monsters), 100)),
         new("wanderer", "Wanderer", "Visit 5 places in the valley.", "pine_cone", s => (s.Visited.Count, 5)),
-        new("explorer", "Explorer", "Visit every village and kind of land.", "crystal",
-            s => (s.Visited.Count(PlaceKeys(s.Outdoors.Layout).Contains), PlaceKeys(s.Outdoors.Layout).Count)),
+        new("explorer", "Explorer", $"Visit {ExplorerVillages} villages and every kind of land.", "crystal",
+            s => (Math.Min(ExplorerVillages, s.Visited.Count(k => k.StartsWith("village:")))
+                + s.Visited.Count(k => k.StartsWith("land:")), ExplorerVillages + Enum.GetValues<Biome>().Length)),
 
         // The seasons
         new("four_seasons", "Through the Seasons", "Reach winter.", "winter_root",
@@ -143,6 +144,9 @@ public static class Achievements
         return got;
     }
 
+    /// <summary>How many villages the explorer has to see: the valley never ends, so neither do its villages.</summary>
+    public const int ExplorerVillages = 6;
+
     /// <summary>The name a stretch of valley is filed under: the village there, or the kind of land.</summary>
     public static string PlaceKey(WorldLayout l, int x)
     {
@@ -163,7 +167,7 @@ public static class Achievements
             if (_keysFor == l) return _keys;
             var keys = new HashSet<string>();
             int width = Math.Max(1, l.Biomes.Length);
-            for (int x = 0; x < width; x++) keys.Add(PlaceKey(l, x));
+            for (int x = l.Start; x < l.Start + width; x++) keys.Add(PlaceKey(l, x));
             _keysFor = l;
             _keys = keys;
             return keys;

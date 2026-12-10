@@ -59,27 +59,56 @@ public static class VillagerDb
         var list = new List<Villager>();
         var names = Names.OrderBy(_ => rng.Next()).ToList();
         foreach (var site in w.Layout.Villages)
+            AddVillage(list, site, rng, () => names.Count > 0 ? names[list.Count % names.Count] : "Villager", list.Count + 1);
+        return list;
+    }
+
+    /// <summary>
+    /// Villagers for villages that grew with the valley. Each village draws from its own seed, and
+    /// takes names nobody has yet while there are any left.
+    /// </summary>
+    public static List<Villager> ForNewVillages(IEnumerable<VillageSite> sites, int seed, IReadOnlyCollection<Villager> existing)
+    {
+        var list = new List<Villager>();
+        var taken = new HashSet<string>(existing.Select(v => v.Name));
+        int nextId = existing.Count == 0 ? 1 : existing.Max(v => v.Id) + 1;
+        foreach (var site in sites)
         {
-            bool town = site.Houses.Count >= 2;
-            var roles = TownRoles.OrderBy(_ => rng.Next()).ToList();
-            for (int i = 0; i < site.Houses.Count; i++)
+            var rng = new Random(Seeds.Mix(seed, site.X, 977));
+            var free = Names.Where(n => !taken.Contains(n)).OrderBy(_ => rng.Next()).ToList();
+            if (free.Count == 0) free = Names.OrderBy(_ => rng.Next()).ToList();
+            int i = 0;
+            AddVillage(list, site, rng, () =>
             {
-                var role = town
-                    ? (i == 0 ? VillagerRole.Elder : roles[(i - 1) % roles.Count])
-                    : new[] { VillagerRole.Fisher, VillagerRole.Trader, VillagerRole.Florist, VillagerRole.Neighbor }[rng.Next(4)];
-                list.Add(new Villager
-                {
-                    Id = list.Count + 1,
-                    Name = names.Count > 0 ? names[list.Count % names.Count] : "Villager",
-                    LookSeed = rng.Next(),
-                    HomeId = site.Houses[i],
-                    Village = site.Name,
-                    Role = role,
-                    Voice = (float)(rng.NextDouble() * 0.6 - 0.25),
-                });
-            }
+                string name = free[i++ % free.Count];
+                taken.Add(name);
+                return name;
+            }, nextId);
+            nextId += site.Houses.Count;
         }
         return list;
+    }
+
+    static void AddVillage(List<Villager> list, VillageSite site, Random rng, Func<string> name, int firstId)
+    {
+        bool town = site.Houses.Count >= 2;
+        var roles = TownRoles.OrderBy(_ => rng.Next()).ToList();
+        for (int i = 0; i < site.Houses.Count; i++)
+        {
+            var role = town
+                ? (i == 0 ? VillagerRole.Elder : roles[(i - 1) % roles.Count])
+                : new[] { VillagerRole.Fisher, VillagerRole.Trader, VillagerRole.Florist, VillagerRole.Neighbor }[rng.Next(4)];
+            list.Add(new Villager
+            {
+                Id = firstId + i,
+                Name = name(),
+                LookSeed = rng.Next(),
+                HomeId = site.Houses[i],
+                Village = site.Name,
+                Role = role,
+                Voice = (float)(rng.NextDouble() * 0.6 - 0.25),
+            });
+        }
     }
 
     /// <summary>What a villager sells.</summary>
@@ -133,7 +162,7 @@ public static class VillagerDb
     public static string? LandProblem(World w, TileRect r)
     {
         if (r.W < 2 || r.H < 2) return "Pick at least 2 by 2 tiles.";
-        if (r.X < 3 || r.Y <= w.Horizon || r.X + r.W > w.Width - 3 || r.Y + r.H > w.Height - 3) return "That's beyond the valley.";
+        if (r.X < w.MinX + 3 || r.Y <= w.Horizon || r.X + r.W > w.Width - 3 || r.Y + r.H > w.Height - 3) return "That's beyond the valley.";
         for (int y = r.Y; y < r.Y + r.H; y++)
             for (int x = r.X; x < r.X + r.W; x++)
             {

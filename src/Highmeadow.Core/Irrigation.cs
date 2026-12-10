@@ -50,7 +50,7 @@ public static class Irrigation
             ref var o = ref w.Objects[i];
             if (!IsPart(o)) continue;
             if ((o.Variant & Wet) != 0) wasWet.Add(i);
-            int x = i % w.Width, y = i / w.Width;
+            int x = w.XOf(i), y = w.YOf(i);
             byte joins = 0;
             foreach (var (dx, dy, bit) in Sides)
                 if (w.InBounds(x + dx, y + dy) && IsPart(w.ObjectAt(x + dx, y + dy))) joins |= bit;
@@ -66,7 +66,7 @@ public static class Irrigation
         {
             int i = queue.Dequeue();
             w.Objects[i].Variant |= Wet;
-            int x = i % w.Width, y = i / w.Width;
+            int x = w.XOf(i), y = w.YOf(i);
             if (IsSprinkler(w.Objects[i].Item) && !wasWet.Contains(i)) fresh.Add((x, y));
             foreach (var (dx, dy, bit) in Sides)
             {
@@ -101,7 +101,7 @@ public static class Irrigation
         {
             var o = w.Objects[i];
             if (!IsWet(o) || !IsSprinkler(o.Item)) continue;
-            n += WaterAround(w, i % w.Width, i / w.Width, Reach(o.Item));
+            n += WaterAround(w, w.XOf(i), w.YOf(i), Reach(o.Item));
         }
         return n;
     }

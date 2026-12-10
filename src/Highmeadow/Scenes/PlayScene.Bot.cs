@@ -521,7 +521,7 @@ public sealed partial class PlayScene
     static Point? FindPlaced(World w, string item)
     {
         for (int y = 0; y < w.Height; y++)
-            for (int x = 0; x < w.Width; x++)
+            for (int x = w.MinX; x < w.Width; x++)
                 if (w.ObjectAt(x, y) is { Type: ObjType.Placed } o && o.Item == item) return new Point(x, y);
         return null;
     }
@@ -532,7 +532,7 @@ public sealed partial class PlayScene
         Point? best = null;
         int bestD = int.MaxValue;
         for (int y = w.Horizon; y < w.Height; y++)
-            for (int x = 0; x < w.Width; x++)
+            for (int x = w.MinX; x < w.Width; x++)
             {
                 if (w.ObjectAt(x, y).Type != type || w.IsSolid(x, y + 1)) continue;
                 int d = Math.Abs(x - from.X) + Math.Abs(y - from.Y);
@@ -547,7 +547,7 @@ public sealed partial class PlayScene
         Point? best = null;
         int bestD = int.MaxValue;
         for (int y = w.Horizon; y < w.Height; y++)
-            for (int x = 0; x < w.Width; x++)
+            for (int x = w.MinX; x < w.Width; x++)
             {
                 if (w.GroundAt(x, y) != g || !w.CanStand(x, y - 1, w.LevelAt(x, y - 1))) continue;
                 int d = Math.Abs(x - from.X) + Math.Abs(y - from.Y);

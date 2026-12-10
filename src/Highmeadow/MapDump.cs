@@ -4,27 +4,40 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow;
 
-/// <summary>Writes a picture of a whole generated valley, three pixels per tile (--map out.png --seed N).</summary>
+/// <summary>
+/// Writes a picture of a whole generated valley, three pixels per tile (--map out.png --seed N).
+/// --grow N grows it N stretches at each end first, as walking there would.
+/// </summary>
 public static class MapDump
 {
-    public static void Write(GraphicsDevice gd, string path, int seed)
+    public static void Write(GraphicsDevice gd, string path, int seed, int grow = 0)
     {
-        var w = WorldGen.Create(seed);
+        var s = GameState.NewGame(seed);
+        for (int i = 0; i < grow; i++)
+        {
+            s.GrowValleyNear(s.Outdoors.Width - 1);
+            s.GrowValleyNear(s.Outdoors.MinX);
+        }
+        var w = s.Outdoors;
         const int k = 3;
-        var px = new Color[w.Width * k * w.Height * k];
+        int stride = w.Span * k;
+        var px = new Color[stride * w.Height * k];
         for (int y = 0; y < w.Height; y++)
-            for (int x = 0; x < w.Width; x++)
+            for (int x = w.MinX; x < w.Width; x++)
             {
                 var c = TileColor(w, x, y);
                 for (int dy = 0; dy < k; dy++)
                     for (int dx = 0; dx < k; dx++)
-                        px[(y * k + dy) * w.Width * k + x * k + dx] = c;
+                        px[(y * k + dy) * stride + (x - w.MinX) * k + dx] = c;
             }
-        // Villages and the farm get a marker.
+        // Villages and the farm get a marker; the joins between stretches a tick along the top.
         foreach (var v in w.Layout.Villages)
-            Mark(px, w.Width * k, v.X * k, (v.Y - 1) * k, Color.Magenta);
-        Mark(px, w.Width * k, w.Layout.CabinDoorX * k, w.Layout.CabinDoorY * k, Color.Red);
-        using var tex = new Texture2D(gd, w.Width * k, w.Height * k);
+            Mark(px, stride, (v.X - w.MinX) * k, (v.Y - 1) * k, Color.Magenta);
+        Mark(px, stride, (w.Layout.CabinDoorX - w.MinX) * k, w.Layout.CabinDoorY * k, Color.Red);
+        for (int x = w.MinX; x < w.Width; x++)
+            if (x >= WorldGen.Width && (x - WorldGen.Width) % WorldGen.Stretch == 0 || x <= 0 && x % WorldGen.Stretch == 0)
+                for (int y = 0; y < 2 * k; y++) px[y * stride + (x - w.MinX) * k] = Color.Black;
+        using var tex = new Texture2D(gd, stride, w.Height * k);
         tex.SetData(px);
         using var fs = File.Create(path);
         tex.SaveAsPng(fs, tex.Width, tex.Height);

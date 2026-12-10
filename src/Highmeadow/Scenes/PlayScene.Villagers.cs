@@ -25,14 +25,20 @@ public sealed partial class PlayScene
 
     // ───────────────────────── Walking about ─────────────────────────
 
-    /// <summary>Keeps one walking person for each villager whose house still stands.</summary>
+    int _villagersSynced = -1;
+
+    /// <summary>
+    /// Keeps one walking person for each villager whose house still stands. New villages grow with
+    /// the valley: their people join those already about.
+    /// </summary>
     void SyncVillagers()
     {
-        if (_villagerActors.Count > 0 && _villagerActors.Count == _s.Villagers.Count) return;
-        _villagerActors.Clear();
+        if (_villagersSynced == _s.Villagers.Count) return;
+        var have = _villagerActors.Select(a => a.Data.Id).ToHashSet();
         foreach (var v in _s.Villagers)
-            if (_s.Outdoors.BuildingById(v.HomeId) is { } home)
+            if (!have.Contains(v.Id) && _s.Outdoors.BuildingById(v.HomeId) is { } home)
                 _villagerActors.Add(new VillagerActor(v, home));
+        _villagersSynced = _s.Villagers.Count;
     }
 
     void UpdateVillagers(float dt, int minutes, bool inside)
@@ -89,7 +95,7 @@ public sealed partial class PlayScene
     {
         _talking = a;
         a.Chat(_player.Pos);
-        _player.FaceTile(new Point((int)(a.Pos.X / 16), (int)(a.Pos.Y / 16)));
+        _player.FaceTile(new Point((int)MathF.Floor(a.Pos.X / 16), (int)MathF.Floor(a.Pos.Y / 16)));
         _eventOrigin = a.Pos - new Vector2(0, 26);
         string line = _s.TalkTo(a.Data, _ev);
         _villagerPanel.Open(a.Data, a.Look, line, _s.Clock.Season);
@@ -166,7 +172,7 @@ public sealed partial class PlayScene
         var w = _s.Outdoors;
         _landSize.X = Math.Clamp(_landSize.X, 2, LandMax);
         _landSize.Y = Math.Clamp(_landSize.Y, 2, LandMax);
-        _landAt.X = Math.Clamp(_landAt.X, 0, w.Width - _landSize.X);
+        _landAt.X = Math.Clamp(_landAt.X, w.MinX, w.Width - _landSize.X);
         _landAt.Y = Math.Clamp(_landAt.Y, w.Horizon + 1, w.Height - _landSize.Y);
     }
 
@@ -269,7 +275,7 @@ public sealed partial class PlayScene
         var w = _s.Outdoors;
         var layout = w.Layout;
         var (vw, vh) = WorldView;
-        int x0 = Math.Max(0, (int)(cam.X / 16) - 1), x1 = Math.Min(w.Width - 1, (int)((cam.X + vw) / 16) + 1);
+        int x0 = Math.Max(w.MinX, (int)MathF.Floor(cam.X / 16) - 1), x1 = Math.Min(w.Width - 1, (int)MathF.Floor((cam.X + vw) / 16) + 1);
         int y0 = Math.Max(0, (int)(cam.Y / 16) - 1), y1 = Math.Min(w.Height - 1, (int)((cam.Y + vh) / 16) + 1);
         var c = Gfx.Gold * (0.55f + 0.15f * MathF.Sin(t * 3));
         for (int y = y0; y <= y1; y++)

@@ -57,10 +57,16 @@ public sealed class WorldLayout
     public int MerchantStopX { get; set; } = 93;
     public int MerchantStopY { get; set; } = 20;
 
-    /// <summary>The top row of the two-row road, for every column.</summary>
+    /// <summary>The column Road and Biomes begin at: below 0 once the valley has grown west.</summary>
+    public int Start { get; set; }
+
+    /// <summary>The top row of the two-row road, for every column from Start.</summary>
     public byte[] Road { get; set; } = Array.Empty<byte>();
     public byte[] Biomes { get; set; } = Array.Empty<byte>();
     public List<VillageSite> Villages { get; set; } = new();
+
+    /// <summary>Which ends of the first valley have grown on: 1 east, -1 west.</summary>
+    public List<int> Grown { get; set; } = new();
 
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();
@@ -68,8 +74,8 @@ public sealed class WorldLayout
     public (int X, int Y) CabinDoorFront => (CabinDoorX, CabinDoorY);
     public (int X, int Y) MerchantStop => (MerchantStopX, MerchantStopY);
 
-    public int RoadAt(int x) => Road.Length == 0 ? 20 : Road[Math.Clamp(x, 0, Road.Length - 1)];
-    public Biome BiomeAt(int x) => Biomes.Length == 0 ? Biome.Meadow : (Biome)Biomes[Math.Clamp(x, 0, Biomes.Length - 1)];
+    public int RoadAt(int x) => Road.Length == 0 ? 20 : Road[Math.Clamp(x - Start, 0, Road.Length - 1)];
+    public Biome BiomeAt(int x) => Biomes.Length == 0 ? Biome.Meadow : (Biome)Biomes[Math.Clamp(x - Start, 0, Biomes.Length - 1)];
     public bool Owns(int x, int y) => Owned.Any(r => r.Contains(x, y));
 
     /// <summary>The fixed valley of versions before 1.1, for saves made then.</summary>
@@ -156,14 +162,20 @@ public sealed class World
     /// <summary>First walkable row. Rows above it are open sky with the mountains behind.</summary>
     public int Horizon { get; }
 
-    public Ground[] Ground { get; }
+    /// <summary>How many columns the map has now.</summary>
+    public int Span => Width - MinX;
+
+    /// <summary>Goes up each time the map grows, so anything keyed by tile index knows to start again.</summary>
+    public int Growth { get; private set; }
+
+    public Ground[] Ground { get; private set; }
 
     /// <summary>How high each tile is: 0 is the valley floor, 1 and 2 are the raised plateaus.</summary>
-    public byte[] Level { get; }
+    public byte[] Level { get; private set; }
 
-    public bool[] Watered { get; }
-    public WorldObject[] Objects { get; }
-    public Crop?[] Crops { get; }
+    public bool[] Watered { get; private set; }
+    public WorldObject[] Objects { get; private set; }
+    public Crop?[] Crops { get; private set; }
     public List<Building> Buildings { get; } = new();
 
     /// <summary>What is inside each chest, by tile index.</summary>
@@ -183,11 +195,13 @@ public sealed class World
 
     public bool IsInterior => BuildingId != 0;
 
-    readonly int[] _buildingAt;
+    int[] _buildingAt;
 
-    public World(int width, int height, int horizon)
+    /// <param name="width">How many columns, starting at <paramref name="minX"/>.</param>
+    public World(int width, int height, int horizon, int minX = 0)
     {
-        Width = width;
+        MinX = minX;
+        Width = minX + width;
         Height = height;
         Horizon = horizon;
         Ground = new Ground[width * height];
@@ -199,8 +213,51 @@ public sealed class World
         Array.Fill(_buildingAt, -1);
     }
 
-    public int Idx(int x, int y) => y * Width + x;
-    public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
+    public int Idx(int x, int y) => y * Span + (x - MinX);
+    public int XOf(int i) => i % Span + MinX;
+    public int YOf(int i) => i / Span;
+    public bool InBounds(int x, int y) => x >= MinX && y >= 0 && x < Width && y < Height;
+
+    /// <summary>
+    /// Makes room for more valley: the map now runs from <paramref name="minX"/> to just before
+    /// <paramref name="maxX"/>. Everything already there keeps its place; the new columns are empty
+    /// sky, ready for the valley generator. Chests move to their tiles' new indices.
+    /// </summary>
+    public void Grow(int minX, int maxX)
+    {
+        minX = Math.Min(minX, MinX);
+        maxX = Math.Max(maxX, Width);
+        if (minX == MinX && maxX == Width) return;
+        int oldSpan = Span, span = maxX - minX, shift = MinX - minX;
+        T[] Copy<T>(T[] src)
+        {
+            var dst = new T[span * Height];
+            for (int y = 0; y < Height; y++) Array.Copy(src, y * oldSpan, dst, y * span + shift, oldSpan);
+            return dst;
+        }
+        Ground = Copy(Ground);
+        Level = Copy(Level);
+        Watered = Copy(Watered);
+        Objects = Copy(Objects);
+        Crops = Copy(Crops);
+        var chests = Chests.ToList();
+        Chests.Clear();
+        int oldMinX = MinX;
+        MinX = minX;
+        Width = maxX;
+        foreach (var (i, slots) in chests)
+            Chests[Idx(i % oldSpan + oldMinX, i / oldSpan)] = slots;
+        _buildingAt = new int[span * Height];
+        Array.Fill(_buildingAt, -1);
+        for (int b = 0; b < Buildings.Count; b++)
+        {
+            var bd = Buildings[b];
+            for (int y = bd.Y; y < bd.Y + bd.H; y++)
+                for (int x = bd.X; x < bd.X + bd.W; x++)
+                    if (InBounds(x, y)) _buildingAt[Idx(x, y)] = b;
+        }
+        Growth++;
+    }
 
     public Ground GroundAt(int x, int y) => InBounds(x, y) ? Ground[Idx(x, y)] : Core.Ground.Backdrop;
     public void SetGround(int x, int y, Ground g) => Ground[Idx(x, y)] = g;

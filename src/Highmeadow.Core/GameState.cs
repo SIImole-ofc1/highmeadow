@@ -124,6 +124,33 @@ public sealed class GameState
 
     public void ReseedRng() => Rng = new Random(Seeds.Mix(Seed, Clock.TotalDays, 7919));
 
+    /// <summary>
+    /// The endless valley: when the farmer comes near an end of the map, another stretch grows there,
+    /// and any villages in it get their villagers. Returns true if the valley grew.
+    /// </summary>
+    public bool GrowValleyNear(int x)
+    {
+        var w = Outdoors;
+        if (!CanGrow(w)) return false;
+        bool grew = false;
+        for (int i = 0; i < 4 && x > w.Width - WorldGen.GrowWithin; i++, grew = true) GrowValley(east: true);
+        for (int i = 0; i < 4 && x < w.MinX + WorldGen.GrowWithin; i++, grew = true) GrowValley(east: false);
+        return grew;
+    }
+
+    /// <summary>
+    /// Only a generated valley grows: maps from before version 1.0.7 have no road or villages to
+    /// carry on from, so they keep their size.
+    /// </summary>
+    public static bool CanGrow(World w) =>
+        w.Layout is { Villages.Count: > 0 } && w.Height == WorldGen.Height && w.Horizon == WorldGen.Horizon;
+
+    void GrowValley(bool east)
+    {
+        var sites = WorldGen.Extend(Outdoors, Seed, east);
+        Villagers.AddRange(VillagerDb.ForNewVillages(sites, Seed, Villagers));
+    }
+
     public ItemDef? SelectedItem => Inventory.SelectedStack?.Def;
 
     public bool StallOpen => Clock.Minutes >= StallOpens && Clock.Minutes < StallCloses;
@@ -892,7 +919,7 @@ public sealed class GameState
     {
         var w = Outdoors;
         if (World != Outdoors) return "Build outside, on the meadow.";
-        if (x < 1 || y < w.Horizon + 1 || x + bp.W > w.Width - 1 || y + bp.H > w.Height - 2) return "Too close to the edge.";
+        if (x < w.MinX + 1 || y < w.Horizon + 1 || x + bp.W > w.Width - 1 || y + bp.H > w.Height - 2) return "Too close to the edge.";
         int level = w.LevelAt(x, y);
         for (int ty = y; ty < y + bp.H + 1; ty++)
             for (int tx = x; tx < x + bp.W; tx++)

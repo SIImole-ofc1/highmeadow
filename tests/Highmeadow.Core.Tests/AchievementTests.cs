@@ -78,7 +78,17 @@ public class AchievementTests
         foreach (var k in keys) s.Visited.Add(k);
         var got = Achievements.CheckNew(s).Select(a => a.Id).ToList();
         Assert.Contains("wanderer", got);
-        Assert.Contains("explorer", got);
+    }
+
+    [Fact]
+    public void The_explorer_sees_six_villages_and_every_kind_of_land()
+    {
+        var s = GameState.NewGame(1235);
+        foreach (var b in Enum.GetValues<Biome>()) s.Visited.Add("land:" + b);
+        for (int i = 0; i < Achievements.ExplorerVillages - 1; i++) s.Visited.Add("village:V" + i);
+        Assert.DoesNotContain("explorer", Achievements.CheckNew(s).Select(a => a.Id));
+        s.Visited.Add("village:Last");
+        Assert.Contains("explorer", Achievements.CheckNew(s).Select(a => a.Id));
     }
 
     [Fact]

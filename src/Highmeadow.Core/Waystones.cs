@@ -92,7 +92,7 @@ public static class Waystones
         var w = s.Outdoors;
         s.Waystones.RemoveAll(ws => !w.InBounds(ws.X, ws.Y) || w.ObjectAt(ws.X, ws.Y) is not { Type: ObjType.Placed, Item: Id });
         for (int y = 0; y < w.Height; y++)
-            for (int x = 0; x < w.Width; x++)
+            for (int x = w.MinX; x < w.Width; x++)
                 if (w.ObjectAt(x, y) is { Type: ObjType.Placed, Item: Id } && At(s, x, y) == null)
                     s.Waystones.Add(new Waystone { X = x, Y = y, Name = DefaultName(s, x, y) });
     }

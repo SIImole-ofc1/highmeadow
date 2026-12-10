@@ -433,7 +433,7 @@ public sealed partial class PlayScene
             }
             if (GoatInReach())
             {
-                _player.FaceTile(new Point((int)(_goat.Pos.X / 16), (int)(_goat.Pos.Y / 16)));
+                _player.FaceTile(new Point((int)MathF.Floor(_goat.Pos.X / 16), (int)MathF.Floor(_goat.Pos.Y / 16)));
                 _goat.Stop();
                 _eventOrigin = _goat.Pos;
                 _petPos = _goat.Pos;
@@ -618,7 +618,7 @@ public sealed partial class PlayScene
             _ghost = new Point(mt.X - bp.W / 2, mt.Y - bp.H + 1);
         }
         var w = _s.Outdoors;
-        _ghost.X = Math.Clamp(_ghost.X, 0, w.Width - bp.W);
+        _ghost.X = Math.Clamp(_ghost.X, w.MinX, w.Width - bp.W);
         _ghost.Y = Math.Clamp(_ghost.Y, w.Horizon, w.Height - bp.H);
 
         if (In.UsePressed || In.Confirm || In.InteractPressed || (In.LeftPressed && In.MouseInView))

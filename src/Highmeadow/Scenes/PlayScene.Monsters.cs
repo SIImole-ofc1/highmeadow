@@ -89,7 +89,7 @@ public sealed partial class PlayScene
             float side = _rng.Next(2) == 0 ? -1 : 1;
             float x = _player.Pos.X + side * (HighmeadowGame.ViewW / 2f + 20 + _rng.Next(60));
             int ty = w.Horizon + 1 + _rng.Next(w.Height - w.Horizon - 2);
-            int tx = (int)(x / 16);
+            int tx = (int)MathF.Floor(x / 16);
             var p = new Vector2(tx * 16 + 8, ty * 16 + 10);
             if (!w.InBounds(tx, ty) || w.IsSolid(tx, ty) || w.GroundAt(tx, ty) is Ground.Water or Ground.Cliff || avoid(p)) continue;
             _monsters.Add(MakeMonster(kind, p));

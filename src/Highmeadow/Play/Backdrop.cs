@@ -279,11 +279,21 @@ public sealed class Backdrop
         {
             var tex = Sprites.Mountain(season, layer);
             float f = Sprites.LayerParallax[layer];
-            float x = -cam.X * f;
             float y = LayerTop(layer, horizonScreen);
             var tint = Color.Lerp(Color.White, light.SkyHorizon, LayerHaze[layer] + light.Night * 0.12f);
             if (weather == Weather.Rain) tint = tint.Multiply(new Color(0.85f, 0.87f, 0.9f));
-            sb.Draw(tex, new Vector2(MathF.Round(x), MathF.Round(y)), tint);
+            // The valley never ends, so neither do the mountains: the range repeats, every other copy
+            // mirrored so that each join meets itself. The first valley sees only the first copy.
+            float u = cam.X * f;
+            int period = tex.Width, k = (int)MathF.Floor(u / period);
+            float local = u - k * (float)period;
+            for (int j = 0; j < 2; j++)
+            {
+                float x = MathF.Round(-local + j * period);
+                if (x >= HighmeadowGame.ViewW) break;
+                var fx = ((k + j) & 1) != 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+                sb.Draw(tex, new Vector2(x, MathF.Round(y)), null, tint, 0, Vector2.Zero, 1f, fx, 0);
+            }
 
             if (layer == 1 && _dragon) DrawDragon(sb, cam, light, horizonScreen, time);
             if (layer == 2) DrawFiresAndSmoke(sb, cam, light, horizonScreen, time);
@@ -311,7 +321,9 @@ public sealed class Backdrop
         var tex = Sprites.Meadow(season);
         const float Parallax = 0.78f;
         float bottom = MathF.Round(horizonScreen + 4);
-        float x = -((cam.X * Parallax) % Sprites.MeadowW);
+        float off = (cam.X * Parallax) % Sprites.MeadowW;
+        if (off < 0) off += Sprites.MeadowW;
+        float x = -off;
         for (float px = x; px < w; px += Sprites.MeadowW)
             sb.Draw(tex, new Vector2(MathF.Round(px), bottom - Sprites.MeadowH), Color.White);
 

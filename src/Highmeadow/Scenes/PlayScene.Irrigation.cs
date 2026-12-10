@@ -40,7 +40,7 @@ public sealed partial class PlayScene
         _sprayAngle += dt * 3.4f;
         var view = ViewRect();
         view.Inflate(48, 48);
-        int x0 = Math.Max(0, view.Left / 16), x1 = Math.Min(w.Width - 1, view.Right / 16);
+        int x0 = Math.Max(w.MinX, (int)Math.Floor(view.Left / 16.0)), x1 = Math.Min(w.Width - 1, (int)Math.Floor(view.Right / 16.0));
         int y0 = Math.Max(0, view.Top / 16), y1 = Math.Min(w.Height - 1, view.Bottom / 16);
         float nearest = float.MaxValue;
         for (int ty = y0; ty <= y1; ty++)

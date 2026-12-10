@@ -177,7 +177,7 @@ public sealed partial class PlayScene
             foreach (var v in _villagerActors)
                 if (v.Visible && v.Moving && Vector2.Distance(v.Pos, _player.Pos) < 100)
                 {
-                    var t = new Point((int)(v.Pos.X / World.Tile), (int)(v.Pos.Y / World.Tile));
+                    var t = new Point((int)MathF.Floor(v.Pos.X / World.Tile), (int)MathF.Floor(v.Pos.Y / World.Tile));
                     SfxAt(_s.World.GroundAt(t.X, t.Y) == Ground.Path ? "step_dirt2" : "step_grass2", v.Pos, 0.12f);
                     break;
                 }

@@ -130,8 +130,8 @@ public sealed partial class PlayScene
     {
         _safeLights.Clear();
         var w = _s.Outdoors;
-        int cx = (int)(_player.Pos.X / 16);
-        int x0 = Math.Max(0, cx - 40), x1 = Math.Min(w.Width - 1, cx + 40);
+        int cx = (int)MathF.Floor(_player.Pos.X / 16);
+        int x0 = Math.Max(w.MinX, cx - 40), x1 = Math.Min(w.Width - 1, cx + 40);
         for (int y = w.Horizon; y < w.Height; y++)
             for (int x = x0; x <= x1; x++)
             {
@@ -442,7 +442,7 @@ public sealed partial class PlayScene
         {
             _sparkleTimer = 0.3f;
             var cam = BaseCam;
-            int x0 = Math.Max(0, (int)(cam.X / 16)), x1 = Math.Min(w.Width - 1, (int)((cam.X + vw) / 16));
+            int x0 = Math.Max(w.MinX, (int)MathF.Floor(cam.X / 16)), x1 = Math.Min(w.Width - 1, (int)MathF.Floor((cam.X + vw) / 16));
             int y0 = Math.Max(0, (int)(cam.Y / 16)), y1 = Math.Min(w.Height - 1, (int)((cam.Y + vh) / 16));
             var ripe = new List<Point>();
             for (int y = y0; y <= y1; y++)

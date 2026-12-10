@@ -57,11 +57,11 @@ public static class DayCycle
         {
             var crop = w.Crops[i];
             // In winter only frost kale grows in the cold; everything else needs a fire nearby.
-            if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(i % w.Width, i / w.Width)))
+            if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(w.XOf(i), w.YOf(i))))
                 crop.Grow();
             if (crop == null && w.Ground[i] == Ground.Tilled && !w.Watered[i] && rng.NextDouble() < 0.08)
             {
-                int x = i % w.Width, y = i / w.Width;
+                int x = w.XOf(i), y = w.YOf(i);
                 if (!w.Layout.PreTilled.Contains(x, y)) w.Ground[i] = Ground.Grass;
             }
             w.Watered[i] = false;
@@ -151,7 +151,7 @@ public static class DayCycle
         {
             var crop = w.Crops[i];
             if (crop == null || crop.Dead || crop.Def.GrowsIn(s.Clock.Season)) continue;
-            if (s.Clock.Season == Season.Winter && w.IsHeated(i % w.Width, i / w.Width)) continue; // kept warm
+            if (s.Clock.Season == Season.Winter && w.IsHeated(w.XOf(i), w.YOf(i))) continue; // kept warm
             crop.Dead = true;
         }
     }
@@ -232,23 +232,26 @@ public static class DayCycle
             }
         }
 
+        // The more of the valley there is, the more it holds: an explored, endless valley stays as lively.
+        int scale = Math.Max(1, (int)Math.Round(w.Span / (double)WorldGen.Width));
+
         // Forage appears in the wild parts of the valley.
         int forage = w.Objects.Count(o => o.Type == ObjType.Forage);
-        int toSpawn = Math.Min(MaxForage - forage, 3 + rng.Next(4));
+        int toSpawn = Math.Min(MaxForage * scale - forage, (3 + rng.Next(4)) * scale);
         for (int i = 0; i < toSpawn; i++)
         {
             var spot = WorldGen.RandomWildTile(w, rng);
             if (spot is not { } p) continue;
-            bool woods = p.X < 36 || p.X >= 178;
+            bool woods = w.Layout.BiomeAt(p.X) is Biome.PineForest or Biome.OakWood or Biome.BirchGrove;
             string item = woods && rng.NextDouble() < 0.6 ? WoodForageFor(season) : ForageFor(season);
             w.ObjectAt(p.X, p.Y) = WorldObject.Of(ObjType.Forage, rng.Next(2), 1, item);
         }
 
         // Weeds creep back, a few at a time.
         int weeds = w.Objects.Count(o => o.Type == ObjType.Weed);
-        for (int i = 0; i < 4 && weeds < MaxWildWeeds; i++)
+        for (int i = 0; i < 4 * scale && weeds < MaxWildWeeds * scale; i++)
         {
-            int x = rng.Next(2, w.Width - 2), y = rng.Next(w.Horizon + 1, w.Height - 2);
+            int x = rng.Next(w.MinX + 2, w.Width - 2), y = rng.Next(w.Horizon + 1, w.Height - 2);
             if (w.GroundAt(x, y) != Ground.Grass || !w.IsClear(x, y) || w.IsNearBuildingOrPath(x, y, 1)) continue;
             w.ObjectAt(x, y) = WorldObject.Of(rng.NextDouble() < 0.5 ? ObjType.Weed : ObjType.TallGrass, rng.Next(3));
             weeds++;
@@ -256,7 +259,7 @@ public static class DayCycle
 
         // Flowers seed themselves in spring and summer.
         if (season is Season.Spring or Season.Summer)
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 4 * scale; i++)
             {
                 var spot = WorldGen.RandomWildTile(w, rng);
                 if (spot is not { } p) continue;
@@ -265,8 +268,9 @@ public static class DayCycle
             }
 
         // Now and then a young tree takes root in the woods.
-        if (rng.NextDouble() < 0.4)
+        for (int i = 0; i < scale; i++)
         {
+            if (rng.NextDouble() >= 0.4) continue;
             var spot = WorldGen.RandomWildTile(w, rng, where: (x, y) => WorldGen.IsWoodland(w, x, y));
             if (spot is { } p) w.ObjectAt(p.X, p.Y) = WorldGen.Tree(rng, 0.3, 0.2);
         }

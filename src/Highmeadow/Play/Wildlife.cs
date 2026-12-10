@@ -371,7 +371,7 @@ public sealed class Critter : IActor
     /// <summary>The middle of the foot of the closest tree, for a squirrel to run up.</summary>
     Vector2? NearestTree(World w)
     {
-        int cx = (int)(Pos.X / World.Tile), cy = (int)(Pos.Y / World.Tile);
+        int cx = (int)MathF.Floor(Pos.X / World.Tile), cy = (int)MathF.Floor(Pos.Y / World.Tile);
         Vector2? best = null;
         float bestD = float.MaxValue;
         for (int y = cy - 6; y <= cy + 6; y++)
@@ -479,7 +479,7 @@ public sealed class Wildlife
         foreach (var (k, off) in spots)
             All.Add(new Critter(k, w, at + off, _seed++, k == CritterKind.Rabbit && season == Season.Winter, true));
         // A pair of ducks on the nearest bit of water.
-        int cx = (int)(at.X / World.Tile), cy = (int)(at.Y / World.Tile);
+        int cx = (int)MathF.Floor(at.X / World.Tile), cy = (int)MathF.Floor(at.Y / World.Tile);
         for (int r = 1; r < 30; r++)
             for (int y = cy - r; y <= cy + r; y++)
                 for (int x = cx - r; x <= cx + r; x++)
@@ -590,7 +590,7 @@ public sealed class Wildlife
             for (int i = 0; i < more; i++)
             {
                 var q = feet + new Vector2(R(-16, 16), R(-8, 8));
-                int qx = (int)(q.X / World.Tile), qy = (int)(q.Y / World.Tile);
+                int qx = (int)MathF.Floor(q.X / World.Tile), qy = (int)MathF.Floor(q.Y / World.Tile);
                 if (w.GroundAt(qx, qy) is Ground.Grass or Ground.Path && w.CanStand(qx, qy, w.LevelAt(tx, ty)))
                     All.Add(new Critter(kind, w, q, _seed++, i % 2 == 0, inView));
             }

@@ -134,7 +134,7 @@ public sealed partial class PlayScene : IScene
         {
             if (sp.Location != 0 && _s.Outdoors.BuildingById(sp.Location) is { HasInterior: true } b) _s.Enter(b);
             else _s.GoOutside();
-            if (sp.X >= 0 && sp.Y >= 0 && !Physics.Collides(_s.World, sp.X, sp.Y))
+            if (_s.World.InBounds((int)MathF.Floor(sp.X / World.Tile), (int)MathF.Floor(sp.Y / World.Tile)) && !Physics.Collides(_s.World, sp.X, sp.Y))
             {
                 _player.PlaceAtPixel(new Vector2(sp.X, sp.Y));
                 return;
@@ -196,7 +196,12 @@ public sealed partial class PlayScene : IScene
             spot = new SavedSpot(cabin.Id, e.X * 16 + 8, (e.Y - 2) * 16 + 10);
         }
         var scene = new PlayScene(g, s, null, spot) { _enterFade = 0 };
-        if (d.Pos is { } p && !d.Inside) scene._player.PlaceAt(p.X, p.Y, d.Facing ?? 0);
+        if (d.Pos is { } p && !d.Inside)
+        {
+            // A spot out past the ends: grow the valley out to it first, as walking there would.
+            while (scene._s.GrowValleyNear(p.X)) { }
+            scene._player.PlaceAt(p.X, p.Y, d.Facing ?? 0);
+        }
         else if (d.Merchant && !d.Inside)
         {
             // Stand a little way along the road from where the wagon stops, to watch it come and go.
@@ -620,6 +625,8 @@ public sealed partial class PlayScene : IScene
         }
 
         if (!AdvanceClock(dt)) return;
+        // The endless valley: more of it grows ahead whenever the farmer nears an end.
+        if (!_s.World.IsInterior) _s.GrowValleyNear(_player.Tile.X);
         UpdatePlaceName(dt);
         UpdateActions(dt);
         HandleEvents();
@@ -917,7 +924,9 @@ public sealed partial class PlayScene : IScene
             return new Vector2(MathF.Round(rx), MathF.Round(ry));
         }
 
-        float x = Math.Clamp(focus.X - vw / 2f, 0, Math.Max(0, worldW - vw));
+        // The valley grows at both ends, so the camera stops at whichever end there is right now.
+        float left = w.MinX * World.Tile;
+        float x = Math.Clamp(focus.X - vw / 2f, left, Math.Max(left, worldW - vw));
         float horizon = w.Horizon * World.Tile;
         float y = focus.Y - vh * 0.55f;
         y = Math.Min(y, horizon - Math.Max(140, vh * 0.36f)); // keep the peaks in sight

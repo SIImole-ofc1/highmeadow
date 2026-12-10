@@ -39,8 +39,19 @@ public sealed class WorldRenderer
 
     public void Shake(World w, int x, int y) => _shake[w.Idx(x, y)] = 0.25f;
 
+    World? _keyedFor;
+    int _keyedGrowth;
+
     public void Update(float dt, World w, Vector2 farmer)
     {
+        // Shakes and rustles are keyed by tile index, which moves when the valley grows west.
+        if (_keyedFor != w || _keyedGrowth != w.Growth)
+        {
+            _shake.Clear();
+            _rustle.Clear();
+            _keyedFor = w;
+            _keyedGrowth = w.Growth;
+        }
         foreach (var k in _shake.Keys.ToList())
         {
             _shake[k] -= dt;
@@ -58,7 +69,7 @@ public sealed class WorldRenderer
 
     static (int X0, int Y0, int X1, int Y1) Range(World w, Vector2 cam, int extraBelow)
     {
-        int x0 = Math.Max(0, (int)MathF.Floor(cam.X / 16) - 2);
+        int x0 = Math.Max(w.MinX, (int)MathF.Floor(cam.X / 16) - 2);
         int y0 = Math.Max(0, (int)MathF.Floor(cam.Y / 16) - 1);
         int x1 = Math.Min(w.Width - 1, (int)MathF.Ceiling((cam.X + HighmeadowGame.ViewW) / 16) + 2);
         int y1 = Math.Min(w.Height - 1, (int)MathF.Ceiling((cam.Y + HighmeadowGame.ViewH) / 16) + extraBelow);
@@ -96,11 +107,11 @@ public sealed class WorldRenderer
                         break;
                     }
                     case Ground.Path:
-                        sb.Draw(Sprites.PathTile[season][(tx * 7 + ty * 3) % 2], pos, Color.White);
+                        sb.Draw(Sprites.PathTile[season][Mod(tx * 7 + ty * 3, 2)], pos, Color.White);
                         DrawFringes(sb, w, tx, ty, pos, season);
                         break;
                     case Ground.Sand:
-                        sb.Draw(Sprites.Gravel[season][(tx * 5 + ty * 3) % 2], pos, Color.White);
+                        sb.Draw(Sprites.Gravel[season][Mod(tx * 5 + ty * 3, 2)], pos, Color.White);
                         DrawFringes(sb, w, tx, ty, pos, season);
                         if (ty == w.Horizon) sb.Draw(Sprites.GrassLip[season], pos - new Vector2(0, 6), Color.White * 0.6f);
                         break;
@@ -142,7 +153,7 @@ public sealed class WorldRenderer
                         sb.Draw(Sprites.Stairs[season], pos, Color.White);
                         break;
                     case Ground.Floor:
-                        sb.Draw(Sprites.Floor[(tx + ty * 3) % 2], pos, Color.White);
+                        sb.Draw(Sprites.Floor[Mod(tx + ty * 3, 2)], pos, Color.White);
                         if (w.GroundAt(tx, ty - 1) == Ground.Wall) sb.Fill(pos.X, pos.Y, 16, 4, Color.Black * 0.22f);
                         if (w.GroundAt(tx - 1, ty) == Ground.Wall) sb.Fill(pos.X, pos.Y, 3, 16, Color.Black * 0.16f);
                         if (w.IsInterior && (tx, ty) == WorldGen.RoomExit(w)) sb.Draw(Sprites.DoorMat, pos, Color.White);
@@ -194,6 +205,9 @@ public sealed class WorldRenderer
     /// <summary>Set by the scene while sprinklers are spraying, so their nozzles turn.</summary>
     public static bool SprinklersOn { get; set; }
 
+    /// <summary>A remainder that is never negative, for columns west of the first valley.</summary>
+    static int Mod(int a, int m) => (a % m + m) % m;
+
     static bool IsFlatPlaced(string id) => ItemDb.Exists(id) && ItemDb.Get(id).Place is { Flat: true };
 
     /// <summary>A wall or hedge: drawn with the frame that joins it to its neighbours.</summary>
@@ -202,7 +216,7 @@ public sealed class WorldRenderer
 
     static void DrawWall(SpriteBatch sb, World w, int tx, int ty, Vector2 pos)
     {
-        if (tx == 0 || tx == w.Width - 1)
+        if (tx == w.MinX || tx == w.Width - 1)
         {
             sb.Draw(Sprites.WallSide, pos, Color.White);
             return;
@@ -588,7 +602,7 @@ public sealed class WorldRenderer
     public static void AddLights(Lights lights, World w, Vector2 cam, float night, float time)
     {
         var (x0, y0, x1, y1) = Range(w, cam, 6);
-        x0 = Math.Max(0, x0 - 6);
+        x0 = Math.Max(w.MinX, x0 - 6);
         x1 = Math.Min(w.Width - 1, x1 + 6);
         for (int ty = y0; ty <= y1; ty++)
             for (int tx = x0; tx <= x1; tx++)
