@@ -19,9 +19,16 @@ public static partial class Sprites
     };
 
     public static Sprite Slime = null!;   // 3 frames of 16x14
-    public static Sprite Horse = null!;   // 2 frames of 32x26, facing right
-    public static Sprite Wagon = null!;   // 2 frames of 52x44, facing right
-    public const int SlimeW = 16, SlimeH = 14, HorseW = 32, HorseH = 26, WagonW = 52, WagonH = 44;
+    public static Sprite Horse = null!;        // HorseFrames frames of 36x28, facing right
+    public static Sprite Wagon = null!;        // the wagon without its wheels, 60x44, facing right
+    public static Sprite WagonWheel = null!;   // 4 frames of 17x17: the spokes a sixteenth of a turn apart
+    public static Sprite WagonLantern = null!; // 5x8, hung from the front of the roof
+    public const int SlimeW = 16, SlimeH = 14, HorseW = 36, HorseH = 28, WagonW = 60, WagonH = 44, WheelSize = 17, WheelR = 7;
+    /// <summary>Horse frames: 0-7 walking (a four-beat walk), then standing, swishing the tail, grazing (two), and tossing the head.</summary>
+    public const int HorseWalkFrames = 8, HorseStand = 8, HorseSwish = 9, HorseGrazeA = 10, HorseGrazeB = 11, HorseToss = 12, HorseFrames = 13;
+    /// <summary>Where things are on the wagon picture: the wheel hubs, the lantern hook, the driver's seat, the chimney top.</summary>
+    public static readonly Point[] WagonWheels = { new(13, 36), new(37, 36) };
+    public static readonly Point WagonHook = new(57, 13), WagonSeat = new(50, 27), WagonPipe = new(35, 0);
 
     static void BuildCreatures()
     {
@@ -57,8 +64,8 @@ public static partial class Sprites
         }
         Slime = Bake(slime, "slime");
 
-        var horse = new Canvas(HorseW * 2, HorseH);
-        for (int f = 0; f < 2; f++)
+        var horse = new Canvas(HorseW * HorseFrames, HorseH);
+        for (int f = 0; f < HorseFrames; f++)
         {
             var c = MakeHorse(f);
             c.Outline(Outline);
@@ -66,14 +73,27 @@ public static partial class Sprites
         }
         Horse = Bake(horse, "horse");
 
-        var wagon = new Canvas(WagonW * 2, WagonH);
-        for (int f = 0; f < 2; f++)
-        {
-            var c = MakeWagon(f);
-            c.Outline(Outline);
-            wagon.Blit(c, f * WagonW, 0);
-        }
+        var wagon = MakeWagon();
+        wagon.Outline(Outline);
         Wagon = Bake(wagon, "wagon");
+
+        var wheels = new Canvas(WheelSize * 4, WheelSize);
+        for (int f = 0; f < 4; f++)
+        {
+            var c = MakeWheel(f);
+            c.Outline(Outline);
+            wheels.Blit(c, f * WheelSize, 0);
+        }
+        WagonWheel = Bake(wheels, "wagon_wheel");
+
+        var lantern = new Canvas(5, 8);
+        lantern.Rect(2, 0, 1, 1, MetalDark);
+        lantern.Rect(1, 1, 3, 1, MetalDark);
+        lantern.Rect(1, 2, 3, 4, Hex(0xFFE7A0));
+        lantern.Set(2, 3, Hex(0xFFFFFF));
+        lantern.Rect(1, 6, 3, 1, MetalDark);
+        lantern.Outline(Outline);
+        WagonLantern = Bake(lantern, "wagon_lantern");
         BuildWildlife();
     }
 
@@ -171,73 +191,168 @@ public static partial class Sprites
         return c;
     }
 
+    /// <summary>
+    /// One frame of the merchant's horse. The walk is four-beat, each hoof a quarter of a stride after
+    /// the last (back left, front left, back right, front right): a hoof swings forward lifted, then
+    /// slides back under the horse while it carries the weight. The head nods twice a stride.
+    /// </summary>
     static Canvas MakeHorse(int f)
     {
         var c = new Canvas(HorseW, HorseH);
-        Color l = Hex(0xA8703F), m = Hex(0x8A5530), d = Hex(0x5E3620), mane = Hex(0x2E1E14);
-        int[] legX = { 5, 9, 19, 23 };
-        for (int i = 0; i < 4; i++)
+        Color l = Hex(0xA8703F), m = Hex(0x8A5530), d = Hex(0x5E3620), far = Hex(0x4A2A18), mane = Hex(0x2E1E14);
+        Color hoof = Hex(0x2A1A12), sock = Hex(0xEDE3D0), blanket = Hex(0xB5452F), blanketDark = Hex(0x8A3D31);
+        bool walking = f < HorseWalkFrames;
+        float phase = walking ? f * MathF.Tau / HorseWalkFrames : 0;
+        int bodyDrop = walking && (f % 4 == 1 || f % 4 == 2) ? 1 : 0; // the back dips as the weight shifts
+        int nod = walking ? (f % 4 == 2 ? 1 : 0) : 0;
+        const int ground = 26;
+
+        // Legs: hip x, which beat of the stride, near side (light) or far side (dark), front or back.
+        (int x, float beat, bool near, bool front)[] legs =
         {
-            int lift = (i + f) % 2 == 0 ? 0 : 2;
-            c.Rect(legX[i], 15, 2, 10 - lift, i % 2 == 0 ? m : d);
-            c.Rect(legX[i], 25 - lift, 2, 1, mane);
+            (7, MathF.PI, false, false),            // back right (far side)
+            (21, MathF.PI * 1.5f, false, true),     // front right (far side)
+            (10, 0, true, false),                   // back left (near side)
+            (24, MathF.PI * 0.5f, true, true),      // front left (near side)
+        };
+        void Leg((int x, float beat, bool near, bool front) leg)
+        {
+            float a = phase + leg.beat;
+            float swing = MathF.Max(0, MathF.Sin(a));          // off the ground for half the stride
+            int dx = walking ? (int)MathF.Round(-MathF.Cos(a) * 2) : 0;
+            int lift = walking ? (int)MathF.Round(swing * 2) : 0;
+            int hipY = 16 + bodyDrop, kneeY = 21 - lift / 2;
+            int kneeX = leg.x + dx / 2 + (lift > 0 ? (leg.front ? 1 : -1) : 0); // a lifted leg folds at the knee
+            var col = leg.near ? m : far;
+            c.Line(leg.x, hipY, kneeX, kneeY, col, 2);
+            c.Line(kneeX, kneeY, leg.x + dx, ground - 2 - lift, col, 2);
+            int hx = leg.x + dx;
+            if (leg.near && !leg.front) { c.Rect(hx, ground - 3 - lift, 2, 2, sock); }
+            c.Rect(hx, ground - 1 - lift, 2, 1, hoof);
         }
-        c.Ball(14, 12, 10.5f, 5, l, m, d);
-        // Neck and head.
-        c.Poly(m, new Vector2(20, 11), new Vector2(25, 3), new Vector2(29, 4), new Vector2(26, 13));
-        c.Ball(28, 5, 3.6f, 2.4f, l, m, d);
-        c.Set(28, 4, mane);
-        c.Line(21, 9, 25, 2, mane, 2); // mane
-        c.Line(2, 9, 0, 17, mane, 2);  // tail
-        // Harness.
-        c.Line(14, 7, 14, 16, Hex(0x3A2418));
-        c.Rect(13, 8, 3, 2, GoldM);
+        Leg(legs[0]);
+        Leg(legs[1]);
+
+        // Tail, behind the body: hanging, or flicked out to the side.
+        bool swish = f == HorseSwish || (walking && f % 4 == 3);
+        if (swish)
+        {
+            c.Line(5, 9 + bodyDrop, 1, 12, mane, 2);
+            c.Line(1, 12, 1, 18, mane, 2);
+        }
+        else
+        {
+            c.Line(5, 9 + bodyDrop, 2, 13, mane, 2);
+            c.Line(2, 13, 3, 20, mane, 2);
+        }
+
+        // Body, with a red saddle blanket like the wagon's roof.
+        c.Ball(15, 12 + bodyDrop, 10.5f, 5.2f, l, m, d);
+        c.Rect(11, 7 + bodyDrop, 7, 6, blanket);
+        c.HLine(11, 17, 12 + bodyDrop, blanketDark);
+        c.HLine(11, 17, 7 + bodyDrop, Hex(0xE8B04E));
+
+        Leg(legs[2]);
+        Leg(legs[3]);
+
+        // Neck and head: up and nodding, down in the grass, or tossed up.
+        bool graze = f is HorseGrazeA or HorseGrazeB;
+        bool toss = f == HorseToss;
+        if (graze)
+        {
+            int chew = f == HorseGrazeB ? 1 : 0;
+            c.Poly(m, new Vector2(20, 9 + bodyDrop), new Vector2(25, 10), new Vector2(31, 20), new Vector2(27, 22), new Vector2(21, 15));
+            c.Ball(30, 22 + chew, 3.6f, 2.4f, l, m, d);
+            c.Set(32, 23 + chew, d);
+            c.Set(29, 21 + chew, mane);                               // eye
+            c.Line(22, 9, 27, 13, mane, 2);                           // mane
+            c.Set(27, 19 + chew, d);                                  // ear
+            c.Rect(31, 24, 2, 1, Hex(0x4E8A3C));                      // a mouthful of grass
+        }
+        else
+        {
+            int up = toss ? -2 : nod;
+            c.Poly(m, new Vector2(19, 11 + bodyDrop), new Vector2(25, 3 + up), new Vector2(30, 4 + up), new Vector2(26, 14 + bodyDrop));
+            c.Ball(30, 6 + up, 4f, 2.6f, l, m, d);
+            c.Rect(32, 7 + up, 2, 2, d);                              // muzzle
+            c.Set(33, 7 + up, hoof);                                  // nostril
+            c.Set(29, 5 + up, mane);                                  // eye
+            c.Set(30, 4 + up, sock);                                  // blaze
+            c.Set(31, 5 + up, sock);
+            c.Line(27, 3 + up, 27, 1 + up, d);                        // ear
+            c.Line(21, 9 + bodyDrop, 26, 2 + up, mane, 2);            // mane
+            // Collar and reins.
+            c.Line(22, 7 + up / 2 + bodyDrop, 24, 13 + bodyDrop, Hex(0x3A2418), 2);
+            c.Set(23, 10 + bodyDrop, GoldM);
+        }
+        // Belly band and the traces back to the wagon.
+        c.VLine(14, 13 + bodyDrop, 17 + bodyDrop, Hex(0x3A2418));
+        c.Set(14, 15 + bodyDrop, GoldM);
         return c;
     }
 
-    static Canvas MakeWagon(int f)
+    /// <summary>The painted wagon without its wheels, which are drawn on top so they can turn.</summary>
+    static Canvas MakeWagon()
     {
         var c = new Canvas(WagonW, WagonH);
-        // A painted house on wheels with a curved roof.
         Color body = Hex(0x3E6A55), bodyLight = Hex(0x5A8A70), bodyDark = Hex(0x2A4A3C), trim = Hex(0xE8B04E);
-        c.Rect(4, 12, 40, 22, body);
-        for (int x = 4; x < 44; x += 4) c.VLine(x, 13, 33, bodyDark);
-        c.HLine(4, 43, 12, trim);
-        c.HLine(4, 43, 33, trim);
-        // Roof.
-        for (int x = 1; x < 47; x++)
+        Color under = Hex(0x2E1E14), seat = Hex(0x8A5A33);
+        // The chassis between the wheels, in shadow.
+        c.Rect(6, 33, 40, 4, under);
+        c.Rect(4, 12, 42, 22, body);
+        for (int x = 5; x < 46; x += 4) c.VLine(x, 13, 33, bodyDark);
+        c.HLine(4, 45, 12, trim);
+        c.HLine(4, 45, 33, trim);
+        // Roof: a curved barrel top in red.
+        for (int x = 1; x < 49; x++)
         {
-            float t = (x - 24f) / 23f;
+            float t = (x - 25f) / 24f;
             int top = (int)MathF.Round(4 + t * t * 7);
             for (int y = top; y < 13; y++) c.Set(x, y, y == top ? bodyLight : y < top + 2 ? Hex(0xB5452F) : Hex(0x8A3D31));
         }
-        // Chimney pipe and a window with a curtain.
-        c.Rect(34, 0, 3, 6, MetalDark);
+        // Chimney pipe with a little cap.
+        c.Rect(WagonPipe.X - 1, WagonPipe.Y + 1, 3, 5, MetalDark);
+        c.Rect(WagonPipe.X - 2, WagonPipe.Y, 5, 1, MetalDark);
+        // A window with a curtain.
         c.Rect(10, 17, 10, 8, Hex(0x5E3A20));
         c.Rect(11, 18, 8, 6, Hex(0xFFD98A));
         c.Rect(11, 18, 3, 6, Hex(0xD9435E));
-        // Back door and steps.
+        c.Set(15, 20, Hex(0xFFF4D0));
+        // The front door the merchant climbs in by.
         c.Rect(30, 16, 9, 17, Hex(0x5E3A20));
         c.Rect(31, 17, 7, 16, Hex(0x8A5A33));
         c.Set(36, 25, GoldM);
-        // Lantern hanging at the front.
-        c.Line(45, 13, 47, 15, MetalDark);
-        c.Rect(46, 15, 3, 4, Hex(0xFFE7A0));
-        // Shafts to the horse.
-        c.Line(44, 30, 51, 28, WoodDark);
-        // Wheels, the spokes turn between frames.
-        foreach (int wx in new[] { 12, 36 })
+        // The driver's box at the front: a footboard and a bench with a backrest.
+        c.Rect(45, 28, 9, 2, seat);
+        c.HLine(45, 53, 30, under);
+        c.Rect(46, 30, 2, 4, under);
+        c.Rect(52, 30, 2, 4, under);
+        c.Rect(44, 22, 2, 7, seat);
+        c.Set(44, 21, trim);
+        // An iron arm out over the driver's head for the lantern to hang from.
+        c.Line(46, 8, WagonHook.X - 1, 10, MetalDark);
+        c.Line(WagonHook.X - 1, 10, WagonHook.X, WagonHook.Y - 1, MetalDark);
+        // Shafts out to the horse.
+        c.Line(50, 32, 59, 29, WoodDark, 2);
+        return c;
+    }
+
+    /// <summary>A spoked wheel with an iron tyre. Eight spokes, so a sixteenth of a turn per frame covers a spoke gap in four frames.</summary>
+    static Canvas MakeWheel(int f)
+    {
+        var c = new Canvas(WheelSize, WheelSize);
+        int cx = WheelSize / 2, cy = WheelSize / 2;
+        c.Ellipse(cx, cy, WheelR + 0.4f, WheelR + 0.4f, MetalDark);
+        c.Ellipse(cx, cy, WheelR - 0.6f, WheelR - 0.6f, WoodDark);
+        c.Ellipse(cx, cy, WheelR - 1.8f, WheelR - 1.8f, Hex(0x3A2418));
+        for (int k = 0; k < 4; k++)
         {
-            c.Ellipse(wx, 36, 7, 7, WoodDark);
-            c.Ellipse(wx, 36, 5.5f, 5.5f, Hex(0x3A2418));
-            for (int k = 0; k < 4; k++)
-            {
-                float a = k * MathF.PI / 4 + f * MathF.PI / 8;
-                c.Line(wx, 36, (int)MathF.Round(wx + MathF.Cos(a) * 5), (int)MathF.Round(36 + MathF.Sin(a) * 5), Wood);
-                c.Line(wx, 36, (int)MathF.Round(wx - MathF.Cos(a) * 5), (int)MathF.Round(36 - MathF.Sin(a) * 5), Wood);
-            }
-            c.Rect(wx - 1, 35, 2, 2, GoldM);
+            float a = k * MathF.PI / 4 + f * MathF.PI / 16;
+            int ex = (int)MathF.Round(MathF.Cos(a) * (WheelR - 1.5f)), ey = (int)MathF.Round(MathF.Sin(a) * (WheelR - 1.5f));
+            c.Line(cx - ex, cy - ey, cx + ex, cy + ey, Wood);
         }
+        c.Rect(cx - 1, cy - 1, 3, 3, GoldM);
+        c.Set(cx, cy, Hex(0x5E3A20));
         return c;
     }
 }

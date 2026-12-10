@@ -312,6 +312,13 @@ public static class SoundBank
             Tone(b, 0, 0.6f, 700, 420, 0.12f, Wave.Saw, attack: 0.02f, decay: 4, vibratoHz: 22, vibratoDepth: 60);
             Noise(b, 0, 0.3f, 0.2f, 1400, 500, decay: 8, seed: 74);
         });
+        d["clop"] = make(0.16f, b =>
+        {
+            // A hoof on a packed dirt road: a hollow knock with a little grit.
+            Tone(b, 0, 0.07f, 520, 300, 0.32f, Wave.Sine, decay: 55);
+            Tone(b, 0.004f, 0.05f, 1150, 800, 0.08f, Wave.Triangle, decay: 70);
+            Noise(b, 0, 0.05f, 0.16f, 2600, 1400, decay: 80, seed: 141);
+        });
         d["fire"] = make(0.5f, b =>
         {
             var r = new Random(75);

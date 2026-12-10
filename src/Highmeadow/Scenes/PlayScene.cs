@@ -197,6 +197,12 @@ public sealed partial class PlayScene : IScene
         }
         var scene = new PlayScene(g, s, null, spot) { _enterFade = 0 };
         if (d.Pos is { } p && !d.Inside) scene._player.PlaceAt(p.X, p.Y, d.Facing ?? 0);
+        else if (d.Merchant && !d.Inside)
+        {
+            // Stand a little way along the road from where the wagon stops, to watch it come and go.
+            var l = s.Outdoors.Layout;
+            scene._player.PlaceAt(l.MerchantStopX - 2, l.MerchantStopY + 2, d.Facing ?? 0);
+        }
         else if (d.Facing is { } f) scene._player.Dir = f;
         if (d.Demo) scene._hud.ShowTips = false;
         scene.SyncAnimals(force: true);

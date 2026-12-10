@@ -117,6 +117,16 @@ public sealed class Particles
         });
     }
 
+    /// <summary>A low puff kicked up by a wheel or hoof, drifting back the way it came.</summary>
+    public void Dust(Vector2 at, Color color, float back)
+    {
+        _list.Add(new Particle
+        {
+            Kind = PKind.Smoke, Pos = at + new Vector2(R(-2, 2), R(-1, 1)), Vel = new Vector2(back * R(4, 10) + R(-2, 2), R(-7, -3)),
+            Life = R(0.6f, 1f), MaxLife = 1f, Color = color * R(0.55f, 0.8f), Size = R(1.5f, 2.5f),
+        });
+    }
+
     public void Leaves(Vector2 at, Color color, int count)
     {
         for (int i = 0; i < count; i++)

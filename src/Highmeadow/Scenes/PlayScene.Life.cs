@@ -86,13 +86,44 @@ public sealed partial class PlayScene
         var m = SyncMerchant();
         if (m != null)
         {
-            m.Update(dt, minutes);
+            m.Update(dt, _s.Clock.SmoothHour * 60);
             if (m.Visible && !_merchantWasVisible && !inside) Sfx("horse", NearPlayer(m.WagonPos, 0.5f));
             _merchantWasVisible = m.Visible;
+            if (m.Visible && !inside) MerchantFx(m, dt);
         }
 
         UpdateVillagers(dt, minutes, inside);
         UpdateSlimes(dt, minutes, inside);
+    }
+
+    float _wagonDust, _wagonSmoke;
+
+    /// <summary>Hooves clopping, dust from the wheels on the road, and smoke from the wagon's stove while it stands.</summary>
+    void MerchantFx(MerchantActor m, float dt)
+    {
+        var hooves = m.WagonPos + new Vector2(Sprites.WagonW - 30 + Sprites.HorseW / 2f, 0);
+        if (m.HoofFell) SfxAt("clop", hooves, 0.2f, 0.12f);
+        bool snowy = _s.Clock.Season == Season.Winter;
+        if (m.Speed > 6 && _s.Weather != Weather.Rain)
+        {
+            _wagonDust -= dt * Math.Min(1, m.Speed / 30);
+            if (_wagonDust <= 0)
+            {
+                _wagonDust = 0.12f;
+                var dust = snowy ? new Color(235, 240, 250) : new Color(226, 208, 172);
+                foreach (var w in m.WheelFeet()) Parts.Dust(w, dust, -1);
+                if (_rng.NextDouble() < 0.5) Parts.Dust(hooves + new Vector2(Rand(-8, 8), 0), dust, -1);
+            }
+        }
+        if (m.Parked)
+        {
+            _wagonSmoke -= dt;
+            if (_wagonSmoke <= 0)
+            {
+                _wagonSmoke = 0.55f;
+                Parts.Smoke(m.ChimneyTop, snowy || _s.Weather != Weather.Sunny ? 0.8f : 0.45f);
+            }
+        }
     }
 
     bool SlimeTime(int minutes) => _g.Settings.NightCreatures && (minutes >= 21 * 60 || minutes < 5 * 60);
