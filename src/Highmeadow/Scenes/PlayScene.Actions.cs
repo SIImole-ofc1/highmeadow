@@ -23,6 +23,8 @@ public sealed partial class PlayScene
     float _slash = -1;    // time until a sword swing lands
     int _slashDamage;
     Vector2 _knock;       // a slime's push on the farmer, fading out
+    float _rightHold = -1; // how long the right button has been held, or -1
+    const float WheelDelay = 0.22f;
 
     // Placing a new building.
     Blueprint? _placing;
@@ -92,8 +94,38 @@ public sealed partial class PlayScene
         if (_useLocked && !In.UseHeld && !In.LeftDown && !In.InteractHeld) _useLocked = false;
         if (!In.InteractHeld) _interactUsed = false;
 
+        // The right mouse button: a quick click interacts, holding it opens the action wheel.
+        bool rightClick = false;
+        if (In.RightPressed && In.MouseInView && !MouseOnHud) _rightHold = 0;
+        if (_rightHold >= 0)
+        {
+            if (In.RightDown)
+            {
+                _rightHold += dt;
+                if (_rightHold >= WheelDelay)
+                {
+                    _rightHold = -1;
+                    OpenWheel();
+                    return;
+                }
+            }
+            else
+            {
+                rightClick = true;
+                _rightHold = -1;
+            }
+        }
+
         // Interacting comes first: E on a door, a chest, a crop or an animal does that, not the tool.
-        bool interact = In.InteractPressed || (In.RightPressed && In.MouseInView);
+        bool interact = In.InteractPressed || rightClick;
+        if (_player.Sitting && (interact || In.UsePressed || (In.LeftPressed && !clickedHud)))
+        {
+            // Any button gets the farmer back on their feet first.
+            _player.StandUp();
+            _useLocked = true;
+            _interactUsed = true;
+            return;
+        }
         if (interact && !_player.Busy && !_useLocked && Interact())
         {
             _interactUsed = true;
@@ -430,8 +462,34 @@ public sealed partial class PlayScene
             case InteractResult.OpenWardrobe:
                 OpenBackpack(Backpack.Tab.Clothes, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
                 break;
+            case InteractResult.Sit:
+                SitOn(_target);
+                break;
         }
         return true;
+    }
+
+    /// <summary>Sits down on the bench or chair at a tile, with the hips on its seat.</summary>
+    void SitOn(Point t)
+    {
+        bool bench = _s.World.ObjectAt(t.X, t.Y).Type == ObjType.Bench;
+        float seatTop = t.Y * 16 + (bench ? 9 : 6);
+        _player.SitOn(new Vector2(t.X * 16 + 8, seatTop + 1), (t.Y + 1) * 16 + 0.5f, 0);
+        Sfx("place", 0.3f, 0.1f);
+    }
+
+    /// <summary>Waves hello; villagers close by stop and wave back.</summary>
+    void WaveHello()
+    {
+        _player.Wave();
+        Sfx("pet", 0.35f, 0.1f);
+        if (_s.World.IsInterior) return;
+        foreach (var v in _villagerActors)
+            if (v.Visible && Vector2.Distance(v.Pos, _player.Pos) < 110)
+            {
+                v.Greet(_player.Pos);
+                Voice(v.Data, 0.4f, v.Pos);
+            }
     }
 
     bool GoatInReach() =>

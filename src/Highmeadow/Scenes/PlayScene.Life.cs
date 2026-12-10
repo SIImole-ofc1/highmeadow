@@ -277,21 +277,32 @@ public sealed partial class PlayScene
                     Parts.Burst(at - new Vector2(0, 2), pal.GrassLight, 7, 35, 35, 1);
                     break;
                 case Fx.Plant:
+                    CrouchFor(e);
                     Sfx("plant", 0.8f, 0.1f);
                     Parts.Burst(at, Hex(0x7A5234), 3, 15, 20, 1);
                     break;
                 case Fx.Harvest:
+                    CrouchFor(e);
                     Sfx("harvest");
                     Pop(e, at);
                     break;
                 case Fx.Pickup:
                 case Fx.Collect:
+                    if (e.Kind == Fx.Pickup) CrouchFor(e);
                     Sfx("pickup", 0.8f, 0.1f);
                     Pop(e, at);
                     break;
                 case Fx.Refill:
                     Sfx("refill");
-                    Parts.Splash(at, 10);
+                    if (_s.World.GroundAt(e.X, e.Y) == Ground.Water)
+                    {
+                        // Kneeling at the edge and scooping: a bigger splash and drips off the can.
+                        CrouchFor(e, 0.55f);
+                        SfxAt("splash", at, 0.35f);
+                        Parts.Splash(at, 16);
+                        Parts.Splash(_player.Pos + Player.DirOffset(_player.Dir).ToVector2() * 6, 5);
+                    }
+                    else Parts.Splash(at - new Vector2(0, 10), 10); // up from the well's bucket
                     if (e.Text != null) _hud.Notice(e.Text, 1.6f);
                     break;
                 case Fx.Fail:
@@ -393,6 +404,20 @@ public sealed partial class PlayScene
         if (e.ItemId == null) return;
         for (int i = 0; i < Math.Min(e.Amount, 4); i++) Parts.ItemPop(at - new Vector2(0, 6), e.ItemId);
         _hud.Pickup(e.ItemId, e.Amount);
+        // Once it reaches the farmer, the item flies on down into its slot.
+        _hud.FlyIn(e.ItemId, ToScreen(_player.Pos - new Vector2(0, 14)), 0.55f);
+    }
+
+    /// <summary>Where a spot in the world is on the screen.</summary>
+    Vector2 ToScreen(Vector2 world) => (world - BaseCam) * RoomZoom;
+
+    /// <summary>Crouches toward a tile the farmer just picked from or planted in.</summary>
+    void CrouchFor(GameEvent e, float seconds = 0.32f)
+    {
+        var t = new Point(e.X, e.Y);
+        if (Reach(t, _player.Tile) > GameState.Reach + 1) return;
+        _player.FaceTile(t);
+        _player.Crouch(seconds);
     }
 
     // ───────────────────────── Smoke, sparkles and sounds ─────────────────────────

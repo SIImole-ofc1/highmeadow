@@ -132,6 +132,16 @@ public sealed class VillagerActor : IActor
         _moving = true;
     }
 
+    /// <summary>Stops to wave back at the farmer.</summary>
+    public void Greet(Vector2 farmer)
+    {
+        var d = farmer - Pos;
+        _dir = Math.Abs(d.X) > Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
+        _moving = false;
+        _wait = Math.Max(_wait, 1.8f);
+        Emote(_rng.Next(3) switch { 0 => "♥", 1 => "♪", _ => "!" });
+    }
+
     void Emote(string e)
     {
         _emote = e;

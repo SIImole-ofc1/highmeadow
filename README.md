@@ -58,6 +58,8 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | C, or left click | Use the tool or item in your hand |
 | E, or right click | Interact: harvest, ship, talk, open doors and chests, pet animals, sleep |
 | Hold C or E with the watering can | Water every dry patch in reach, one after another |
+| Hold right click | Action wheel: interact, backpack, craft, build, clothes, sit, wave, menu, and your starred items |
+| F in the backpack | Star an item for the action wheel |
 | Tab or I | Backpack: your bag, crafting, building and clothes |
 | 1–0, -, = | Choose a hotbar slot |
 | Q / mouse wheel | Previous / next slot |
@@ -82,6 +84,8 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **The world.** Every new world is a long valley grown from its seed: 600 tiles from west to east and 50 from the peaks to the bottom. Meadows, pine and birch woods, oak groves, lakes, flower fields, highlands and stony quarries follow each other along a winding road, with terraces and stairs up the slopes. Worlds made before version 1.0.7 keep their original map.
 - **Villages.** Little villages of two rows of cottages, and the odd lone cottage, sit along the road. Villagers leave home in the morning, wander about, and go in at dusk (most stay in on rainy days). Press E to talk: the first chat each day makes you better friends, and good friends sometimes have a small gift. Bakers, smiths, florists, fishers and traders sell their own things and pay more than the shipping bin for what they like.
 - **Land.** You can till and build only on your own land: the homestead around the cabin to start with. Each village elder sells more. Choose the plot with the arrow keys (Shift + arrows resizes it) or drag it with the mouse; H jumps next to land you already own. Wild land costs 18g a tile, land near a village 30g. Your land shows as a dotted gold outline while you build.
+- **The action wheel.** Hold the right mouse button to open it, point at a choice and let go: interact with what you were pointing at, open the backpack, craft, build, change clothes, sit down (or stand up), wave hello (villagers nearby wave back), or open the menu. A quick right click still talks, harvests and opens things. In the backpack, press F over an item to star it: up to eight starred items sit round the outside of the wheel, and choosing one puts it in your hands.
+- **Taking it easy.** Press E at a bench or a chair to sit on it, and any key to get up. Stand still outdoors for a while and the farmer sits down on the grass. They blink, crouch to pick crops and plant seeds, kneel to scoop water from a lake, and pour a stream from the watering can. Things you pick up fly into their hotbar slot.
 - **Getting about.** Each time the game starts it shows one of six painted loading scenes, picked at random, with a tip. Going through a door fades to a short card naming where you're headed, and walking into a new place (a village, a pine forest, your own land) shows its name at the top of the screen.
 - **Clearing and mining.** The axe chops trees and stumps for wood, the pickaxe breaks rocks for stone, coal and ore, and the scythe cuts weeds for fiber. Coal and copper turn up in the highlands; iron, gold and crystal are up in the quarry, and need a copper or iron pickaxe.
 - **Crafting.** Open the backpack and go to **Craft**. Torches, fences, gates, chests, a campfire, a workbench and a furnace are made by hand. Smelt 5 ore and a coal into a bar at the furnace. Stand by the workbench for better tools, swords, a fishing rod, lamp posts and furniture, and by a campfire to cook.
@@ -142,7 +146,7 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife
+#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave
 #   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
 #   --scene newworld, or --menu worlds|creator on the title screen
 #   --scene loading (add --menu 0-5 to pick the painting)

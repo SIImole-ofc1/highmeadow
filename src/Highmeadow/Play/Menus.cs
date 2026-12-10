@@ -427,6 +427,8 @@ public static class ControlsPanel
         ("C / Left click", "Use tool or item"),
         ("E / Right click", "Talk, harvest, open, ship"),
         ("Hold C or E", "Water each dry patch once"),
+        ("Hold right click", "Action wheel: sit, wave, more"),
+        ("F in backpack", "Star an item for the wheel"),
         ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),
         ("Q / Wheel", "Previous / next slot"),

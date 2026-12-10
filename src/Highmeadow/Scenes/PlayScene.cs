@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel }
 
     const float ImpactDelay = 0.13f;
 
@@ -219,6 +219,35 @@ public sealed partial class PlayScene : IScene
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
+            case "sit":
+                if (s.World.IsInterior) break;
+                scene._player.SitDown();
+                break;
+            case "wave": scene.WaveHello(); break;
+            case "wheel":
+                foreach (var fav in new[] { "watering_can", "hoe", "radish_seeds", "torch" })
+                    if (ItemDb.Exists(fav)) s.Favourites.Add(fav);
+                scene.OpenWheel();
+                scene._wheel.Pinned = 9;
+                break;
+            case "bench":
+            {
+                // Sit on the nearest bench, for a screenshot.
+                var w = s.World;
+                var me = scene._player.Tile;
+                for (int r = 0; r < 80; r++)
+                    for (int y = Math.Max(0, me.Y - r); y <= Math.Min(w.Height - 1, me.Y + r); y++)
+                        foreach (int x in new[] { me.X - r, me.X + r })
+                            if (w.InBounds(x, y) && w.ObjectAt(x, y).Type == ObjType.Bench)
+                            {
+                                scene._player.PlaceAt(x, y + 1);
+                                scene.SitOn(new Point(x, y));
+                                scene.SnapCamera();
+                                goto sat;
+                            }
+                sat:
+                break;
+            }
             case "wildlife":
                 scene._wildFor = scene._s.World;
                 scene._wild.Showcase(scene._s.World, scene._player.Pos, s.Clock.Season);
@@ -385,6 +414,9 @@ public sealed partial class PlayScene : IScene
                 _s.Clock.Advance(dt * 0.25f); // time runs slowly while you chat
                 UpdateVillagerTalk(dt);
                 break;
+            case Mode.Wheel:
+                UpdateWheel(dt);
+                break;
             case Mode.Land:
                 Idle(dt);
                 UpdateLand(dt);
@@ -487,6 +519,8 @@ public sealed partial class PlayScene : IScene
         UpdatePlaceName(dt);
         UpdateActions(dt);
         HandleEvents();
+        // Standing about for a while outdoors, the farmer sits down on the grass to rest.
+        if (_player.IdleTime > 25 && !_s.World.IsInterior && !_fishing.Active && _bot == null) _player.SitDown();
     }
 
     /// <summary>Runs the clock and the late-night warnings. Returns false when the farmer passes out.</summary>
@@ -630,7 +664,7 @@ public sealed partial class PlayScene : IScene
         if (!CanSave) return "This is a test run, so nothing is saved.";
         try
         {
-            Worlds.Save(_s, _worldId!, new SavedSpot(_s.Inside?.Id ?? 0, _player.Pos.X, _player.Pos.Y));
+            Worlds.Save(_s, _worldId!, new SavedSpot(_s.Inside?.Id ?? 0, _player.StandPos.X, _player.StandPos.Y));
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -837,7 +871,7 @@ public sealed partial class PlayScene : IScene
         {
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
-            if (_mode is Mode.Building or Mode.Land or Mode.Villager) _hud.ShowTips = false;
+            if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Wheel) _hud.ShowTips = false;
             _hud.Draw(sb, _s, t);
             _hud.ShowTips = tips;
         }
@@ -859,6 +893,9 @@ public sealed partial class PlayScene : IScene
                 break;
             case Mode.Villager:
                 _villagerPanel.Draw(sb, t);
+                break;
+            case Mode.Wheel:
+                _wheel.Draw(sb, _s, t);
                 break;
             case Mode.Land:
                 DrawLandBanner(sb);

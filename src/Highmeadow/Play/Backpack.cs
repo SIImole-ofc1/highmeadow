@@ -181,7 +181,13 @@ public sealed class Backpack
         else if (In.Confirm) Click(s, _cursor, shift, half: false);
 
         var (arr, idx) = SlotRef(_cursor, s);
-        if (arr[idx] is { } st) _hoverText = Describe(st.Def);
+        if (arr[idx] is { } st)
+        {
+            _hoverText = Describe(st.Def);
+            // F stars the item for the outer ring of the action wheel.
+            if (In.Pressed(Microsoft.Xna.Framework.Input.Keys.F))
+                Sfx(s.ToggleFavourite(st.Id) ? (s.Favourites.Contains(st.Id) ? "pet" : "menu") : "fail", 0.5f);
+        }
     }
 
     void Click(GameState s, int slot, bool shift, bool half)
@@ -415,7 +421,7 @@ public sealed class Backpack
         Font(sb, $"{s.Gold}g", box.X + 30, box.Bottom + 4);
         var hints = _tab switch
         {
-            Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "to hotbar/bag"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "to hotbar/bag"), ("F", "star"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
@@ -508,12 +514,15 @@ public sealed class Backpack
         }
     }
 
+    IReadOnlyList<string> _favs = Array.Empty<string>();
+
     void DrawSlotAt(SpriteBatch sb, Rectangle r, ItemStack? st, bool selected, bool hotbarSelected)
     {
         sb.Slot(r, selected);
         if (hotbarSelected && !selected) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0xD9A441));
         if (st == null) return;
         sb.Draw(Sprites.Icon(st.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
+        if (_favs.Contains(st.Id)) Ui.Font.DrawOutlined(sb, "★", new Vector2(r.X + 1, r.Y), Hex(0xF5C842), Hex(0x2B1D14));
         if (st.Count > 1)
         {
             string n = st.Count.ToString();
@@ -523,6 +532,7 @@ public sealed class Backpack
 
     void DrawBag(SpriteBatch sb, GameState s, float time)
     {
+        _favs = s.Favourites;
         var f = Ui.Font;
         var inside = Inside;
         if (_chest != null)

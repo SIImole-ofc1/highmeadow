@@ -60,6 +60,7 @@ public sealed class Input
     public bool LeftPressed => _m.LeftButton == ButtonState.Pressed && _pm.LeftButton == ButtonState.Released;
     public bool LeftDown => _m.LeftButton == ButtonState.Pressed;
     public bool RightPressed => _m.RightButton == ButtonState.Pressed && _pm.RightButton == ButtonState.Released;
+    public bool RightDown => _m.RightButton == ButtonState.Pressed;
 
     public bool Shift => Down(Keys.LeftShift) || Down(Keys.RightShift);
 
@@ -103,7 +104,8 @@ public sealed class Input
     public bool UsePressed => Pressed(Keys.C) || PadPressed(Buttons.X);
     public bool JumpPressed => Pressed(Keys.Space) || PadPressed(Buttons.Y);
     public bool RunHeld => Shift || PadDown(Buttons.LeftTrigger) || PadDown(Buttons.LeftStick);
-    public bool InteractHeld => Down(Keys.E) || Down(Keys.X) || PadDown(Buttons.A) || _m.RightButton == ButtonState.Pressed;
+    // The right mouse button isn't here: held, it opens the action wheel instead.
+    public bool InteractHeld => Down(Keys.E) || Down(Keys.X) || PadDown(Buttons.A);
     public bool InteractPressed => Pressed(Keys.E) || Pressed(Keys.X) || Pressed(Keys.Enter) || PadPressed(Buttons.A);
     public bool PausePressed => Pressed(Keys.Escape) || PadPressed(Buttons.Start);
     public bool BackpackPressed => Pressed(Keys.Tab) || Pressed(Keys.I) || PadPressed(Buttons.Back);

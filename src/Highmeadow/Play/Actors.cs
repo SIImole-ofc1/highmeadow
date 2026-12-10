@@ -32,6 +32,22 @@ public sealed class Player : IActor
     float _anim;
     float _stepTimer;
 
+    /// <summary>A pose the farmer holds until they walk off: sitting, waving, or crouching to pick something up.</summary>
+    public enum Pose { None, Sit, SitGround, Wave, Crouch }
+    public Pose Posing { get; private set; }
+    float _poseT;          // seconds left of a wave or a crouch
+    float _blink = 3;      // counts down to the next blink; below zero the eyes are shut
+    Vector2 _sitFrom;      // where the farmer stood before sitting on a bench or chair
+    float _seatSort;       // sits in front of the seat they're on
+    float _clock;
+
+    /// <summary>Seconds spent standing still with nothing to do.</summary>
+    public float IdleTime { get; private set; }
+    public bool Sitting => Posing is Pose.Sit or Pose.SitGround;
+
+    /// <summary>Where the farmer's feet are on open ground: on a bench, the spot they'll stand up to.</summary>
+    public Vector2 StandPos => Posing == Pose.Sit ? _sitFrom : Pos;
+
     public bool Busy => SwingTimer > 0;
     public bool InAir => Z > 0 || _vz > 0;
     public Point Tile => new((int)MathF.Floor(Pos.X / World.Tile), (int)MathF.Floor(Pos.Y / World.Tile));
@@ -47,6 +63,7 @@ public sealed class Player : IActor
 
     public void PlaceAt(int tx, int ty, int dir = 0)
     {
+        Posing = Pose.None;
         Pos = new Vector2(tx * World.Tile + 8, ty * World.Tile + 10);
         Dir = dir;
         SwingTimer = 0;
@@ -58,6 +75,7 @@ public sealed class Player : IActor
     /// <summary>Puts the farmer at an exact spot, such as where a save left them.</summary>
     public void PlaceAtPixel(Vector2 p, int dir = 0)
     {
+        Posing = Pose.None;
         Pos = p;
         Dir = dir;
         SwingTimer = 0;
@@ -85,9 +103,55 @@ public sealed class Player : IActor
         else Dir = d.Y < 0 ? 1 : 0;
     }
 
+    /// <summary>Sits down on a bench or chair: the seat's middle, and the y of its front edge for drawing order.</summary>
+    public void SitOn(Vector2 seat, float front, int dir = 0)
+    {
+        if (!Sitting) _sitFrom = Pos;
+        Pos = seat;
+        _seatSort = front;
+        Dir = dir;
+        Posing = Pose.Sit;
+        Moving = false;
+        IdleTime = 0;
+    }
+
+    /// <summary>Sits down on the grass right where they are.</summary>
+    public void SitDown()
+    {
+        if (InAir || Busy) return;
+        Posing = Pose.SitGround;
+        if (Dir == 1) Dir = 0; // sitting with your back to the view looks lonely
+        Moving = false;
+    }
+
+    public void StandUp()
+    {
+        if (Posing == Pose.Sit) Pos = _sitFrom;
+        Posing = Pose.None;
+        IdleTime = 0;
+    }
+
+    public void Wave()
+    {
+        if (Sitting) StandUp();
+        Posing = Pose.Wave;
+        _poseT = 1.5f;
+        IdleTime = 0;
+    }
+
+    /// <summary>Crouches for a moment, to pick something up or scoop water.</summary>
+    public void Crouch(float seconds = 0.32f)
+    {
+        if (InAir || Sitting) return;
+        Posing = Pose.Crouch;
+        _poseT = seconds;
+        IdleTime = 0;
+    }
+
     /// <summary>Starts a jump. Returns false if the farmer is already in the air or busy.</summary>
     public bool Jump()
     {
+        if (Sitting) StandUp();
         if (InAir || Busy) return false;
         _vz = JumpSpeed;
         return true;
@@ -100,6 +164,30 @@ public sealed class Player : IActor
             Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
             _footStale = false;
         }
+        _clock += dt;
+
+        // Blinking now and then.
+        _blink -= dt;
+        if (_blink < -0.13f) _blink = 2.2f + (_clock * 7.31f % 1) * 3.5f;
+
+        // Walking off ends a pose; a wave or crouch also ends by itself.
+        bool walking = move.LengthSquared() >= 0.01f;
+        if (Posing != Pose.None && walking)
+        {
+            if (Sitting) StandUp();
+            Posing = Pose.None;
+        }
+        if (Posing is Pose.Wave or Pose.Crouch)
+        {
+            _poseT -= dt;
+            if (_poseT <= 0) Posing = Pose.None;
+        }
+        if (Sitting)
+        {
+            Moving = false;
+            return;
+        }
+        IdleTime = walking || SwingTimer > 0 || InAir || Posing != Pose.None ? 0 : IdleTime + dt;
 
         if (InAir)
         {
@@ -161,8 +249,15 @@ public sealed class Player : IActor
     {
         get
         {
+            switch (Posing)
+            {
+                case Pose.Sit:
+                case Pose.SitGround: return Sprites.PoseSit;
+                case Pose.Wave: return (int)(_poseT * 6) % 2 == 0 ? Sprites.PoseWaveA : Sprites.PoseWaveB;
+                case Pose.Crouch: return Sprites.PoseCrouch;
+            }
             if (InAir) return 1;
-            if (!Moving) return 0;
+            if (!Moving) return _blink < 0 && SwingTimer <= 0 ? Sprites.PoseBlink : 0;
             return ((int)(_anim * 7.5f) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
         }
     }
@@ -172,29 +267,55 @@ public sealed class Player : IActor
     /// <summary>How the farmer looks: set from the save.</summary>
     public Appearance Look = new();
 
-    public float SortY => Pos.Y;
+    public float SortY => Posing == Pose.Sit ? _seatSort : Pos.Y;
 
     public void Draw(SpriteBatch sb, Vector2 cam) => Draw(sb, cam, Look);
 
     public void Draw(SpriteBatch sb, Vector2 cam, Appearance look)
     {
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
-        // The shadow stays on the ground and shrinks while jumping.
+        // The shadow stays on the ground and shrinks while jumping. On a seat, the seat has its own.
         float shrink = Math.Clamp(Z / 40f, 0, 0.45f);
         int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
-        sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
+        if (Posing != Pose.Sit)
+            sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
 
-        var at = new Vector2(feet.X - 8, feet.Y - 25 - MathF.Round(Z));
+        // Sitting on the grass, the seat of the pose is the ground itself.
+        float lower = Posing == Pose.SitGround ? 3 : 0;
+        var at = new Vector2(feet.X - 8, feet.Y - 25 - MathF.Round(Z) + lower);
         bool swinging = SwingTimer > 0 && _swingItem != null;
         string? tool = swinging ? _swingItem : Holding;
         var kind = swinging ? _swingTool : ToolType.FishingRod;
         float e = swinging ? SwingProgress : 1;
+        if (Sitting || Posing == Pose.Wave) tool = null; // hands are busy
         if (tool != null && Dir == 1) DrawTool(sb, cam, tool, kind, e);
         var src = Sprites.FarmerFrame(Dir, Frame);
         var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? new Color(255, 150, 150) : Color.White;
         sb.Draw(Sprites.FarmerSheet(look), at, src, tint, 0, Vector2.Zero, 1, fx, 0);
         if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
+        if (swinging && _swingTool == ToolType.WateringCan) DrawPour(sb, cam, e);
+    }
+
+    /// <summary>A stream of drops arcing from the can's spout to the soil in front.</summary>
+    void DrawPour(SpriteBatch sb, Vector2 cam, float e)
+    {
+        if (e < 0.2f) return;
+        float flow = Math.Clamp((e - 0.2f) / 0.25f, 0, 1);
+        var (hand, deg, fx) = ToolPose(ToolType.WateringCan, e);
+        var spoutLocal = fx == SpriteEffects.None ? new Vector2(11, -6) : new Vector2(-11, -6);
+        float r = MathHelper.ToRadians(deg);
+        var spout = Pos + hand + new Vector2(spoutLocal.X * MathF.Cos(r) - spoutLocal.Y * MathF.Sin(r),
+            spoutLocal.X * MathF.Sin(r) + spoutLocal.Y * MathF.Cos(r));
+        var ground = Pos + DirOffset(Dir).ToVector2() * World.Tile + new Vector2(0, -2);
+        for (int i = 0; i < 7; i++)
+        {
+            float k = (_clock * 3.2f + i / 7f) % 1;
+            if (k > flow) continue;
+            var p = Vector2.Lerp(spout, ground, k) + new Vector2(0, -MathF.Sin(k * MathF.PI) * 3 + k * k * 4);
+            var c = i % 3 == 0 ? new Color(220, 240, 255) : new Color(120, 180, 230);
+            sb.Fill(MathF.Round(p.X - cam.X), MathF.Round(p.Y - cam.Y), 1, i % 2 == 0 ? 2 : 1, c * 0.9f);
+        }
     }
 
     /// <summary>The rod held out while waiting for a bite, or null.</summary>
@@ -262,7 +383,7 @@ public sealed class Player : IActor
     {
         var (hand, deg, fx) = ToolPose(tool, e);
         var origin = fx == SpriteEffects.None ? new Vector2(3, 13) : new Vector2(12, 13);
-        var pos = Pos - cam + hand - new Vector2(0, Z);
+        var pos = Pos - cam + hand - new Vector2(0, Z) + new Vector2(0, Posing == Pose.Crouch ? 3 : 0);
         sb.Draw(Sprites.Icon(item), new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y)), null, Color.White,
             MathHelper.ToRadians(deg), origin, 1, fx, 0);
     }

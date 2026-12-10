@@ -12,10 +12,21 @@ public static class SpriteSheetDump
     public static void Write(GraphicsDevice gd, SpriteBatch sb, string outPath, string? only = null)
     {
         var names = only?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        int width = 1600, scale = names == null ? 2 : 8, pageH = 640;
+        int width = 1600, scale = names == null ? 2 : 6, pageH = names == null ? 640 : 1400;
         var placed = new List<(Sprite T, string N, int X, int Y)>();
         int x = 8, y = 8, rowH = 0;
-        foreach (var (name, tex) in Sprites.Catalog)
+        var sprites = Sprites.Catalog.ToList();
+        if (names != null && names.Contains("farmer"))
+        {
+            // Farmer sheets are painted per look; show two different ones with all their poses.
+            sprites.Add(("farmer", Sprites.FarmerSheet(new Core.Appearance())));
+            sprites.Add(("farmer2", Sprites.FarmerSheet(new Core.Appearance
+            {
+                Skin = 3, HairStyle = 1, HairColor = 4, Top = "dress_rose", Bottom = "shorts_tan", Cloak = "cloak_forest",
+            })));
+            names = names.Append("farmer2").ToArray();
+        }
+        foreach (var (name, tex) in sprites)
         {
             if (names != null && !names.Contains(name)) continue;
             int s = tex.Width > 300 ? 1 : scale;

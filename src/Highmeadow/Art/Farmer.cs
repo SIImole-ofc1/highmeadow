@@ -9,12 +9,16 @@ namespace Highmeadow.Art;
 /// <summary>
 /// The farmer (and the travelling merchants), built in layers from an <see cref="Appearance"/>:
 /// body and face, hair, then clothes. Each look is painted once and kept.
-/// A sheet has 3 frames (stand, step A, step B) across and 3 directions (down, up, right) down;
-/// each frame is 16x28 with the feet at the bottom.
+/// A sheet has 8 frames across (stand, step A, step B, then the poses: sitting, two of waving,
+/// crouching and blinking) and 3 directions (down, up, right) down; each frame is 16x28 with the
+/// feet at the bottom.
 /// </summary>
 public static partial class Sprites
 {
     public const int FarmerW = 16, FarmerH = 28;
+
+    /// <summary>Frames on a farmer sheet after the three walking ones.</summary>
+    public const int PoseSit = 3, PoseWaveA = 4, PoseWaveB = 5, PoseCrouch = 6, PoseBlink = 7, FarmerFrames = 8;
 
     /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
     const int Top = 4;
@@ -45,9 +49,9 @@ public static partial class Sprites
     public static Sprite FarmerSheet(Appearance look)
     {
         if (FarmerSheets.TryGetValue(look.Key, out var tex)) return tex;
-        var sheet = new Canvas(FarmerW * 3, FarmerH * 3);
+        var sheet = new Canvas(FarmerW * FarmerFrames, FarmerH * 3);
         for (int dir = 0; dir < 3; dir++)
-            for (int frame = 0; frame < 3; frame++)
+            for (int frame = 0; frame < FarmerFrames; frame++)
                 sheet.Blit(PaintFarmer(look, dir, frame), frame * FarmerW, dir * FarmerH);
         tex = sheet.ToTexture(_gd);
         if (FarmerSheets.Count > 64) FarmerSheets.Clear(); // the character creator makes lots of them
@@ -90,8 +94,11 @@ public static partial class Sprites
         var c = new Canvas(FarmerW, FarmerH);
         var body = BodyPal(a);
         var skin = body['s'];
-        int bob = frame == 0 ? 0 : 1;
-        int head = Top + bob;
+        bool sit = frame == PoseSit, crouch = frame == PoseCrouch, wave = frame is PoseWaveA or PoseWaveB;
+        int walk = frame <= 2 ? frame : 0;                 // the walking frame the clothes are drawn from
+        int drop = sit ? 4 : crouch ? 3 : 0;               // how far the upper body sinks
+        int bob = walk == 0 ? 0 : 1;
+        int head = Top + bob + drop;
 
         var hat = ClothingDb.Get(a.Hat);
         var top = ClothingDb.Get(a.Top);
@@ -104,21 +111,40 @@ public static partial class Sprites
 
         // Behind everything: the cloak hanging down the back (seen from the front and side).
         if (cloak != null && dir != 1)
-            c.Ascii(dir == 0 ? CloakFront : CloakSide, ClothPal(cloak, skin), 0, Top + 12 + bob);
+            c.Ascii(dir == 0 ? CloakFront : CloakSide, ClothPal(cloak, skin), 0, Top + 12 + bob + drop);
 
-        // Legs and shoes.
-        c.Ascii(Legs(dir, frame, bottom?.Style ?? 0), ClothPal(bottom, skin), 0, Top + 19);
-        c.Ascii(Shoes(dir, frame, shoes?.Style ?? 0), ClothPal(shoes, skin), 0, Top + 19);
+        // Legs and shoes. Sitting, the knees come forward over the lap, so they're drawn after the top.
+        var legPal = ClothPal(bottom, skin);
+        var shoePal = ClothPal(shoes, skin);
+        int legStyle = bottom?.Style ?? 0;
+        if (crouch)
+        {
+            c.Ascii(BentLegs(CrouchLegs, dir, legStyle), legPal, 0, Top + 20);
+            c.Ascii(dir >= 2 ? CrouchShoesSide : CrouchShoesFront, shoePal, 0, Top + 23);
+        }
+        else if (!sit)
+        {
+            c.Ascii(Legs(dir, walk, legStyle), legPal, 0, Top + 19);
+            c.Ascii(Shoes(dir, walk, shoes?.Style ?? 0), shoePal, 0, Top + 19);
+        }
 
         // Upper body.
-        c.Ascii(TopRows(dir, frame, topStyle), topPal, 0, Top + 12 + bob);
-        if (longTop) c.Ascii(TopSkirt(dir, topStyle), topPal, 0, Top + 19);
+        c.Ascii(TopRows(dir, walk, topStyle), topPal, 0, Top + 12 + bob + drop);
+        if (longTop && !sit) c.Ascii(TopSkirt(dir, topStyle), topPal, 0, Top + 19 + drop);
+        if (sit && dir != 1)
+        {
+            c.Ascii(BentLegs(SitLegs, dir, legStyle), legPal, 0, Top + 20);
+            if (longTop) c.Ascii(TopSkirt(dir, topStyle).Take(2).ToArray(), topPal, 0, Top + 20);
+            c.Ascii(dir >= 2 ? SitShoesSide : SitShoesFront, shoePal, 0, Top + 23);
+        }
 
         // The cloak covers the back when walking away.
-        if (cloak != null && dir == 1) c.Ascii(CloakBack, ClothPal(cloak, skin), 0, Top + 12 + bob);
+        if (cloak != null && dir == 1) c.Ascii(CloakBack, ClothPal(cloak, skin), 0, Top + 12 + bob + drop);
 
         // Head, hair, hat.
-        c.Ascii(dir switch { 0 => FaceDown, 1 => FaceUp, _ => FaceSide }, body, 0, head);
+        var face = dir switch { 0 => FaceDown, 1 => FaceUp, _ => FaceSide };
+        if (frame == PoseBlink) face = face.Select(r => r.Replace('e', 'S')).ToArray();
+        c.Ascii(face, body, 0, head);
         c.Ascii(Hair(dir, a.HairStyle), body, 0, head);
         if (hat != null)
         {
@@ -128,12 +154,81 @@ public static partial class Sprites
         if (cloak != null && dir == 0)
         {
             var clasp = ClothPal(cloak, skin)['n'];
-            c.Set(7, Top + 12 + bob, clasp);
-            c.Set(8, Top + 12 + bob, clasp);
+            c.Set(7, Top + 12 + bob + drop, clasp);
+            c.Set(8, Top + 12 + bob + drop, clasp);
+        }
+
+        if (wave) RaiseArm(c, dir, frame == PoseWaveB, topPal, skin);
+        if (crouch && dir >= 2)
+        {
+            // Reaching forward and down to the ground.
+            c.Set(10, Top + 17, topPal['m']);
+            c.Set(11, Top + 18, topPal['m']);
+            c.Set(12, Top + 19, skin);
+            c.Set(12, Top + 20, skin);
         }
 
         c.Outline(Outline);
         return c;
+    }
+
+    /// <summary>Lifts the farmer's arm into a wave: up beside the head from the front or back, forward from the side.</summary>
+    static void RaiseArm(Canvas c, int dir, bool b, Dictionary<char, Color> top, Color skin)
+    {
+        Color sleeve = top['m'], shade = top['M'];
+        int y = Top + 12; // the shoulders
+        if (dir >= 2)
+        {
+            // The arm usually hangs down the middle of the side view; tuck it away and hold it out in front.
+            for (int yy = y + 2; yy <= y + 5; yy++)
+                for (int x = 6; x <= 9; x++)
+                    if (c.Get(x, yy) == shade) c.Set(x, yy, sleeve);
+            for (int x = 6; x <= 9; x++)
+                if (c.Get(x, y + 6) == skin) c.Set(x, y + 6, shade);
+            c.Set(10, y + 1, sleeve);
+            c.Set(11, y, sleeve);
+            c.Set(12, y - 1, sleeve);
+            c.Set(13, y - 2 - (b ? 1 : 0), skin);
+            c.Set(13, y - 3 - (b ? 1 : 0), skin);
+            return;
+        }
+        // Front and back: the arm on the right of the picture goes up.
+        for (int yy = y + 1; yy <= y + 6; yy++) c.Set(13, yy, Color.Transparent);
+        c.Set(12, y + 6, Color.Transparent);
+        c.Set(13, y, sleeve);
+        c.Set(14, y - 1, sleeve);
+        c.Set(14, y - 2, sleeve);
+        int hx = b ? 13 : 14;
+        c.Set(hx, y - 3, skin);
+        c.Set(hx, y - 4, skin);
+        c.Set(hx == 14 ? 13 : 14, y - 3, skin);
+    }
+
+    // ───────────────────────── Sitting and crouching ─────────────────────────
+
+    // Rows from Top + 20 down: front view (down and up), then the side view.
+    static readonly string[][] SitLegs =
+    {
+        new[] { "....mmmmmmmm....", "....MmmMMmmM....", ".....mm..mm....." },
+        new[] { ".....mmmmmmm....", ".....MMMMMMmm...", "...........mm..." },
+    };
+
+    static readonly string[][] CrouchLegs =
+    {
+        new[] { "....mmmmmmmm....", "...mmm....mmm...", "...mm......mm..." },
+        new[] { ".....mmmmmmm....", "....mm....mmm...", "....mm.....mm..." },
+    };
+
+    static readonly string[] SitShoesFront = { "....mmm..mmm...." };
+    static readonly string[] SitShoesSide = { "...........mmmm." };
+    static readonly string[] CrouchShoesFront = { "...mmm....mmm..." };
+    static readonly string[] CrouchShoesSide = { "....mmm....mmm.." };
+
+    static string[] BentLegs(string[][] set, int dir, int style)
+    {
+        var rows = set[dir >= 2 ? 1 : 0].Select(r => r.ToCharArray()).ToArray();
+        if (style is ClothingDb.Shorts or ClothingDb.Skirt) Recolor(rows[^1], 'm', 's');
+        return rows.Select(r => new string(r)).ToArray();
     }
 
     // ───────────────────────── Faces ─────────────────────────

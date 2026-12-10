@@ -472,6 +472,7 @@ public static partial class Sprites
 
     static void BuildUi()
     {
+        BuildWheel();
         var coin = new Canvas(8, 8);
         coin.Ball(4, 4, 3.6f, 3.6f, Hex(0xFFE08A), Gfx.Gold, Hex(0xC9932E));
         coin.Set(4, 3, Hex(0xC9932E));

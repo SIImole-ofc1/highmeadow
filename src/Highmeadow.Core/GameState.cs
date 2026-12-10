@@ -9,7 +9,7 @@ public enum Fx
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
-public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit }
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit }
 
 /// <summary>
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
@@ -44,6 +44,19 @@ public sealed class GameState
 
     public Appearance Look { get; set; } = new();
     public HashSet<string> OwnedClothes { get; } = new();
+
+    /// <summary>Items starred in the backpack: they sit round the outside of the action wheel.</summary>
+    public List<string> Favourites { get; } = new();
+    public const int MaxFavourites = 8;
+
+    /// <summary>Stars or unstars an item. Returns false if eight are starred already.</summary>
+    public bool ToggleFavourite(string itemId)
+    {
+        if (Favourites.Remove(itemId)) return true;
+        if (Favourites.Count >= MaxFavourites) return false;
+        Favourites.Add(itemId);
+        return true;
+    }
     public List<Animal> Animals { get; } = new();
     public List<Villager> Villagers { get; } = new();
     public MerchantVisit? Merchant { get; set; }
@@ -588,8 +601,10 @@ public sealed class GameState
                 case "winter_tree":
                     AdmireTree(x, y, ev);
                     return InteractResult.Handled;
+                case "chair": return InteractResult.Sit;
             }
         }
+        if (obj.Type == ObjType.Bench) return InteractResult.Sit;
 
         if (obj.Type == ObjType.SnowPile)
         {
@@ -646,10 +661,10 @@ public sealed class GameState
         if (World.BuildingAt(x, y) != null) return true;
         if (World.CropAt(x, y) is { IsMature: true }) return true;
         var o = World.ObjectAt(x, y);
-        if (o.Type is ObjType.Forage or ObjType.SnowPile) return true;
+        if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
-            or "snowman" or "winter_tree";
+            or "snowman" or "winter_tree" or "chair";
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)

@@ -19,6 +19,18 @@ public sealed class Hud
     }
 
     readonly List<Toast> _toasts = new();
+
+    /// <summary>An item flying from the farmer into its hotbar slot. T runs from minus the delay up to 1.</summary>
+    sealed class Flyer
+    {
+        public string Item = "";
+        public Vector2 From;
+        public float T;
+    }
+
+    readonly List<Flyer> _flyers = new();
+    readonly float[] _bump = new float[Inventory.HotbarSize]; // a slot hops when something lands in it
+    const float FlyTime = 0.5f, BumpTime = 0.3f;
     string? _notice;
     float _noticeTime;
     float _nameTime;
@@ -52,6 +64,20 @@ public sealed class Hud
         if (_toasts.Count > 5) _toasts.RemoveAt(0);
     }
 
+    /// <summary>Sends an item's picture from a spot on the screen down into the hotbar after a moment.</summary>
+    public void FlyIn(string itemId, Vector2 from, float delay)
+    {
+        if (_flyers.Count >= 8) return;
+        _flyers.Add(new Flyer { Item = itemId, From = from, T = -delay / FlyTime });
+    }
+
+    static int SlotOf(GameState s, string item)
+    {
+        for (int i = 0; i < Inventory.HotbarSize; i++)
+            if (s.Inventory.Slots[i]?.Id == item) return i;
+        return -1;
+    }
+
     public void Info(string text)
     {
         _toasts.Add(new Toast { Text = text, Time = 3.2f });
@@ -61,6 +87,16 @@ public sealed class Hud
     public void Update(float dt, GameState s)
     {
         foreach (var t in _toasts) t.Time -= dt;
+        for (int i = 0; i < _bump.Length; i++) _bump[i] = Math.Max(0, _bump[i] - dt);
+        for (int i = _flyers.Count - 1; i >= 0; i--)
+        {
+            var f = _flyers[i];
+            f.T += dt / FlyTime;
+            if (f.T < 1) continue;
+            int slot = SlotOf(s, f.Item);
+            if (slot >= 0) _bump[slot] = BumpTime;
+            _flyers.RemoveAt(i);
+        }
         _toasts.RemoveAll(t => t.Time <= 0);
         _noticeTime -= dt;
         _nameTime -= dt;
@@ -90,6 +126,7 @@ public sealed class Hud
         DrawClock(sb, s);
         DrawEnergy(sb, s);
         DrawHotbar(sb, s);
+        DrawFlyers(sb, s);
         if (ShowTips) DrawTips(sb);
         DrawToasts(sb, ShowTips ? TipsBox.Bottom + 4 : 6);
 
@@ -159,6 +196,22 @@ public sealed class Hud
         Font.Draw(sb, "E", new Vector2(tab.X + 4, tab.Y + 3), Hex(0xF2C14E));
     }
 
+    void DrawFlyers(SpriteBatch sb, GameState s)
+    {
+        foreach (var f in _flyers)
+        {
+            if (f.T <= 0) continue;
+            int slot = SlotOf(s, f.Item);
+            var to = slot >= 0 ? SlotRect(slot).Center.ToVector2() : new Vector2(Hotbar.Center.X, Hotbar.Y);
+            float k = f.T * f.T * (3 - 2 * f.T);
+            // An arc: up a little first, then down into the slot.
+            var mid = new Vector2((f.From.X + to.X) / 2, Math.Min(f.From.Y, to.Y) - 30);
+            var p = Vector2.Lerp(Vector2.Lerp(f.From, mid, k), Vector2.Lerp(mid, to, k), k);
+            float a = slot >= 0 ? 1 : 1 - k;
+            sb.Draw(Sprites.Icon(f.Item), new Vector2(MathF.Round(p.X - 8), MathF.Round(p.Y - 8)), Color.White * a);
+        }
+    }
+
     void DrawHotbar(SpriteBatch sb, GameState s)
     {
         sb.Panel(Hotbar, parchment: false);
@@ -169,7 +222,8 @@ public sealed class Hud
             sb.Slot(r, sel);
             var st = s.Inventory.Slots[i];
             if (st == null) continue;
-            sb.Draw(Sprites.Icon(st.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
+            int hop = _bump[i] > 0 ? (int)MathF.Round(MathF.Sin(_bump[i] / BumpTime * MathF.PI) * 3) : 0;
+            sb.Draw(Sprites.Icon(st.Id), new Vector2(r.X + 1, r.Y + 1 - hop), Color.White);
             if (st.Count > 1)
             {
                 string n = st.Count.ToString();
@@ -213,7 +267,7 @@ public sealed class Hud
         {
             ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
             ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "choose item"),
-            ("Q", "previous item"), ("Esc", "menu"), ("H", "hide tips"),
+            ("Q", "previous item"), ("RMB", "hold for actions"), ("Esc", "menu"), ("H", "hide tips"),
         };
         var r = TipsBox;
         sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * 0.7f);

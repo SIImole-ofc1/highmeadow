@@ -45,6 +45,7 @@ public sealed class SaveData
 
     public Appearance Look { get; set; } = new();
     public List<string> OwnedClothes { get; set; } = new();
+    public List<string> Favourites { get; set; } = new();
     public List<Animal> Animals { get; set; } = new();
     public MerchantVisit? Merchant { get; set; }
     public int DaysSinceMerchant { get; set; }
@@ -139,6 +140,7 @@ public static class SaveSystem
             Shipped = s.Shipped.Select(x => x.Copy()).ToList(),
             Look = s.Look.Clone(),
             OwnedClothes = s.OwnedClothes.ToList(),
+            Favourites = s.Favourites.ToList(),
             Animals = s.Animals.ToList(),
             Merchant = s.Merchant,
             DaysSinceMerchant = s.DaysSinceMerchant,
@@ -268,6 +270,7 @@ public static class SaveSystem
         RestoreBag(s, d.Slots, d.Selected);
         foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
         foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
+        foreach (var f in (d.Favourites ?? new()).Where(ItemDb.Exists).Distinct().Take(GameState.MaxFavourites)) s.Favourites.Add(f);
         s.Animals.AddRange(d.Animals.Where(a => s.Outdoors.BuildingById(a.Home) != null));
         s.Villagers.AddRange(d.Villagers.Where(v => s.Outdoors.BuildingById(v.HomeId) != null));
 
