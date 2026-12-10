@@ -80,6 +80,8 @@ public sealed class HighmeadowGame : Game
             IsFixedTimeStep = false;
             _gdm.SynchronizeWithVerticalRetrace = false;
         }
+        // A screenshot counts drawn frames: one update for each, never a burst of catch-up updates after loading.
+        if (dev.IsShot) IsFixedTimeStep = false;
         Window.AllowUserResizing = true;
         Window.Title = "Highmeadow";
         Window.ClientSizeChanged += (_, _) => _resized = true;
@@ -103,7 +105,10 @@ public sealed class HighmeadowGame : Game
     {
         Batch = new SpriteBatch(GraphicsDevice);
         Gfx.Init(GraphicsDevice);
-        Sprites.Build(GraphicsDevice);
+        // A real start shows a loading screen while the art is painted; test runs paint it all at once.
+        bool loadingScreen = !_dev.IsShot && !_dev.Bot && _dev.Perf == 0 && _dev.MapPath == null && _dev.IconPath == null
+            && _dev.SheetPath == null && _dev.Scene == "title";
+        if (!loadingScreen) Sprites.Build(GraphicsDevice);
         Audio.Init(_dev.Silent);
         ApplyAudioSettings();
         if (Settings.Fullscreen && !_fixedView) SetFullscreen(true);
@@ -129,8 +134,14 @@ public sealed class HighmeadowGame : Game
             return;
         }
 
+        if (loadingScreen)
+        {
+            _scene = new LoadingScene(this, Sprites.BuildSteps(GraphicsDevice), Sprites.BuildStepCount, () => new TitleScene(this));
+            return;
+        }
         _scene = _dev.Scene switch
         {
+            "loading" => new LoadingScene(this, FakeSteps(), 40, () => new TitleScene(this), _dev.Menu is { } m && int.TryParse(m, out int art) ? art : null),
             "play" => PlayScene.ForDev(this),
             "newworld" => new NewWorldScene(this, new TitleBackdrop(this)),
             _ => new TitleScene(this),
@@ -138,6 +149,16 @@ public sealed class HighmeadowGame : Game
     }
 
     public void SwitchTo(IScene scene) => _nextScene = scene;
+
+    /// <summary>Slow pretend work for looking at the loading screen in a test run.</summary>
+    static IEnumerable<string> FakeSteps()
+    {
+        for (int i = 0; i < 40; i++)
+        {
+            Thread.Sleep(5);
+            yield return "step";
+        }
+    }
 
     public void ApplyAudioSettings()
     {

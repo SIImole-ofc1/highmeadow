@@ -52,6 +52,10 @@ public sealed partial class PlayScene : IScene
     // Going through a door: the screen dips to black, the world changes, and it comes back.
     Action? _doorAction;
     float _doorT;
+    string? _doorLabel;   // where the door leads, shown while the screen is dark
+
+    // The door: fade to black, hold a moment on the place's name while it loads, fade back in.
+    const float DoorIn = 1, DoorHold = 1.7f, DoorEnd = 2.7f;
 
     Input In => _g.Input;
     Particles Parts => _view.Fx;
@@ -214,6 +218,8 @@ public sealed partial class PlayScene : IScene
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
+            case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
+            case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._placeT = 0.8f; break;
             case "villager":
             case "land":
                 if (scene._villagerActors.Where(v => d.Menu == "villager" || v.Data.Role == VillagerRole.Elder)
@@ -416,13 +422,14 @@ public sealed partial class PlayScene : IScene
             case Mode.Door:
                 Idle(dt);
                 _s.Clock.Advance(dt);
-                _doorT += dt * 4.5f;
-                if (_doorAction != null && _doorT >= 1)
+                _doorT += dt * 3.6f;
+                if (_doorAction != null && _doorT >= DoorIn)
                 {
                     _doorAction();
                     _doorAction = null;
+                    _placeName = CurrentPlace(); // arriving doesn't announce the place again
                 }
-                if (_doorT >= 2) _mode = Mode.Playing;
+                if (_doorT >= DoorEnd) _mode = Mode.Playing;
                 break;
             case Mode.FadeOut:
                 Idle(dt);
@@ -473,6 +480,7 @@ public sealed partial class PlayScene : IScene
         }
 
         if (!AdvanceClock(dt)) return;
+        UpdatePlaceName(dt);
         UpdateActions(dt);
         HandleEvents();
     }
@@ -502,8 +510,9 @@ public sealed partial class PlayScene : IScene
 
     // ───────────────────────── Doors ─────────────────────────
 
-    void DoorTransition(Action change)
+    void DoorTransition(Action change, string? label = null)
     {
+        _doorLabel = label;
         _doorAction = change;
         _doorT = 0;
         _mode = Mode.Door;
@@ -520,7 +529,7 @@ public sealed partial class PlayScene : IScene
             var e = WorldGen.RoomEntry(_s.World);
             _player.PlaceAt(e.X, e.Y, 1);
             SnapCamera();
-        });
+        }, b.Kind == BuildingKind.Cabin ? "Your cabin" : "Your house");
     }
 
     void ExitBuilding()
@@ -533,7 +542,7 @@ public sealed partial class PlayScene : IScene
             else _player.PlaceAt(_s.Outdoors.Layout.CabinDoorFront.X, _s.Outdoors.Layout.CabinDoorFront.Y, 0);
             SnapCamera();
             _view.Ambient.Reset(_cam);
-        });
+        }, PlaceAt(b?.DoorFront.X ?? _s.Outdoors.Layout.CabinDoorX, b?.DoorFront.Y ?? _s.Outdoors.Layout.CabinDoorY));
     }
 
     /// <summary>Walking into a door goes through it, without pressing anything.</summary>
@@ -865,9 +874,11 @@ public sealed partial class PlayScene : IScene
                 _choice.Draw(sb, t, 0.25f);
                 break;
         }
-        float door = _mode == Mode.Door ? (_doorT < 1 ? _doorT : 2 - _doorT) : 0;
+        float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
         float fade = Math.Max(Math.Max(_fade, _enterFade), door);
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
+        if (_mode == Mode.Door) DrawDoorCard(sb, door, t);
+        else if (_mode == Mode.Playing) DrawPlaceName(sb);
         if (_mode == Mode.Summary) _summary.Draw(sb, t);
         sb.End();
     }

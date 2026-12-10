@@ -75,22 +75,48 @@ public static partial class Sprites
 
     public static void Build(GraphicsDevice gd)
     {
+        foreach (var _ in BuildSteps(gd, prewarm: false)) { }
+    }
+
+    /// <summary>How many steps BuildSteps takes, for a progress bar.</summary>
+    public const int BuildStepCount = 16 + 4 * 5;
+
+    /// <summary>
+    /// Paints all the art one part at a time, so a loading screen can keep moving in between.
+    /// With prewarm, it also paints every season's mountains and near meadow now, instead of the
+    /// first time each is seen.
+    /// </summary>
+    public static IEnumerable<string> BuildSteps(GraphicsDevice gd, bool prewarm = true)
+    {
         _gd = gd;
         Catalog.Clear();
-        BuildTerrain();
-        BuildNature();
-        BuildWilds();
-        BuildLand();
-        BuildBuildings();
-        BuildFarmhouses();
-        BuildCharacters();
-        BuildCreatures();
-        BuildItems();
-        BuildMoreItems();
-        BuildPlaceables();
-        BuildCrops();
-        BuildSky();
-        BuildUi();
+        BuildTerrain(); yield return "terrain";
+        BuildNature(); yield return "trees";
+        BuildWilds(); yield return "the wilds";
+        BuildLand(); yield return "cliffs";
+        BuildBuildings(); yield return "houses";
+        BuildFarmhouses(); yield return "barns";
+        BuildCharacters(); yield return "people";
+        BuildCreatures(); yield return "animals";
+        BuildItems(); yield return "tools";
+        BuildMoreItems(); yield return "food";
+        BuildPlaceables(); yield return "furniture";
+        BuildCrops(); yield return "crops";
+        BuildSky(); yield return "sky";
+        BuildUi(); yield return "menus";
+        yield return "farmer";
+        yield return "ready";
+        if (!prewarm) yield break;
+        for (int s = 0; s < 4; s++)
+        {
+            for (int layer = 0; layer < 4; layer++)
+            {
+                Mountain(s, layer);
+                yield return "mountains";
+            }
+            Meadow(s);
+            yield return "meadow";
+        }
     }
 
     static float H(int x, int y, int seed) => Noise.Hash(x, y, seed);

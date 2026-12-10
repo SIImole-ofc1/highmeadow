@@ -82,6 +82,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **The world.** Every new world is a long valley grown from its seed: 600 tiles from west to east and 50 from the peaks to the bottom. Meadows, pine and birch woods, oak groves, lakes, flower fields, highlands and stony quarries follow each other along a winding road, with terraces and stairs up the slopes. Worlds made before version 1.0.7 keep their original map.
 - **Villages.** Little villages of two rows of cottages, and the odd lone cottage, sit along the road. Villagers leave home in the morning, wander about, and go in at dusk (most stay in on rainy days). Press E to talk: the first chat each day makes you better friends, and good friends sometimes have a small gift. Bakers, smiths, florists, fishers and traders sell their own things and pay more than the shipping bin for what they like.
 - **Land.** You can till and build only on your own land: the homestead around the cabin to start with. Each village elder sells more. Choose the plot with the arrow keys (Shift + arrows resizes it) or drag it with the mouse; H jumps next to land you already own. Wild land costs 18g a tile, land near a village 30g. Your land shows as a dotted gold outline while you build.
+- **Getting about.** Each time the game starts it shows one of six painted loading scenes, picked at random, with a tip. Going through a door fades to a short card naming where you're headed, and walking into a new place (a village, a pine forest, your own land) shows its name at the top of the screen.
 - **Clearing and mining.** The axe chops trees and stumps for wood, the pickaxe breaks rocks for stone, coal and ore, and the scythe cuts weeds for fiber. Coal and copper turn up in the highlands; iron, gold and crystal are up in the quarry, and need a copper or iron pickaxe.
 - **Crafting.** Open the backpack and go to **Craft**. Torches, fences, gates, chests, a campfire, a workbench and a furnace are made by hand. Smelt 5 ore and a coal into a bar at the furnace. Stand by the workbench for better tools, swords, a fishing rod, lamp posts and furniture, and by a campfire to cook.
 - **Building.** **Build** in the backpack lets you put up a second house, a chicken coop or a barn. Move the outline with the arrow keys or the mouse, and press C or click to build.
@@ -140,9 +141,10 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land
+#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place
 #   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
 #   --scene newworld, or --menu worlds|creator on the title screen
+#   --scene loading (add --menu 0-5 to pick the painting)
 
 # Play a few days automatically, through the same code as a real player, and print a report:
 dotnet run --project src/Highmeadow -- --scene play --bot
