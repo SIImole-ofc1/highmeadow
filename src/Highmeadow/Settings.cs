@@ -22,6 +22,9 @@ public sealed class Settings
     /// <summary>Whether night slimes come out after dark.</summary>
     public bool NightCreatures { get; set; } = true;
 
+    /// <summary>Whether the world is lit and coloured with shaders (glow, colour grading).</summary>
+    public bool Shaders { get; set; } = true;
+
     public float MusicVolume => MusicLevel / (float)MaxLevel * 0.8f;
     public float SoundVolume => SoundLevel / (float)MaxLevel;
 

@@ -97,6 +97,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Animals.** Chickens lay eggs, sheep grow wool and cows give milk. They go out to graze on sunny days and come home in the evening. Pet them every day.
 - **Fishing.** Face water with the rod and press C to cast. When the bobber dips, press again to strike, then hold the button to lift the green bar and keep the fish inside it until the catch meter fills.
 - **Day and night.** A whole day lasts 15 minutes, from 6 am until 2 am, but the light changes with the season: summer days last 11 minutes and night falls at 9 pm; spring is 10 and 5; fall 9 and 6; and in winter it stays dark until half past 7 and night falls at half past 5, so the nights are longer than the days. Nights are foggy, with fires burning on the hills. Lamps and windows glow warmly, wavering a little and blinking now and then. Carry a torch or place lamp posts, campfires and braziers to see.
+- **Light and colour.** The world is drawn through shaders: lamplight warms and brightens what it falls on and hazes the air around it, flames, windows and lanterns glow softly, and the whole picture is coloured for the moment: fresh green in spring, warm and rich in summer, golden in fall, cool and pale in winter, golden at sunrise and sunset, blue in the shadows at night, greyer in the rain, and warm like lamplight indoors, with the corners gently shaded. If the shaders don't run on a computer, or you'd rather not have them, **Lighting** in Settings switches to the simple look.
 - **Slimes** come out at night (you can turn them off in Settings). They stay away from light. Jump over them, or fight them with a sword: they drop shadow essence, which goes into the crystal sword.
 - **Energy.** Tools and slime bites use energy. Eat hot cocoa, trail mix, cooked food, goat milk or most forage to get some back, and sleep to refill it.
 - **Days.** Go to bed to end the day. If you're still out at 2 am you pass out, wake up at home and lose a little gold.
@@ -132,7 +133,7 @@ Each world has its own folder under `~/Library/Application Support/Highmeadow/Wo
 ```
 src/Highmeadow.Core/   The rules: world, crops, items, clock, a day ending overnight, saving. No graphics.
 src/Highmeadow/        The game window.
-  Engine/              Drawing helpers, the pixel font, input.
+  Engine/              Drawing helpers, the pixel font, input, and the GLSL effect builder.
   Art/                 Every sprite, painted pixel by pixel in code.
   Audio/               The synthesizer, the sound effects and the music composer.
   Play/                The meadow on screen: sky and mountains, world, weather, particles, HUD, menus.
@@ -153,6 +154,7 @@ dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 -
 #   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers
 #   --menu achievements (or achievements2-5 for a later page)
 #   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
+#   --flat   draws without the light and colour shaders, to compare
 #   --scene newworld, or --menu worlds|creator on the title screen
 #   --scene loading (add --menu 0-5 to pick the painting)
 

@@ -181,7 +181,7 @@ public sealed class TitleScene : IScene
                 _g.SwitchTo(new NewWorldScene(_g, _bg));
                 break;
             case "Settings":
-                _settings.Open(_g.Updater.Stage == UpdateStage.Available ? 5 : 0);
+                _settings.Open(_g.Updater.Stage == UpdateStage.Available ? 6 : 0);
                 _inSettings = true;
                 break;
             case "Quit":

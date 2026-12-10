@@ -34,8 +34,9 @@ public static class Gfx
         ColorSourceBlend = Blend.DestinationColor,
         ColorDestinationBlend = Blend.Zero,
         ColorBlendFunction = BlendFunction.Add,
-        AlphaSourceBlend = Blend.One,
-        AlphaDestinationBlend = Blend.Zero,
+        // The picture keeps its own alpha: the light map's alpha holds lamp strength, not coverage.
+        AlphaSourceBlend = Blend.Zero,
+        AlphaDestinationBlend = Blend.One,
     };
 
     public static void Init(GraphicsDevice gd)

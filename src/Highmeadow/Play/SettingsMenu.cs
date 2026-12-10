@@ -6,13 +6,13 @@ using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Play;
 
-/// <summary>Volume, fullscreen, zoom, night creatures, and checking for a new version of the game.</summary>
+/// <summary>Volume, fullscreen, zoom, lighting, night creatures, and checking for a new version of the game.</summary>
 public sealed class SettingsMenu
 {
-    enum Row { Music, Sound, Fullscreen, Zoom, Creatures, Update, Back }
+    enum Row { Music, Sound, Fullscreen, Zoom, Lighting, Creatures, Update, Back }
 
-    static Rectangle Box => Ui.Center(280, 252);
-    const int RowCount = 7;
+    static Rectangle Box => Ui.Center(280, 262);
+    const int RowCount = 8;
 
     readonly HighmeadowGame _g;
     readonly bool _inGame;
@@ -101,6 +101,15 @@ public sealed class SettingsMenu
                 }
                 break;
             }
+            case Row.Lighting:
+                if (WorldShader.Available && (step != 0 || click || input.Confirm || input.InteractPressed))
+                {
+                    _g.Settings.Shaders = !_g.Settings.Shaders;
+                    WorldShader.Enabled = _g.Settings.Shaders;
+                    _g.SaveSettings();
+                    Sfx("menu");
+                }
+                break;
             case Row.Creatures:
                 if (step != 0 || click || input.Confirm || input.InteractPressed)
                 {
@@ -195,6 +204,11 @@ public sealed class SettingsMenu
                     f.Draw(sb, "◄ " + z + " ►", value, text);
                     break;
                 }
+                case Row.Lighting:
+                    f.Draw(sb, "Lighting", label, text);
+                    f.Draw(sb, !WorldShader.Available ? "Simple (no shaders here)" : _g.Settings.Shaders ? "Shaders" : "Simple", value,
+                        WorldShader.Available ? text : Ui.Muted);
+                    break;
                 case Row.Creatures:
                     f.Draw(sb, "Night slimes", label, text);
                     f.Draw(sb, _g.Settings.NightCreatures ? "On" : "Off", value, text);

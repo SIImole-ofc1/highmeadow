@@ -25,7 +25,7 @@ public sealed class DevOptions
     public string? HoldItem;
     public bool Bot;
     public string? IconPath;
-    public bool Farm, Merchant, Inside, Dragon, Slimes;
+    public bool Farm, Merchant, Inside, Dragon, Slimes, Flat;
     public string? Zoom;
     public int Perf;
     public string? MapPath;
@@ -65,6 +65,7 @@ public sealed class DevOptions
                 case "--farm": o.Farm = true; break;
                 case "--merchant": o.Merchant = true; break;
                 case "--inside": o.Inside = true; break;
+                case "--flat": o.Flat = true; break;
                 case "--dragon": o.Dragon = true; break;
                 case "--slimes": o.Slimes = true; break;
                 case "--view": o.Zoom = Next(); break;

@@ -18,6 +18,7 @@ public sealed class MeadowView
     public readonly Particles Fx = new();
     readonly Lights _lights = new();
     RenderTarget2D? _lightMap;
+    readonly WorldShader _shader = new();
 
     static readonly Color IndoorDay = new(0.97f, 0.93f, 0.87f), IndoorNight = new(0.30f, 0.26f, 0.33f);
 
@@ -64,6 +65,10 @@ public sealed class MeadowView
             PaintLightMap(sb, ambient);
         }
 
+        // With shaders the scene goes to a target of its own, to be lit and graded on its way back.
+        bool shade = WorldShader.On;
+        if (shade) _shader.BeginScene(sb.GraphicsDevice);
+
         sb.Begin(samplerState: SamplerState.PointClamp);
         if (!inside) Backdrop.Draw(sb, cam, season, light, hour, s.Weather, horizonY, time);
         Renderer.DrawGround(sb, w, season, cam, time);
@@ -78,26 +83,29 @@ public sealed class MeadowView
         }
         sb.End();
 
-        if (useMap)
+        if (shade) _shader.Light(sb, useMap ? _lightMap : null, dark);
+        else if (useMap)
         {
             // Darken everything the lights don't reach...
             sb.Begin(blendState: Gfx.Multiply, samplerState: SamplerState.LinearClamp);
             sb.Draw(_lightMap!, new Rectangle(0, 0, _lightMap!.Width * 2, _lightMap.Height * 2), Color.White);
             sb.End();
         }
-        else if (inside) return;
 
         // ...then a soft glow around flames and lamps, the things that shine by themselves,
         // and sunbeams by day.
-        sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
-        if (useMap)
+        if (useMap || !inside)
         {
-            foreach (var l in _lights.Items)
-                if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.32f, l.Color * (l.Halo * 0.42f));
-            WorldRenderer.DrawGlowing(sb, w, cam, light.Night, time);
+            sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
+            if (useMap)
+            {
+                foreach (var l in _lights.Items)
+                    if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.32f, l.Color * (l.Halo * 0.42f));
+                WorldRenderer.DrawGlowing(sb, w, cam, light.Night, time);
+            }
+            if (!inside) Ambient.DrawGlowing(sb, cam, time, light.Night);
+            sb.End();
         }
-        if (!inside) Ambient.DrawGlowing(sb, cam, time, light.Night);
-        sb.End();
 
         if (!inside && Ambient.BeamsOn)
         {
@@ -105,6 +113,8 @@ public sealed class MeadowView
             Ambient.DrawSunBeams(sb, cam, time, light.Night);
             sb.End();
         }
+
+        if (shade) _shader.Finish(sb, WorldShader.GradeFor(s.Clock.Season, s.Weather, hour, dark, inside));
     }
 
     void PaintLightMap(SpriteBatch sb, Color ambient)
@@ -118,7 +128,9 @@ public sealed class MeadowView
         }
         var previous = gd.GetRenderTargets();
         gd.SetRenderTarget(_lightMap);
-        gd.Clear(ambient);
+        // Alpha starts at nothing and gathers how much lamp light falls on each spot, which the
+        // shader uses to brighten and warm what the lamps touch.
+        gd.Clear(new Color(ambient, 0));
         sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateScale(0.5f));
         foreach (var l in _lights.Items) Lights.Glow(sb, l.Pos, l.Radius, l.Color * 0.9f);
         sb.End();

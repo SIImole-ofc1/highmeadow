@@ -71,6 +71,7 @@ public sealed partial class PlayScene
         var w = _s.Outdoors;
         var field = _s.Outdoors.Layout.PreTilled;
         int days = 0;
+        BotCheck(WorldShader.Available, "the light and colour shaders built and passed their self-test");
 
         while (days < 5)
         {
