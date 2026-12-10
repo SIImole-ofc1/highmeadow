@@ -797,18 +797,81 @@ public static class WorldGen
     public static bool IsQuarryTile(World w, int x, int y) =>
         w.LevelAt(x, y) >= 1 && w.Layout.BiomeAt(x) is Biome.Highlands or Biome.Quarry;
 
-    /// <summary>Puts a new ore or rock somewhere in the highlands, so mining never runs dry.</summary>
-    public static void RegrowOre(World w, Random rng)
+    /// <summary>How many nights a mined-out vein takes to grow back.</summary>
+    public static int OreRegrowDays(string ore) => ore switch
     {
-        for (int i = 0; i < 120; i++)
+        "coal" or "copper_ore" => 3,
+        "iron_ore" => 4,
+        _ => 5,
+    };
+
+    /// <summary>How many ores an open stretch of highland keeps, per tile.</summary>
+    static double OreDensity(World w, int x) => w.Layout.BiomeAt(x) == Biome.Quarry ? 0.08 : 0.03;
+
+    /// <summary>Whether a new ore may grow on this tile.</summary>
+    static bool CanGrowOre(World w, int x, int y) =>
+        w.IsClear(x, y) && w.GroundAt(x, y) is Ground.Grass or Ground.Sand
+        && w.GroundAt(x, y + 1) is not (Ground.Cliff or Ground.Stairs) && !w.IsNearBuildingOrPath(x, y, 1);
+
+    /// <summary>
+    /// Overnight: mined-out veins grow back where they were, and where the highlands have run thin
+    /// (mined before veins were remembered) new ores push up, so mining never runs dry.
+    /// </summary>
+    public static int RegrowOres(World w, Random rng)
+    {
+        int grown = 0;
+        for (int i = w.OreBeds.Count - 1; i >= 0; i--)
         {
-            int x = rng.Next(2, w.Width - 2), y = rng.Next(w.Horizon + 1, Math.Min(w.Height - 2, w.Horizon + 18));
-            if (!IsQuarryTile(w, x, y) || !w.IsClear(x, y) || w.GroundAt(x, y) is not (Ground.Grass or Ground.Sand)) continue;
-            if (w.GroundAt(x, y + 1) is Ground.Cliff or Ground.Stairs || w.IsNearBuildingOrPath(x, y, 1)) continue;
-            bool high = w.LevelAt(x, y) == 2;
-            w.ObjectAt(x, y) = rng.NextDouble() < 0.6 ? OreRock(PickOre(rng, high), rng) : WorldObject.Of(ObjType.Rock, rng.Next(3));
-            return;
+            var bed = w.OreBeds[i];
+            if (--bed.Days > 0) continue;
+            if (!w.InBounds(bed.X, bed.Y)) { w.OreBeds.RemoveAt(i); continue; }
+            if (w.IsClear(bed.X, bed.Y) && w.GroundAt(bed.X, bed.Y) is Ground.Grass or Ground.Sand or Ground.Path)
+            {
+                w.ObjectAt(bed.X, bed.Y) = OreRock(bed.Ore, rng);
+                w.OreBeds.RemoveAt(i);
+                grown++;
+            }
+            // Something stands on it now; give up after a season.
+            else if (bed.Days < -28) w.OreBeds.RemoveAt(i);
         }
+
+        // Top the highlands back up to how rich they were, a few at a time.
+        double want = 0;
+        int have = 0;
+        var open = new List<(int X, int Y)>();
+        var waiting = new HashSet<(int, int)>(w.OreBeds.Select(b => (b.X, b.Y)));
+        int bottom = Math.Min(w.Height - 2, w.Horizon + 24);
+        for (int x = w.MinX + 2; x < w.Width - 2; x++)
+        {
+            var biome = w.Layout.BiomeAt(x);
+            if (biome is not (Biome.Highlands or Biome.Quarry)) continue;
+            for (int y = w.Horizon + 1; y < bottom; y++)
+            {
+                if (w.LevelAt(x, y) < 1) continue;
+                var o = w.ObjectAt(x, y);
+                if (o.Type == ObjType.Ore) { have++; want += OreDensity(w, x); }
+                else if (!waiting.Contains((x, y)) && CanGrowOre(w, x, y)) { open.Add((x, y)); want += OreDensity(w, x); }
+            }
+        }
+        int deficit = (int)want - have - w.OreBeds.Count;
+        int count = Math.Min(Math.Max(0, deficit), 2 + Math.Max(0, deficit) / 4);
+        for (int i = 0; i < count && open.Count > 0; i++)
+        {
+            int k = rng.Next(open.Count);
+            var (x, y) = open[k];
+            open[k] = open[^1];
+            open.RemoveAt(open.Count - 1);
+            bool high = w.LevelAt(x, y) == 2 || w.Layout.BiomeAt(x) == Biome.Quarry;
+            w.ObjectAt(x, y) = OreRock(PickOre(rng, high), rng);
+            grown++;
+        }
+        // And a loose rock or two for stone.
+        for (int i = 0; i < 2 && open.Count > 0; i++)
+        {
+            var (x, y) = open[rng.Next(open.Count)];
+            if (w.IsClear(x, y)) w.ObjectAt(x, y) = WorldObject.Of(ObjType.Rock, rng.Next(3));
+        }
+        return grown;
     }
 
     // ───────────────────────── Inside houses ─────────────────────────

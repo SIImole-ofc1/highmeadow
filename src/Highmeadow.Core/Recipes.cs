@@ -76,7 +76,32 @@ public static class RecipeDb
         R("berry_tart", 1, Station.Campfire, ("wild_berries", 3)),
         R("veggie_stew", 1, Station.Campfire, ("potato", 1), ("radish", 1)),
         R("omelette", 1, Station.Campfire, ("egg", 2)),
+
+        // Decorations: walls, floors and ornaments to build with.
+        R("stone_wall", 2, Station.Workbench, ("stone", 2)),
+        R("brick_wall", 3, Station.Furnace, ("stone", 2), ("coal", 1)),
+        R("timber_wall", 2, Station.Workbench, ("wood", 2)),
+        R("hedge", 2, Station.Hand, ("fiber", 4), ("wood", 1)),
+        R("cobble_floor", 2, Station.Workbench, ("stone", 1)),
+        R("brick_floor", 4, Station.Furnace, ("stone", 1), ("coal", 1)),
+        R("plank_floor", 2, Station.Workbench, ("wood", 1)),
+        R("stone_pillar", 1, Station.Workbench, ("stone", 6)),
+        R("owl_statue", 1, Station.Workbench, ("stone", 20), ("coal", 1)),
+        R("fountain", 1, Station.Workbench, ("stone", 25), ("copper_bar", 1)),
+        R("planter", 1, Station.Workbench, ("wood", 4), ("fiber", 4)),
+        R("barrel", 1, Station.Workbench, ("wood", 6)),
+        R("crate", 1, Station.Workbench, ("wood", 4)),
+        R("garden_bench", 1, Station.Workbench, ("wood", 8)),
+        R("banner", 1, Station.Workbench, ("wood", 3), ("fiber", 6)),
+        R("bone_lantern", 1, Station.Workbench, ("bone", 2), ("coal", 1)),
+        R("shadow_lamp", 1, Station.Workbench, ("shadow_essence", 2), ("stone", 4)),
     };
+
+    /// <summary>Tools, furniture, smelting and cooking: the Craft tab.</summary>
+    public static readonly IReadOnlyList<Recipe> Crafting = All.Where(r => r.Def.Place is not { Decor: true }).ToArray();
+
+    /// <summary>Walls, floors and ornaments: the Decor tab.</summary>
+    public static readonly IReadOnlyList<Recipe> Decor = All.Where(r => r.Def.Place is { Decor: true }).ToArray();
 
     static Recipe R(string output, int count, Station station, params (string Item, int Count)[] needs) =>
         new(output, count, station, needs.Select(n => new Need(n.Item, n.Count)).ToArray());

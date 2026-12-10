@@ -257,6 +257,7 @@ public sealed partial class PlayScene : IScene
                 }
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
+            case "decor": scene.DevDecor(); break;
             case "waystones": scene.DevWaystones(); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
             case "teleport":
@@ -337,9 +338,11 @@ public sealed partial class PlayScene : IScene
                 scene._backpack.DevClose(0.5f);
                 break;
             case "craft":
+            case "decortab":
                 near.Add(Station.Workbench);
                 near.Add(Station.Furnace);
-                scene.OpenBackpack(Backpack.Tab.Craft, near);
+                if (d.Menu == "decortab") s.Inventory.Add("stone", 30);
+                scene.OpenBackpack(d.Menu == "craft" ? Backpack.Tab.Craft : Backpack.Tab.Decor, near);
                 break;
             case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;

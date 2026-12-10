@@ -124,6 +124,15 @@ public sealed class Building
     public (int X, int Y) DoorFront => (X + W / 2, Y + H);
 }
 
+/// <summary>A spot where an ore was mined out. It grows back when the days run down.</summary>
+public sealed class OreBed
+{
+    public int X { get; set; }
+    public int Y { get; set; }
+    public string Ore { get; set; } = "coal";
+    public int Days { get; set; }
+}
+
 public readonly record struct TileRect(int X, int Y, int W, int H)
 {
     public bool Contains(int x, int y) => x >= X && x < X + W && y >= Y && y < Y + H;
@@ -137,7 +146,11 @@ public sealed class World
 {
     public const int Tile = 16;
 
-    public int Width { get; }
+    /// <summary>The first column of the map. The valley grows west past it as the farmer explores.</summary>
+    public int MinX { get; private set; }
+
+    /// <summary>One past the last column of the map.</summary>
+    public int Width { get; private set; }
     public int Height { get; }
 
     /// <summary>First walkable row. Rows above it are open sky with the mountains behind.</summary>
@@ -155,6 +168,9 @@ public sealed class World
 
     /// <summary>What is inside each chest, by tile index.</summary>
     public Dictionary<int, ItemStack?[]> Chests { get; } = new();
+
+    /// <summary>Mined-out ore veins, waiting to grow back.</summary>
+    public List<OreBed> OreBeds { get; } = new();
 
     /// <summary>The cleared farmland next to the cabin.</summary>
     public TileRect Farm { get; set; }
@@ -285,6 +301,15 @@ public sealed class World
         if (l == level) return true;
         return stairs >= 0 && (l == stairs || l == stairs + 1);
     }
+
+    /// <summary>Whether the same placed thing (a wall, a floor) stands on this tile.</summary>
+    public bool HasPlaced(int x, int y, string id) =>
+        InBounds(x, y) && Objects[Idx(x, y)] is { Type: ObjType.Placed } o && o.Item == id;
+
+    /// <summary>Which sides of a wall or floor join a neighbour of the same kind: 1 north, 2 east, 4 south, 8 west.</summary>
+    public int JoinMask(int x, int y, string id) =>
+        (HasPlaced(x, y - 1, id) ? 1 : 0) | (HasPlaced(x + 1, y, id) ? 2 : 0)
+        | (HasPlaced(x, y + 1, id) ? 4 : 0) | (HasPlaced(x - 1, y, id) ? 8 : 0);
 
     /// <summary>Nothing on the tile: no object, crop or building.</summary>
     public bool IsClear(int x, int y)

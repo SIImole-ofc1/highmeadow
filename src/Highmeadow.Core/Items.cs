@@ -18,6 +18,12 @@ public sealed record PlaceInfo(bool Solid, int Light = 0, PlaceWhere Where = Pla
 
     /// <summary>Low enough to jump over, like a fence.</summary>
     public bool Low { get; init; }
+
+    /// <summary>Built for looks: listed on the Decor tab.</summary>
+    public bool Decor { get; init; }
+
+    /// <summary>Walls and floors: drawn joined up with neighbours of the same kind.</summary>
+    public bool Joins { get; init; }
 }
 
 public sealed record ItemDef(
@@ -104,7 +110,7 @@ public static class ItemDb
         Resource("iron_bar", "Iron Bar", 120, "For better tools and swords.");
         Resource("gold_bar", "Gold Bar", 250, "Gleams even at night.");
         Resource("shadow_essence", "Shadow Essence", 45, "Left behind by a night slime. Faintly cold.");
-        Resource("bone", "Bone", 15, "Dropped by a night skeleton. Rattles in the bag.");
+        Resource("bone", "Bone", 15, "Dropped by a night skeleton. Two make a bone lantern.");
 
         Forage("wild_leek", "Wild Leek", 60, 10, "Smells like spring. Edible.");
         Forage("morel", "Morel", 110, 15, "A wrinkly spring mushroom. Edible.");
@@ -159,6 +165,25 @@ public static class ItemDb
         Placeable("wardrobe", "Wardrobe", 50, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Change your clothes here.");
         Placeable("painting", "Painting", 70, new PlaceInfo(false, 0, PlaceWhere.Wall), "The peaks at dawn. Hangs on a wall.");
 
+        // Decorations.
+        Decor("stone_wall", "Stone Wall", 4, Wall(), "Grey stone. Joins up into walls monsters can't get past.");
+        Decor("brick_wall", "Brick Wall", 6, Wall(), "Fired red brick. Joins up into walls monsters can't get past.");
+        Decor("timber_wall", "Timber Wall", 4, Wall(), "Planks on a frame. Joins up into walls monsters can't get past.");
+        Decor("hedge", "Hedge", 3, Wall(), "A clipped hedge. Joins up with its neighbours; snowy in winter.");
+        Decor("cobble_floor", "Cobblestones", 1, Floor(), "A path or a yard of stones. Joins up; walk right over it.");
+        Decor("brick_floor", "Brick Paving", 2, Floor(), "Red brick paving. Joins up; walk right over it.");
+        Decor("plank_floor", "Plank Floor", 1, Floor(), "Boards for a deck or a porch. Joins up; walk right over it.");
+        Decor("stone_pillar", "Stone Pillar", 12, new PlaceInfo(true), "A carved column for gateways and porches.");
+        Decor("owl_statue", "Owl Statue", 50, new PlaceInfo(true), "A stone owl keeps watch over the farm.");
+        Decor("fountain", "Fountain", 80, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Splashes away all day long.");
+        Decor("planter", "Flower Planter", 15, new PlaceInfo(true) { Low = true }, "A box of flowers that change with the seasons.");
+        Decor("barrel", "Barrel", 10, new PlaceInfo(true) { Low = true }, "Oak staves and iron hoops.");
+        Decor("crate", "Crate", 6, new PlaceInfo(true) { Low = true }, "A sturdy wooden crate.");
+        Decor("garden_bench", "Garden Bench", 14, new PlaceInfo(true) { Low = true }, "A seat for watching the sunset.");
+        Decor("banner", "Banner", 12, new PlaceInfo(true), "A red banner with a golden sun. Flutters in the breeze.");
+        Decor("bone_lantern", "Bone Lantern", 30, new PlaceInfo(true, 70), "Bones round a cold green flame. Monsters keep out of its light.");
+        Decor("shadow_lamp", "Shadow Lamp", 60, new PlaceInfo(true, 80), "A dark orb that glows violet. Monsters keep out of its light.");
+
         foreach (var c in ClothingDb.All)
             Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, 0, c.Price, ToolType.None, null, 0, c.Description));
 
@@ -185,6 +210,12 @@ public static class ItemDb
 
     static void Placeable(string id, string name, int sell, PlaceInfo place, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Placeable, sell, 0, ToolType.None, null, 0, desc) { Place = place });
+
+    static void Decor(string id, string name, int sell, PlaceInfo place, string desc) =>
+        Placeable(id, name, sell, place with { Decor = true }, desc);
+
+    static PlaceInfo Wall() => new(true, 0, PlaceWhere.Outdoors) { Joins = true };
+    static PlaceInfo Floor() => new(false) { Flat = true, Joins = true };
 
     static void Add(ItemDef def) => Items.Add(def.Id, def);
 }

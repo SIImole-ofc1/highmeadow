@@ -280,8 +280,7 @@ public static class DayCycle
             else o.Hp = 0;
         }
 
-        // The quarry slowly refills.
-        int ores = 2 + rng.Next(3);
-        for (int i = 0; i < ores; i++) WorldGen.RegrowOre(w, rng);
+        // Mined veins grow back, and the highlands refill.
+        WorldGen.RegrowOres(w, rng);
     }
 }

@@ -14,14 +14,15 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class Backpack
 {
-    public enum Tab { Bag, Craft, Build, Clothes }
+    public enum Tab { Bag, Craft, Decor, Build, Clothes }
 
     const int Pitch = 20, SlotSize = 18, Cols = Inventory.HotbarSize;
     const int W = Cols * Pitch + 40, H = 262;
     const int ListRows = 8;
 
-    static readonly string[] TabNames = { "Bag", "Craft", "Build", "Clothes" };
-    static readonly string[] TabIcons = { "chest", "workbench", "fence", "tunic_green" };
+    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes" };
+    const int TabCount = 5;
+    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green" };
     static readonly Color Leather = Hex(0x7A4A2A), LeatherDark = Hex(0x5A341C), LeatherLight = Hex(0x9A6238), LeatherDeep = Hex(0x3E2414);
     static readonly Color Stitch = Hex(0xD9B47A), Lining = Hex(0xE8D6B0), LiningDark = Hex(0xCDB68A), Buckle = Hex(0xD9B04E);
 
@@ -158,7 +159,15 @@ public sealed class Backpack
         return -1;
     }
 
-    static Rectangle TabRect(int t) => new(Box.X + 20 + t * 62, Box.Y + 32, 58, 15);
+    /// <summary>Each tab is as wide as its name, so all five fit across the top.</summary>
+    static Rectangle TabRect(int t)
+    {
+        int x = Box.X + 20;
+        for (int i = 0; i < t; i++) x += TabWidth(i) + 4;
+        return new(x, Box.Y + 32, TabWidth(t), 15);
+    }
+
+    static int TabWidth(int t) => 22 + Ui.Font.Measure(TabNames[t]);
 
     // ───────────────────────── Update ─────────────────────────
 
@@ -201,11 +210,12 @@ public sealed class Backpack
         {
             if (In.Pressed(Keys.D1) || In.Pressed(Keys.F1)) SwitchTab(Tab.Bag);
             if (In.Pressed(Keys.D2) || In.Pressed(Keys.F2)) SwitchTab(Tab.Craft);
-            if (In.Pressed(Keys.D3) || In.Pressed(Keys.F3)) SwitchTab(Tab.Build);
-            if (In.Pressed(Keys.D4) || In.Pressed(Keys.F4)) SwitchTab(Tab.Clothes);
-            if (In.Pressed(Keys.Q) || In.PadPressed(Buttons.LeftShoulder)) SwitchTab((Tab)(((int)_tab + 3) % 4));
-            if (In.Pressed(Keys.E) || In.PadPressed(Buttons.RightShoulder)) SwitchTab((Tab)(((int)_tab + 1) % 4));
-            for (int t = 0; t < 4; t++)
+            if (In.Pressed(Keys.D3) || In.Pressed(Keys.F3)) SwitchTab(Tab.Decor);
+            if (In.Pressed(Keys.D4) || In.Pressed(Keys.F4)) SwitchTab(Tab.Build);
+            if (In.Pressed(Keys.D5) || In.Pressed(Keys.F5)) SwitchTab(Tab.Clothes);
+            if (In.Pressed(Keys.Q) || In.PadPressed(Buttons.LeftShoulder)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
+            if (In.Pressed(Keys.E) || In.PadPressed(Buttons.RightShoulder)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
+            for (int t = 0; t < TabCount; t++)
                 if (In.LeftPressed && TabRect(t).Contains(In.Mouse)) SwitchTab((Tab)t);
         }
 
@@ -213,7 +223,8 @@ public sealed class Backpack
         switch (_tab)
         {
             case Tab.Bag: UpdateBag(s); break;
-            case Tab.Craft: UpdateCraft(s, ev); break;
+            case Tab.Craft: UpdateCraft(s, ev, RecipeDb.Crafting); break;
+            case Tab.Decor: UpdateCraft(s, ev, RecipeDb.Decor); break;
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
         }
@@ -556,9 +567,8 @@ public sealed class Backpack
 
     bool ActionPressed => In.Confirm || (In.LeftPressed && ActionButton.Contains(In.Mouse)) || In.PadPressed(Buttons.A);
 
-    void UpdateCraft(GameState s, List<GameEvent> ev)
+    void UpdateCraft(GameState s, List<GameEvent> ev, IReadOnlyList<Recipe> list)
     {
-        var list = RecipeDb.All;
         int sel = UpdateList(list.Count);
         if (sel < 0) return;
         var r = list[sel];
@@ -641,7 +651,7 @@ public sealed class Backpack
 
         if (_chest == null)
         {
-            for (int t = 0; t < 4; t++)
+            for (int t = 0; t < TabCount; t++)
             {
                 var r = TabRect(t);
                 bool on = (int)_tab == t;
@@ -666,7 +676,8 @@ public sealed class Backpack
         switch (_tab)
         {
             case Tab.Bag: DrawBag(sb, s, time); break;
-            case Tab.Craft: DrawCraft(sb, s, time); break;
+            case Tab.Craft: DrawCraft(sb, s, time, RecipeDb.Crafting, "Recipes"); break;
+            case Tab.Decor: DrawCraft(sb, s, time, RecipeDb.Decor, "Decorations"); break;
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;
         }
@@ -691,7 +702,7 @@ public sealed class Backpack
         var hints = _tab switch
         {
             Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "to hotbar/bag"), ("F", "star"), ("Q E", "tabs"), ("Tab", "close") },
-            Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Craft or Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
@@ -915,8 +926,18 @@ public sealed class Backpack
     void DrawScrollMarks(SpriteBatch sb, int count)
     {
         var top = ListRow(0);
-        if (_listScroll > 0) Ui.Font.DrawCentered(sb, "▲", new Vector2(top.Center.X, top.Y - 9), Ui.Muted);
-        if (_listScroll + ListRows < count) Ui.Font.DrawCentered(sb, "▼", new Vector2(top.Center.X, ListRow(ListRows).Y - 2), Ui.Muted);
+        if (_listScroll > 0) Arrow(sb, top.Center.X, top.Y - 5, up: true);
+        if (_listScroll + ListRows < count) Arrow(sb, top.Center.X, ListRow(ListRows).Y + 1, up: false);
+    }
+
+    /// <summary>A small triangle (the font has no arrows).</summary>
+    static void Arrow(SpriteBatch sb, int cx, int y, bool up)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            int half = up ? i : 2 - i;
+            sb.Fill(new Rectangle(cx - half, y + i, half * 2 + 1, 1), Ui.Muted);
+        }
     }
 
     void DrawNeeds(SpriteBatch sb, GameState s, IEnumerable<Need> needs, int x, int y)
@@ -945,12 +966,11 @@ public sealed class Backpack
         Ui.Font.DrawCentered(sb, text, new Vector2(r.Center.X, r.Y + 4), enabled ? Color.White : Hex(0xE8DCC4));
     }
 
-    void DrawCraft(SpriteBatch sb, GameState s, float time)
+    void DrawCraft(SpriteBatch sb, GameState s, float time, IReadOnlyList<Recipe> list, string title)
     {
         var f = Ui.Font;
-        var list = RecipeDb.All;
         var inside = Inside;
-        f.Draw(sb, "Recipes", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
+        f.Draw(sb, title, new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
         for (int row = 0; row < ListRows && _listScroll + row < list.Count; row++)
         {
             int i = _listScroll + row;

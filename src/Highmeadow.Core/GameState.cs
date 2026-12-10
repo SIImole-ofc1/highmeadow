@@ -414,6 +414,7 @@ public sealed class GameState
                     return;
                 }
                 obj = default;
+                World.OreBeds.Add(new OreBed { X = x, Y = y, Ore = ore, Days = WorldGen.OreRegrowDays(ore) });
                 ev.Add(new(Fx.Ore, x, y, ItemId: ore));
                 Give(ore, count, x, y, ev);
                 Give("stone", 1, x, y, ev);

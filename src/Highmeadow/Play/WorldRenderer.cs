@@ -161,7 +161,7 @@ public sealed class WorldRenderer
                 var o = w.ObjectAt(tx, ty);
                 if (o.Type != ObjType.Placed || o.Item is not { } id || !IsFlatPlaced(id)) continue;
                 var frames = Sprites.Placed[id];
-                var tex = id == Irrigation.Pipe ? frames[o.Variant & 15] : frames[0];
+                var tex = id == Irrigation.Pipe ? frames[o.Variant & 15] : frames.Length >= 16 ? frames[w.JoinMask(tx, ty, id)] : frames[0];
                 var c = new Vector2(tx * 16 + 8 - MathF.Round(cam.X), ty * 16 + 8 - MathF.Round(cam.Y));
                 sb.Draw(tex, new Vector2(c.X - tex.Width / 2, c.Y - tex.Height / 2), Color.White);
                 if (id == Irrigation.Pipe && Irrigation.IsWet(o)) DrawChannelWater(sb, o.Variant & 15, tx, ty, c - new Vector2(8, 8), time);
@@ -195,6 +195,10 @@ public sealed class WorldRenderer
     public static bool SprinklersOn { get; set; }
 
     static bool IsFlatPlaced(string id) => ItemDb.Exists(id) && ItemDb.Get(id).Place is { Flat: true };
+
+    /// <summary>A wall or hedge: drawn with the frame that joins it to its neighbours.</summary>
+    static bool IsJoinedWall(string? id) =>
+        id != null && ItemDb.Exists(id) && ItemDb.Get(id).Place is { Joins: true, Flat: false } && Sprites.Placed.ContainsKey(id);
 
     static void DrawWall(SpriteBatch sb, World w, int tx, int ty, Vector2 pos)
     {
@@ -431,6 +435,15 @@ public sealed class WorldRenderer
                 sb.Draw(Sprites.Icon(o.Item ?? "wild_leek"), new Vector2(bx, by - 17 + bob), Color.White);
                 break;
             }
+            case ObjType.Placed when IsJoinedWall(o.Item):
+            {
+                // Walls join up with their neighbours; the hedge wears snow in winter.
+                var frames = Sprites.Placed[o.Item!];
+                int frame = w.JoinMask(tx, ty, o.Item!) + (season == 3 && frames.Length > 16 ? 16 : 0);
+                var tex = frames[frame];
+                sb.Draw(tex, new Vector2(bx + sh, by - tex.Height), Color.White);
+                break;
+            }
             case ObjType.Placed:
                 DrawPlaced(sb, o, bx, by, season, time, sh);
                 break;
@@ -463,6 +476,9 @@ public sealed class WorldRenderer
         int frame = id switch
         {
             "gate" or "snowman" => Math.Min(o.Variant, frames.Length - 1),
+            "planter" => Math.Min(season, frames.Length - 1),
+            "banner" => (int)(time * 5 + bx * 0.021f) % frames.Length,
+            "shadow_lamp" => (int)(time * 3 + bx * 0.017f) % frames.Length,
             "waystone" => (int)(time * 2.2f + bx * 0.013f) % frames.Length, // the rune breathes slowly
             Irrigation.Pump => Irrigation.IsWet(o) ? (int)(time * 4) % frames.Length : 0,
             Irrigation.Sprinkler or Irrigation.IronSprinkler => SprinklersOn && Irrigation.IsWet(o) ? (int)(time * 7) % frames.Length : 0,
@@ -592,13 +608,15 @@ public sealed class WorldRenderer
                         break;
                     case ObjType.Placed when o.Item != null && ItemDb.Exists(o.Item) && ItemDb.Get(o.Item).Place is { Light: > 0 } place:
                     {
-                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, _ => 8 };
+                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, _ => 8 };
                         bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier";
                         float fl = Flicker(time, tx * 31 + ty * 7, fire);
                         float r = place.Light * fl;
                         if (o.Item == "waystone") height = 16;
                         var col = fire ? new Color(255, 170, 90) : o.Item == "winter_tree" ? new Color(255, 200, 170)
-                            : o.Item == "waystone" ? new Color(120, 235, 225) : Warm;
+                            : o.Item == "waystone" ? new Color(120, 235, 225)
+                            : o.Item == "bone_lantern" ? new Color(140, 255, 185)
+                            : o.Item == "shadow_lamp" ? new Color(190, 120, 255) : Warm;
                         // Indoors the lights burn all day; outside they only matter after dark.
                         float k = (w.IsInterior ? 1 : Math.Max(night, 0.15f)) * fl;
                         lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k);

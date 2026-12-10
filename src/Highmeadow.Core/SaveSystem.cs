@@ -18,6 +18,7 @@ public sealed class MapData
     public List<SavedCrop> Crops { get; set; } = new();
     public List<Building> Buildings { get; set; } = new();
     public List<SavedChest> Chests { get; set; } = new();
+    public List<OreBed> OreBeds { get; set; } = new();
 }
 
 public sealed class SaveData
@@ -201,6 +202,7 @@ public static class SaveSystem
             }).ToList(),
             Chests = w.Chests.Where(c => c.Value.Any(st => st != null))
                 .Select(c => new SavedChest(c.Key, c.Value.Select(st => st?.Copy()).ToList())).ToList(),
+            OreBeds = w.OreBeds.Select(b => new OreBed { X = b.X, Y = b.Y, Ore = b.Ore, Days = b.Days }).ToList(),
         };
         for (int i = 0; i < w.Objects.Length; i++)
         {
@@ -251,6 +253,7 @@ public static class SaveSystem
             }
             w.Chests[chest.I] = slots;
         }
+        w.OreBeds.AddRange(m.OreBeds.Where(b => ItemDb.Exists(b.Ore)));
         return w;
     }
 
