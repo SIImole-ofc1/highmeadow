@@ -99,6 +99,63 @@ public static class Physics
         return horizontal ? x : y;
     }
 
+    // ───────────────────────── Jumping ─────────────────────────
+
+    /// <summary>The furthest a hop carries a jumper, in pixels: two tiles of bushes, or down (or up) one cliff.</summary>
+    public const float HopReach = 44f;
+
+    /// <summary>
+    /// Where a jump carries someone heading in direction dir from (x, y) when the way is blocked:
+    /// over low things (bushes, rocks, fences, logs), across a narrow stream, down off a ledge or
+    /// up onto one, to the first spot past it where they can stand. Null when there's no such spot
+    /// in reach, or something tall (a tree, a wall, a building) is in the way, or the level changes
+    /// by more than one.
+    /// </summary>
+    public static (float X, float Y, Footing Foot)? HopTarget(World w, float x, float y, float dirX, float dirY, Footing f)
+    {
+        float len = MathF.Sqrt(dirX * dirX + dirY * dirY);
+        if (len < 0.01f) return null;
+        dirX /= len;
+        dirY /= len;
+        bool crossed = false;
+        for (float d = 2; d <= HopReach; d += 2)
+        {
+            float px = x + dirX * d, py = y + dirY * d;
+            if (!AirPassable(w, px, py)) return null;
+            var at = Footing.At(w, px, py);
+            if (w.GroundAt((int)MathF.Floor(px / World.Tile), (int)MathF.Floor(py / World.Tile)) == Ground.Stairs) at.Level = f.Level;
+            if (Math.Abs(at.Level - f.Level) > 1) return null;
+            if (Collides(w, px, py, at))
+            {
+                crossed = true;
+                continue;
+            }
+            // A free spot: worth hopping to only if something was cleared on the way (or the level changed).
+            if (crossed || at.Level != f.Level) return (px, py, at);
+        }
+        return null;
+    }
+
+    /// <summary>True when nothing tall is under a jumper's feet box here: only open ground, low things, cliff edges or water.</summary>
+    static bool AirPassable(World w, float x, float y)
+    {
+        int x0 = (int)MathF.Floor((x - HalfWidth) / World.Tile);
+        int x1 = (int)MathF.Floor((x + HalfWidth - 0.01f) / World.Tile);
+        int y0 = (int)MathF.Floor((y - HalfHeight) / World.Tile);
+        int y1 = (int)MathF.Floor((y + HalfHeight - 0.01f) / World.Tile);
+        for (int ty = y0; ty <= y1; ty++)
+            for (int tx = x0; tx <= x1; tx++)
+            {
+                if (!w.InBounds(tx, ty)) return false;
+                var g = w.GroundAt(tx, ty);
+                if (g is Ground.Backdrop or Ground.Wall) return false;
+                if (w.BuildingAt(tx, ty) != null) return false;
+                ref var o = ref w.ObjectAt(tx, ty);
+                if (World.IsSolidObject(o) && !World.IsLowObject(o)) return false;
+            }
+        return true;
+    }
+
     // Returns the new perpendicular coordinate after nudging around a corner.
     static float Nudge(World w, float x, float y, float dir, bool horizontal, float speed, Footing f)
     {

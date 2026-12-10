@@ -298,6 +298,14 @@ public sealed partial class PlayScene : IScene
                 }
                 break;
             case "backpack": scene.OpenBackpack(Backpack.Tab.Bag, near); break;
+            case "hop": // jumping over a rock, caught in the air
+                if (scene.BushToJump() is { } rock)
+                {
+                    scene._player.PlaceAt(rock.X - 1, rock.Y, 3);
+                    scene._botMove = new Vector2(1, 0);
+                    scene._botJump = true;
+                }
+                break;
             case "bagmove": // the watering can sent down into the bag, caught mid-glide
                 scene.OpenBackpack(Backpack.Tab.Bag, near);
                 scene._backpack.DevMove(0.5f, 1, shift: true);

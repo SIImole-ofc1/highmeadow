@@ -4,7 +4,7 @@ namespace Highmeadow.Core;
 public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
-    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray, Stow,
+    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray, Stow, Tread,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -200,6 +200,20 @@ public sealed class GameState
             case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev); break;
             case ToolType.Scythe: UseScythe(x, y, ev); break;
         }
+        return true;
+    }
+
+    /// <summary>
+    /// A jump came down here. Bare tilled soil (nothing planted, nothing standing on it) is trodden
+    /// back into grass. Returns true if it was.
+    /// </summary>
+    public bool TreadDown(int x, int y, List<GameEvent> ev)
+    {
+        var w = World;
+        if (w.IsInterior || !w.InBounds(x, y) || w.GroundAt(x, y) != Ground.Tilled || !w.IsClear(x, y)) return false;
+        w.SetGround(x, y, Ground.Grass);
+        w.Watered[w.Idx(x, y)] = false;
+        ev.Add(new(Fx.Tread, x, y));
         return true;
     }
 

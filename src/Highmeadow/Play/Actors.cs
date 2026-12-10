@@ -49,7 +49,20 @@ public sealed class Player : IActor
     public Vector2 StandPos => Posing == Pose.Sit ? _sitFrom : Pos;
 
     public bool Busy => SwingTimer > 0;
-    public bool InAir => Z > 0 || _vz > 0;
+    public bool InAir => Z > 0 || _vz > 0 || _hopping;
+
+    // A hop: once a jump meets something it can clear (a bush, a rock, a fence, a stream, a ledge),
+    // the farmer is carried over it in an arc to the first spot past it.
+    bool _hopping;
+    Vector2 _hopFrom, _hopTo;
+    float _hopT, _hopDur, _hopZ0, _hopPeak;
+    Physics.Footing _hopFoot;
+
+    /// <summary>Set for the frame a hop over something starts.</summary>
+    public bool HopStarted { get; private set; }
+
+    /// <summary>True while being carried over something by a jump.</summary>
+    public bool Hopping => _hopping;
     public Point Tile => new((int)MathF.Floor(Pos.X / World.Tile), (int)MathF.Floor(Pos.Y / World.Tile));
     public Point Facing => Tile + DirOffset(Dir);
 
@@ -69,6 +82,7 @@ public sealed class Player : IActor
         SwingTimer = 0;
         Moving = false;
         Z = _vz = 0;
+        _hopping = false;
         _footStale = true;
     }
 
@@ -81,12 +95,14 @@ public sealed class Player : IActor
         SwingTimer = 0;
         Moving = false;
         Z = _vz = 0;
+        _hopping = false;
         _footStale = true;
     }
 
     /// <summary>Moves the farmer by a push (a slime's bump), respecting walls and ledges.</summary>
     public void Push(World w, Vector2 d)
     {
+        if (_hopping) return;
         if (_footStale)
         {
             Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
@@ -165,6 +181,7 @@ public sealed class Player : IActor
             _footStale = false;
         }
         _clock += dt;
+        HopStarted = false;
 
         // Blinking now and then.
         _blink -= dt;
@@ -188,6 +205,25 @@ public sealed class Player : IActor
             return;
         }
         IdleTime = walking || SwingTimer > 0 || InAir || Posing != Pose.None ? 0 : IdleTime + dt;
+
+        if (_hopping)
+        {
+            // Carried along the arc; the keys steer again once the feet are down.
+            _hopT += dt / _hopDur;
+            float t = Math.Min(1, _hopT);
+            Pos = Vector2.Lerp(_hopFrom, _hopTo, t);
+            Z = MathF.Max(0, _hopZ0 * (1 - t) + _hopPeak * 4 * t * (1 - t));
+            Moving = true;
+            _anim += dt;
+            if (t >= 1)
+            {
+                _hopping = false;
+                Z = _vz = 0;
+                Foot = _hopFoot;
+                onLand?.Invoke();
+            }
+            return;
+        }
 
         if (InAir)
         {
@@ -219,7 +255,14 @@ public sealed class Player : IActor
 
         float speed = run ? RunSpeed : Speed;
         var d = move * speed * dt;
+        var was = Pos;
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
+        // In the air and stopped by something: if it's low enough (or a ledge), go over it.
+        if (InAir && (Pos - was).LengthSquared() < d.LengthSquared() * 0.25f && TryHop(w, move))
+        {
+            Moving = true;
+            return;
+        }
         Moving = true;
         _anim += dt * (run ? 1.45f : 1f);
         _stepTimer -= dt * (run ? 1.45f : 1f);
@@ -228,6 +271,24 @@ public sealed class Player : IActor
             _stepTimer = 0.3f;
             onStep(w.GroundAt(Tile.X, Tile.Y));
         }
+    }
+
+    /// <summary>Starts a hop over whatever is in the way in the direction of travel, if a jump can clear it.</summary>
+    bool TryHop(World w, Vector2 move)
+    {
+        if (Physics.HopTarget(w, Pos.X, Pos.Y, move.X, move.Y, Foot) is not { } hop) return false;
+        _hopFrom = Pos;
+        _hopTo = new Vector2(hop.X, hop.Y);
+        _hopFoot = hop.Foot;
+        float dist = Vector2.Distance(_hopFrom, _hopTo);
+        _hopDur = 0.2f + dist / 170f;
+        _hopT = 0;
+        _hopZ0 = Z;
+        _hopPeak = hop.Foot.Level > Foot.Level ? 18 : hop.Foot.Level < Foot.Level ? 7 : 12;
+        _vz = 0;
+        _hopping = true;
+        HopStarted = true;
+        return true;
     }
 
     public void StartSwing(string itemId, ToolType tool)
@@ -267,7 +328,7 @@ public sealed class Player : IActor
     /// <summary>How the farmer looks: set from the save.</summary>
     public Appearance Look = new();
 
-    public float SortY => Posing == Pose.Sit ? _seatSort : Pos.Y;
+    public float SortY => Posing == Pose.Sit ? _seatSort : Pos.Y + (_hopping ? 14 : 0); // over the bush, not behind it
 
     public void Draw(SpriteBatch sb, Vector2 cam) => Draw(sb, cam, Look);
 

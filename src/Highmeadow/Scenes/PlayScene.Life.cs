@@ -266,6 +266,11 @@ public sealed partial class PlayScene
             var at = e.X == 0 && e.Y == 0 ? _eventOrigin : new Vector2(e.X * 16 + 8, e.Y * 16 + 10);
             switch (e.Kind)
             {
+                case Fx.Tread:
+                    Sfx("till", 0.45f, 0.12f);
+                    Parts.Burst(at, Hex(0x6FA64A), 10, 34, 44, 2);
+                    Parts.Leaves(at + new Vector2(0, 10), Hex(0x86C25A), 3);
+                    break;
                 case Fx.Till:
                     Sfx("till", 0.9f, 0.08f);
                     Parts.Burst(at, Hex(0x7A5234), 8, 30, 40, 2);

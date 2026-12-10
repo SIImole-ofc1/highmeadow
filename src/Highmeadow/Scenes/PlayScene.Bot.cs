@@ -12,6 +12,8 @@ namespace Highmeadow.Scenes;
 public sealed partial class PlayScene
 {
     IEnumerator<float>? _bot;
+    Vector2? _botMove;   // the bot's hands on the keys: a direction to walk, and a jump
+    bool _botJump;
     float _botWait;
     int _botFailures;
 
@@ -59,6 +61,107 @@ public sealed partial class PlayScene
     {
         _target = t;
         Interact();
+    }
+
+    /// <summary>Holds a direction and presses jump, then lets go once the farmer is down again.</summary>
+    IEnumerable<float> BotJump(Vector2 dir, float hold = 0.7f)
+    {
+        _botMove = dir;
+        _botJump = true;
+        for (float t = 0; t < hold; t += 0.05f) yield return 0.05f;
+        _botMove = null;
+        for (float t = 0; t < 1 && _player.InAir; t += 0.05f) yield return 0.05f;
+    }
+
+    /// <summary>A bush or rock near the cabin with open ground either side of it, east to west.</summary>
+    Point? BushToJump()
+    {
+        var w = _s.Outdoors;
+        var home = w.Layout.CabinDoorFront;
+        bool open(int x, int y, int level) => w.InBounds(x, y) && w.IsClear(x, y) && !w.IsSolid(x, y) && w.LevelAt(x, y) == level
+            && w.GroundAt(x, y) is Ground.Grass or Ground.Path;
+        for (int r = 2; r < 80; r++)
+            for (int dy = -r; dy <= r; dy++)
+                foreach (int dx in new[] { -r, r })
+                {
+                    int x = home.X + dx, y = home.Y + dy;
+                    if (!w.InBounds(x, y) || w.ObjectAt(x, y).Type is not (ObjType.Bush or ObjType.Rock)) continue;
+                    int l = w.LevelAt(x, y);
+                    if (open(x - 1, y, l) && open(x + 1, y, l) && open(x + 2, y, l) && !w.IsSolid(x - 1, y - 1) && !w.IsSolid(x - 1, y + 1))
+                        return new Point(x, y);
+                }
+        return null;
+    }
+
+    IEnumerable<float> BotJumps()
+    {
+        var w = _s.Outdoors;
+        var home = w.Layout.CabinDoorFront;
+        bool open(int x, int y, int level) => w.InBounds(x, y) && w.IsClear(x, y) && !w.IsSolid(x, y) && w.LevelAt(x, y) == level
+            && w.GroundAt(x, y) is Ground.Grass or Ground.Path;
+
+        // Over a bush (or a rock), from the west.
+        var bush = BushToJump();
+        BotCheck(bush != null, "found a bush to jump over");
+        if (bush is { } b)
+        {
+            _player.PlaceAt(b.X - 1, b.Y, 3);
+            foreach (var x in BotJump(new Vector2(1, 0), 0.8f)) yield return x;
+            BotCheck(_player.Tile.X > b.X && _player.Tile.Y == b.Y && !_player.InAir, $"jumped over the {w.ObjectAt(b.X, b.Y).Type.ToString().ToLower()} at {b.X},{b.Y}");
+        }
+
+        // Down a ledge and back up.
+        Point? cliff = null;
+        for (int r = 2; r < 120 && cliff == null; r++)
+            foreach (int dx in new[] { -r, r })
+            {
+                int x = home.X + dx;
+                for (int y = w.Horizon + 2; y < w.Height - 2; y++)
+                {
+                    if (w.GroundAt(x, y) != Ground.Cliff) continue;
+                    int low = w.LevelAt(x, y);
+                    bool ok = true;
+                    for (int k = -1; k <= 1; k++)
+                        ok &= w.GroundAt(x + k, y) == Ground.Cliff && open(x + k, y - 1, low + 1) && open(x + k, y + 1, low);
+                    if (ok) { cliff = new Point(x, y); break; }
+                }
+                if (cliff != null) break;
+            }
+        BotCheck(cliff != null, "found a ledge to jump from");
+        if (cliff is { } c)
+        {
+            int low = w.LevelAt(c.X, c.Y);
+            _player.PlaceAtPixel(new Vector2(c.X * 16 + 8, c.Y * 16 - 4), 0);
+            foreach (var x in BotJump(new Vector2(0, 1))) yield return x;
+            BotCheck(_player.Foot.Level == low && _player.Tile.Y > c.Y, $"jumped down the ledge at {c.X},{c.Y} (level {_player.Foot.Level}, row {_player.Tile.Y})");
+            _player.PlaceAtPixel(new Vector2(c.X * 16 + 8, (c.Y + 1) * 16 + 4), 1); // at the foot of the cliff
+            foreach (var x in BotJump(new Vector2(0, -1))) yield return x;
+            BotCheck(_player.Foot.Level == low + 1 && _player.Tile.Y < c.Y, $"jumped back up onto the ledge (level {_player.Foot.Level}, row {_player.Tile.Y})");
+        }
+
+        // Bare tilled soil turns back to grass under a landing.
+        var soil = w.Layout.PreTilled;
+        Point? bare = null;
+        for (int y = soil.Y; y < soil.Y + soil.H && bare == null; y++)
+            for (int x = soil.X; x < soil.X + soil.W && bare == null; x++)
+                if (w.GroundAt(x, y) == Ground.Grass && w.IsClear(x, y) && w.Layout.Owns(x, y)) bare = new Point(x, y);
+        if (bare == null)
+            for (int dx = -6; dx <= 6 && bare == null; dx++)
+            {
+                var p = new Point(home.X + dx, home.Y + 3);
+                if (w.GroundAt(p.X, p.Y) == Ground.Grass && w.IsClear(p.X, p.Y) && w.Layout.Owns(p.X, p.Y)) bare = p;
+            }
+        if (bare is { } t && BotSelect("hoe"))
+        {
+            _player.PlaceAt(t.X, t.Y - 1, 0);
+            BotSwing(t);
+            yield return 0.35f;
+            BotCheck(w.GroundAt(t.X, t.Y) == Ground.Tilled, "tilled a patch to jump on");
+            _player.PlaceAt(t.X, t.Y, 0);
+            foreach (var x in BotJump(Vector2.Zero, 0.1f)) yield return x;
+            BotCheck(w.GroundAt(t.X, t.Y) == Ground.Grass, "landing on the bare soil trod it back to grass");
+        }
+        else BotCheck(false, "found grass to till for the landing test");
     }
 
     IEnumerable<float> WaitForMode(Mode mode, float timeout = 20)
@@ -224,6 +327,9 @@ public sealed partial class PlayScene
                     }
                     else _mode = Mode.Playing;
                 }
+
+                // Jumping: over a bush, down a ledge and back up it, and treading bare soil back to grass.
+                foreach (var x in BotJumps()) yield return x;
 
                 // The backpack opens and closes.
                 OpenBackpack(Backpack.Tab.Craft, _s.StationsNear(_player.Tile.X, _player.Tile.Y));

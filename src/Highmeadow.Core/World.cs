@@ -236,6 +236,20 @@ public sealed class World
         or ObjType.Rock or ObjType.Boulder or ObjType.Fence or ObjType.Lantern or ObjType.Bush or ObjType.Bench
         or ObjType.BerryBush or ObjType.Log or ObjType.Ore;
 
+    /// <summary>
+    /// Low things a jump clears: bushes, rocks, logs, stumps, fences, benches, and placed things
+    /// that stand no higher than a fence (a chest, a gate, a potted plant). Trees, lamp posts and
+    /// boulders are too tall.
+    /// </summary>
+    public static bool IsLowObject(in WorldObject o)
+    {
+        if (o.Type != ObjType.Placed)
+            return o.Type is ObjType.Rock or ObjType.Bush or ObjType.BerryBush or ObjType.Log or ObjType.Stump
+                or ObjType.Ore or ObjType.Fence or ObjType.Bench;
+        if (o.Item == null || !ItemDb.Exists(o.Item)) return true;
+        return ItemDb.Get(o.Item).Place is { Low: true };
+    }
+
     public static bool IsSolidObject(in WorldObject o)
     {
         if (o.Type != ObjType.Placed) return IsSolidType(o.Type);

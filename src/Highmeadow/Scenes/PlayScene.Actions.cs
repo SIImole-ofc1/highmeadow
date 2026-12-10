@@ -42,6 +42,14 @@ public sealed partial class PlayScene
         return new Point((int)MathF.Floor((In.Mouse.X / z + cam.X) / 16f), (int)MathF.Floor((In.Mouse.Y / z + cam.Y) / 16f));
     }
 
+    /// <summary>The farmer's feet came down from a jump: a thump, and bare tilled soil trodden back to grass.</summary>
+    void OnLand()
+    {
+        Sfx("land", 0.4f, 0.1f);
+        var t = _player.Tile;
+        if (_s.TreadDown(t.X, t.Y, _ev)) HandleEvents();
+    }
+
     bool MouseOnHud => In.MouseInView && _hud.Covers(In.Mouse);
 
     // ───────────────────────── Each frame ─────────────────────────
@@ -69,12 +77,15 @@ public sealed partial class PlayScene
         }
 
         // Walking and jumping. Moving while the line is out reels it in.
-        var move = In.Move;
+        var move = _botMove ?? In.Move;
         if (_fishing.Active && _fishing.State is FishingGame.Stage.Casting or FishingGame.Stage.Waiting && move.LengthSquared() > 0.3f)
             StopFishing();
         if (_fishing.Active) move = Vector2.Zero;
-        if (In.JumpPressed && !_fishing.Active && _player.Jump()) Sfx("jump", 0.45f, 0.1f);
-        _player.Update(dt, move, In.RunHeld, w, OnStep, () => Sfx("land", 0.4f, 0.1f));
+        bool jump = In.JumpPressed || _botJump;
+        _botJump = false;
+        if (jump && !_fishing.Active && _player.Jump()) Sfx("jump", 0.45f, 0.1f);
+        _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
+        if (_player.HopStarted) Sfx("jump", 0.3f, 0.15f);
         if (_knock.LengthSquared() > 1)
         {
             _player.Push(w, _knock * dt);

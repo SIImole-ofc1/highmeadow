@@ -15,6 +15,9 @@ public sealed record PlaceInfo(bool Solid, int Light = 0, PlaceWhere Where = Pla
 
     /// <summary>Lies flat on the ground (rugs): drawn under everything else.</summary>
     public bool Flat { get; init; }
+
+    /// <summary>Low enough to jump over, like a fence.</summary>
+    public bool Low { get; init; }
 }
 
 public sealed record ItemDef(
@@ -125,11 +128,11 @@ public static class ItemDb
 
         Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Carried in your other hand from the torch slot: lit when it gets dark (T raises or lowers it). Night slimes keep away.");
         Placeable("campfire", "Campfire", 20, new PlaceInfo(true, 120, PlaceWhere.Outdoors), "Cook on it. Warm and bright: crops within 3 tiles grow even in winter.");
-        Placeable("chest", "Chest", 30, new PlaceInfo(true), "Holds 24 stacks of things.");
+        Placeable("chest", "Chest", 30, new PlaceInfo(true) { Low = true }, "Holds 24 stacks of things.");
         Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");
         Placeable("furnace", "Furnace", 50, new PlaceInfo(true, 30), "Smelts ore into bars.");
-        Placeable("fence", "Fence", 2, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Keeps animals in. Joins up with its neighbours.");
-        Placeable("gate", "Gate", 6, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Opens = true }, "A fence you can open.");
+        Placeable("fence", "Fence", 2, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Low = true }, "Keeps animals in. Joins up with its neighbours.");
+        Placeable("gate", "Gate", 6, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Opens = true, Low = true }, "A fence you can open.");
         Placeable("lamp_post", "Lamp Post", 40, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "A tall lamp for paths.");
         Placeable("snowman", "Snowman", 0, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Say hello to him now and then. He melts in spring.");
         Placeable("winter_tree", "Christmas Tree", 0, new PlaceInfo(true, 50, PlaceWhere.Outdoors), "Twinkling lights for the long winter nights.");
@@ -144,7 +147,7 @@ public static class ItemDb
         Placeable("chair", "Chair", 15, new PlaceInfo(false, 0, PlaceWhere.Indoors), "Has a cushion. Fancy.");
         Placeable("bookshelf", "Bookshelf", 45, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Full of mountain stories.");
         Placeable("rug", "Rug", 30, new PlaceInfo(false, 0, PlaceWhere.Indoors) { Flat = true }, "A woven rug. Soft underfoot.");
-        Placeable("potted_plant", "Potted Plant", 20, new PlaceInfo(true), "A bit of the meadow indoors.");
+        Placeable("potted_plant", "Potted Plant", 20, new PlaceInfo(true) { Low = true }, "A bit of the meadow indoors.");
         Placeable("floor_lamp", "Floor Lamp", 50, new PlaceInfo(true, 90, PlaceWhere.Indoors), "A warm reading light.");
         Placeable("fireplace", "Fireplace", 80, new PlaceInfo(true, 110, PlaceWhere.Indoors), "Crackles all night long.");
         Placeable("wardrobe", "Wardrobe", 50, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Change your clothes here.");

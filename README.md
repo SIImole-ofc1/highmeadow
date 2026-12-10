@@ -53,7 +53,7 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | Key | Action |
 |---|---|
 | WASD or arrow keys | Walk (hold Shift to run) |
-| Space | Jump. Slimes can't touch you in the air |
+| Space | Jump: over bushes, rocks, logs, fences and narrow streams, and down or up a ledge. Slimes can't touch you in the air |
 | Mouse | Aim at any tile up to 4 tiles away |
 | C, or left click | Use the tool or item in your hand |
 | E, or right click | Interact: harvest, ship, talk, open doors and chests, pet animals, sleep |
@@ -90,6 +90,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Getting about.** Each time the game starts it shows one of six painted loading scenes, picked at random, with a tip. Going through a door fades to a short card naming where you're headed, and walking into a new place (a village, a pine forest, your own land) shows its name at the top of the screen.
 - **Waystones.** A standing stone with a glowing rune waits beside your cabin, and more can be made at the workbench (20 stone, 2 copper bars, 2 coal) and set anywhere outdoors. Press E at any waystone to open the list of them all: starred stones come first, then from west to east, with how far each one is. Choose one to travel there: the farmer rises away in a column of light, the screen flashes pale with the stone's name, and they step out beside the other stone. In the list, R renames a stone, F stars it, and Delete takes it back into your backpack. New stones are named after the place they stand in.
 - **Clearing and mining.** The axe chops trees and stumps for wood, the pickaxe breaks rocks for stone, coal and ore, and the scythe cuts weeds for fiber. Coal and copper turn up in the highlands; iron, gold and crystal are up in the quarry, and need a copper or iron pickaxe.
+- **Jumping.** Press Space while walking into something low (a bush, a rock, a log, a stump, a fence, a chest) and the farmer hops over it to the other side; a stream a tile or two wide can be cleared the same way. Jump toward a cliff edge to drop down it, or jump at the foot of one to scramble up onto the ledge, so the stairs aren't the only way between the terraces. Trees, walls, buildings and wide water still stop you. Land on tilled soil with nothing planted in it and you tread it back into grass.
 - **A lively backpack and hotbar.** The backpack springs up when you open it, its pictures popping in one after another, and drops away when you close it; tabs slide in from the side. Move the mouse over the slots and the items swell under it, like a dock on a Mac. Anything you move glides to where it goes and lands with a little bounce, and a stack you pick up follows the mouse smoothly. The hotbar works like a dock too: its slots grow as the mouse passes over them, nudging their neighbours aside, with the item's name above the one under the mouse, and the selection frame slides from slot to slot.
 - **Torches.** Torches live in the torch slot, just left of the hotbar (and in the backpack under your farmer, as the "torch hand"). With one there, the farmer lights a torch in their other hand at dusk and puts it away at dawn, so both tools and light are at hand; sparks drift up from the flame and night slimes keep their distance. Press T to raise or lower it yourself until the light next changes. Torches aren't planted in the ground any more: using one from the hotbar moves it into the torch slot. Torches set out in older worlds still burn, and tapping them with the axe or pickaxe puts them back in the slot.
 - **Crafting.** Open the backpack and go to **Craft**. Torches, fences, gates, chests, a campfire, a workbench and a furnace are made by hand. Smelt 5 ore and a coal into a bar at the furnace. Stand by the workbench for better tools, swords, a fishing rod, lamp posts and furniture, and by a campfire to cook.
@@ -153,7 +154,7 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers|waystones|rename|teleport|arrive|bagmove|bagclose
+#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers|waystones|rename|teleport|arrive|bagmove|bagclose|hop
 #   --menu achievements (or achievements2-5 for a later page)
 #   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
 #   --flat   draws without the light and colour shaders, to compare
