@@ -452,9 +452,9 @@ public sealed partial class PlayScene
                     if (b.Kind == BuildingKind.Cabin)
                         Parts.Smoke(new Vector2(b.X * 16 + 49, (b.Y + b.H) * 16 - 59), cosy ? 1f : 0.5f);
                     else if (b.Kind == BuildingKind.House)
-                        Parts.Smoke(new Vector2(b.X * 16 + 50, (b.Y + b.H) * 16 - 66), cosy ? 0.9f : 0.4f);
+                        Parts.Smoke(new Vector2(b.X * 16 + 46, (b.Y + b.H) * 16 - 67), cosy ? 0.9f : 0.4f);
                     else if (b.Kind == BuildingKind.VillagerHouse && Math.Abs(b.X * 16 - _player.Pos.X) < 500)
-                        Parts.Smoke(new Vector2(b.X * 16 + 49, (b.Y + b.H) * 16 - 62), cosy ? 0.9f : 0.4f);
+                        Parts.Smoke(new Vector2(b.X * 16 + 46, (b.Y + b.H) * 16 - 60), cosy ? 0.9f : 0.4f);
                 }
             }
         }

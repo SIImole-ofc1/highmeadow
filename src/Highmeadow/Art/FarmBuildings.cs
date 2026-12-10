@@ -108,11 +108,7 @@ public static partial class Sprites
         c.Rect(28, 19, 8, 7, Timber);
         c.Rect(29, 20, 6, 5, Glass);
         c.Set(30, 21, GlassHi);
-        // Chimney.
-        c.Rect(46, 0, 6, 14, StoneDark);
-        c.Rect(47, 1, 4, 12, Stone);
-        c.HLine(45, 52, 0, StoneLight);
-        if (p.Snow) c.HLine(45, 52, 0, Snow);
+        Chimney(c, 43, 3, 6, rd, p.Snow);
 
         // Windows with shutters and a flower box.
         var shutter = style switch { 0 => Hex(0x3E6A55), 1 => Hex(0x8A3A2E), 2 => Hex(0x5A4A8A), _ => Hex(0x46728E) };
@@ -155,6 +151,35 @@ public static partial class Sprites
         BuildingKind.VillagerHouse => (Cottage[0][season], 64),
         _ => (Cabin[season], 64),
     };
+
+    /// <summary>
+    /// A stone chimney rising out of the roof: it is built down from its cap until it meets the
+    /// roof in every column, so it stands behind the slope with no gap, and the roof gets a thin
+    /// shadow where they meet. Paint the roof first.
+    /// </summary>
+    static void Chimney(Canvas c, int left, int top, int width, Color roofShadow, bool snow)
+    {
+        int right = left + width - 1;
+        for (int x = left; x <= right; x++)
+        {
+            int y = top + 2;
+            for (; y < c.H && !c.Has(x, y); y++)
+            {
+                bool brick = (y - top) % 3 == 1 || ((y - top) / 3 + x) % 4 == 0 && (y - top) % 3 == 0;
+                c.Set(x, y, x == left ? StoneLight : x == right ? StoneDark : brick ? StoneDark : Stone);
+            }
+            if (y < c.H) c.Set(x, y, roofShadow);
+        }
+        // The cap, a little wider than the stack, with the dark mouth of the flue on top.
+        c.Rect(left - 1, top, width + 2, 2, StoneDark);
+        c.HLine(left - 1, right + 1, top, StoneLight);
+        c.HLine(left + 1, right - 1, top, Hex(0x2A2226));
+        if (snow)
+        {
+            c.HLine(left - 1, right + 1, top, Snow);
+            c.Set(left - 1, top + 1, Snow);
+        }
+    }
 
     static void PaintGable(Canvas c, int left, int right, int top, int eave, Color dark, Color mid, Color light, bool snow)
     {
@@ -211,10 +236,7 @@ public static partial class Sprites
             int half = (int)(t * 18);
             for (int x = 32 - half; x <= 31 + half; x++) c.Set(x, y, (x % 4 == 0) ? PlasterShade : Plaster);
         }
-        // Chimney.
-        c.Rect(46, 0, 7, 16, StoneDark);
-        c.Rect(47, 1, 5, 14, Stone);
-        c.HLine(45, 53, 0, StoneLight);
+        Chimney(c, 43, 4, 7, SlateDark, p.Snow);
         // Windows with shutters.
         foreach (var r in windows)
         {

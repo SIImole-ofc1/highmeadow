@@ -146,6 +146,10 @@ public static partial class Sprites
         for (int y = 9; y < 18; y += 3) c.HLine(46, 51, y, StoneDark);
         c.Rect(45, 5, 8, 2, StoneDark);
         c.HLine(45, 52, 5, StoneLight);
+        // Carry the stack down to the slope, so no sky shows under its far corner.
+        for (int x = 46; x <= 51; x++)
+            for (int y = 18; y < 36 && !c.Has(x, y); y++)
+                c.Set(x, y, x == 46 ? StoneLight : x == 51 ? StoneDark : Stone);
 
         // Attic window
         c.Ellipse(atticX, atticY, atticR + 1, atticR + 1, WoodHi);
