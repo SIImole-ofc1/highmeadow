@@ -47,6 +47,7 @@ public sealed partial class PlayScene
         _placeCheck -= dt;
         if (_placeCheck > 0 || _mode != Mode.Playing) return;
         _placeCheck = 0.4f;
+        if (!_s.World.IsInterior) _s.Visited.Add(Achievements.PlaceKey(_s.Outdoors.Layout, _player.Tile.X));
         var now = CurrentPlace();
         if (now == null || now == _placeName) return;
         _placeName = now;

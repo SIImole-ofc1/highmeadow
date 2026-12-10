@@ -1,0 +1,166 @@
+namespace Highmeadow.Core;
+
+/// <summary>
+/// One goal to reach in a world. Progress reads the world's state, so it always shows how far along
+/// the farmer is; once reached it is kept, with the day it happened.
+/// </summary>
+public sealed record Achievement(string Id, string Name, string Description, string Icon, Func<GameState, (int Have, int Goal)> Progress)
+{
+    public bool Met(GameState s)
+    {
+        var (have, goal) = Progress(s);
+        return have >= goal;
+    }
+}
+
+/// <summary>
+/// The achievements. Every world has the same list, and each world keeps its own progress,
+/// so a fresh valley starts from nothing.
+/// </summary>
+public static class Achievements
+{
+    // Counter names, bumped from game events (and a few by the scene).
+    public const string Planted = "planted", Harvested = "harvested", Foraged = "foraged", Watered = "watered";
+    public const string Trees = "trees", Rocks = "rocks", Ore = "ore", Crafted = "crafted", Cooked = "cooked";
+    public const string Built = "built", Snowmen = "snowmen", Shipped = "shipped", Talks = "talks", Sold = "sold";
+    public const string Sat = "sat", Waved = "waved";
+
+    /// <summary>The icon is an item id, or "wheel:N" for one of the action wheel's pictures.</summary>
+    public static readonly IReadOnlyList<Achievement> All = new Achievement[]
+    {
+        // Farming
+        new("first_sprout", "First Sprout", "Plant your first seed.", "radish_seeds", s => (s.Counter(Planted), 1)),
+        new("green_thumb", "Green Thumb", "Harvest 50 crops.", "carrot", s => (s.Counter(Harvested), 50)),
+        new("bountiful", "Bountiful", "Harvest 500 crops.", "pumpkin", s => (s.Counter(Harvested), 500)),
+        new("well_watered", "Well Watered", "Water 100 patches of soil.", "watering_can", s => (s.Counter(Watered), 100)),
+        new("frost_farmer", "Frost Farmer", "Harvest frost kale in the snow.", "frost_kale", s => (s.Counter("crop:frost_kale"), 1)),
+        new("every_crop", "Full Pantry", "Harvest every kind of crop.", "sunflower",
+            s => (CropDb.All.Count(c => s.Counter("crop:" + c.Id) > 0), CropDb.All.Count)),
+
+        // Gathering
+        new("lumberjack", "Lumberjack", "Fell 25 trees.", "axe", s => (s.Counter(Trees), 25)),
+        new("stonebreaker", "Stonebreaker", "Break 50 rocks.", "pickaxe", s => (s.Counter(Rocks), 50)),
+        new("prospector", "Prospector", "Dig up 10 pieces of ore.", "copper_ore", s => (s.Counter(Ore), 10)),
+        new("forager", "Forager", "Gather 30 wild things.", "wild_berries", s => (s.Counter(Foraged), 30)),
+
+        // Making
+        new("handy", "Handy", "Craft 10 things.", "workbench", s => (s.Counter(Crafted), 10)),
+        new("home_cook", "Home Cook", "Cook 5 meals.", "veggie_stew", s => (s.Counter(Cooked), 5)),
+        new("homesteader", "Homesteader", "Put up a building.", "wheel:3", s => (s.Counter(Built), 1)),
+        new("snow_day", "Snow Day", "Build a snowman.", "snowman", s => (s.Counter(Snowmen), 1)),
+
+        // Animals and neighbours
+        new("animal_friend", "Animal Friend", "Raise 3 animals.", "egg", s => (s.Animals.Count, 3)),
+        new("pebbles_pal", "Pebble's Best Friend", "Fill all of Pebble's hearts.", "goat_milk", s => (s.GoatHearts, 10)),
+        new("neighbourly", "Neighbourly", "Make friends with 5 villagers.", "berry_tart", s => (s.Villagers.Count(v => v.Hearts >= 1), 5)),
+        new("kindred", "Kindred Spirits", "Reach 10 hearts with a villager.", "hot_cocoa",
+            s => (s.Villagers.Count == 0 ? 0 : s.Villagers.Max(v => v.Hearts), 10)),
+
+        // Trade and land
+        new("first_sale", "Open for Business", "Ship something from the bin.", "potato", s => (s.Counter(Shipped), 1)),
+        new("magnate", "Valley Magnate", "Earn 10,000g in all.", "gold_bar", s => (s.TotalEarned, 10000)),
+        new("nest_egg", "Nest Egg", "Have 5,000g at once.", "gold_ore", s => (s.Gold, 5000)),
+        new("landowner", "Landowner", "Buy a plot of land.", "fence", s => (Math.Min(s.LandBought, 1), 1)),
+        new("estate", "Estate", "Buy 300 tiles of land.", "lamp_post", s => (s.LandBought, 300)),
+
+        // Out and about
+        new("angler", "Angler", "Catch 10 fish.", "trout", s => (s.FishCaught, 10)),
+        new("master_angler", "Master Angler", "Catch every kind of fish.", "moonfish",
+            s => (FishDb.All.Count(f => s.Counter("fish:" + f.Id) > 0), FishDb.All.Count)),
+        new("slime_slayer", "Slime Slayer", "Defeat 25 night slimes.", "copper_sword", s => (s.SlimesDefeated, 25)),
+        new("wanderer", "Wanderer", "Visit 5 places in the valley.", "pine_cone", s => (s.Visited.Count, 5)),
+        new("explorer", "Explorer", "Visit every village and kind of land.", "crystal",
+            s => (s.Visited.Count(PlaceKeys(s.Outdoors.Layout).Contains), PlaceKeys(s.Outdoors.Layout).Count)),
+
+        // The seasons
+        new("four_seasons", "Through the Seasons", "Reach winter.", "winter_root",
+            s => (s.Clock.Year > 1 ? 4 : (int)s.Clock.Season + 1, 4)),
+        new("a_year", "A Year in the Valley", "Reach your second spring.", "edelweiss", s => (Math.Min(s.Clock.Year, 2), 2)),
+        new("a_gift", "A Gift for You", "Find a present under the tree.", "winter_tree", s => (s.PresentYear > 0 ? 1 : 0, 1)),
+        new("night_owl", "Night Owl", "Stay up past midnight.", "torch", s => (s.Counter("late"), 1)),
+
+        // Taking it easy
+        new("dressed_up", "Dressed Up", "Own 10 pieces of clothing.", "wheel:4", s => (s.OwnedClothes.Count, 10)),
+        new("take_a_seat", "Take a Seat", "Sit down on a bench or chair.", "wheel:5", s => (s.Counter(Sat), 1)),
+        new("hello_there", "Hello There", "Wave to a neighbour.", "wheel:6", s => (s.Counter(Waved), 1)),
+    };
+
+    public static Achievement? Get(string id) => All.FirstOrDefault(a => a.Id == id);
+
+    /// <summary>Counts what just happened: crops picked, trees felled, fish caught and so on.</summary>
+    public static void Observe(GameState s, IEnumerable<GameEvent> events)
+    {
+        foreach (var e in events)
+        {
+            switch (e.Kind)
+            {
+                case Fx.Plant: s.Bump(Planted); break;
+                case Fx.Water: s.Bump(Watered); break;
+                case Fx.TreeFall: s.Bump(Trees); break;
+                case Fx.RockBreak: s.Bump(Rocks); break;
+                case Fx.Ore: s.Bump(Ore); break;
+                case Fx.Build: s.Bump(Built); break;
+                case Fx.Talk: s.Bump(Talks); break;
+                case Fx.Sell: s.Bump(Sold, Math.Max(1, e.Amount)); break;
+                case Fx.Ship: s.Bump(Shipped, Math.Max(1, e.Amount)); break;
+                case Fx.Place when e.ItemId == "snowman": s.Bump(Snowmen); break;
+                case Fx.Catch when e.ItemId != null: s.Bump("fish:" + e.ItemId); break;
+                case Fx.Harvest when e.ItemId != null:
+                    if (CropDb.Exists(e.ItemId))
+                    {
+                        s.Bump(Harvested, Math.Max(1, e.Amount));
+                        s.Bump("crop:" + e.ItemId, Math.Max(1, e.Amount));
+                    }
+                    else s.Bump(Foraged);
+                    break;
+                case Fx.Craft when e.ItemId != null:
+                    s.Bump(ItemDb.Exists(e.ItemId) && ItemDb.Get(e.ItemId).Kind == ItemKind.Food ? Cooked : Crafted);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Marks every achievement that has just been reached and returns them, in list order.
+    /// Also notes the things only the clock can tell, like being up past midnight.
+    /// </summary>
+    public static List<Achievement> CheckNew(GameState s)
+    {
+        if (s.Clock.Minutes >= 24 * 60 && s.Counter("late") == 0) s.Bump("late");
+        var got = new List<Achievement>();
+        foreach (var a in All)
+        {
+            if (s.Achieved.ContainsKey(a.Id) || !a.Met(s)) continue;
+            s.Achieved[a.Id] = s.Clock.TotalDays;
+            got.Add(a);
+        }
+        return got;
+    }
+
+    /// <summary>The name a stretch of valley is filed under: the village there, or the kind of land.</summary>
+    public static string PlaceKey(WorldLayout l, int x)
+    {
+        foreach (var v in l.Villages)
+            if (Math.Abs(x - v.X) < (v.Houses.Count > 1 ? 22 : 8)) return "village:" + v.Name;
+        return "land:" + l.BiomeAt(x);
+    }
+
+    static readonly object KeysLock = new();
+    static WorldLayout? _keysFor;
+    static HashSet<string> _keys = new();
+
+    /// <summary>Every place there is to visit in this valley.</summary>
+    public static HashSet<string> PlaceKeys(WorldLayout l)
+    {
+        lock (KeysLock)
+        {
+            if (_keysFor == l) return _keys;
+            var keys = new HashSet<string>();
+            int width = Math.Max(1, l.Biomes.Length);
+            for (int x = 0; x < width; x++) keys.Add(PlaceKey(l, x));
+            _keysFor = l;
+            _keys = keys;
+            return keys;
+        }
+    }
+}

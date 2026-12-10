@@ -36,6 +36,7 @@ public static class DayCycle
         var sales = s.Shipped.Select(st => new SaleLine(st.Id, st.Count, st.Count * st.Def.SellPrice)).ToList();
         int earned = sales.Sum(l => l.Total);
         s.Gold += earned;
+        s.TotalEarned += earned;
         s.Shipped.Clear();
 
         int lost = 0;

@@ -226,6 +226,7 @@ public sealed partial class PlayScene
     void HandleEvents()
     {
         if (_ev.Count == 0) return;
+        Achievements.Observe(_s, _ev);
         var pal = Sprites.Pal[(int)_s.Clock.Season];
         foreach (var e in _ev)
         {
@@ -397,6 +398,7 @@ public sealed partial class PlayScene
             }
         }
         _ev.Clear();
+        CheckAchievements();
     }
 
     void Pop(GameEvent e, Vector2 at)
@@ -515,7 +517,7 @@ public sealed partial class PlayScene
         {
             Mode.FadeOut => 1 - _fade,
             Mode.FadeIn => 1 - _fade,
-            Mode.Pause or Mode.Controls or Mode.Settings => 0.5f,
+            Mode.Pause or Mode.Controls or Mode.Settings or Mode.Achievements => 0.5f,
             _ => 1,
         };
         bool rain = !asleep && !inside && _s.Weather == Weather.Rain;

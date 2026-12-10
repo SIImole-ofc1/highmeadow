@@ -246,6 +246,17 @@ public static class SoundBank
             Tone(b, 0.06f, 0.08f, 1568, 1568, 0.12f, Wave.Triangle, decay: 20);
             Tone(b, 0.14f, 0.3f, 2093, 2093, 0.12f, Wave.Triangle, decay: 9);
         });
+        d["achieve"] = make(1.8f, b =>
+        {
+            // A bright little rise, a held chord, and a shimmer on top.
+            int[] notes = { 72, 76, 79, 84 };
+            for (int i = 0; i < notes.Length; i++) Pluck(b, (int)(i * 0.08f * Rate), Midi(notes[i]), 0.9f, 0.17f);
+            Bell(b, (int)(0.34f * Rate), Midi(88), 1.3f, 0.13f);
+            Bell(b, (int)(0.34f * Rate), Midi(84), 1.3f, 0.1f);
+            Bell(b, (int)(0.34f * Rate), Midi(79), 1.3f, 0.08f);
+            for (int i = 0; i < 6; i++) Tone(b, 0.36f + i * 0.07f, 0.06f, 3200 + i * 260, 3400 + i * 260, 0.035f, Wave.Triangle, decay: 30);
+            Reverb(b, 0.35f);
+        });
         d["place"] = make(0.2f, b =>
         {
             Tone(b, 0, 0.12f, 160, 100, 0.4f, decay: 35);

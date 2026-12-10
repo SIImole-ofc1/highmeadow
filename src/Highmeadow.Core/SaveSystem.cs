@@ -55,6 +55,9 @@ public sealed class SaveData
     public int LandBought { get; set; }
     public int SnowmanCheerDay { get; set; }
     public int PresentYear { get; set; }
+    public Dictionary<string, int> Counters { get; set; } = new();
+    public Dictionary<string, int> Achieved { get; set; } = new();
+    public List<string> Visited { get; set; } = new();
     public List<Villager> Villagers { get; set; } = new();
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
@@ -150,6 +153,9 @@ public static class SaveSystem
             LandBought = s.LandBought,
             SnowmanCheerDay = s.SnowmanCheerDay,
             PresentYear = s.PresentYear,
+            Counters = new Dictionary<string, int>(s.Counters),
+            Achieved = new Dictionary<string, int>(s.Achieved),
+            Visited = s.Visited.ToList(),
             Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Select(ToMap).ToList(),
@@ -271,6 +277,9 @@ public static class SaveSystem
         foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
         foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
         foreach (var f in (d.Favourites ?? new()).Where(ItemDb.Exists).Distinct().Take(GameState.MaxFavourites)) s.Favourites.Add(f);
+        foreach (var (k, n) in d.Counters ?? new()) if (n > 0) s.Counters[k] = n;
+        foreach (var (k, day) in d.Achieved ?? new()) if (Achievements.Get(k) != null) s.Achieved[k] = day;
+        foreach (var v in d.Visited ?? new()) s.Visited.Add(v);
         s.Animals.AddRange(d.Animals.Where(a => s.Outdoors.BuildingById(a.Home) != null));
         s.Villagers.AddRange(d.Villagers.Where(v => s.Outdoors.BuildingById(v.HomeId) != null));
 

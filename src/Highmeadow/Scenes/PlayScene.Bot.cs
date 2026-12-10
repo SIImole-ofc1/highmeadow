@@ -221,6 +221,9 @@ public sealed partial class PlayScene
                 yield return 0.3f;
                 _mode = Mode.Controls;
                 yield return 0.3f;
+                OpenAchievements();
+                BotCheck(_s.Achieved.ContainsKey("first_sprout"), "earned First Sprout for planting");
+                yield return 0.3f;
                 _mode = Mode.Playing;
             }
 

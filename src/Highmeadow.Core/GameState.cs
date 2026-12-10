@@ -68,6 +68,16 @@ public sealed class GameState
     public int SnowmanCheerDay { get; set; }   // the day a snowman last cheered you up
     public int PresentYear { get; set; }       // the year you last found a present under the tree
 
+    /// <summary>Running counts for achievements: crops harvested, trees felled, times sat down.</summary>
+    public Dictionary<string, int> Counters { get; } = new();
+    /// <summary>The achievements reached in this world, with the day each was reached.</summary>
+    public Dictionary<string, int> Achieved { get; } = new();
+    /// <summary>The villages and kinds of land the farmer has walked through.</summary>
+    public HashSet<string> Visited { get; } = new();
+
+    public int Counter(string key) => Counters.TryGetValue(key, out var n) ? n : 0;
+    public void Bump(string key, int by = 1) => Counters[key] = Counter(key) + by;
+
     /// <summary>Randomness for today's actions. Re-seeded each morning so a day replays the same way.</summary>
     public Random Rng { get; private set; }
 

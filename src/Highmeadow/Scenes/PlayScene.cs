@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements }
 
     const float ImpactDelay = 0.13f;
 
@@ -210,12 +210,29 @@ public sealed partial class PlayScene : IScene
         if (d.Bot) scene._bot = scene.BotScript();
 
         var near = s.StationsNear(scene._player.Tile.X, scene._player.Tile.Y);
+        // "achievements3" opens the achievements on their third page.
+        int achPage = d.Menu is { Length: 13 } am && am.StartsWith("achievements") ? am[12] - '1' : 0;
+        if (achPage > 0) d.Menu = "achievements";
         switch (d.Menu)
         {
             case "shop": scene.OpenShop(null); break;
             case "merchant": if (scene.SyncMerchant() is { } m) scene.OpenShop(m); break;
             case "pause": scene.OpenPause(); break;
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
+            case "achievements":
+                // A few earned and a few on the way, for a screenshot.
+                s.Bump(Achievements.Planted);
+                s.Bump(Achievements.Harvested, 31);
+                s.Bump(Achievements.Watered, 100);
+                s.Bump(Achievements.Trees, 9);
+                s.Bump(Achievements.Built);
+                scene.OpenPause();
+                scene.OpenAchievements(achPage);
+                break;
+            case "achieve":
+                scene._achFirstCheck = false;
+                scene._achToast.Add(Achievements.Get("green_thumb")!);
+                break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
@@ -370,7 +387,7 @@ public sealed partial class PlayScene : IScene
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         UpdateBot(dt);
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
-        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary);
+        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements);
 
         if (worldRuns)
         {
@@ -382,6 +399,7 @@ public sealed partial class PlayScene : IScene
             Prof.Mark("ambient");
         }
         _hud.Update(dt, _s);
+        UpdateAchievements(dt);
         UpdateAudio(dt, sky);
         Prof.Mark("hud+audio");
         _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
@@ -443,11 +461,18 @@ public sealed partial class PlayScene : IScene
                 if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
                 {
                     Sfx("menu");
-                    OpenPause(3);
+                    OpenPause(4);
+                }
+                break;
+            case Mode.Achievements:
+                if (!_achPanel.Update(dt, In, Sfx))
+                {
+                    Sfx("menu");
+                    OpenPause(2);
                 }
                 break;
             case Mode.Settings:
-                if (!_settings.Update(dt)) OpenPause(2);
+                if (!_settings.Update(dt)) OpenPause(3);
                 break;
             case Mode.SleepConfirm:
                 Idle(dt);
@@ -618,7 +643,7 @@ public sealed partial class PlayScene : IScene
 
     void OpenPause(int selected = 0)
     {
-        _choice.Open("Paused", selected, "Resume", "Save game", "Settings", "Controls", "Save and quit to title", "Save and quit game");
+        _choice.Open("Paused", selected, "Resume", "Save game", "Achievements", "Settings", "Controls", "Save and quit to title", "Save and quit game");
         _mode = Mode.Pause;
         if (selected == 0)
         {
@@ -641,17 +666,20 @@ public sealed partial class PlayScene : IScene
                 Sfx(_pauseNote == "Game saved." ? "coin" : "fail", 0.6f);
                 break;
             case 2:
+                OpenAchievements();
+                break;
+            case 3:
                 _settings.Open();
                 _mode = Mode.Settings;
                 break;
-            case 3:
+            case 4:
                 _mode = Mode.Controls;
                 break;
-            case 4:
+            case 5:
                 SaveNow();
                 _g.SwitchTo(new TitleScene(_g));
                 break;
-            case 5:
+            case 6:
                 SaveNow();
                 _g.Exit();
                 break;
@@ -908,6 +936,9 @@ public sealed partial class PlayScene : IScene
             case Mode.Controls:
                 ControlsPanel.Draw(sb);
                 break;
+            case Mode.Achievements:
+                _achPanel.Draw(sb, _s, t);
+                break;
             case Mode.Settings:
                 _settings.Draw(sb, t);
                 break;
@@ -920,6 +951,7 @@ public sealed partial class PlayScene : IScene
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
         if (_mode == Mode.Door) DrawDoorCard(sb, door, t);
         else if (_mode == Mode.Playing) DrawPlaceName(sb);
+        DrawAchievementBanner(sb, t);
         if (_mode == Mode.Summary) _summary.Draw(sb, t);
         sb.End();
     }

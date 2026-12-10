@@ -476,6 +476,7 @@ public sealed partial class PlayScene
         float seatTop = t.Y * 16 + (bench ? 9 : 6);
         _player.SitOn(new Vector2(t.X * 16 + 8, seatTop + 1), (t.Y + 1) * 16 + 0.5f, 0);
         Sfx("place", 0.3f, 0.1f);
+        _s.Bump(Achievements.Sat);
     }
 
     /// <summary>Waves hello; villagers close by stop and wave back.</summary>
@@ -489,6 +490,7 @@ public sealed partial class PlayScene
             {
                 v.Greet(_player.Pos);
                 Voice(v.Data, 0.4f, v.Pos);
+                if (_s.Counter(Achievements.Waved) == 0) _s.Bump(Achievements.Waved);
             }
     }
 
