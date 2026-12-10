@@ -19,6 +19,8 @@ public sealed class DevOptions
     public int? Day;
     public string? Menu;
     public (int X, int Y)? Pos;
+    /// <summary>Where the mouse sits in the view during a screenshot, for hover effects.</summary>
+    public (int X, int Y)? MousePos;
     public int? Facing;
     public bool Demo;
     public bool Silent;
@@ -55,6 +57,10 @@ public sealed class DevOptions
                 case "--pos":
                     var p = Next().Split(',');
                     o.Pos = (int.Parse(p[0]), int.Parse(p[1]));
+                    break;
+                case "--mouse":
+                    var mp = Next().Split(',');
+                    o.MousePos = (int.Parse(mp[0]), int.Parse(mp[1]));
                     break;
                 case "--face": o.Facing = int.Parse(Next()); break;
                 case "--demo": o.Demo = true; break;

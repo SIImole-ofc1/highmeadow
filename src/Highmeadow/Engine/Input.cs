@@ -29,6 +29,14 @@ public sealed class Input
         lock (_typing) _typing.Add(c);
     }
 
+    /// <summary>For screenshots: put the mouse at a spot in the view, as if it had just moved there.</summary>
+    public void FakeMouse(Point at)
+    {
+        Mouse = at;
+        MouseInView = true;
+        MouseIdle = 0;
+    }
+
     public void Update(float dt, Func<Point, (Point Pos, bool Inside)> toVirtual, bool active)
     {
         _pk = _k;

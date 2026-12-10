@@ -298,6 +298,14 @@ public sealed partial class PlayScene : IScene
                 }
                 break;
             case "backpack": scene.OpenBackpack(Backpack.Tab.Bag, near); break;
+            case "bagmove": // the watering can sent down into the bag, caught mid-glide
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                scene._backpack.DevMove(0.5f, 1, shift: true);
+                break;
+            case "bagclose": // the pack dropping away
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                scene._backpack.DevClose(0.5f);
+                break;
             case "craft":
                 near.Add(Station.Workbench);
                 near.Add(Station.Furnace);
@@ -415,6 +423,8 @@ public sealed partial class PlayScene : IScene
             UpdateAmbientFx(dt, sky);
             Prof.Mark("ambient");
         }
+        if (_mode != Mode.Backpack) _backpack.Settle(dt);
+        _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(dt, _s);
         UpdateTorch(dt);
         UpdateAchievements(dt);
@@ -973,6 +983,7 @@ public sealed partial class PlayScene : IScene
                 _choice.Draw(sb, t, 0.25f);
                 break;
         }
+        if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         DrawTeleportFlash(sb);
         float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
         float fade = Math.Max(Math.Max(_fade, _enterFade), door);

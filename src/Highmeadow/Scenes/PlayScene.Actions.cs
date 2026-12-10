@@ -42,7 +42,7 @@ public sealed partial class PlayScene
         return new Point((int)MathF.Floor((In.Mouse.X / z + cam.X) / 16f), (int)MathF.Floor((In.Mouse.Y / z + cam.Y) / 16f));
     }
 
-    bool MouseOnHud => In.MouseInView && Hud.Hotbar.Contains(In.Mouse);
+    bool MouseOnHud => In.MouseInView && _hud.Covers(In.Mouse);
 
     // ───────────────────────── Each frame ─────────────────────────
 
@@ -62,7 +62,7 @@ public sealed partial class PlayScene
             if (In.LeftPressed && MouseOnHud)
             {
                 clickedHud = true;
-                int slot = Hud.SlotAt(In.Mouse);
+                int slot = _hud.SlotUnder(In.Mouse);
                 if (slot >= 0) _s.Inventory.Selected = slot;
             }
             if (_s.Inventory.Selected != before) Sfx("select", 0.5f);

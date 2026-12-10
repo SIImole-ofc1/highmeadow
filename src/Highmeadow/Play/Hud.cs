@@ -39,6 +39,21 @@ public sealed class Hud
 
     public bool ShowTips { get; set; }
 
+    // ───────────────────────── The dock ─────────────────────────
+    // Like the dock on a Mac: hotbar slots swell as the mouse passes over them, nudging their
+    // neighbours aside, and the name of the one under the mouse floats above it. The selection
+    // frame slides from slot to slot instead of jumping.
+    const float DockPeak = 1.7f, DockSpread = 17f;
+    readonly float[] _dock = Enumerable.Repeat(1f, Inventory.HotbarSize).ToArray();
+    readonly int[] _dockOrder = new int[Inventory.HotbarSize];
+    readonly float[] _dockKeys = new float[Inventory.HotbarSize];
+    float _dockAnchor;      // how far along the bar (in slots) the mouse is: the row grows out from there
+    float _selShown = -1;   // where the selection frame is, in slots
+    int _dockHover = -1;
+
+    /// <summary>Where the mouse is on the screen, or null when it isn't over the game. The scene sets it each frame.</summary>
+    public Vector2? Pointer { get; set; }
+
     /// <summary>Whether the farmer is carrying the torch lit, to show on the torch slot.</summary>
     public bool TorchLit { get; set; }
     float _torchBump;
@@ -51,6 +66,7 @@ public sealed class Hud
     void DrawTorchSlot(SpriteBatch sb, GameState s, float time)
     {
         var box = TorchBox;
+        box.X -= (int)MathF.Round(DockGrowth().Left);
         sb.Panel(box, parchment: false);
         var r = new Rectangle(box.X + 5, box.Y + 5, 18, 18);
         if (TorchLit)
@@ -145,21 +161,89 @@ public sealed class Hud
             _lastSelected = s.Inventory.Selected;
             _nameTime = 2.2f;
         }
+        UpdateDock(dt, s);
         _goldShown = MathHelper.Lerp(_goldShown, s.Gold, Math.Min(1, dt * 8));
         if (Math.Abs(_goldShown - s.Gold) < 1) _goldShown = s.Gold;
     }
 
     public void SnapGold(int gold) => _goldShown = gold;
 
-    /// <summary>Hotbar slot under the mouse, or -1.</summary>
-    public static int SlotAt(Point p)
+    void UpdateDock(float dt, GameState s)
+    {
+        var bar = Hotbar;
+        bool near = Pointer is { } pt && pt.Y >= bar.Y - 10 && pt.Y <= ViewH && pt.X >= bar.X - 6 && pt.X <= bar.Right + 6;
+        if (near) _dockAnchor = Math.Clamp((Pointer!.Value.X - (bar.X + 5)) / 20f, 0, Inventory.HotbarSize);
+        for (int i = 0; i < _dock.Length; i++)
+        {
+            float target = 1;
+            if (near)
+            {
+                float dx = Pointer!.Value.X - (bar.X + 5 + i * 20 + 9);
+                target = 1 + (DockPeak - 1) * MathF.Exp(-dx * dx / (2 * DockSpread * DockSpread));
+            }
+            _dock[i] += (target - _dock[i]) * Math.Min(1, dt * 18);
+            if (MathF.Abs(_dock[i] - target) < 0.002f) _dock[i] = target;
+        }
+        _dockHover = near ? SlotUnder(Pointer!.Value.ToPoint()) : -1;
+
+        float sel = s.Inventory.Selected;
+        if (_selShown < 0 || MathF.Abs(sel - _selShown) > 3.5f) _selShown = sel; // a long way round: just go there
+        else
+        {
+            _selShown += (sel - _selShown) * Math.Min(1, dt * 24);
+            if (MathF.Abs(sel - _selShown) < 0.01f) _selShown = sel;
+        }
+    }
+
+    /// <summary>How far past its usual ends the bar reaches while it is swollen: more on the side away from the mouse.</summary>
+    (float Left, float Right) DockGrowth()
+    {
+        int k = Math.Min((int)_dockAnchor, Inventory.HotbarSize - 1);
+        float frac = Math.Clamp(_dockAnchor - k, 0, 1);
+        float left = 0, total = 0;
+        for (int i = 0; i < _dock.Length; i++)
+        {
+            float extra = 18 * (_dock[i] - 1);
+            total += extra;
+            if (i < k) left += extra;
+            else if (i == k) left += extra * frac;
+        }
+        return (left, total - left);
+    }
+
+    /// <summary>A hotbar slot as it's drawn right now: bigger near the mouse, standing on the bar's floor.</summary>
+    public Rectangle DockRect(int i)
+    {
+        var (left, _) = DockGrowth();
+        float x = Hotbar.X + 5 - left;
+        for (int j = 0; j < i; j++) x += 18 * _dock[j] + 2;
+        int size = (int)MathF.Round(18 * _dock[i]);
+        int bottom = Hotbar.Y + 5 + 18;
+        return new Rectangle((int)MathF.Round(x + (18 * _dock[i] - size) / 2), bottom - size, size, size);
+    }
+
+    /// <summary>Hotbar slot under a point, as the slots are drawn now, or -1.</summary>
+    public int SlotUnder(Point p)
     {
         for (int i = 0; i < Inventory.HotbarSize; i++)
-            if (SlotRect(i).Contains(p)) return i;
+        {
+            var r = DockRect(i);
+            if (p.X >= r.X - 1 && p.X <= r.Right && p.Y >= r.Y - 1 && p.Y <= Hotbar.Bottom) return i;
+        }
         return -1;
     }
 
-    static Rectangle SlotRect(int i) => new(Hotbar.X + 5 + i * 20, Hotbar.Y + 5, 18, 18);
+    /// <summary>True when a point is on the hotbar, swollen icons included, so a click there isn't a click on the world.</summary>
+    public bool Covers(Point p)
+    {
+        var (left, right) = DockGrowth();
+        int up = 0;
+        for (int i = 0; i < _dock.Length; i++) up = Math.Max(up, (int)MathF.Round(18 * (_dock[i] - 1)));
+        var bar = Hotbar;
+        return new Rectangle(bar.X - (int)left, bar.Y - up, bar.Width + (int)(left + right) + 1, bar.Height + up).Contains(p);
+    }
+
+    Rectangle SlotRect(int i) => DockRect(i);
 
     public void Draw(SpriteBatch sb, GameState s, float time)
     {
@@ -181,6 +265,20 @@ public sealed class Hud
             sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * (0.82f * a));
             for (int i = 0; i < lines.Count; i++)
                 Font.DrawCentered(sb, lines[i], new Vector2(ViewW / 2, r.Y + 4 + i * 10), Hex(0xFFF3D6) * a);
+        }
+        else if (_dockHover >= 0 && _dock[_dockHover] > 1.3f && s.Inventory.Slots[_dockHover] is { } hovered)
+        {
+            // Over the dock: the name of the item under the mouse, just above it.
+            float a = Math.Clamp((_dock[_dockHover] - 1.3f) * 4, 0, 1);
+            string name = hovered.Def.Name;
+            int w = Font.Measure(name) + 12;
+            var icon = DockRect(_dockHover);
+            var r = new Rectangle(Math.Clamp(icon.Center.X - w / 2, 2, ViewW - w - 2), icon.Y - 16, w, 13);
+            sb.Fill(r, Hex(0xF4E4C1) * a);
+            sb.Border(r, Hex(0x5E3A20) * a);
+            sb.Fill(new Rectangle(r.Center.X - 1, r.Bottom, 3, 1), Hex(0x5E3A20) * a);
+            sb.Fill(new Rectangle(r.Center.X, r.Bottom + 1, 1, 1), Hex(0x5E3A20) * a);
+            Font.DrawCentered(sb, name, new Vector2(r.Center.X, r.Y + 3), Gfx.TextDark * a);
         }
         else if (_nameTime > 0 && s.SelectedItem is { } item)
         {
@@ -257,16 +355,32 @@ public sealed class Hud
 
     void DrawHotbar(SpriteBatch sb, GameState s)
     {
-        sb.Panel(Hotbar, parchment: false);
-        for (int i = 0; i < Inventory.HotbarSize; i++)
+        var (left, right) = DockGrowth();
+        var bar = Hotbar;
+        int l = (int)MathF.Round(left), w = bar.Width + l + (int)MathF.Round(right);
+        sb.Panel(new Rectangle(bar.X - l, bar.Y, w, bar.Height), parchment: false);
+
+        // Smallest first, so a swollen slot sits over its neighbours.
+        for (int i = 0; i < _dockOrder.Length; i++)
         {
-            var r = SlotRect(i);
+            _dockOrder[i] = i;
+            _dockKeys[i] = _dock[i] + i * 0.0001f;
+        }
+        Array.Sort(_dockKeys, _dockOrder);
+        foreach (int i in _dockOrder)
+        {
+            var r = DockRect(i);
+            float m = _dock[i];
+            if (m > 1.02f) sb.Draw(Gfx.Glow, new Rectangle(r.X - 3, r.Bottom - 3, r.Width + 6, 7), Color.Black * Math.Min(0.4f, 0.6f * (m - 1)));
             bool sel = i == s.Inventory.Selected;
-            sb.Slot(r, sel);
+            sb.Fill(r, sel ? Hex(0xFFE7A8) : Hex(0xE9D3A6));
+            sb.Fill(new Rectangle(r.X, r.Y, r.Width, 1), Hex(0xC9AE7C));
+            sb.Fill(new Rectangle(r.X, r.Y, 1, r.Height), Hex(0xC9AE7C));
             var st = s.Inventory.Slots[i];
             if (st == null) continue;
             int hop = _bump[i] > 0 ? (int)MathF.Round(MathF.Sin(_bump[i] / BumpTime * MathF.PI) * 3) : 0;
-            sb.Draw(Sprites.Icon(st.Id), new Vector2(r.X + 1, r.Y + 1 - hop), Color.White);
+            int isz = (int)MathF.Round(16 * m);
+            sb.Draw(Sprites.Icon(st.Id), new Rectangle(r.X + (r.Width - isz) / 2, r.Y + (r.Height - isz) / 2 - hop, isz, isz), Color.White);
             if (st.Count > 1)
             {
                 string n = st.Count.ToString();
@@ -274,10 +388,20 @@ public sealed class Hud
             }
             if (st.Def.Tool == ToolType.WateringCan)
             {
-                sb.Fill(new Rectangle(r.X + 2, r.Bottom - 3, 14, 2), Hex(0x2B1D14));
-                sb.Fill(new Rectangle(r.X + 2, r.Bottom - 3, (int)(14f * s.Water / s.CanCapacity), 2), Hex(0x4B90C2));
+                int bw = r.Width - 4;
+                sb.Fill(new Rectangle(r.X + 2, r.Bottom - 3, bw, 2), Hex(0x2B1D14));
+                sb.Fill(new Rectangle(r.X + 2, r.Bottom - 3, (int)(bw * (float)s.Water / s.CanCapacity), 2), Hex(0x4B90C2));
             }
         }
+
+        // The selection frame, gliding to the chosen slot.
+        int i0 = Math.Clamp((int)MathF.Floor(_selShown), 0, Inventory.HotbarSize - 1), i1 = Math.Min(i0 + 1, Inventory.HotbarSize - 1);
+        float f = Math.Clamp(_selShown - i0, 0, 1);
+        Rectangle a = DockRect(i0), b = DockRect(i1);
+        var fr = new Rectangle((int)MathF.Round(MathHelper.Lerp(a.X, b.X, f)), (int)MathF.Round(MathHelper.Lerp(a.Y, b.Y, f)),
+            (int)MathF.Round(MathHelper.Lerp(a.Width, b.Width, f)), (int)MathF.Round(MathHelper.Lerp(a.Height, b.Height, f)));
+        sb.Border(new Rectangle(fr.X - 1, fr.Y - 1, fr.Width + 2, fr.Height + 2), Hex(0xD9502F), 1);
+        sb.Border(new Rectangle(fr.X - 2, fr.Y - 2, fr.Width + 4, fr.Height + 4), Hex(0xF2C14E), 1);
     }
 
     void DrawToasts(SpriteBatch sb, int y)

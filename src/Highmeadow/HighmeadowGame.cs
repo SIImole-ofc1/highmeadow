@@ -264,6 +264,7 @@ public sealed class HighmeadowGame : Game
             bool inside = v.X >= 0 && v.Y >= 0 && v.X < ViewW && v.Y < ViewH;
             return (v, inside);
         }, IsActive && !_dev.IsShot);
+        if (_dev.MousePos is { } fake) Input.FakeMouse(new Point(fake.X, fake.Y));
 
         if (Input.Pressed(Keys.F11) || (Input.Pressed(Keys.Enter) && (Input.Down(Keys.LeftAlt) || Input.Down(Keys.RightAlt))))
         {
