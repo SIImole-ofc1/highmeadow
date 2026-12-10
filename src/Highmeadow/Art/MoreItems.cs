@@ -71,6 +71,7 @@ public static partial class Sprites
             c.Set(6, 8, Hex(0xF0E0FF));
             c.Set(10, 10, Hex(0xF0E0FF));
         }, Hex(0x1A0E2A));
+        Add("bone", PaintBone);
 
         Add("morel", c =>
         {

@@ -4,7 +4,7 @@ namespace Highmeadow.Core;
 public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
-    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray, Stow, Tread,
+    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray, Stow, Tread, Loot,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -18,6 +18,8 @@ public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenC
 public sealed class GameState
 {
     public const float ToolEnergy = 2f;
+    /// <summary>Points of health in one heart.</summary>
+    public const int HeartHp = 10;
     public const int StallOpens = 9 * 60;
     public const int StallCloses = 18 * 60;
 
@@ -35,6 +37,9 @@ public sealed class GameState
     public int Gold { get; set; }
     public float Energy { get; set; }
     public int MaxEnergy { get; set; } = 100;
+    /// <summary>Health, ten points to a heart. Night monsters take it; food and sleep give it back.</summary>
+    public int Health { get; set; }
+    public int MaxHealth { get; set; } = 100;
     public int Water { get; set; }
     public int CanCapacity { get; set; } = 40;
     public Weather Weather { get; set; } = Weather.Sunny;
@@ -99,6 +104,7 @@ public sealed class GameState
             Name = name,
             Gold = 500,
             Energy = 100,
+            Health = 100,
             Water = 40,
         };
         if (look != null) s.Look = look.Clone();
@@ -508,16 +514,32 @@ public sealed class GameState
         ev.Add(new(Fx.Plant, x, y));
     }
 
+    /// <summary>Eating gives back energy and health. It is turned down only when both are full.</summary>
     void Eat(ItemDef food, List<GameEvent> ev)
     {
-        if (Energy >= MaxEnergy)
+        if (Energy >= MaxEnergy && Health >= MaxHealth)
         {
-            ev.Add(new(Fx.Message, 0, 0, "You're already full of energy."));
+            ev.Add(new(Fx.Message, 0, 0, "You're already full of energy, and not hurt."));
             return;
         }
+        int energy = (int)MathF.Ceiling(Math.Min(MaxEnergy, Energy + food.Energy) - Energy);
+        int heal = Math.Min(MaxHealth, Health + food.Heal) - Health;
         Energy = Math.Min(MaxEnergy, Energy + food.Energy);
+        Health += heal;
         Inventory.RemoveFromSlot(Inventory.Selected, 1);
-        ev.Add(new(Fx.Eat, 0, 0, $"Ate {food.Name}. +{food.Energy} energy", food.Id));
+        var gains = new List<string>();
+        if (energy > 0) gains.Add($"+{energy} energy");
+        if (heal > 0) gains.Add($"+{HeartsText(heal)}");
+        ev.Add(new(Fx.Eat, 0, 0, $"Ate {food.Name}. {string.Join(", ", gains)}", food.Id, heal));
+    }
+
+    /// <summary>"1 heart", "2 hearts", "half a heart", "1.5 hearts".</summary>
+    public static string HeartsText(int hp)
+    {
+        if (hp == HeartHp / 2) return "half a heart";
+        float hearts = hp / (float)HeartHp;
+        string n = hearts == MathF.Floor(hearts) ? ((int)hearts).ToString() : hearts.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        return n + (hearts == 1 ? " heart" : " hearts");
     }
 
     // ───────────────────────── Placing things ─────────────────────────
@@ -932,17 +954,50 @@ public sealed class GameState
     }
 
     /// <summary>A night slime was beaten: it leaves something behind.</summary>
-    public void SlimeDefeated(List<GameEvent> ev)
+    public void SlimeDefeated(List<GameEvent> ev) => MonsterDefeated(MonsterKind.Slime, ev);
+
+    /// <summary>
+    /// A night monster was beaten, and leaves something behind: shadow essence from a slime,
+    /// a few coins from a gnome's pockets, bones from a skeleton.
+    /// </summary>
+    public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev)
     {
-        SlimesDefeated++;
-        int n = 1 + (Rng.NextDouble() < 0.3 ? 1 : 0);
-        int left = Inventory.Add("shadow_essence", n);
-        if (left < n) ev.Add(new(Fx.Pickup, 0, 0, $"+{n - left} Shadow Essence", "shadow_essence", n - left));
-        if (Rng.NextDouble() < 0.12) Inventory.Add("coal", 1);
+        Bump(Achievements.Monsters);
+        switch (kind)
+        {
+            case MonsterKind.Slime:
+                SlimesDefeated++;
+                Loot("shadow_essence", 1 + (Rng.NextDouble() < 0.3 ? 1 : 0), ev);
+                if (Rng.NextDouble() < 0.12) Loot("coal", 1, ev);
+                break;
+            case MonsterKind.Gnome:
+                Bump(Achievements.Gnomes);
+                int coins = 4 + Rng.Next(9) + (Clock.Year - 1) * 4;
+                Gold += coins;
+                ev.Add(new(Fx.Loot, 0, 0, $"+{coins}g", null, coins));
+                if (Rng.NextDouble() < 0.15) Loot(Rng.NextDouble() < 0.7 ? "copper_ore" : "iron_ore", 1, ev);
+                break;
+            case MonsterKind.Skeleton:
+                Bump(Achievements.Skeletons);
+                Loot("bone", 1 + (Rng.NextDouble() < 0.4 ? 1 : 0), ev);
+                if (Rng.NextDouble() < 0.25) Loot("coal", 1, ev);
+                if (Rng.NextDouble() < 0.08) Loot("iron_ore", 1, ev);
+                break;
+        }
     }
 
-    /// <summary>A slime bumped into the farmer. It costs energy, not health.</summary>
-    public void Hurt(float energy) => Energy = Math.Max(0, Energy - energy);
+    void Loot(string id, int n, List<GameEvent> ev)
+    {
+        int got = n - Inventory.Add(id, n);
+        if (got > 0) ev.Add(new(Fx.Loot, 0, 0, $"+{got} {ItemDb.Get(id).Name}", id, got));
+    }
+
+    /// <summary>A night monster hit the farmer. It costs health, not energy. Returns true if they faint.</summary>
+    public bool Hurt(int damage)
+    {
+        Health = Math.Max(0, Health - damage);
+        return Health <= 0;
+    }
 
     // ───────────────────────── Winter ─────────────────────────
 

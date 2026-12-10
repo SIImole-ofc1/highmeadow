@@ -7,7 +7,7 @@ using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Play;
 
-/// <summary>Clock, gold, energy, the hotbar, pickup toasts and short messages.</summary>
+/// <summary>Clock, gold, hearts, energy, the hotbar, pickup toasts and short messages.</summary>
 public sealed class Hud
 {
     sealed class Toast
@@ -100,6 +100,18 @@ public sealed class Hud
     static int ViewW => HighmeadowGame.ViewW;
     static int ViewH => HighmeadowGame.ViewH;
 
+    /// <summary>The hearts, under the gold.</summary>
+    static Rectangle HeartsBox => new(ViewW - 108, 65, 104, 14);
+
+    /// <summary>Where banners and the track's name go on the right: just under the hearts.</summary>
+    public const int StackTop = 82;
+
+    public bool Noticing => _noticeTime > 0;
+
+    int _healthSeen = -1;
+    float _lostT, _gainT;
+    (int From, int To) _changed;
+
     /// <summary>The hotbar, centred along the bottom of the screen.</summary>
     public static Rectangle Hotbar => new(ViewW / 2 - (Inventory.HotbarSize * 20 + 8) / 2, ViewH - 29, Inventory.HotbarSize * 20 + 8, 28);
     static PixelFont Font => Gfx.Font;
@@ -120,7 +132,7 @@ public sealed class Hud
         // Slides in from the right edge, rests, then slides back out.
         float slide = Math.Min(Ease(Math.Min(1, shown * 2.5f)), Ease(Math.Min(1, _songTime * 2.5f)));
         int x = ViewW - 4 - (int)MathF.Round(w * slide);
-        var r = new Rectangle(x, 66 + (int)MathF.Round(_songDrop * 34), w, 17);
+        var r = new Rectangle(x, StackTop + (int)MathF.Round(_songDrop * 34), w, 17);
         sb.Panel(r);
         Font.Draw(sb, "♪", new Vector2(r.X + 6, r.Y + 5), Hex(0xA8723F));
         Font.Draw(sb, _song, new Vector2(r.X + 6 + Font.Measure("♪ "), r.Y + 5), Gfx.TextDark);
@@ -196,6 +208,16 @@ public sealed class Hud
         }
         UpdateDock(dt, s);
         _goldShown = MathHelper.Lerp(_goldShown, s.Gold, Math.Min(1, dt * 8));
+        // Hearts that were just lost flash and shake; ones just mended hop.
+        _lostT = Math.Max(0, _lostT - dt);
+        _gainT = Math.Max(0, _gainT - dt);
+        if (_healthSeen >= 0 && s.Health != _healthSeen)
+        {
+            if (s.Health < _healthSeen) _lostT = 0.6f;
+            else _gainT = 0.6f;
+            _changed = (Math.Min(s.Health, _healthSeen), Math.Max(s.Health, _healthSeen));
+        }
+        _healthSeen = s.Health;
         if (Math.Abs(_goldShown - s.Gold) < 1) _goldShown = s.Gold;
     }
 
@@ -281,6 +303,7 @@ public sealed class Hud
     public void Draw(SpriteBatch sb, GameState s, float time)
     {
         DrawClock(sb, s);
+        DrawHearts(sb, s, time);
         DrawSong(sb);
         DrawEnergy(sb, s);
         DrawHotbar(sb, s);
@@ -352,6 +375,37 @@ public sealed class Hud
         sb.Draw(Sprites.Coin, new Vector2(g.X + 7, g.Y + 5), Color.White);
         string gold = $"{(int)MathF.Round(_goldShown):N0}g";
         Font.Draw(sb, gold, new Vector2(g.Right - 8 - Font.Measure(gold), g.Y + 5), Gfx.TextDark);
+    }
+
+    /// <summary>
+    /// A row of hearts under the gold: ten points of health each, so a heart can be half full. Hearts
+    /// just lost flash and shake, mended ones hop, and the last one beats when only two are left.
+    /// </summary>
+    void DrawHearts(SpriteBatch sb, GameState s, float time)
+    {
+        var r = HeartsBox;
+        sb.Panel(r);
+        int n = Math.Max(1, s.MaxHealth / GameState.HeartHp);
+        const int gap = 2;
+        int total = n * Sprites.HeartW + (n - 1) * gap;
+        int x0 = r.Center.X - total / 2, y0 = r.Y + 4;
+        bool low = s.Health > 0 && s.Health <= 2 * GameState.HeartHp;
+        int last = (s.Health - 1) / GameState.HeartHp;
+        for (int i = 0; i < n; i++)
+        {
+            int left = s.Health - i * GameState.HeartHp;
+            int frame = left >= GameState.HeartHp ? 0 : left >= GameState.HeartHp / 2 ? 1 : 2;
+            int lo = i * GameState.HeartHp, hi = lo + GameState.HeartHp;
+            bool changed = _changed.To > lo && _changed.From < hi;
+            var at = new Vector2(x0 + i * (Sprites.HeartW + gap), y0);
+            if (changed && _lostT > 0) at.X += MathF.Round(MathF.Sin(_lostT * 70 + i) * 1.2f * (_lostT / 0.6f));
+            if (changed && _gainT > 0) at.Y -= MathF.Round(MathF.Sin((1 - _gainT / 0.6f) * MathF.PI) * 2);
+            if (low && i == last && (time * 2.2f) % 1 < 0.18f) at.Y -= 1;
+            var src = new Rectangle(frame * Sprites.HeartW, 0, Sprites.HeartW, Sprites.HeartH);
+            sb.Draw(Sprites.Hearts, at, src, Color.White);
+            if (changed && _lostT > 0)
+                sb.Draw(Sprites.Hearts, at, new Rectangle(0, 0, Sprites.HeartW, Sprites.HeartH), new Color(255, 255, 255, 0) * (_lostT / 0.6f));
+        }
     }
 
     void DrawEnergy(SpriteBatch sb, GameState s)

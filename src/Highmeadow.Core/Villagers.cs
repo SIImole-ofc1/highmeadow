@@ -179,7 +179,7 @@ public static class VillagerDb
         else if (h >= 18) lines.Add("Evening already. I can smell everyone's suppers from here.");
         lines.Add($"How is everything at {farm}? I hear the soil there is good.");
         lines.Add("Some nights you can see a dragon gliding past the peaks. Don't worry, it never comes down.");
-        lines.Add("Slimes stay away from light, you know. A torch by the door is all it takes.");
+        lines.Add("Night monsters stay away from light, you know. A torch by the door is all it takes.");
         lines.Add($"Have you met everyone in {v.Village}? We're a small bunch, but a friendly one.");
         if (v.Hearts >= 3) lines.Add($"It's always nice when you stop by, {(string.IsNullOrEmpty(s.Name) ? "friend" : "neighbour")}.");
         if (v.Hearts >= 6) lines.Add("You've become one of us, you know. The whole village says so.");

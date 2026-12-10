@@ -24,6 +24,7 @@ public static class Achievements
     public const string Trees = "trees", Rocks = "rocks", Ore = "ore", Crafted = "crafted", Cooked = "cooked";
     public const string Built = "built", Snowmen = "snowmen", Shipped = "shipped", Talks = "talks", Sold = "sold";
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
+    public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
 
     /// <summary>The icon is an item id, or "wheel:N" for one of the action wheel's pictures.</summary>
     public static readonly IReadOnlyList<Achievement> All = new Achievement[]
@@ -69,6 +70,9 @@ public static class Achievements
         new("master_angler", "Master Angler", "Catch every kind of fish.", "moonfish",
             s => (FishDb.All.Count(f => s.Counter("fish:" + f.Id) > 0), FishDb.All.Count)),
         new("slime_slayer", "Slime Slayer", "Defeat 25 night slimes.", "copper_sword", s => (s.SlimesDefeated, 25)),
+        new("gnome_chaser", "Gnome Chaser", "Send 20 night gnomes packing.", "gold_ore", s => (s.Counter(Gnomes), 20)),
+        new("bone_collector", "Bone Collector", "Defeat 15 night skeletons.", "bone", s => (s.Counter(Skeletons), 15)),
+        new("night_watch", "Night Watch", "Defeat 100 night monsters.", "iron_sword", s => (s.Counter(Monsters), 100)),
         new("wanderer", "Wanderer", "Visit 5 places in the valley.", "pine_cone", s => (s.Visited.Count, 5)),
         new("explorer", "Explorer", "Visit every village and kind of land.", "crystal",
             s => (s.Visited.Count(PlaceKeys(s.Outdoors.Layout).Contains), PlaceKeys(s.Outdoors.Layout).Count)),

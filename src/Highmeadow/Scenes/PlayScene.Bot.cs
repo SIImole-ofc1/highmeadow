@@ -28,7 +28,7 @@ public sealed partial class PlayScene
             if (_g.Audio.TracksStarted > 0) Console.WriteLine($"bot: music played {_g.Audio.TracksStarted} track(s), now \"{_g.Audio.NowPlaying?.Name}\"");
             Console.WriteLine($"bot: done. {_s.Clock.Season} {_s.Clock.Day}, gold {_s.Gold}, radish {_s.Inventory.Count("radish")}, " +
                               $"wood {_s.Inventory.Count("wood")}, goat hearts {_s.GoatHearts}, fish {_s.FishCaught}, " +
-                              $"slimes {_s.SlimesDefeated}, problems {_botFailures}");
+                              $"monsters {_s.Counter(Achievements.Monsters)}, hearts {_s.Health / (float)GameState.HeartHp:0.#}, problems {_botFailures}");
             _g.Exit();
             return;
         }
@@ -396,27 +396,25 @@ public sealed partial class PlayScene
             }
 
             if (days == 1)
-            {
-                // A night out with a sword: a slime appears and is beaten.
-                _s.Clock.Minutes = 22 * 60;
-                BotSelect("wooden_sword");
-                _player.PlaceAt(60, 16, 3);
-                var sl = new Slime(_player.Pos + new Vector2(14, 0), 2, 9);
-                _slimes.Add(sl);
-                for (int i = 0; i < 6 && !sl.Dead; i++)
-                {
-                    sl.Pos = _player.Pos + new Vector2(14, 0);
-                    Slash(_s.SelectedItem!);
-                    yield return 0.35f;
-                }
-                BotCheck(sl.Dead && _s.SlimesDefeated == 1, "beat a night slime with the sword");
-            }
+                foreach (var x in BotNightFight()) yield return x;
 
             if (days == 2)
             {
                 // Stay out far too late.
                 _s.Clock.Minutes = GameClock.PassOutTime - 10;
                 Console.WriteLine("bot: staying up late");
+            }
+            else if (days == 3)
+            {
+                // Down to the last half heart, with a skeleton close by.
+                _s.Clock.Minutes = 23 * 60;
+                BotSelect("wooden_sword");
+                _player.PlaceAt(60, 16, 3);
+                _s.Health = 5;
+                _monsters.Add(MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(14, 0)));
+                Console.WriteLine("bot: letting a skeleton win");
+                foreach (var x in WaitForMode(Mode.FadeOut, 15)) yield return x;
+                BotCheck(_fainted && _s.Health == 0, "fainted when the last heart ran out");
             }
             else
             {
@@ -440,9 +438,75 @@ public sealed partial class PlayScene
             foreach (var x in WaitForMode(Mode.Summary)) yield return x;
             yield return 0.8f;
             BotCheck(_s.World.IsInterior, "woke up indoors");
+            if (days == 3) BotCheck(_s.Health == _s.MaxHealth / 2 && !_fainted, "woke from fainting with half the hearts");
+            else BotCheck(_s.Health == (days == 2 ? _s.MaxHealth / 2 : _s.MaxHealth), "a night's sleep mended the hearts");
             StartMorning();
             days++;
         }
+    }
+
+    /// <summary>
+    /// A night out with a sword: the farmer walks while slashing, beats one of each monster, gets
+    /// hurt by a gnome's dart (hearts, not energy), and eats to mend it.
+    /// </summary>
+    IEnumerable<float> BotNightFight()
+    {
+        _s.Clock.Minutes = 22 * 60;
+        BotSelect("wooden_sword");
+        _player.PlaceAt(60, 16, 3);
+        yield return 0.2f;
+
+        _botMove = new Vector2(-1, 0);
+        var from = _player.Pos;
+        Slash(_s.SelectedItem!);
+        yield return 0.15f;
+        BotCheck(_player.Slashing && Vector2.Distance(from, _player.Pos) > 3, "walks while slashing");
+        _botMove = null;
+        yield return 0.3f;
+        _player.PlaceAt(60, 16, 3);
+
+        foreach (var kind in new[] { MonsterKind.Slime, MonsterKind.Gnome, MonsterKind.Skeleton })
+        {
+            var m = MakeMonster(kind, _player.Pos + new Vector2(16, 0));
+            _monsters.Add(m);
+            yield return 0.6f;
+            int before = _s.Counter(Achievements.Monsters), swings = 0;
+            // Held down, the sword slashes again as soon as each swing ends.
+            for (float t = 0; t < 6 && !m.Dead; t += 0.05f)
+            {
+                m.Pos = _player.Pos + new Vector2(16, 0);
+                if (!_player.Busy && _slash < 0)
+                {
+                    Slash(_s.SelectedItem!);
+                    swings++;
+                }
+                yield return 0.05f;
+            }
+            BotCheck(m.Dead && _s.Counter(Achievements.Monsters) == before + 1, $"beat a {Monsters.Name(kind)} in {swings} swings");
+        }
+        BotCheck(_s.SlimesDefeated == 1 && _s.Counter(Achievements.Gnomes) == 1 && _s.Inventory.Count("bone") > 0,
+            "each monster left its loot");
+
+        // A gnome left alone darts in and takes half a heart, not energy.
+        _monsters.RemoveAll(m => m.Dead);
+        _s.Health = _s.MaxHealth;
+        float energy = _s.Energy;
+        var g = MakeMonster(MonsterKind.Gnome, _player.Pos + new Vector2(50, 0));
+        _monsters.Add(g);
+        for (float t = 0; t < 12 && _s.Health == _s.MaxHealth; t += 0.1f) yield return 0.1f;
+        BotCheck(_s.Health == _s.MaxHealth - Monsters.Damage(MonsterKind.Gnome) && _s.Energy == energy, "a gnome's dart took half a heart and no energy");
+        g.Leaving = true;
+
+        // Food mends hearts (eaten from the first hotbar slot, borrowed for a moment).
+        var kept = _s.Inventory.Slots[0];
+        _s.Inventory.Slots[0] = new ItemStack("trail_mix", 1);
+        _s.Inventory.Selected = 0;
+        int health = _s.Health;
+        _s.UseSelected(0, 0, _ev);
+        HandleEvents();
+        _s.Inventory.Slots[0] = kept;
+        BotCheck(_s.Health == Math.Min(_s.MaxHealth, health + 10), "trail mix mended a heart");
+        yield return 0.5f;
     }
 
     int DrySoil(TileRect r)

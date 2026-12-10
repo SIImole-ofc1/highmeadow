@@ -112,7 +112,7 @@ public sealed partial class PlayScene : IScene
             "Bruno sells seeds at his stall down the path to the east, from 9 am to 6 pm. Merchants with wagons pass along the road too.",
             "The road runs the whole length of the valley, past villages and lone cottages. Say hello to the folk there: they trade, and each village elder sells land if you need more room to farm.",
             "Press Tab for your backpack: craft torches, furniture and fences, plan new buildings, and change your clothes.",
-            "Fires burn on the mountains at night and the dark gets deep. Keep a torch close: night slimes stay away from the light.",
+            "Fires burn on the mountains at night and the dark gets deep. Lamps and fires keep the night monsters away.",
             "And say hello to Pebble the goat. She loves a scratch behind the ears. Enjoy the mountain air!");
         scene._mode = Mode.Dialogue;
         return scene;
@@ -211,7 +211,16 @@ public sealed partial class PlayScene : IScene
         if (d.Dragon) scene._view.Backdrop.SummonDragon(scene._cam.X, HighmeadowGame.ViewW, 0.45f);
         if (d.Slimes)
             for (int i = 0; i < 3; i++)
-                scene._slimes.Add(new Slime(scene._player.Pos + new Vector2(-50 + i * 45, 34 + (i % 2) * 14), 4, i));
+                scene._monsters.Add(new Slime(scene._player.Pos + new Vector2(-50 + i * 45, 34 + (i % 2) * 14), 4, i));
+        if (d.Monsters)
+        {
+            // One of each, around the farmer, for a look at them.
+            var kinds = new[] { MonsterKind.Slime, MonsterKind.Gnome, MonsterKind.Skeleton, MonsterKind.Gnome };
+            var spots = new[] { new Vector2(-52, -18), new Vector2(-24, -44), new Vector2(30, -30), new Vector2(58, -6) };
+            for (int i = 0; i < kinds.Length; i++)
+                scene._monsters.Add(scene.MakeMonster(kinds[i], scene._player.Pos + spots[i]));
+        }
+        if (d.Health is { } hp) s.Health = Math.Clamp(hp, 0, s.MaxHealth);
 
         if (d.Bot) scene._bot = scene.BotScript();
 
@@ -234,6 +243,18 @@ public sealed partial class PlayScene : IScene
                 s.Bump(Achievements.Built);
                 scene.OpenPause();
                 scene.OpenAchievements(achPage);
+                break;
+            case "fight":
+                // Mid-slash at a skeleton, already hurt: the trail, the flash, the bar and the number.
+                if (scene._s.Inventory.Slots.FirstOrDefault(st => st?.Def.Kind == ItemKind.Weapon) is { } sword)
+                {
+                    var sk = scene.MakeMonster(MonsterKind.Skeleton, scene._player.Pos + new Vector2(17, 0));
+                    sk.ShowNow();
+                    scene._monsters.Add(sk);
+                    scene._player.Dir = 3;
+                    scene._mouseAim = false;
+                    scene.Slash(sword.Def);
+                }
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
             case "waystones": scene.DevWaystones(); break;
@@ -336,6 +357,12 @@ public sealed partial class PlayScene : IScene
                 scene.StartBuilding(BlueprintDb.Get(BuildingKind.Coop));
                 break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
+            case "fainted":
+                s.Shipped.Add(new ItemStack("radish", 4));
+                scene._summary.Show(DayCycle.EndDay(s, passedOut: true, fainted: true), "Game saved.");
+                scene._mode = Mode.Summary;
+                scene._fade = 1;
+                break;
             case "summary":
                 s.Inventory.Add("radish", 10);
                 s.Shipped.Add(new ItemStack("radish", 12));
@@ -446,6 +473,12 @@ public sealed partial class PlayScene : IScene
         switch (_mode)
         {
             case Mode.Playing:
+                if (_hitStop > 0)
+                {
+                    // A blow just landed: everything holds still for a beat.
+                    _hitStop -= dt;
+                    break;
+                }
                 UpdatePlaying(dt);
                 Prof.Mark("playing");
                 break;
@@ -764,7 +797,9 @@ public sealed partial class PlayScene : IScene
 
     void EndDay()
     {
-        var report = DayCycle.EndDay(_s, _passedOut);
+        var report = DayCycle.EndDay(_s, _passedOut, _fainted);
+        _fainted = false;
+        _warnedHurt = false;
         WakeUp();
         string? note = null;
         if (CanSave) note = SaveNow() ?? "Game saved.";
@@ -778,7 +813,9 @@ public sealed partial class PlayScene : IScene
     /// </summary>
     void WakeUp()
     {
-        _slimes.Clear();
+        _monsters.Clear();
+        _popups.Clear();
+        _hitStop = 0;
         var home = !_passedOut && _s.Inside != null ? _s.Inside : _s.Outdoors.FindBuilding(BuildingKind.Cabin);
         if (home == null)
         {
@@ -947,6 +984,7 @@ public sealed partial class PlayScene : IScene
             _hud.Draw(sb, _s, t);
             _hud.ShowTips = tips;
         }
+        if (!_s.World.IsInterior && _mode is not (Mode.Summary or Mode.Backpack)) DrawPopups(sb);
         if (_fishing.State == FishingGame.Stage.Reeling)
             _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
         switch (_mode)
@@ -1023,5 +1061,6 @@ public sealed partial class PlayScene : IScene
         }
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
+        if (!_s.World.IsInterior) DrawMonsterBars(sb, cam);
     }
 }

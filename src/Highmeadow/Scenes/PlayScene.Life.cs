@@ -9,20 +9,18 @@ using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Scenes;
 
-/// <summary>Everything alive around the farmer: animals, slimes, the merchant, and the sounds and sparkles of the valley.</summary>
+/// <summary>Everything alive around the farmer: animals, the merchant, and the sounds and sparkles of the valley.</summary>
 public sealed partial class PlayScene
 {
     readonly List<FarmAnimal> _animals = new();
     readonly Dictionary<int, Building> _homes = new();
     bool _animalsOut;
-    readonly List<Slime> _slimes = new();
-    float _slimeTimer = 4;
     MerchantVisit? _merchantVisit;
     MerchantActor? _merchant;
     bool _merchantWasVisible;
     Vector2 _petPos;
 
-    // Light sources that keep slimes away, refreshed every half second.
+    // Light sources that keep night monsters away, refreshed every half second.
     readonly List<(Vector2 Pos, float Radius)> _safeLights = new();
     float _lightScan;
 
@@ -94,7 +92,7 @@ public sealed partial class PlayScene
         }
 
         UpdateVillagers(dt, minutes, inside);
-        UpdateSlimes(dt, minutes, inside);
+        UpdateMonsters(dt, minutes, inside);
     }
 
     float _wagonDust, _wagonSmoke;
@@ -127,81 +125,7 @@ public sealed partial class PlayScene
         }
     }
 
-    bool SlimeTime(int minutes) => _g.Settings.NightCreatures && (minutes >= 21 * 60 || minutes < 5 * 60);
-
-    void UpdateSlimes(float dt, int minutes, bool inside)
-    {
-        var w = _s.Outdoors;
-        _lightScan -= dt;
-        if (_lightScan <= 0)
-        {
-            _lightScan = 0.5f;
-            ScanLights();
-        }
-        bool avoid(Vector2 p) => _safeLights.Any(l => Vector2.DistanceSquared(p, l.Pos) < l.Radius * l.Radius);
-
-        if (!SlimeTime(minutes) || !_g.Settings.NightCreatures)
-            foreach (var sl in _slimes) sl.Leaving = true;
-        else if (!inside && _mode == Mode.Playing)
-        {
-            _slimeTimer -= dt;
-            int alive = _slimes.Count(sl => !sl.Dead && !sl.Leaving);
-            int most = Math.Min(7, 3 + _s.Clock.TotalDays / 10);
-            if (_slimeTimer <= 0 && alive < most)
-            {
-                _slimeTimer = 5 + (float)_rng.NextDouble() * 8;
-                TrySpawnSlime(w, avoid);
-            }
-        }
-
-        if (!inside)
-        {
-            var feet = _player.Pos;
-            foreach (var sl in _slimes)
-            {
-                sl.Update(dt, w, feet, avoid);
-                if (sl.Dead || sl.Leaving || _mode != Mode.Playing) continue;
-                // Jumping over a slime is a fine way to dodge it.
-                if (_player.HurtFlash <= 0 && _player.Z < 7 && Vector2.Distance(sl.Pos, feet) < 11) HurtBy(sl);
-            }
-        }
-        _slimes.RemoveAll(sl => sl.Gone);
-    }
-
-    void TrySpawnSlime(World w, Func<Vector2, bool> avoid)
-    {
-        for (int i = 0; i < 12; i++)
-        {
-            float side = _rng.Next(2) == 0 ? -1 : 1;
-            float x = _player.Pos.X + side * (HighmeadowGame.ViewW / 2f + 20 + _rng.Next(60));
-            int ty = w.Horizon + 1 + _rng.Next(w.Height - w.Horizon - 2);
-            int tx = (int)(x / 16);
-            var p = new Vector2(tx * 16 + 8, ty * 16 + 10);
-            if (!w.InBounds(tx, ty) || w.IsSolid(tx, ty) || w.GroundAt(tx, ty) is Ground.Water or Ground.Cliff || avoid(p)) continue;
-            int hp = 3 + (_s.Clock.Year - 1) * 2 + _rng.Next(2);
-            _slimes.Add(new Slime(p, hp, _rng.Next()));
-            return;
-        }
-    }
-
-    void HurtBy(Slime sl)
-    {
-        _s.Hurt(6);
-        _player.HurtFlash = 1.1f;
-        var away = _player.Pos - sl.Pos;
-        if (away.LengthSquared() < 0.01f) away = new Vector2(0, 1);
-        away.Normalize();
-        _knock = away * 150;
-        sl.Knock(_player.Pos, 60);
-        _shake = Math.Max(_shake, 0.15f);
-        Sfx("hurt", 0.7f, 0.08f);
-        Sfx("slime", 0.6f, 0.1f);
-        if (_s.SlimesDefeated == 0 && _s.Inventory.Count("wooden_sword") + _s.Inventory.Count("copper_sword") == 0)
-            _hud.Notice("Ouch! Slimes come out at night. Torches keep them away, and a sword sends them packing.", 4.5f);
-        if (_s.Energy <= 0) StartSleep(passedOut: true);
-    }
-
-    /// <summary>Finds the lights near the farmer: placed lamps and fires, lit windows, and a torch in hand.</summary>
+    /// <summary>Finds the lights near the farmer that keep night monsters off: placed lamps, torches and fires, and lit windows.</summary>
     void ScanLights()
     {
         _safeLights.Clear();
@@ -219,7 +143,6 @@ public sealed partial class PlayScene
         foreach (var b in w.Buildings)
             if (b.Kind is BuildingKind.Cabin or BuildingKind.House)
                 _safeLights.Add((new Vector2((b.X + b.W / 2f) * 16, (b.Y + b.H) * 16), 52));
-        if (!_s.World.IsInterior && (_player.TorchLit || _s.SelectedItem?.Id == "torch")) _safeLights.Add((_player.Pos, 56));
     }
 
     // ───────────────────────── Drawing helpers ─────────────────────────
@@ -231,7 +154,7 @@ public sealed partial class PlayScene
         if (_s.World.IsInterior) return;
         _actors.Add(_goat);
         if (_animalsOut) _actors.AddRange(_animals);
-        _actors.AddRange(_slimes);
+        _actors.AddRange(_monsters);
         if (_merchant is { Visible: true }) _actors.Add(_merchant);
         AddWildActors();
         AddVillagerActors();
@@ -241,6 +164,7 @@ public sealed partial class PlayScene
     void AddSceneLights(Lights lights, Vector2 cam, float dark, float t)
     {
         AddTeleportLight(lights, cam);
+        AddMonsterLights(lights, cam, dark);
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
         if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
         {
@@ -359,7 +283,22 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Eat:
                     Sfx("eat");
+                    if (e.Amount > 0) Sfx("heal", 0.5f);
                     if (e.Text != null) _hud.Notice(e.Text, 2.2f);
+                    break;
+                case Fx.Loot:
+                    // What a beaten monster leaves: coins from a gnome, or something that flies into the bag.
+                    if (e.ItemId == null)
+                    {
+                        Sfx("coin", 0.7f, 0.1f);
+                        Parts.Sparkle(at, Gfx.Gold, 5);
+                        if (e.Text != null) _hud.Info(e.Text);
+                    }
+                    else
+                    {
+                        Sfx("pickup", 0.6f, 0.1f);
+                        Pop(e, at);
+                    }
                     break;
                 case Fx.Buy:
                     Sfx("coin");

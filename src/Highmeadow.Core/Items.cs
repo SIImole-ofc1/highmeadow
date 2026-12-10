@@ -43,6 +43,11 @@ public sealed record ItemDef(
     public bool Sellable => SellPrice > 0 && !IsTool && Kind is not (ItemKind.Clothing or ItemKind.Animal);
     public bool Edible => Energy > 0;
 
+    /// <summary>Health a bite gives back, in whole hearts' worth: about one heart for every 20 energy.</summary>
+    public int Heal => Edible ? HeartsFor(Energy) * GameState.HeartHp : 0;
+
+    public static int HeartsFor(int energy) => Math.Max(1, (int)MathF.Round(energy / 20f, MidpointRounding.AwayFromZero));
+
     /// <summary>Tools you swing and hold down (hoe, axe...), as opposed to things used once per press.</summary>
     public bool Swings => Kind == ItemKind.Tool && Tool != ToolType.FishingRod || Kind == ItemKind.Weapon;
 }
@@ -99,6 +104,7 @@ public static class ItemDb
         Resource("iron_bar", "Iron Bar", 120, "For better tools and swords.");
         Resource("gold_bar", "Gold Bar", 250, "Gleams even at night.");
         Resource("shadow_essence", "Shadow Essence", 45, "Left behind by a night slime. Faintly cold.");
+        Resource("bone", "Bone", 15, "Dropped by a night skeleton. Rattles in the bag.");
 
         Forage("wild_leek", "Wild Leek", 60, 10, "Smells like spring. Edible.");
         Forage("morel", "Morel", 110, 15, "A wrinkly spring mushroom. Edible.");
@@ -126,7 +132,7 @@ public static class ItemDb
         foreach (var f in FishDb.All)
             Add(new ItemDef(f.Id, f.Name, ItemKind.Fish, f.Price, 0, ToolType.None, null, 0, f.Description));
 
-        Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Carried in your other hand from the torch slot: lit when it gets dark (T raises or lowers it). Night slimes keep away.");
+        Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Carried in your other hand from the torch slot: lit when it gets dark (T raises or lowers it). Night slimes keep away from it.");
         Placeable("campfire", "Campfire", 20, new PlaceInfo(true, 120, PlaceWhere.Outdoors), "Cook on it. Warm and bright: crops within 3 tiles grow even in winter.");
         Placeable("chest", "Chest", 30, new PlaceInfo(true) { Low = true }, "Holds 24 stacks of things.");
         Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");
@@ -174,7 +180,8 @@ public static class ItemDb
         Add(new ItemDef(id, name, ItemKind.Forage, sell, 0, ToolType.None, null, energy, desc));
 
     static void Food(string id, string name, int sell, int buy, int energy, string desc) =>
-        Add(new ItemDef(id, name, ItemKind.Food, sell, buy, ToolType.None, null, energy, $"{desc} Restores {energy} energy."));
+        Add(new ItemDef(id, name, ItemKind.Food, sell, buy, ToolType.None, null, energy,
+            $"{desc} Restores {energy} energy and {ItemDef.HeartsFor(energy)} heart{(ItemDef.HeartsFor(energy) == 1 ? "" : "s")}."));
 
     static void Placeable(string id, string name, int sell, PlaceInfo place, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Placeable, sell, 0, ToolType.None, null, 0, desc) { Place = place });

@@ -232,7 +232,7 @@ public sealed class AchievementToast
         var f = Gfx.Font;
         int w = Math.Max(118, Math.Max(f.Measure(n.Name), f.Measure(n.Title)) + 40), h = 30;
         float slide = _t < In ? 1 - EaseOut(_t / In) : _t > Show - Out ? EaseIn((_t - (Show - Out)) / Out) : 0;
-        int x = HighmeadowGame.ViewW - 4 - w + (int)MathF.Round(slide * (w + 8)), y = 68; // under the clock and the gold
+        int x = HighmeadowGame.ViewW - 4 - w + (int)MathF.Round(slide * (w + 8)), y = Hud.StackTop; // under the clock, the gold and the hearts
         var r = new Rectangle(x, y, w, h);
 
         sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Ink);

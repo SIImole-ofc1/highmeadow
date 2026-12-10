@@ -422,7 +422,7 @@ public static class ControlsPanel
     static readonly (string Keys, string What)[] Rows =
     {
         ("WASD / Arrows", "Walk (hold Shift to run)"),
-        ("Space", "Jump (slimes can't reach you)"),
+        ("Space", "Jump (dodges a monster's blow)"),
         ("Mouse", "Aim at a tile up to 4 away"),
         ("C / Left click", "Use tool or item"),
         ("E / Right click", "Talk, harvest, open, ship"),
@@ -484,7 +484,9 @@ public sealed class SummaryPanel
         var f = Ui.Font;
         var r = _r;
         const int width = 240;
-        string passedText = $"You fell asleep outside. A kind neighbour carried you home and took {r.GoldLost}g for the trouble.";
+        string passedText = r.Fainted
+            ? $"The night monsters wore you out and you fainted. A kind neighbour carried you home and took {r.GoldLost}g for the trouble."
+            : $"You fell asleep outside. A kind neighbour carried you home and took {r.GoldLost}g for the trouble.";
         var passedLines = r.PassedOut ? f.Wrap(passedText, width - 28) : new List<string>();
         int salesH = r.Sales.Count == 0 ? 14 : Math.Min(r.Sales.Count, 7) * 16 + (r.Sales.Count > 7 ? 14 : 0);
         int height = 40 + salesH + 6 + 16 + (r.PassedOut ? passedLines.Count * 10 + 4 : 0) + (r.NewSeason ? 20 : 0) + 12 + 12 + 22;

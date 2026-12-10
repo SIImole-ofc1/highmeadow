@@ -22,7 +22,7 @@ public sealed class Settings
     /// <summary>How big each game pixel is on screen. 0 picks a size to suit the screen.</summary>
     public int Zoom { get; set; }
 
-    /// <summary>Whether night slimes come out after dark.</summary>
+    /// <summary>Whether night monsters (slimes, gnomes and skeletons) come out after dark.</summary>
     public bool NightCreatures { get; set; } = true;
 
     /// <summary>Whether the world is lit and coloured with shaders (glow, colour grading).</summary>

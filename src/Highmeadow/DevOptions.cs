@@ -27,7 +27,9 @@ public sealed class DevOptions
     public string? HoldItem;
     public bool Bot;
     public string? IconPath;
-    public bool Farm, Merchant, Inside, Dragon, Slimes, Flat;
+    public bool Farm, Merchant, Inside, Dragon, Slimes, Monsters, Flat;
+    /// <summary>Health to start with, for a look at the hearts.</summary>
+    public int? Health;
     public string? Zoom;
     public int Perf;
     public string? MapPath;
@@ -74,6 +76,8 @@ public sealed class DevOptions
                 case "--flat": o.Flat = true; break;
                 case "--dragon": o.Dragon = true; break;
                 case "--slimes": o.Slimes = true; break;
+                case "--monsters": o.Monsters = true; break;
+                case "--health": o.Health = int.Parse(Next()); break;
                 case "--view": o.Zoom = Next(); break;
                 case "--map": o.MapPath = Next(); o.Silent = true; break;
                 case "--seed": o.MapSeed = int.Parse(Next()); break;

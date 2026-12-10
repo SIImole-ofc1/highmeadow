@@ -18,6 +18,9 @@ public sealed record DayReport(
 
     /// <summary>Name of the merchant coming down the road today, if any.</summary>
     public string? Merchant { get; init; }
+
+    /// <summary>The farmer passed out because the night monsters wore their hearts down, not from staying up.</summary>
+    public bool Fainted { get; init; }
 }
 
 /// <summary>What happens overnight: sales, crop growth, weather, animals, and the valley slowly growing back.</summary>
@@ -26,8 +29,10 @@ public static class DayCycle
     const int MaxForage = 14;
     const int MaxWildWeeds = 90;
 
-    public static DayReport EndDay(GameState s, bool passedOut)
+    /// <param name="fainted">Passed out because their hearts ran out (so <paramref name="passedOut"/> too).</param>
+    public static DayReport EndDay(GameState s, bool passedOut, bool fainted = false)
     {
+        passedOut |= fainted;
         var w = s.Outdoors;
         int day = s.Clock.Day, year = s.Clock.Year;
         var season = s.Clock.Season;
@@ -81,6 +86,7 @@ public static class DayCycle
         if (s.Merchant != null) s.DaysSinceMerchant = 0;
 
         s.Energy = passedOut ? s.MaxEnergy / 2f : s.MaxEnergy;
+        s.Health = passedOut ? s.MaxHealth / 2 : s.MaxHealth;
         s.GoatPettedToday = false;
         foreach (var v in s.Villagers)
         {
@@ -93,6 +99,7 @@ public static class DayCycle
         {
             Produce = produce,
             Merchant = s.Merchant?.Name,
+            Fainted = fainted,
         };
     }
 

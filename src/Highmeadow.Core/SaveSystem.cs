@@ -34,6 +34,9 @@ public sealed class SaveData
     public int Gold { get; set; }
     public float Energy { get; set; }
     public int MaxEnergy { get; set; }
+    /// <summary>-1 in worlds saved before hearts, which start with full health.</summary>
+    public int Health { get; set; } = -1;
+    public int MaxHealth { get; set; }
     public int Water { get; set; }
     public int CanCapacity { get; set; }
     public Weather Weather { get; set; }
@@ -137,6 +140,8 @@ public static class SaveSystem
             Gold = s.Gold,
             Energy = s.Energy,
             MaxEnergy = s.MaxEnergy,
+            Health = s.Health,
+            MaxHealth = s.MaxHealth,
             Water = s.Water,
             CanCapacity = s.CanCapacity,
             Weather = s.Weather,
@@ -259,6 +264,7 @@ public static class SaveSystem
             Gold = d.Gold,
             Energy = d.Energy,
             MaxEnergy = d.MaxEnergy,
+            MaxHealth = d.MaxHealth > 0 ? d.MaxHealth : 100,
             Water = d.Water,
             CanCapacity = d.CanCapacity,
             Weather = d.Weather,
@@ -275,6 +281,7 @@ public static class SaveSystem
             PresentYear = d.PresentYear,
         };
         foreach (var m in d.Interiors) s.Interiors[m.BuildingId] = FromMap(m);
+        s.Health = d.Health < 0 ? s.MaxHealth : Math.Min(d.Health, s.MaxHealth);
         s.Clock.Year = d.Year;
         s.Clock.Season = d.Season;
         s.Clock.Day = d.Day;

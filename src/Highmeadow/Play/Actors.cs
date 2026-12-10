@@ -49,6 +49,11 @@ public sealed class Player : IActor
     public Vector2 StandPos => Posing == Pose.Sit ? _sitFrom : Pos;
 
     public bool Busy => SwingTimer > 0;
+
+    /// <summary>Swinging the sword: unlike a tool, the farmer can keep walking (slower) and even jump.</summary>
+    public bool Slashing => SwingTimer > 0 && _swingTool == ToolType.Sword;
+    public const float SlashDuration = 0.24f;
+    bool _slashFlip; // each slash comes back the other way
     public bool InAir => Z > 0 || _vz > 0 || _hopping;
 
     // A hop: once a jump meets something it can clear (a bush, a rock, a fence, a stream, a ledge),
@@ -111,6 +116,22 @@ public sealed class Player : IActor
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
     }
 
+    /// <summary>Turns to the way the keys point.</summary>
+    public void FaceMove(Vector2 move)
+    {
+        if (Math.Abs(move.X) > Math.Abs(move.Y) + 0.01f) Dir = move.X < 0 ? 2 : 3;
+        else if (Math.Abs(move.Y) > 0.01f) Dir = move.Y < 0 ? 1 : 0;
+    }
+
+    /// <summary>Turns toward a spot in the world.</summary>
+    public void FaceToward(Vector2 p)
+    {
+        var d = p - (Pos - new Vector2(0, 4));
+        if (d.LengthSquared() < 1) return;
+        if (Math.Abs(d.X) >= Math.Abs(d.Y)) Dir = d.X < 0 ? 2 : 3;
+        else Dir = d.Y < 0 ? 1 : 0;
+    }
+
     public void FaceTile(Point t)
     {
         var d = t - Tile;
@@ -168,7 +189,7 @@ public sealed class Player : IActor
     public bool Jump()
     {
         if (Sitting) StandUp();
-        if (InAir || Busy) return false;
+        if (InAir || (Busy && !Slashing)) return false;
         _vz = JumpSpeed;
         return true;
     }
@@ -237,11 +258,16 @@ public sealed class Player : IActor
             }
         }
 
+        bool slashing = false;
         if (SwingTimer > 0)
         {
             SwingTimer = Math.Max(0, SwingTimer - dt);
-            Moving = false;
-            return;
+            if (_swingTool != ToolType.Sword)
+            {
+                Moving = false;
+                return;
+            }
+            slashing = true;
         }
         if (move.LengthSquared() < 0.01f)
         {
@@ -250,10 +276,10 @@ public sealed class Player : IActor
             _stepTimer = 0.1f;
             return;
         }
-        if (Math.Abs(move.X) > Math.Abs(move.Y) + 0.01f) Dir = move.X < 0 ? 2 : 3;
-        else if (Math.Abs(move.Y) > 0.01f) Dir = move.Y < 0 ? 1 : 0;
+        // Mid-slash the farmer keeps facing the blow while their feet carry on.
+        if (!slashing) FaceMove(move);
 
-        float speed = run ? RunSpeed : Speed;
+        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1);
         var d = move * speed * dt;
         var was = Pos;
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
@@ -298,12 +324,14 @@ public sealed class Player : IActor
         SwingTimer = SwingDuration;
     }
 
-    /// <summary>Starts a sword swing: the same arc as a tool, a little quicker.</summary>
+    /// <summary>Starts a sword swing: the same arc as a tool, quicker, and back the other way each time.</summary>
     public void StartSlash(string itemId)
     {
+        if (Sitting) StandUp();
         _swingItem = itemId;
         _swingTool = ToolType.Sword;
-        SwingTimer = SwingDuration * 0.8f;
+        _slashFlip = !_slashFlip;
+        SwingTimer = SlashDuration;
     }
 
     int Frame
@@ -441,14 +469,14 @@ public sealed class Player : IActor
         sb.Draw(tex, new Vector2(MathF.Round(grip.X - 4), MathF.Round(grip.Y - 12)), Color.White);
     }
 
-    /// <summary>Time left of the red flash after being bumped by a slime.</summary>
+    /// <summary>Time left of the red flash after a night monster's blow: no more harm comes until it's over.</summary>
     public float HurtFlash;
 
     float SwingProgress
     {
         get
         {
-            float total = _swingTool == ToolType.Sword ? SwingDuration * 0.8f : SwingDuration;
+            float total = _swingTool == ToolType.Sword ? SlashDuration : SwingDuration;
             float p = 1 - SwingTimer / total;
             return 1 - (1 - p) * (1 - p); // ease out
         }
@@ -486,6 +514,9 @@ public sealed class Player : IActor
         return (hand, deg, fx);
     }
 
+    /// <summary>The sword's arc, which runs the other way on every other slash.</summary>
+    (Vector2 Hand, float Deg, SpriteEffects Fx) SwordPose(float e) => ToolPose(ToolType.Sword, _slashFlip ? e : 1 - e);
+
     /// <summary>The tip of the fishing rod held out, in world pixels: where the line starts.</summary>
     public Vector2 RodTip
     {
@@ -501,10 +532,25 @@ public sealed class Player : IActor
 
     void DrawTool(SpriteBatch sb, Vector2 cam, string item, ToolType tool, float e)
     {
-        var (hand, deg, fx) = ToolPose(tool, e);
+        bool sword = tool == ToolType.Sword && SwingTimer > 0;
+        var icon = Sprites.Icon(item);
+        if (sword && e > 0.05f && e < 0.95f)
+        {
+            // A pale streak trailing the blade through its arc.
+            for (int i = 3; i >= 1; i--)
+            {
+                float back = Math.Max(0, e - i * 0.09f);
+                var (gh, gd, gfx) = SwordPose(back);
+                var go = gfx == SpriteEffects.None ? new Vector2(3, 13) : new Vector2(12, 13);
+                var gp = Pos - cam + gh - new Vector2(0, Z);
+                sb.Draw(icon, new Vector2(MathF.Round(gp.X), MathF.Round(gp.Y)), null, new Color(210, 235, 255, 0) * (0.28f / i),
+                    MathHelper.ToRadians(gd), go, 1, gfx, 0);
+            }
+        }
+        var (hand, deg, fx) = sword ? SwordPose(e) : ToolPose(tool, e);
         var origin = fx == SpriteEffects.None ? new Vector2(3, 13) : new Vector2(12, 13);
         var pos = Pos - cam + hand - new Vector2(0, Z) + new Vector2(0, Posing == Pose.Crouch ? 3 : 0);
-        sb.Draw(Sprites.Icon(item), new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y)), null, Color.White,
+        sb.Draw(icon, new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y)), null, Color.White,
             MathHelper.ToRadians(deg), origin, 1, fx, 0);
     }
 }

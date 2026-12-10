@@ -222,6 +222,63 @@ public static class SoundBank
             Noise(b, 0.05f, 0.4f, 0.35f, 1400, 200, decay: 8, seed: 62);
             Tone(b, 0.25f, 0.3f, 1200, 1500, 0.08f, Wave.Triangle, decay: 10);
         });
+        // Night gnomes: a cheeky three-note giggle before they dart in, a squeak when hit, a poof when beaten.
+        d["gnome"] = make(0.4f, b =>
+        {
+            float[] notes = { 900, 1150, 1000 };
+            for (int i = 0; i < 3; i++) Tone(b, i * 0.09f, 0.08f, notes[i], notes[i] * 1.15f, 0.16f, Wave.Triangle, decay: 22, vibratoHz: 30, vibratoDepth: 40);
+        });
+        d["gnomehurt"] = make(0.22f, b =>
+        {
+            Tone(b, 0, 0.18f, 1300, 700, 0.2f, Wave.Triangle, decay: 14, vibratoHz: 24, vibratoDepth: 50);
+            Noise(b, 0, 0.06f, 0.25f, 2500, 1200, decay: 40, seed: 70);
+        });
+        d["gnomedie"] = make(0.6f, b =>
+        {
+            Noise(b, 0, 0.45f, 0.5f, 1800, 300, attack: 0.01f, decay: 7, seed: 71);
+            Tone(b, 0, 0.35f, 1400, 300, 0.16f, Wave.Triangle, decay: 8);
+            Tone(b, 0.2f, 0.25f, 2000, 2600, 0.06f, Wave.Sine, decay: 10);
+        });
+        // Night skeletons: a dry rattle of bones, the whoosh of a club, a hollow knock when hit, and a clatter when they fall apart.
+        d["rattle"] = make(0.45f, b =>
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                float t = i * 0.055f + (i % 2) * 0.012f;
+                Noise(b, t, 0.03f, 0.3f, 4200, 2600, decay: 140, seed: 72 + i);
+                Tone(b, t, 0.03f, 900 + i % 3 * 180, 820, 0.1f, Wave.Triangle, decay: 120);
+            }
+        });
+        d["club"] = make(0.3f, b =>
+        {
+            Noise(b, 0, 0.26f, 0.45f, 300, 1400, attack: 0.08f, decay: 10, seed: 80);
+            Tone(b, 0.05f, 0.2f, 120, 80, 0.12f, decay: 12);
+        });
+        d["bonk"] = make(0.25f, b =>
+        {
+            Tone(b, 0, 0.18f, 520, 380, 0.3f, Wave.Triangle, decay: 22);
+            Tone(b, 0, 0.12f, 1250, 1100, 0.1f, Wave.Sine, decay: 30);
+            Noise(b, 0, 0.04f, 0.4f, 3000, 1500, decay: 80, seed: 81);
+        });
+        d["bones"] = make(0.8f, b =>
+        {
+            var rng = new Random(82);
+            for (int i = 0; i < 12; i++)
+            {
+                float t = i * 0.045f + (float)rng.NextDouble() * 0.04f;
+                float f = 700 + (float)rng.NextDouble() * 900;
+                Tone(b, t, 0.05f, f, f * 0.85f, 0.14f * (1 - i / 14f), Wave.Triangle, decay: 70);
+                Noise(b, t, 0.03f, 0.22f * (1 - i / 14f), 3800, 2200, decay: 120, seed: 83 + i);
+            }
+            Noise(b, 0.3f, 0.35f, 0.15f, 600, 200, decay: 9, seed: 99);
+        });
+        // A soft rising chime when food mends a heart.
+        d["heal"] = make(0.7f, b =>
+        {
+            Tone(b, 0, 0.3f, 784, 784, 0.12f, Wave.Sine, decay: 7);
+            Tone(b, 0.09f, 0.4f, 1175, 1175, 0.1f, Wave.Sine, decay: 6);
+            Reverb(b, 0.25f);
+        });
         d["dragon"] = make(3.2f, b =>
         {
             // A far-off roar rolling down from the peaks.

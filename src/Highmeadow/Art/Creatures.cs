@@ -95,6 +95,7 @@ public static partial class Sprites
         lantern.Outline(Outline);
         WagonLantern = Bake(lantern, "wagon_lantern");
         BuildWildlife();
+        BuildMonsters();
     }
 
     static void Legs(Canvas c, int y0, int y1, int[] xs, int frame, Color col)

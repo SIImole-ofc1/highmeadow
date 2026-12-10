@@ -885,11 +885,11 @@ public sealed class Backpack
         (string Label, string Value)[] rows =
         {
             ("Energy", $"{(int)s.Energy}/{s.MaxEnergy}"),
+            ("Hearts", $"{(s.Health / (float)GameState.HeartHp).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}/{s.MaxHealth / GameState.HeartHp}"),
             ("Water", $"{s.Water}/{s.CanCapacity}"),
+            ("Monsters", s.Counter(Achievements.Monsters).ToString()),
             ("Fish caught", s.FishCaught.ToString()),
-            ("Slimes beaten", s.SlimesDefeated.ToString()),
             ("Animals", s.Animals.Count.ToString()),
-            ("Clothes", s.OwnedClothes.Count.ToString()),
         };
         for (int i = 0; i < rows.Length; i++)
         {

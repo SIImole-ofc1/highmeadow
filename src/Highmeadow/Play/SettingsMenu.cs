@@ -242,7 +242,7 @@ public sealed class SettingsMenu
                         WorldShader.Available ? text : Ui.Muted);
                     break;
                 case Row.Creatures:
-                    f.Draw(sb, "Night slimes", label, text);
+                    f.Draw(sb, "Night monsters", label, text);
                     f.Draw(sb, _g.Settings.NightCreatures ? "On" : "Off", value, text);
                     break;
                 case Row.Update:

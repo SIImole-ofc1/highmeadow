@@ -22,7 +22,7 @@ public sealed partial class PlayScene
     bool _interactUsed;   // E went to opening or talking to something, so holding it doesn't water too
     float _slash = -1;    // time until a sword swing lands
     int _slashDamage;
-    Vector2 _knock;       // a slime's push on the farmer, fading out
+    Vector2 _knock;       // a monster's push on the farmer, fading out
     float _rightHold = -1; // how long the right button has been held, or -1
     const float WheelDelay = 0.22f;
 
@@ -153,7 +153,7 @@ public sealed partial class PlayScene
         if (_slash >= 0)
         {
             _slash -= dt;
-            if (_slash < 0) HitSlimes(_slashDamage);
+            if (_slash < 0) SlashLands();
         }
     }
 
@@ -252,7 +252,7 @@ public sealed partial class PlayScene
         var item = _s.SelectedItem;
         _eventOrigin = TileCenter(_impactTile);
         _s.UseSelected(_impactTile.X, _impactTile.Y, _ev);
-        if (item?.Tool == ToolType.Scythe) HitSlimes(1, TileCenter(_impactTile));
+        if (item?.Tool == ToolType.Scythe) ScytheMonsters(_impactTile);
     }
 
     /// <summary>
@@ -374,37 +374,42 @@ public sealed partial class PlayScene
 
     // ───────────────────────── The sword ─────────────────────────
 
+    /// <summary>
+    /// Swings the sword. Held down, it slashes again as soon as each swing ends, back and forth, and
+    /// the farmer can walk while doing it. It turns to face the mouse, else the way the keys point,
+    /// else a monster close by.
+    /// </summary>
     void Slash(ItemDef sword)
     {
+        var move = _botMove ?? In.Move;
         if (_mouseAim) _player.FaceTile(_target);
+        else if (move.LengthSquared() > 0.1f) _player.FaceMove(move);
+        else if (NearestMonster(_player.Pos, 36) is { } m) _player.FaceToward(m.Center);
         _player.StartSlash(sword.Id);
-        _slash = 0.09f;
+        _slash = 0.08f;
         _slashDamage = Math.Max(1, sword.Damage);
-        _useCooldown = 0.08f;
         Sfx("swing", 0.5f, 0.15f);
     }
 
-    /// <summary>Hits the slimes in front of the farmer (or around a tile, for the scythe).</summary>
-    void HitSlimes(int damage, Vector2? at = null)
+    /// <summary>The blade comes round: everything in front of the farmer gets hit.</summary>
+    void SlashLands()
     {
         var d = Player.DirOffset(_player.Dir);
-        var center = at ?? _player.Pos + new Vector2(d.X * 13, d.Y * 13 - 6);
-        foreach (var sl in _slimes)
+        var center = _player.Pos + new Vector2(d.X * 13, d.Y * 13 - 6);
+        HitMonsters(_slashDamage, center, 13, 130);
+    }
+
+    Monster? NearestMonster(Vector2 from, float within)
+    {
+        Monster? best = null;
+        float bestD = within;
+        foreach (var m in _monsters)
         {
-            if (sl.Dead || sl.Leaving || Vector2.Distance(sl.Pos - new Vector2(0, 5), center) > 19) continue;
-            sl.Hp -= damage;
-            sl.Knock(_player.Pos, 120);
-            Parts.Burst(sl.Pos - new Vector2(0, 6), Hex(0x7FD36A), 6, 45, 40, 2);
-            if (sl.Dead)
-            {
-                Sfx("slimedie", 0.8f, 0.1f);
-                Parts.Burst(sl.Pos - new Vector2(0, 6), Hex(0x3E2A5A), 10, 55, 50, 2);
-                _eventOrigin = sl.Pos;
-                _s.SlimeDefeated(_ev);
-                _shake = Math.Max(_shake, 0.12f);
-            }
-            else Sfx("hit", 0.8f, 0.1f);
+            if (!m.Active) continue;
+            float dd = Vector2.Distance(m.Center, from - new Vector2(0, 6));
+            if (dd < bestD) (best, bestD) = (m, dd);
         }
+        return best;
     }
 
     // ───────────────────────── Interacting ─────────────────────────
