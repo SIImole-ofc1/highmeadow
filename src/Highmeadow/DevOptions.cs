@@ -11,6 +11,7 @@ public sealed class DevOptions
     public string? ShotPath;
     public string? SheetPath;
     public int Frames = 120;
+    public string? SheetOnly;
     public string Scene = "title";
     public float? Hour;
     public Season? Season;
@@ -35,6 +36,7 @@ public sealed class DevOptions
     public static DevOptions Parse(string[] args)
     {
         var o = new DevOptions();
+        bool sound = false;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : "";
@@ -42,6 +44,7 @@ public sealed class DevOptions
             {
                 case "--shot": o.ShotPath = Next(); o.Silent = true; break;
                 case "--sheet": o.SheetPath = Next(); o.Silent = true; break;
+                case "--only": o.SheetOnly = Next(); break;
                 case "--frames": o.Frames = int.Parse(Next()); break;
                 case "--scene": o.Scene = Next(); break;
                 case "--hour": o.Hour = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
@@ -68,8 +71,10 @@ public sealed class DevOptions
                 case "--map": o.MapPath = Next(); o.Silent = true; break;
                 case "--seed": o.MapSeed = int.Parse(Next()); break;
                 case "--perf": o.Perf = int.Parse(Next()); o.Silent = true; break;
+                case "--sound": sound = true; break;
             }
         }
+        if (sound) o.Silent = false; // hear (and time) the sound in a perf or bot run
         return o;
     }
 }

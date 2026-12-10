@@ -26,6 +26,7 @@ public sealed class FarmAnimal : IActor
     }
 
     public float SortY => Pos.Y;
+    public bool Moving => _moving && _wait <= 0;
     Point Size => Sprites.AnimalSize[(int)Data.Kind][Data.Grown ? 0 : 1];
 
     public bool Near(Vector2 p, float reach) => Vector2.Distance(Pos - new Vector2(0, Size.Y / 3f), p) < reach;

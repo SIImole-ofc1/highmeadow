@@ -18,6 +18,7 @@ public sealed class AudioManager
     readonly Dictionary<string, SoundEffectInstance> _loops = new();
     readonly Dictionary<string, float> _loopVolume = new();
     readonly Dictionary<string, float> _loopTarget = new();
+    readonly Dictionary<string, float> _asked = new();
     readonly Random _rng = new();
     bool _ok;
 
@@ -40,16 +41,64 @@ public sealed class AudioManager
     /// <summary>Why sound is off, if it is: shown in the settings.</summary>
     public string? Problem { get; private set; }
 
+    // The sounds are worked out on another thread while the game loads, then handed to the
+    // sound device on the main thread by Pump.
+    Task<(Dictionary<string, float[]> Effects, (string Name, float[] Data, float Gain)[] Loops)>? _prep;
+
     public void Init(bool silent)
     {
         if (silent) return;
+        _prep = Task.Run(() =>
+        {
+            var effects = SoundBank.Effects();
+            var loops = new (string, float[], float)[]
+            {
+                ("rain", NatureSounds.RainLoop(), 0.8f),
+                ("roofrain", NatureSounds.RoofRainLoop(), 0.8f),
+                ("water", NatureSounds.WaterLoop(), 0.8f),
+                ("leaves", NatureSounds.LeavesLoop(), 0.8f),
+                ("wind", SoundBank.WindLoop(), 1f),
+                ("crickets", SoundBank.CricketLoop(), 1f),
+            };
+            return (effects, loops);
+        });
+    }
+
+    Queue<(string Name, float[] Data, float Gain, bool Loop)>? _todo;
+
+    /// <summary>
+    /// Call every frame: once the sounds are made, hands them to the sound device a few at a time,
+    /// so the loading screen keeps moving.
+    /// </summary>
+    public void Pump()
+    {
+        if (_prep is { IsCompleted: true } prep)
+        {
+            _prep = null;
+            if (!prep.IsCompletedSuccessfully)
+            {
+                Problem = "The sounds couldn't be made.";
+                Log("Couldn't make the sounds: " + prep.Exception?.GetBaseException());
+                return;
+            }
+            var (effects, loops) = prep.Result;
+            _todo = new();
+            foreach (var (name, data) in effects) _todo.Enqueue((name, data, 1, false));
+            foreach (var (name, data, gain) in loops) _todo.Enqueue((name, data, gain, true));
+        }
+        if (_todo == null) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            foreach (var (name, data) in SoundBank.Effects()) _sfx[name] = Synth.ToEffect(data);
-            AddLoop("rain", SoundBank.RainLoop(), 0.9f);
-            AddLoop("wind", SoundBank.WindLoop(), 1f);
-            AddLoop("crickets", SoundBank.CricketLoop(), 1f);
-            SoundEffect.MasterVolume = 1f;
+            while (_todo.Count > 0 && clock.Elapsed.TotalMilliseconds < 6)
+            {
+                var (name, data, gain, loop) = _todo.Dequeue();
+                if (loop) AddLoop(name, data, gain);
+                else _sfx[name] = Synth.ToEffect(data);
+            }
+            if (_todo.Count > 0) return;
+            _todo = null;
+            SoundEffect.MasterVolume = Muted ? 0 : 1;
             _ok = true;
         }
         catch (Exception e) when (e is NoAudioHardwareException or InvalidOperationException or DllNotFoundException
@@ -57,6 +106,7 @@ public sealed class AudioManager
         {
             Problem = "No sound device was found.";
             Log("Audio unavailable: " + e);
+            _todo = null;
             _ok = false;
         }
     }
@@ -119,15 +169,30 @@ public sealed class AudioManager
         if (_ok) SoundEffect.MasterVolume = Muted ? 0 : 1;
     }
 
+    /// <summary>
+    /// Asks for an ambient loop at a volume for this frame. Loops nobody asks for fade away,
+    /// so call this every frame before <see cref="Update"/> for each loop that should be heard.
+    /// </summary>
+    public void Loop(string name, float volume)
+    {
+        if (volume > 0) _asked[name] = Math.Max(volume, _asked.GetValueOrDefault(name));
+    }
+
     /// <summary>Call every frame with what should be heard right now.</summary>
     public void Update(float dt, MusicMood mood, bool rain, bool wind, bool crickets, float musicDuck = 1f)
     {
-        if (!_ok) return;
+        if (!_ok)
+        {
+            _asked.Clear();
+            return;
+        }
         UpdateMusic(dt, mood, musicDuck);
 
-        SetTarget("rain", rain ? 0.35f : 0);
-        SetTarget("wind", wind ? 0.3f : 0);
-        SetTarget("crickets", crickets ? 0.18f : 0);
+        if (rain) Loop("rain", 0.35f);
+        if (wind) Loop("wind", 0.3f);
+        if (crickets) Loop("crickets", 0.18f);
+        foreach (var name in _loops.Keys) _loopTarget[name] = _asked.GetValueOrDefault(name);
+        _asked.Clear();
 
         foreach (var (name, inst) in _loops)
         {
@@ -196,10 +261,5 @@ public sealed class AudioManager
             _silence = GapSeconds;
         }
         _ready = null;
-    }
-
-    void SetTarget(string name, float v)
-    {
-        if (_loopTarget.ContainsKey(name)) _loopTarget[name] = v;
     }
 }

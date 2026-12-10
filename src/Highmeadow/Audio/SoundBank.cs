@@ -112,7 +112,6 @@ public static class SoundBank
             Tone(b, 0, 0.07f, 660, 660, 0.2f, Wave.Triangle, decay: 25);
             Tone(b, 0.06f, 0.12f, 990, 990, 0.2f, Wave.Triangle, decay: 18);
         });
-        d["step"] = Make(0.05f, b => Noise(b, 0, 0.04f, 0.25f, 1200, 500, decay: 70, seed: 25));
         d["bleat"] = Make(0.6f, b =>
         {
             Tone(b, 0, 0.18f, 360, 400, 0.22f, Wave.Saw, attack: 0.02f, decay: 4, vibratoHz: 22, vibratoDepth: 25);
@@ -150,6 +149,7 @@ public static class SoundBank
             Tone(b, 0.1f, 0.25f, 1047, 1047, 0.18f, decay: 8);
         });
         AddMore(d, Make);
+        NatureSounds.Add(d);
         return d;
     }
 
@@ -288,19 +288,6 @@ public static class SoundBank
             for (int i = 0; i < 9; i++) Noise(b, (float)r.NextDouble() * 0.4f, 0.03f, 0.3f, 3500, 2000, decay: 90, seed: 76 + i);
             Noise(b, 0, 0.5f, 0.15f, 300, 300, attack: 0.05f, decay: 3, seed: 90);
         });
-    }
-
-    public static float[] RainLoop()
-    {
-        var b = Buffer(4.5f);
-        Noise(b, 0, 4.5f, 0.55f, 2600, 2600, attack: 0.001f, decay: 0, seed: 31);
-        var r = new Random(5);
-        for (int i = 0; i < 160; i++)
-        {
-            float t = (float)r.NextDouble() * 4.3f;
-            Noise(b, t, 0.03f, 0.25f, 5000, 3000, decay: 90, highpass: true, seed: 100 + i);
-        }
-        return MakeLoop(b, 0.5f);
     }
 
     public static float[] WindLoop()

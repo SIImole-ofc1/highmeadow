@@ -114,7 +114,6 @@ public sealed partial class PlayScene
         }
     }
 
-    void OnStep(Ground g) => Sfx("step", g is Ground.Path or Ground.Floor ? 0.35f : 0.22f, 0.15f);
 
     /// <summary>
     /// The tile the farmer works on: the one under the mouse when it's within reach (up to four tiles),

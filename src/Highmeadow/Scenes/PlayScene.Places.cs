@@ -51,7 +51,12 @@ public sealed partial class PlayScene
         if (now == null || now == _placeName) return;
         _placeName = now;
         // Not on the very first look around, and not when stepping back and forth over a border.
-        if (_shownPlace == null) { _shownPlace = now; return; }
+        if (_shownPlace == null)
+        {
+            _shownPlace = now;
+            _placeT = 99;
+            return;
+        }
         if (now == _shownPlace && _placeT < 8) return;
         _shownPlace = now;
         _placeT = 0;

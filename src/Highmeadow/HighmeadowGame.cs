@@ -129,7 +129,7 @@ public sealed class HighmeadowGame : Game
 
         if (_dev.SheetPath != null)
         {
-            SpriteSheetDump.Write(GraphicsDevice, Batch, _dev.SheetPath);
+            SpriteSheetDump.Write(GraphicsDevice, Batch, _dev.SheetPath, _dev.SheetOnly);
             Exit();
             return;
         }
@@ -236,6 +236,7 @@ public sealed class HighmeadowGame : Game
     protected override void Update(GameTime gameTime)
     {
         if (_scene == null) return;
+        Audio.Pump();
         float dt = Math.Min(0.05f, (float)gameTime.ElapsedGameTime.TotalSeconds);
         if (_dev.IsShot) dt = 1 / 60f;
         Time += dt;

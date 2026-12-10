@@ -43,6 +43,7 @@ public sealed class VillagerActor : IActor
 
     public float SortY => Pos.Y;
     public bool Visible => !Indoors;
+    public bool Moving => _moving;
 
     /// <summary>Close enough to talk to.</summary>
     public bool Near(Vector2 p, float reach) => !Indoors && Vector2.Distance(Pos - new Vector2(0, 8), p) < reach;

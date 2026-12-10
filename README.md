@@ -100,6 +100,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
   - **Winter** covers everything in snow. Only frost kale grows in the cold: any other crop needs a campfire (3 tiles) or a brazier (4 tiles) nearby to keep it warm, and Bruno sells spring seeds for those warm beds. Scoop snowballs from the drifts around the homestead and make a snowman (3 snowballs, 2 wood and a stone for the eyes); say hello to him for a little cheer. A Christmas tree appears next to the cabin with twinkling lights, and from the 25th there's a present under it. Everything melts in spring.
 - **Pebble the goat** wanders the lower meadow. Pet her once a day. When she trusts you, she gives you milk.
 - **Music.** The soundtrack is composed by the game as you play: dark fantasy pieces for day and night, with ten quiet seconds between tracks.
+- **Wildlife and sounds.** Rabbits nibble in the meadows (white in winter), squirrels dash between the trees, songbirds peck along the paths, ducks paddle on the lakes and deer graze at the edge of the woods at dawn and dusk. Get too close and they hop, fly or bound away. Your footsteps sound different on grass, paths, floors, stone, sand, soil, snow and wet ground. Birdsong changes with the place, the season and the hour, with a dawn chorus in spring, crows in fall and winter, owls in the woods at night and frogs by the water on warm evenings. You'll hear water lapping by the lakes, leaves rustling in the woods, rain drumming on the roof when you're indoors, and thunder far away on stormy days.
 
 ### Crops
 
@@ -141,7 +142,7 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place
+#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife
 #   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
 #   --scene newworld, or --menu worlds|creator on the title screen
 #   --scene loading (add --menu 0-5 to pick the painting)
@@ -154,9 +155,11 @@ dotnet run --project src/Highmeadow -- --map valley.png --seed 1234
 
 # Measure the frame time while the farmer walks back and forth:
 dotnet run --project src/Highmeadow -- --scene play --perf 600
+#   (dev runs are silent; add --sound to hear them)
 
 # Write every sprite to labelled sheet pages:
 dotnet run --project src/Highmeadow -- --sheet sprites.png
+#   --only rabbit,deer   shows just those sprites, drawn big
 
 # Paint the app icon:
 dotnet run --project src/Highmeadow -- --icon icon.png

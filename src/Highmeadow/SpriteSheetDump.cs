@@ -8,13 +8,16 @@ namespace Highmeadow;
 /// <summary>Development helper: writes every sprite, labelled, to a set of PNG pages.</summary>
 public static class SpriteSheetDump
 {
-    public static void Write(GraphicsDevice gd, SpriteBatch sb, string outPath)
+    /// <param name="only">Comma-separated sprite names to show alone, drawn big; null for all of them.</param>
+    public static void Write(GraphicsDevice gd, SpriteBatch sb, string outPath, string? only = null)
     {
-        const int width = 1600, scale = 2, pageH = 640;
+        var names = only?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int width = 1600, scale = names == null ? 2 : 8, pageH = 640;
         var placed = new List<(Sprite T, string N, int X, int Y)>();
         int x = 8, y = 8, rowH = 0;
         foreach (var (name, tex) in Sprites.Catalog)
         {
+            if (names != null && !names.Contains(name)) continue;
             int s = tex.Width > 300 ? 1 : scale;
             int w = Math.Max(tex.Width * s, Gfx.Font.Measure(name)) + 8;
             int h = tex.Height * s + 14;

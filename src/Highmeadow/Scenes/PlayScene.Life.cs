@@ -25,7 +25,7 @@ public sealed partial class PlayScene
     readonly List<(Vector2 Pos, float Radius)> _safeLights = new();
     float _lightScan;
 
-    float _smokeTimer, _sparkleTimer, _chirpTimer = 3, _animalCall = 6, _fireTimer = 1;
+    float _smokeTimer, _sparkleTimer, _animalCall = 6, _fireTimer = 1;
 
     // ───────────────────────── Animals ─────────────────────────
 
@@ -201,6 +201,7 @@ public sealed partial class PlayScene
         if (_animalsOut) _actors.AddRange(_animals);
         _actors.AddRange(_slimes);
         if (_merchant is { Visible: true }) _actors.Add(_merchant);
+        AddWildActors();
         AddVillagerActors();
     }
 
@@ -441,14 +442,8 @@ public sealed partial class PlayScene
             }
         }
 
-        // Morning birdsong.
-        _chirpTimer -= dt;
-        if (_chirpTimer <= 0)
-        {
-            _chirpTimer = 5 + (float)_rng.NextDouble() * 9;
-            if (!inside && hour > 5.8f && hour < 11 && _s.Weather == Weather.Sunny && _s.Clock.Season != Season.Winter)
-                Sfx("chirp", 0.3f, 0.15f);
-        }
+        UpdateSoundscape(dt, hour);
+        UpdateWildlife(dt, hour);
 
         // The animals talk among themselves.
         _animalCall -= dt;
@@ -498,9 +493,10 @@ public sealed partial class PlayScene
             Mode.Pause or Mode.Controls or Mode.Settings => 0.5f,
             _ => 1,
         };
-        bool rain = !asleep && _s.Weather == Weather.Rain;
+        bool rain = !asleep && !inside && _s.Weather == Weather.Rain;
         bool wind = !asleep && !inside && (_s.Weather == Weather.Snow || season == Season.Winter);
         bool crickets = !asleep && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);
+        AskLoops(hour, asleep);
         _g.Audio.Update(dt, mood, rain, wind, crickets, duck);
     }
 

@@ -74,6 +74,7 @@ public static partial class Sprites
             wagon.Blit(c, f * WagonW, 0);
         }
         Wagon = Bake(wagon, "wagon");
+        BuildWildlife();
     }
 
     static void Legs(Canvas c, int y0, int y1, int[] xs, int frame, Color col)

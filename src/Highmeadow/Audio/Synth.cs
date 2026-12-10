@@ -113,6 +113,32 @@ public static class Synth
         }
     }
 
+    /// <summary>
+    /// Noise between two cutoffs, for rustles, splashes and grit: a low-pass at <paramref name="high"/>
+    /// with everything below <paramref name="low"/> taken out.
+    /// </summary>
+    public static void Band(float[] buf, float start, float dur, float amp, float low, float high, float attack = 0.003f,
+        float decay = 12f, int seed = 1)
+    {
+        int s0 = (int)(start * Rate), n = (int)(dur * Rate);
+        uint state = (uint)(seed * 2654435761u) | 1u;
+        float hi = 0, lo = 0;
+        float aHi = 1 - MathF.Exp(-MathF.Tau * high / Rate), aLo = 1 - MathF.Exp(-MathF.Tau * low / Rate);
+        for (int i = 0; i < n && s0 + i < buf.Length; i++)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            float white = (state & 0xFFFF) / 32768f - 1f;
+            hi += (white - hi) * aHi;
+            lo += (hi - lo) * aLo;
+            float t = i / (float)Rate;
+            float env = t < attack ? t / attack : MathF.Exp(-(t - attack) * decay);
+            float tail = Math.Min(1f, (n - i) / (0.01f * Rate));
+            buf[s0 + i] += (hi - lo) * 1.6f * amp * env * tail;
+        }
+    }
+
     /// <summary>A plucked string made of decaying harmonics: in tune at any pitch.</summary>
     public static void Pluck(float[] buf, int startSample, float freq, float dur, float amp, float brightness = 1f)
     {

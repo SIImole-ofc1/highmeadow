@@ -219,6 +219,10 @@ public sealed partial class PlayScene : IScene
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
+            case "wildlife":
+                scene._wildFor = scene._s.World;
+                scene._wild.Showcase(scene._s.World, scene._player.Pos, s.Clock.Season);
+                break;
             case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._placeT = 0.8f; break;
             case "villager":
             case "land":
