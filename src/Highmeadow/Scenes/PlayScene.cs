@@ -77,7 +77,7 @@ public sealed partial class PlayScene : IScene
         PlaceFromSpot(spot);
         PlaceGoat();
         _hud.SnapGold(s.Gold);
-        _hud.ShowTips = s.Clock.TotalDays == 1;
+        _hud.ShowTips = s.DaysPlayed == 1;
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
         DayCycle.ApplySeasonDecor(s);
@@ -90,9 +90,9 @@ public sealed partial class PlayScene : IScene
     // ───────────────────────── Starting ─────────────────────────
 
     /// <summary>Makes a brand new world, saves it right away, and starts it with a welcome letter.</summary>
-    public static PlayScene NewWorld(HighmeadowGame g, string name, int seed, Appearance look)
+    public static PlayScene NewWorld(HighmeadowGame g, string name, int seed, Appearance look, WorldRules rules)
     {
-        var s = GameState.NewGame(seed, name, look);
+        var s = GameState.NewGame(seed, name, look, rules);
         string? id = null;
         if (!g.IsDevRun)
         {
@@ -286,6 +286,19 @@ public sealed partial class PlayScene : IScene
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
             case "sit": scene._player.SitDown(); break;
+            case "satchel":
+            {
+                // A satchel just right of the farmer, as if they had fainted there.
+                var t = scene._player.Tile;
+                var w = s.Outdoors;
+                w.ObjectAt(t.X + 2, t.Y) = WorldObject.Placed(GameState.SatchelId);
+                var bag = w.ChestAt(t.X + 2, t.Y);
+                bag[0] = new ItemStack("wood", 40);
+                bag[1] = new ItemStack("hoe", 1);
+                scene._satchels = 1;
+                scene.SatchelNotice();
+                break;
+            }
             case "wave": scene.WaveHello(); break;
             case "wheel":
                 foreach (var fav in new[] { "watering_can", "hoe", "radish_seeds", "torch" })
@@ -529,6 +542,7 @@ public sealed partial class PlayScene : IScene
                 Idle(dt);
                 if (!_backpack.Update(dt, _s, _ev))
                 {
+                    _s.TidySatchels();
                     if (_backpack.ChosenBlueprint is { } bp) StartBuilding(bp);
                     else _mode = Mode.Playing;
                 }
@@ -865,6 +879,17 @@ public sealed partial class PlayScene : IScene
         _fade = 1;
         Sfx("morning", 0.8f);
         MorningNotice();
+        SatchelNotice();
+    }
+
+    /// <summary>After a faint that cost the farmer their things: where to find them.</summary>
+    void SatchelNotice()
+    {
+        if (_satchels <= 0) return;
+        _hud.Notice(_satchels == 1
+            ? "Your things are in a satchel where you fainted. Go back and open it to take them home. (It shows pink on the minimap.)"
+            : "Your things are in satchels where you fainted. Go back and open them to take them home. (They show pink on the minimap.)", 7f);
+        _satchels = 0;
     }
 
     void MorningNotice()

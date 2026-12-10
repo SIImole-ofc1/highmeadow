@@ -97,30 +97,42 @@ public sealed class GameState
         Rng = new Random(seed);
     }
 
-    public static GameState NewGame(int seed, string name = "Highmeadow", Appearance? look = null)
+    public static GameState NewGame(int seed, string name = "Highmeadow", Appearance? look = null, WorldRules? rules = null)
     {
+        rules = rules?.Clone() ?? new WorldRules();
         var s = new GameState(WorldGen.Create(seed), seed)
         {
             Name = name,
-            Gold = 500,
+            Gold = rules.StartGold,
             Energy = 100,
             Health = 100,
             Water = 40,
+            Rules = rules,
         };
+        s.Clock.Season = rules.StartSeason;
+        rules.StartDay = s.Clock.TotalDays;
         if (look != null) s.Look = look.Clone();
         foreach (var c in new[] { s.Look.Hat, s.Look.Top, s.Look.Bottom, s.Look.Shoes, s.Look.Cloak })
             if (!string.IsNullOrEmpty(c)) s.OwnedClothes.Add(c);
 
         foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
             s.Inventory.Add(id, 1);
-        s.Inventory.Add("radish_seeds", 15);
+        var (seeds, count) = WorldRules.StarterSeeds(rules.StartSeason);
+        s.Inventory.Add(seeds, count);
         s.Inventory.Add("torch", 5);
         s.Inventory.Add("hot_cocoa", 2);
         s.Villagers.AddRange(VillagerDb.Create(s.Outdoors, seed));
         Core.Waystones.PlaceHome(s);
+        if (rules.StartSeason != Season.Spring) DayCycle.ApplySeasonDecor(s);
         s.ReseedRng();
         return s;
     }
+
+    /// <summary>The choices made when this world began: its season, gold, difficulty and what fainting costs.</summary>
+    public WorldRules Rules { get; set; } = new();
+
+    /// <summary>How many days this world has run, counting the first as 1, whatever season it began in.</summary>
+    public int DaysPlayed => Math.Max(1, Clock.TotalDays - Rules.StartDay + 1);
 
     public void ReseedRng() => Rng = new Random(Seeds.Mix(Seed, Clock.TotalDays, 7919));
 
@@ -157,7 +169,7 @@ public sealed class GameState
 
     public bool MerchantHere => Merchant != null && Clock.Minutes >= MerchantVisit.Arrives && Clock.Minutes < MerchantVisit.Leaves;
 
-    void Spend(float energy) => Energy = Math.Max(0, Energy - energy);
+    void Spend(float energy) => Energy = Math.Max(0, Energy - energy * Rules.Tiring);
 
     // ───────────────────────── Going in and out ─────────────────────────
 
@@ -635,6 +647,11 @@ public sealed class GameState
             return;
         }
         int i = World.Idx(x, y);
+        if (item == SatchelId)
+        {
+            ev.Add(new(Fx.Fail, x, y, "Open the satchel (E) to take your things back."));
+            return;
+        }
         if (item == "chest" && World.Chests.TryGetValue(i, out var slots) && slots.Any(s => s != null))
         {
             ev.Add(new(Fx.Fail, x, y, "Empty the chest before you move it."));
@@ -713,7 +730,8 @@ public sealed class GameState
         {
             switch (obj.Item)
             {
-                case "chest": return InteractResult.OpenChest;
+                case "chest":
+                case SatchelId: return InteractResult.OpenChest;
                 case "workbench":
                 case "furnace":
                 case "campfire":
@@ -793,7 +811,7 @@ public sealed class GameState
         var o = World.ObjectAt(x, y);
         if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
-        return o.Type == ObjType.Placed && o.Item is "chest" or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
+        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
             or "snowman" or "winter_tree" or "chair" or Core.Waystones.Id;
     }
 
@@ -1021,10 +1039,83 @@ public sealed class GameState
     }
 
     /// <summary>A night monster hit the farmer. It costs health, not energy. Returns true if they faint.</summary>
+    /// <summary>A monster's blow, softer or harder with the world's difficulty. Returns true if the farmer faints.</summary>
     public bool Hurt(int damage)
     {
-        Health = Math.Max(0, Health - damage);
+        int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage));
+        Health = Math.Max(0, Health - felt);
         return Health <= 0;
+    }
+
+    // ───────────────────────── Lost satchels ─────────────────────────
+
+    public const string SatchelId = "lost_satchel";
+
+    /// <summary>
+    /// When fainting costs the farmer their things (see <see cref="WorldRules.KeepItems"/>): everything
+    /// in the backpack, the hotbar and the torch slot is left in satchels on the ground near where they
+    /// fell, 24 stacks to a satchel. Returns where the satchels went.
+    /// </summary>
+    public List<(int X, int Y)> DropSatchels(int x, int y)
+    {
+        var stacks = new List<ItemStack>();
+        for (int i = 0; i < Inventory.Slots.Length; i++)
+        {
+            if (Inventory.Slots[i] is { } st) stacks.Add(st);
+            Inventory.Slots[i] = null;
+        }
+        if (Inventory.TorchSlot[0] is { } torch) stacks.Add(torch);
+        Inventory.TorchSlot[0] = null;
+
+        var placed = new List<(int, int)>();
+        var w = Outdoors;
+        for (int start = 0; start < stacks.Count; start += Inventory.ChestSize)
+        {
+            if (SatchelSpot(w, x, y) is not { } spot)
+            {
+                // Nowhere to leave them: put the rest back rather than lose them.
+                foreach (var st in stacks.Skip(start)) Inventory.Add(st.Id, st.Count);
+                break;
+            }
+            w.ObjectAt(spot.X, spot.Y) = WorldObject.Placed(SatchelId);
+            var slots = w.ChestAt(spot.X, spot.Y);
+            Array.Clear(slots);
+            for (int k = 0; k < Inventory.ChestSize && start + k < stacks.Count; k++) slots[k] = stacks[start + k];
+            placed.Add(spot);
+        }
+        return placed;
+    }
+
+    /// <summary>The nearest free patch of open ground to (x, y), searching outwards.</summary>
+    static (int X, int Y)? SatchelSpot(World w, int x, int y)
+    {
+        for (int r = 0; r <= 10; r++)
+            for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+                    int tx = x + dx, ty = y + dy;
+                    if (!w.InBounds(tx, ty) || ty <= w.Horizon) continue;
+                    if (w.GroundAt(tx, ty) is not (Ground.Grass or Ground.Path or Ground.Sand or Ground.Tilled)) continue;
+                    if (w.ObjectAt(tx, ty).Type != ObjType.None || w.BuildingAt(tx, ty) != null || w.CropAt(tx, ty) != null) continue;
+                    return (tx, ty);
+                }
+        return null;
+    }
+
+    /// <summary>Satchels that have been emptied crumble away.</summary>
+    public void TidySatchels()
+    {
+        var w = World;
+        foreach (var (i, slots) in w.Chests.ToList())
+        {
+            int x = w.XOf(i), y = w.YOf(i);
+            if (w.ObjectAt(x, y) is { Type: ObjType.Placed, Item: SatchelId } && slots.All(st => st == null))
+            {
+                w.ObjectAt(x, y) = default;
+                w.Chests.Remove(i);
+            }
+        }
     }
 
     // ───────────────────────── Winter ─────────────────────────

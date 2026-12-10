@@ -19,6 +19,7 @@ public sealed partial class PlayScene
     float _hitStop;        // the world holds still for a moment when a blow lands
     bool _fainted;         // the night's passing out was the monsters' doing
     bool _warnedHurt;      // told the farmer they're badly hurt, once a night
+    int _satchels;         // satchels left behind at the last faint, to mention on waking
 
     /// <summary>Numbers that float up from a monster when it's hit, in world pixels.</summary>
     readonly List<(Vector2 At, string Text, Color Color, float T)> _popups = new();
@@ -50,10 +51,12 @@ public sealed partial class PlayScene
         {
             _spawnTimer -= dt;
             int alive = _monsters.Count(m => !m.Dead && !m.Leaving);
-            if (_spawnTimer <= 0 && alive < Monsters.MostAtOnce(_s.Clock.TotalDays))
+            float numbers = _s.Rules.MonsterNumbers;
+            int most = Math.Max(1, (int)MathF.Round(Monsters.MostAtOnce(_s.DaysPlayed) * numbers));
+            if (_spawnTimer <= 0 && alive < most)
             {
-                _spawnTimer = 5 + (float)_rng.NextDouble() * 8;
-                TrySpawnMonster(w, shy, Monsters.Pick(_rng, _s.Clock.TotalDays, minutes));
+                _spawnTimer = (5 + (float)_rng.NextDouble() * 8) / numbers;
+                TrySpawnMonster(w, shy, Monsters.Pick(_rng, _s.DaysPlayed, minutes));
             }
         }
 
@@ -125,6 +128,11 @@ public sealed partial class PlayScene
         if (fainted)
         {
             _fainted = true;
+            if (!_s.Rules.KeepItems)
+            {
+                _satchels = _s.DropSatchels(_player.Tile.X, _player.Tile.Y).Count;
+                if (_satchels > 0) _player.Carrying = null;
+            }
             StartSleep(passedOut: true);
             return;
         }

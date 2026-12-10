@@ -69,6 +69,9 @@ public sealed class SaveData
     public Dictionary<string, int> Achieved { get; set; } = new();
     public List<string> Visited { get; set; } = new();
 
+    /// <summary>Null in worlds saved before the new world choices: they play by the usual rules.</summary>
+    public WorldRules? Rules { get; set; }
+
     /// <summary>Null in worlds saved before waystones, which get their home stone when loaded.</summary>
     public List<Waystone>? Waystones { get; set; }
     public List<Villager> Villagers { get; set; } = new();
@@ -172,6 +175,7 @@ public static class SaveSystem
             Counters = new Dictionary<string, int>(s.Counters),
             Achieved = new Dictionary<string, int>(s.Achieved),
             Visited = s.Visited.ToList(),
+            Rules = s.Rules.Clone(),
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
@@ -305,6 +309,11 @@ public static class SaveSystem
         foreach (var (k, n) in d.Counters ?? new()) if (n > 0) s.Counters[k] = n;
         foreach (var (k, day) in d.Achieved ?? new()) if (Achievements.Get(k) != null) s.Achieved[k] = day;
         foreach (var v in d.Visited ?? new()) s.Visited.Add(v);
+        if (d.Rules is { } rules)
+        {
+            s.Rules = rules.Clone();
+            if (!Enum.IsDefined(s.Rules.Difficulty)) s.Rules.Difficulty = Difficulty.Normal;
+        }
         s.Animals.AddRange(d.Animals.Where(a => s.Outdoors.BuildingById(a.Home) != null));
         s.Villagers.AddRange(d.Villagers.Where(v => s.Outdoors.BuildingById(v.HomeId) != null));
 

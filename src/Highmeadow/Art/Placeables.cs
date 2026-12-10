@@ -43,6 +43,7 @@ public static partial class Sprites
         Add("snowman", MakeSnowman(0), MakeSnowman(1), MakeSnowman(2));
         Add("winter_tree", MakeWinterTree());
         Add("chest", MakeChest());
+        Add(Core.GameState.SatchelId, Enumerable.Range(0, 8).Select(MakeSatchel).ToArray());
         Add("workbench", MakeWorkbench());
         Add("furnace", MakeFurnace(0), MakeFurnace(1));
         Add("gate", MakeGate(false), MakeGate(true));
@@ -262,6 +263,44 @@ public static partial class Sprites
         c.Rect(7, 6, 2, 3, GoldM);
         c.Set(7, 6, GoldL);
         c.HLine(1, 14, 14, WoodDark);
+        return c;
+    }
+
+    /// <summary>
+    /// A leather satchel with a brass buckle, left where the farmer fainted. Six plain frames, then a
+    /// glint runs across the buckle so it catches the eye from a distance.
+    /// </summary>
+    static Canvas MakeSatchel(int frame)
+    {
+        var c = new Canvas(16, 16);
+        Color leather = Hex(0x8A5A32), light = Hex(0xB07A44), dark = Hex(0x5E3A20);
+        // The strap, looped up over the top.
+        c.VLine(4, 4, 7, dark);
+        c.VLine(11, 4, 7, dark);
+        c.HLine(5, 10, 3, dark);
+        // The bag.
+        c.Rect(2, 7, 12, 8, leather);
+        c.HLine(3, 12, 6, leather);
+        c.VLine(2, 8, 13, light);
+        c.HLine(2, 13, 14, dark);
+        c.VLine(13, 8, 14, dark);
+        // The flap, with a stitched edge and the buckle.
+        c.Rect(3, 6, 10, 4, light);
+        c.HLine(3, 12, 10, dark);
+        for (int x = 4; x <= 11; x += 2) c.Set(x, 9, Hex(0xD9A86A));
+        c.Rect(7, 9, 2, 3, GoldM);
+        c.Set(7, 9, GoldL);
+        if (frame >= 6)
+        {
+            // The glint.
+            int gx = frame == 6 ? 7 : 8;
+            c.Set(gx, 10, Color.White);
+            c.Set(gx + 3, 4, Color.White);
+            c.Set(gx + 2, 4, Hex(0xFFF3C0));
+            c.Set(gx + 4, 4, Hex(0xFFF3C0));
+            c.Set(gx + 3, 3, Hex(0xFFF3C0));
+            c.Set(gx + 3, 5, Hex(0xFFF3C0));
+        }
         return c;
     }
 

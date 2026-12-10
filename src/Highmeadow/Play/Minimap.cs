@@ -93,6 +93,7 @@ public sealed class Minimap
             ObjType.Fence => Hex(0x9A7A50),
             ObjType.Lantern => Hex(0xF2C14E),
             ObjType.Placed when o.Item == "waystone" => Hex(0x7FF3E6),
+            ObjType.Placed when o.Item == GameState.SatchelId => Hex(0xE45AE8),
             ObjType.Placed => Hex(0xC9B48A),
             _ => null,
         };

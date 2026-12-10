@@ -10,12 +10,14 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// Making a new world: first its name and seed, then the farmer: skin, hair, eyes, and a
-/// starting outfit. Fancier clothes are sold later by the merchants on the road.
+/// Making a new world: first its name and seed, then how it plays (the season it begins in, the
+/// gold to start with, how hard it is, and whether fainting costs the farmer their things), then
+/// the farmer: skin, hair, eyes, and a starting outfit. Fancier clothes are sold later by the
+/// merchants on the road.
 /// </summary>
 public sealed class NewWorldScene : IScene
 {
-    enum Page { World, Farmer }
+    enum Page { World, Rules, Farmer }
 
     const int MaxName = 20, MaxSeed = 12;
 
@@ -23,6 +25,7 @@ public sealed class NewWorldScene : IScene
     readonly TitleBackdrop _bg;
     readonly Random _rng = new();
     readonly Appearance _look = new();
+    readonly WorldRules _rules = new();
     Page _page;
     string _name = "Highmeadow";
     string _seed;
@@ -40,6 +43,18 @@ public sealed class NewWorldScene : IScene
         _bg = bg;
         _seed = _rng.Next(100000, 999999).ToString();
         if (g.Dev.Menu == "creator") _page = Page.Farmer;
+        if (g.Dev.Menu is "rules" or "rules2")
+        {
+            _page = Page.Rules;
+            if (g.Dev.Menu == "rules2")
+            {
+                _focus = 2;
+                _rules.Difficulty = Difficulty.Hard;
+                _rules.KeepItems = false;
+                _rules.StartSeason = Season.Winter;
+                _rules.StartGold = 2500;
+            }
+        }
     }
 
     static int Cx => HighmeadowGame.ViewW / 2;
@@ -53,7 +68,135 @@ public sealed class NewWorldScene : IScene
     static Rectangle NextButton => new(Box.Right - 100, Box.Bottom - 30, 76, 16);
     static Rectangle BackButton => new(Box.X + 24, Box.Bottom - 30, 76, 16);
 
-    // ───────────────────────── Page two: the farmer ─────────────────────────
+    // ───────────────────────── Page two: how the world plays ─────────────────────────
+
+    const int RuleRows = 4; // then Next, then Back
+    static readonly string[] RuleNames = { "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint" };
+    static Rectangle RuleRow(int i) => new(Box.X + 16, Box.Y + 32 + i * 17, Box.Width - 32, 15);
+
+    void UpdateRulesPage(Input input)
+    {
+        _g.Typing = false;
+        if (input.Cancel)
+        {
+            Back();
+            return;
+        }
+        const int count = RuleRows + 2;
+        if (input.MenuUp) Move(-1, count);
+        if (input.MenuDown) Move(1, count);
+        int change = _focus < RuleRows ? (input.MenuLeft ? -1 : 0) + (input.MenuRight ? 1 : 0) : 0;
+        if (_focus >= RuleRows && (input.MenuLeft || input.MenuRight)) Move(_focus == RuleRows ? 1 : -1, count);
+
+        for (int i = 0; i < RuleRows; i++)
+        {
+            var r = RuleRow(i);
+            if (!r.Contains(input.Mouse)) continue;
+            if (input.MouseIdle < 0.1f && _focus != i)
+            {
+                _focus = i;
+                _g.Audio.Play("select", 0.4f);
+            }
+            if (input.LeftPressed) change = input.Mouse.X < RuleValueX + 40 ? -1 : 1;
+        }
+        if (input.LeftPressed)
+        {
+            if (NextButton.Contains(input.Mouse)) _focus = RuleRows;
+            else if (BackButton.Contains(input.Mouse)) _focus = RuleRows + 1;
+        }
+        if (change != 0)
+        {
+            ChangeRule(_focus, change);
+            _g.Audio.Play("select", 0.6f);
+        }
+        bool press = input.Confirm || input.InteractPressed || (input.LeftPressed && (NextButton.Contains(input.Mouse) || BackButton.Contains(input.Mouse)));
+        if (!press) return;
+        if (_focus < RuleRows) Move(1, count);
+        else if (_focus == RuleRows)
+        {
+            _page = Page.Farmer;
+            _focus = 0;
+            _g.Audio.Play("menu");
+        }
+        else Back();
+    }
+
+    void ChangeRule(int row, int d)
+    {
+        switch (row)
+        {
+            case 0: _rules.StartSeason = (Season)Wrap((int)_rules.StartSeason + d, 4); break;
+            case 1:
+            {
+                var golds = WorldRules.GoldChoices;
+                int at = Math.Max(0, Array.IndexOf(golds, _rules.StartGold));
+                _rules.StartGold = golds[Math.Clamp(at + d, 0, golds.Length - 1)];
+                break;
+            }
+            case 2: _rules.Difficulty = (Difficulty)Math.Clamp((int)_rules.Difficulty + d, 0, 2); break;
+            case 3: _rules.KeepItems = !_rules.KeepItems; break;
+        }
+    }
+
+    string RuleValue(int row) => row switch
+    {
+        0 => _rules.StartSeason.ToString(),
+        1 => $"{_rules.StartGold:N0}g",
+        2 => _rules.Difficulty.ToString(),
+        _ => _rules.KeepItems ? "On" : "Off",
+    };
+
+    string RuleNote(int row) => row switch
+    {
+        0 => _rules.StartSeason switch
+        {
+            Season.Spring => "The valley wakes in spring: the gentlest start. You begin with radish seeds.",
+            Season.Summer => "Long warm days. You begin with sunflower seeds.",
+            Season.Fall => "Harvest time, and the leaves turning. You begin with carrot seeds.",
+            _ => "A hard start: long nights, and only frost kale grows in the cold. You begin with some.",
+        },
+        1 => "The gold in your pocket on the first morning. 500g is the usual start.",
+        2 => WorldRules.Describe(_rules.Difficulty),
+        3 => _rules.KeepItems
+            ? "Faint, and you wake at home with everything you carried."
+            : "Faint, and all you carried stays behind in a satchel where you fell. Go back for it!",
+        _ => _focus == RuleRows ? "On to your farmer." : "Back to the name and seed.",
+    };
+
+    static int RuleValueX => Box.X + 178;
+
+    void DrawRulesPage(SpriteBatch sb, float t)
+    {
+        var f = Gfx.Font;
+        var box = Box;
+        sb.Panel(box);
+        f.DrawCentered(sb, "How this world plays", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
+
+        for (int i = 0; i < RuleRows; i++)
+        {
+            var r = RuleRow(i);
+            bool sel = i == _focus;
+            if (sel) sb.Fill(r, Hex(0xFFE7A8));
+            f.Draw(sb, RuleNames[i], new Vector2(r.X + 6, r.Y + 4), Gfx.TextMid);
+            string v = RuleValue(i);
+            int mid = RuleValueX + 40;
+            f.Draw(sb, "◄", new Vector2(RuleValueX - 6, r.Y + 4), sel ? Hex(0xD9502F) : Ui.Muted);
+            f.DrawCentered(sb, v, new Vector2(mid, r.Y + 4), Gfx.TextDark);
+            f.Draw(sb, "►", new Vector2(RuleValueX + 80, r.Y + 4), sel ? Hex(0xD9502F) : Ui.Muted);
+        }
+        int y = RuleRow(RuleRows - 1).Bottom + 6;
+        Ui.Rule(sb, box.X + 14, y, box.Width - 28);
+        var lines = f.Wrap(RuleNote(_focus), box.Width - 48);
+        for (int i = 0; i < lines.Count && i < 3; i++)
+            f.DrawCentered(sb, lines[i], new Vector2(box.Center.X, y + 8 + i * 11), Gfx.TextMid);
+
+        DrawButton(sb, BackButton, "Back", _focus == RuleRows + 1);
+        DrawButton(sb, NextButton, "Next ►", _focus == RuleRows);
+        Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("◄►", "Change"), ("Enter", "Next"), ("Esc", "Back"));
+    }
+
+    // ───────────────────────── Page three: the farmer ─────────────────────────
 
     static Rectangle FarmerRow(int i) => new(Box.X + 128, Box.Y + 30 + i * 15, Box.Width - 142, 14);
 
@@ -71,12 +214,13 @@ public sealed class NewWorldScene : IScene
             if (_fadeOut >= 1)
             {
                 _fadeOut = -1;
-                _g.SwitchTo(PlayScene.NewWorld(_g, _name.Trim(), SeedNumber(_seed), _look));
+                _g.SwitchTo(PlayScene.NewWorld(_g, _name.Trim(), SeedNumber(_seed), _look, _rules));
             }
             return;
         }
 
         if (_page == Page.World) UpdateWorldPage(input);
+        else if (_page == Page.Rules) UpdateRulesPage(input);
         else UpdateFarmerPage(input);
     }
 
@@ -144,7 +288,7 @@ public sealed class NewWorldScene : IScene
                     return;
                 }
                 if (_seed.Trim().Length == 0) _seed = _rng.Next(100000, 999999).ToString();
-                _page = Page.Farmer;
+                _page = Page.Rules;
                 _focus = 0;
                 _g.Typing = false;
                 _g.Audio.Play("menu");
@@ -174,6 +318,12 @@ public sealed class NewWorldScene : IScene
         _g.Typing = false;
         _g.Audio.Play("menu");
         if (_page == Page.Farmer)
+        {
+            _page = Page.Rules;
+            _focus = RuleRows;
+            return;
+        }
+        if (_page == Page.Rules)
         {
             _page = Page.World;
             _focus = 3;
@@ -304,6 +454,7 @@ public sealed class NewWorldScene : IScene
         sb.Begin(samplerState: SamplerState.PointClamp);
         Ui.Dim(sb, 0.2f);
         if (_page == Page.World) DrawWorldPage(sb, t);
+        else if (_page == Page.Rules) DrawRulesPage(sb, t);
         else DrawFarmerPage(sb, t);
         if (_fadeOut > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), Color.Black * Math.Min(1, _fadeOut));
         sb.End();

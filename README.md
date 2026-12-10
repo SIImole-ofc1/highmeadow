@@ -75,7 +75,11 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 
 ## How to play
 
-- **Worlds.** On the title screen, **New world** asks for a name and a seed (leave it, type your own or roll one), then lets you choose how your farmer looks and a starter outfit. **Worlds** lists every farm you've made; **Continue** opens the last one you played.
+- **Worlds.** On the title screen, **New world** asks for a name and a seed (leave it, type your own or roll one), then how the world plays, then lets you choose how your farmer looks and a starter outfit. How the world plays:
+  - **Season to begin in:** spring, summer, fall or winter. You start with seeds that grow in it.
+  - **Gold to begin with:** from 0 to 5,000g (500g is the usual start).
+  - **Difficulty:** *Relaxed* (monsters hit half as hard and come out less, work tires you a quarter less, fainting costs no gold), *Normal*, or *Hard* (monsters hit half as hard again and come out more, work tires you a quarter more, fainting costs a fifth of your gold, up to 1,000g).
+  - **Keep items when you faint:** on, you wake at home with everything; off, all you carried is left in a satchel (or two) where you fell, shown pink on the minimap. Open it to take your things back; empty, it crumbles away. **Worlds** lists every farm you've made; **Continue** opens the last one you played.
 - **Saving.** The game saves each night when you go to bed. You can also save any time from the pause menu, or **Save and quit**.
 - **Farming.** Till grass with the hoe, plant seeds on the soil, and water them every day. A crop only grows on nights after it was watered. When it's ripe it sparkles: press E (or use the scythe) to harvest it.
 - **Water.** The watering can holds 40 uses. Refill it at the well by the cabin or at any water. Hold the button and the can walks through the field by itself: each dry patch in reach gets watered once, and wet soil is skipped.
@@ -108,7 +112,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
   - **Gnomes** turn up from the second night. They're quick: they circle you, crouch with a giggle, then dart in with a thorn and scamper off. They drop a few coins, and now and then some ore.
   - **Skeletons** climb out of a heap of bones from the fourth night, late at night. They're slow but tough. They raise their bone club with a rattle and bring it down for a whole heart. Hit one while its club is up to knock it off balance. Beaten, they fall apart into bones: sell them, or make bone lanterns.
   - **The sword.** Hold C or the left mouse button to keep slashing, back and forth. You can walk (a bit slower) and even jump while you swing. It turns toward the mouse, the way you're walking, or the nearest monster. Each blow lands with a short freeze, a flash and a number, and pushes the monster back. Better swords hit harder: wooden 2, copper 4, iron 6, crystal 10. Jumping dodges a blow.
-- **Hearts.** Ten hearts under the gold show your health. Monsters take half a heart (a skeleton's club takes a whole one). Food mends about a heart for every 20 energy it gives, and a night's sleep mends them all. If they run out, you faint: a neighbour carries you home, takes a tenth of your gold (up to 250g), and you wake with half your hearts and half your energy.
+- **Hearts.** Ten hearts under the gold show your health. Monsters take half a heart (a skeleton's club takes a whole one). Food mends about a heart for every 20 energy it gives, and a night's sleep mends them all. If they run out, you faint: a neighbour carries you home, takes a tenth of your gold (up to 250g; it depends on the difficulty), and you wake with half your hearts and half your energy.
 - **Energy.** Tools use energy, monsters don't. Eat hot cocoa, trail mix, cooked food, goat milk or most forage to get some back, and sleep to refill it.
 - **Days.** Go to bed to end the day. If you're still out at 2 am you pass out, wake up at home and lose a little gold.
 - **Seasons.** Each season is 28 days. Crops that don't grow in the new season wither, and rain waters your crops for you.

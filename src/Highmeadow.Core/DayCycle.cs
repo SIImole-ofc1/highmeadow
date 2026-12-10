@@ -47,7 +47,7 @@ public static class DayCycle
         int lost = 0;
         if (passedOut)
         {
-            lost = Math.Min(s.Gold / 10, 250);
+            lost = s.Rules.FaintFee(s.Gold);
             s.Gold -= lost;
         }
 
