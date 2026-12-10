@@ -4,7 +4,7 @@ namespace Highmeadow.Core;
 public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
-    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle,
+    Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -507,8 +507,11 @@ public sealed class GameState
             return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "Paintings hang on the back wall of a room.";
         if (place.Where == PlaceWhere.Indoors && !World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs inside a house.";
         if (place.Where == PlaceWhere.Outdoors && World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
-        if (g is not (Ground.Grass or Ground.Path or Ground.Sand or Ground.Floor)) return "";
+        // Channels and sprinklers can also go on tilled soil, among the crops.
+        bool soilOk = g == Ground.Tilled && Irrigation.IsPart(def.Id);
+        if (g is not (Ground.Grass or Ground.Path or Ground.Sand or Ground.Floor) && !soilOk) return "";
         if (!World.IsClear(x, y)) return "";
+        if (def.Id == Irrigation.Pump && !Irrigation.HasSource(World, x, y)) return "A pump has to stand right beside a lake, a stream or the well.";
         if (World.IsInterior && (x, y) == WorldGen.RoomExit(World)) return "";
         return null;
     }
@@ -525,6 +528,20 @@ public sealed class GameState
         if (def.Id == "snowman") World.ObjectAt(x, y).Variant = (byte)Rng.Next(3); // a scarf, a hat, or a bucket
         Inventory.RemoveFromSlot(Inventory.Selected, 1);
         ev.Add(new(Fx.Place, x, y, ItemId: def.Id));
+        if (Irrigation.IsPart(def.Id)) RefreshIrrigation(ev);
+    }
+
+    /// <summary>
+    /// Lets the water find its way after a pump, channel or sprinkler is placed or taken away.
+    /// A sprinkler that has just got water gives a first spray, watering its soil there and then.
+    /// </summary>
+    void RefreshIrrigation(List<GameEvent> ev)
+    {
+        foreach (var (sx, sy) in Irrigation.Refresh(World))
+        {
+            int n = Irrigation.WaterAround(World, sx, sy, Irrigation.Reach(World.ObjectAt(sx, sy).Item));
+            ev.Add(new(Fx.Spray, sx, sy, Amount: n));
+        }
     }
 
     void PickUpPlaced(int x, int y, List<GameEvent> ev)
@@ -551,6 +568,7 @@ public sealed class GameState
         World.Chests.Remove(i);
         Inventory.Add(item, 1);
         ev.Add(new(Fx.Remove, x, y, ItemId: item));
+        if (Irrigation.IsPart(item)) RefreshIrrigation(ev);
     }
 
     // ───────────────────────── Interacting ─────────────────────────

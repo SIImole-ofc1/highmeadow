@@ -347,6 +347,9 @@ public sealed partial class PlayScene
                 case Fx.Gate:
                     Sfx("gate", 0.7f, 0.08f);
                     break;
+                case Fx.Spray:
+                    StartSpray(e);
+                    break;
                 case Fx.Craft:
                     Sfx("craft");
                     if (e.ItemId != null) _hud.Pickup(e.ItemId, e.Amount);
@@ -471,6 +474,7 @@ public sealed partial class PlayScene
 
         UpdateSoundscape(dt, hour);
         UpdateWildlife(dt, hour);
+        UpdateSprinklers(dt);
 
         // The animals talk among themselves.
         _animalCall -= dt;

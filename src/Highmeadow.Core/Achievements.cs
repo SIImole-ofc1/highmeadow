@@ -23,7 +23,7 @@ public static class Achievements
     public const string Planted = "planted", Harvested = "harvested", Foraged = "foraged", Watered = "watered";
     public const string Trees = "trees", Rocks = "rocks", Ore = "ore", Crafted = "crafted", Cooked = "cooked";
     public const string Built = "built", Snowmen = "snowmen", Shipped = "shipped", Talks = "talks", Sold = "sold";
-    public const string Sat = "sat", Waved = "waved";
+    public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
 
     /// <summary>The icon is an item id, or "wheel:N" for one of the action wheel's pictures.</summary>
     public static readonly IReadOnlyList<Achievement> All = new Achievement[]
@@ -34,6 +34,7 @@ public static class Achievements
         new("bountiful", "Bountiful", "Harvest 500 crops.", "pumpkin", s => (s.Counter(Harvested), 500)),
         new("well_watered", "Well Watered", "Water 100 patches of soil.", "watering_can", s => (s.Counter(Watered), 100)),
         new("frost_farmer", "Frost Farmer", "Harvest frost kale in the snow.", "frost_kale", s => (s.Counter("crop:frost_kale"), 1)),
+        new("hands_free", "Hands Free", "Get a sprinkler working.", "sprinkler", s => (s.Counter(Sprays), 1)),
         new("every_crop", "Full Pantry", "Harvest every kind of crop.", "sunflower",
             s => (CropDb.All.Count(c => s.Counter("crop:" + c.Id) > 0), CropDb.All.Count)),
 
@@ -100,6 +101,7 @@ public static class Achievements
                 case Fx.RockBreak: s.Bump(Rocks); break;
                 case Fx.Ore: s.Bump(Ore); break;
                 case Fx.Build: s.Bump(Built); break;
+                case Fx.Spray: s.Bump(Sprays); break;
                 case Fx.Talk: s.Bump(Talks); break;
                 case Fx.Sell: s.Bump(Sold, Math.Max(1, e.Amount)); break;
                 case Fx.Ship: s.Bump(Shipped, Math.Max(1, e.Amount)); break;

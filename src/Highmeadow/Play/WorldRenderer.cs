@@ -160,11 +160,39 @@ public sealed class WorldRenderer
             {
                 var o = w.ObjectAt(tx, ty);
                 if (o.Type != ObjType.Placed || o.Item is not { } id || !IsFlatPlaced(id)) continue;
-                var tex = Sprites.Placed[id][0];
+                var frames = Sprites.Placed[id];
+                var tex = id == Irrigation.Pipe ? frames[o.Variant & 15] : frames[0];
                 var c = new Vector2(tx * 16 + 8 - MathF.Round(cam.X), ty * 16 + 8 - MathF.Round(cam.Y));
                 sb.Draw(tex, new Vector2(c.X - tex.Width / 2, c.Y - tex.Height / 2), Color.White);
+                if (id == Irrigation.Pipe && Irrigation.IsWet(o)) DrawChannelWater(sb, o.Variant & 15, tx, ty, c - new Vector2(8, 8), time);
             }
     }
+
+    /// <summary>Water running along a channel, with glints that drift with the flow from tile to tile.</summary>
+    static void DrawChannelWater(SpriteBatch sb, int mask, int tx, int ty, Vector2 at, float time)
+    {
+        int flow = (int)(time * 9);
+        foreach (var r in Sprites.ChannelInside(mask))
+        {
+            sb.Fill(at.X + r.X, at.Y + r.Y, r.Width, r.Height, Sprites.ChannelWater);
+            bool across = r.Width > r.Height;
+            if (across)
+            {
+                sb.Fill(at.X + r.X, at.Y + r.Y, r.Width, 1, Sprites.ChannelWaterTop);
+                for (int x = r.X; x < r.Right; x++)
+                    if ((tx * 16 + x - flow) % 7 == 0) sb.Fill(at.X + x, at.Y + r.Y + 1, 2, 1, Sprites.ChannelGlint * 0.85f);
+            }
+            else
+            {
+                sb.Fill(at.X + r.X, at.Y + r.Y, 1, r.Height, Sprites.ChannelWaterTop);
+                for (int y = r.Y; y < r.Bottom; y++)
+                    if ((ty * 16 + y - flow) % 7 == 0) sb.Fill(at.X + r.X + 2, at.Y + y, 1, 2, Sprites.ChannelGlint * 0.85f);
+            }
+        }
+    }
+
+    /// <summary>Set by the scene while sprinklers are spraying, so their nozzles turn.</summary>
+    public static bool SprinklersOn { get; set; }
 
     static bool IsFlatPlaced(string id) => ItemDb.Exists(id) && ItemDb.Get(id).Place is { Flat: true };
 
@@ -432,7 +460,13 @@ public sealed class WorldRenderer
             sb.Draw(Sprites.Icon(id), new Vector2(bx, by - 16), Color.White);
             return;
         }
-        int frame = id is "gate" or "snowman" ? Math.Min(o.Variant, frames.Length - 1) : (int)(time * 6) % frames.Length;
+        int frame = id switch
+        {
+            "gate" or "snowman" => Math.Min(o.Variant, frames.Length - 1),
+            Irrigation.Pump => Irrigation.IsWet(o) ? (int)(time * 4) % frames.Length : 0,
+            Irrigation.Sprinkler or Irrigation.IronSprinkler => SprinklersOn && Irrigation.IsWet(o) ? (int)(time * 7) % frames.Length : 0,
+            _ => (int)(time * 6) % frames.Length,
+        };
         var tex = frames[frame];
         float x = bx + 8 - tex.Width / 2f + shake;
         if (id == "painting")

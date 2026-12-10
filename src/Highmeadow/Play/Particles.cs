@@ -55,6 +55,18 @@ public sealed class Particles
         }
     }
 
+    /// <summary>A drop thrown from a sprinkler: it leaves the nozzle at a height and lands on a spot.</summary>
+    public void Spray(Vector2 from, float height, Vector2 to, float flight, float size = 1)
+    {
+        float vz = (0.5f * 220 * flight * flight - height) / flight;
+        _list.Add(new Particle
+        {
+            Kind = PKind.Splash, Pos = from, Vel = (to - from) / flight, Z = height, VZ = vz,
+            Life = flight + 0.1f, MaxLife = flight + 0.1f,
+            Color = Color.Lerp(new Color(130, 190, 235), Color.White, R(0.15f, 0.65f)), Size = size,
+        });
+    }
+
     public void Sparkle(Vector2 at, Color color, int count = 1)
     {
         for (int i = 0; i < count; i++)

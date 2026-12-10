@@ -134,6 +134,10 @@ public static class ItemDb
         Placeable("snowman", "Snowman", 0, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Say hello to him now and then. He melts in spring.");
         Placeable("winter_tree", "Christmas Tree", 0, new PlaceInfo(true, 50, PlaceWhere.Outdoors), "Twinkling lights for the long winter nights.");
         Placeable("brazier", "Brazier", 45, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "An iron fire bowl. Crops within 4 tiles stay warm enough to grow in winter.");
+        Placeable("pump", "Water Pump", 40, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Set it beside a lake, a stream or the well. It fills the water channels joined to it.");
+        Placeable("pipe", "Water Channel", 1, new PlaceInfo(false, 0, PlaceWhere.Outdoors) { Flat = true }, "A wooden channel that carries water from a pump. Joins up with its neighbours; you can walk over it.");
+        Placeable("sprinkler", "Sprinkler", 30, new PlaceInfo(false, 0, PlaceWhere.Outdoors), "On a channel with water, it waters the 8 patches around it every morning.");
+        Placeable("iron_sprinkler", "Iron Sprinkler", 70, new PlaceInfo(false, 0, PlaceWhere.Outdoors), "On a channel with water, it waters everything within 2 tiles (24 patches) every morning.");
         Placeable("bed", "Bed", 60, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Sleep here to end the day.");
         Placeable("table", "Table", 30, new PlaceInfo(true, 0, PlaceWhere.Indoors), "A solid pine table.");
         Placeable("chair", "Chair", 15, new PlaceInfo(false, 0, PlaceWhere.Indoors), "Has a cushion. Fancy.");

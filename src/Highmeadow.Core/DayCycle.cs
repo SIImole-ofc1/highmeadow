@@ -70,6 +70,9 @@ public static class DayCycle
 
         s.Weather = RollWeather(s.Clock.Season, rng, s.Clock.Day);
         if (s.Weather == Weather.Rain) WaterAllSoil(w);
+        // Sprinklers on a working pump water the soil around them at dawn.
+        Irrigation.Refresh(w);
+        Irrigation.WaterSoil(w);
 
         SpawnOvernight(s, rng);
 

@@ -229,6 +229,7 @@ public sealed partial class PlayScene : IScene
                 scene.OpenPause();
                 scene.OpenAchievements(achPage);
                 break;
+            case "sprinklers": scene.DevSprinklers(); break;
             case "achieve":
                 scene._achFirstCheck = false;
                 scene._achToast.Add(Achievements.Get("green_thumb")!);
@@ -961,6 +962,7 @@ public sealed partial class PlayScene : IScene
 
     void DrawOverlay(SpriteBatch sb, Vector2 cam, float t)
     {
+        DrawSprinklerJets(sb, cam, t);
         if (_fishing.Active) _fishing.DrawWorld(sb, cam, _player.RodTip, t);
         if (_mode == Mode.Building)
         {

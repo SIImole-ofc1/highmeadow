@@ -90,6 +90,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Clearing and mining.** The axe chops trees and stumps for wood, the pickaxe breaks rocks for stone, coal and ore, and the scythe cuts weeds for fiber. Coal and copper turn up in the highlands; iron, gold and crystal are up in the quarry, and need a copper or iron pickaxe.
 - **Crafting.** Open the backpack and go to **Craft**. Torches, fences, gates, chests, a campfire, a workbench and a furnace are made by hand. Smelt 5 ore and a coal into a bar at the furnace. Stand by the workbench for better tools, swords, a fishing rod, lamp posts and furniture, and by a campfire to cook.
 - **Building.** **Build** in the backpack lets you put up a second house, a chicken coop or a barn. Move the outline with the arrow keys or the mouse, and press C or click to build.
+- **Sprinklers.** At the workbench, make a water pump, water channels and sprinklers. Set the pump right beside a lake, a stream or the well, then lay channels from it: they join up with each other by themselves, and you can see the water running along them once the pump fills them. Each sprinkler on the water (copper: the 8 patches around it; iron: everything within 2 tiles) waters the soil every morning, spraying from dawn until half past seven, and gives a first spray as soon as it's connected. Channels and sprinklers can go on tilled soil; walk over channels freely, and tap any part with the axe or pickaxe to pick it up.
 - **Homes.** Walk through a door to go inside. Furniture (beds, tables, chairs, rugs, lamps, a fireplace, a wardrobe and more) can be placed indoors or out; tap it with the axe or pickaxe to pick it up again. Use the wardrobe, or **Clothes** in the backpack, to change outfits.
 - **Animals.** Chickens lay eggs, sheep grow wool and cows give milk. They go out to graze on sunny days and come home in the evening. Pet them every day.
 - **Fishing.** Face water with the rod and press C to cast. When the bobber dips, press again to strike, then hold the button to lift the green bar and keep the fish inside it until the catch meter fills.
@@ -105,7 +106,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Pebble the goat** wanders the lower meadow. Pet her once a day. When she trusts you, she gives you milk.
 - **Music.** The soundtrack is composed by the game as you play: dark fantasy pieces for day and night, with ten quiet seconds between tracks.
 - **Wildlife and sounds.** Rabbits nibble in the meadows (white in winter), squirrels dash between the trees, songbirds peck along the paths, ducks paddle on the lakes and deer graze at the edge of the woods at dawn and dusk. Get too close and they hop, fly or bound away. Your footsteps sound different on grass, paths, floors, stone, sand, soil, snow and wet ground. Birdsong changes with the place, the season and the hour, with a dawn chorus in spring, crows in fall and winter, owls in the woods at night and frogs by the water on warm evenings. You'll hear water lapping by the lakes, leaves rustling in the woods, rain drumming on the roof when you're indoors, and thunder far away on stormy days.
-- **Achievements.** Each world has its own 35 achievements to earn: planting your first seed, felling 25 trees, catching every kind of fish, visiting every village and kind of land, making friends, buying land, staying up past midnight and more. A gold banner slides in under the clock when you reach one. **Achievements** in the pause menu shows them all, eight to a page (A/D or the arrows to turn pages), with how far along you are and the day you earned each. A fresh world starts from nothing; achievements are never shared between worlds.
+- **Achievements.** Each world has its own 36 achievements to earn: planting your first seed, felling 25 trees, catching every kind of fish, visiting every village and kind of land, making friends, buying land, staying up past midnight and more. A gold banner slides in under the clock when you reach one. **Achievements** in the pause menu shows them all, eight to a page (A/D or the arrows to turn pages), with how far along you are and the day you earned each. A fresh world starts from nothing; achievements are never shared between worlds.
 
 ### Crops
 
@@ -147,7 +148,7 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve
+#   --menu shop|merchant|pause|settings|controls|sleep|summary|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers
 #   --menu achievements (or achievements2-5 for a later page)
 #   --farm   --merchant   --inside   --dragon   --slimes   --view WxH   --frames N
 #   --scene newworld, or --menu worlds|creator on the title screen

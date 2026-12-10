@@ -46,6 +46,7 @@ public static partial class Sprites
         Add("fireplace", MakeFireplace(0), MakeFireplace(1));
         Add("wardrobe", MakeWardrobe());
         Add("painting", MakePainting());
+        BuildIrrigation((id, frames) => Add(id, frames));
 
         // Fences and lamp posts reuse the meadow's own fence and lantern.
         var fence = new Canvas(16, 16);

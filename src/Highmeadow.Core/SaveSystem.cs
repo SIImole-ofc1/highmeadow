@@ -290,6 +290,7 @@ public static class SaveSystem
             if (d.Location == 0) spot = new SavedSpot(0, d.PlayerX, d.PlayerY);
             else if (b != null && b.HasInterior) spot = new SavedSpot(b.Id, d.PlayerX, d.PlayerY);
         }
+        Irrigation.Refresh(s.Outdoors);
         s.ReseedRng();
         return s;
     }

@@ -57,6 +57,7 @@ public sealed class AudioManager
                 ("roofrain", NatureSounds.RoofRainLoop(), 0.8f),
                 ("water", NatureSounds.WaterLoop(), 0.8f),
                 ("leaves", NatureSounds.LeavesLoop(), 0.8f),
+                ("sprinkler", NatureSounds.SprinklerLoop(), 0.7f),
                 ("wind", SoundBank.WindLoop(), 1f),
                 ("crickets", SoundBank.CricketLoop(), 1f),
             };

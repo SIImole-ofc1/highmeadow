@@ -247,6 +247,24 @@ public static class NatureSounds
         return MakeLoop(b, 1f);
     }
 
+    /// <summary>
+    /// A sprinkler at work: the hiss of the spray, the steady tick of the nozzle stepping round,
+    /// and the quick rattle as it swings back to the start.
+    /// </summary>
+    public static float[] SprinklerLoop()
+    {
+        const float len = 4.8f;
+        var b = Buffer(len);
+        Band(b, 0, len, 0.22f, 2200, 8000, attack: 0.001f, decay: 0, seed: 83);
+        int n = 0;
+        for (float t = 0.05f; t < 3.6f; t += 0.18f, n++)
+            Band(b, t, 0.05f, 0.5f, 1500, 5000, attack: 0.001f, decay: 70, seed: 90 + n);
+        for (float t = 3.75f; t < 4.6f; t += 0.045f, n++)
+            Band(b, t, 0.03f, 0.32f, 1800, 6000, attack: 0.001f, decay: 110, seed: 90 + n);
+        Normalize(b, 0.6f);
+        return MakeLoop(b, 0.15f);
+    }
+
     /// <summary>Slowly raises and lowers a whole loop, so it breathes instead of droning.</summary>
     static void Swell(float[] b, float floor, float depth, float hz)
     {
