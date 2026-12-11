@@ -122,6 +122,7 @@ public static class ItemDb
         Forage("winter_root", "Winter Root", 80, 18, "Dug from under the snow. Edible.");
 
         Food("hot_cocoa", "Hot Cocoa", 30, 60, 45, "Warms you right up.");
+        Food("honey", "Honey", 70, 0, 30, "A jar of golden honey from your own bees.");
         Food("trail_mix", "Trail Mix", 15, 30, 20, "Nuts and dried fruit.");
         Food("grilled_fish", "Grilled Fish", 90, 0, 50, "Crispy skin, smoky and warm.");
         Food("baked_potato", "Baked Potato", 120, 0, 40, "Straight from the embers.");
@@ -141,6 +142,12 @@ public static class ItemDb
         Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Carried in your other hand from the torch slot: lit when it gets dark (T raises or lowers it). Night slimes keep away from it.");
         Placeable("campfire", "Campfire", 20, new PlaceInfo(true, 120, PlaceWhere.Outdoors), "Cook on it. Warm and bright: crops within 3 tiles grow even in winter.");
         Placeable("chest", "Chest", 30, new PlaceInfo(true) { Low = true }, "Holds 24 stacks of things.");
+        // Made at the workbench once their plans are learned on the level-up tree.
+        Placeable("scarecrow", "Scarecrow", 40, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Keeps watch over the crops in a borrowed hat.");
+        Placeable("rain_barrel", "Rain Barrel", 60, new PlaceInfo(true) { Low = true }, "Catches the rain. Fill the watering can at it, wherever it stands.");
+        Placeable("rocking_chair", "Rocking Chair", 50, new PlaceInfo(false), "Creaks pleasantly. Press E to sit and rock.");
+        Placeable("cuckoo_clock", "Cuckoo Clock", 80, new PlaceInfo(true, 0, PlaceWhere.Indoors), "A little wooden bird pops out on the hour.");
+        Placeable("bee_house", "Bee House", 90, new PlaceInfo(true, 0, PlaceWhere.Outdoors), $"Its bees make a jar of honey every {GameState.HoneyDays} nights, but not in winter. Press E to collect it.");
         Placeable(GameState.SatchelId, "Lost Satchel", 0, new PlaceInfo(true) { Low = true }, "What you carried when you fainted. Open it to take it all back.");
         Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");
         Placeable("furnace", "Furnace", 50, new PlaceInfo(true, 30), "Smelts ore into bars.");

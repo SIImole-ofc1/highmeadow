@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills }
 
     const float ImpactDelay = 0.13f;
 
@@ -42,6 +42,9 @@ public sealed partial class PlayScene : IScene
     Mode _mode = Mode.Playing;
     Vector2 _cam;
     readonly Minimap _minimap = new();
+    readonly SkillTree _tree = new();
+    readonly LevelUpShow _levelUp = new();
+    bool _treeFromPause;
     float _shake;
     float _fade;          // black over the screen while going to bed and waking up
     float _enterFade = 1; // fade in from the title screen
@@ -77,6 +80,8 @@ public sealed partial class PlayScene : IScene
         PlaceFromSpot(spot);
         PlaceGoat();
         _hud.SnapGold(s.Gold);
+        _hud.Sound = (n, v) => Sfx(n, v, 0.12f);
+        _levelUp.Sound = (n, v) => Sfx(n, v, 0.1f);
         _hud.ShowTips = s.DaysPlayed == 1;
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
@@ -282,6 +287,20 @@ public sealed partial class PlayScene : IScene
                 scene._achToast.Add(Achievements.Get("green_thumb")!);
                 break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
+            case "skills":
+            case "levelup":
+                // A farmer a few levels in, with points to spend; "levelup" catches the show mid-burst.
+                s.Level = 4;
+                s.SkillPoints = 2;
+                s.Xp = 55;
+                foreach (var id in new[] { "swift_can", "deep_can", "garden_plans" }) s.Perks.Add(id);
+                if (d.Menu == "skills") scene.OpenTree(fromPause: false);
+                else
+                {
+                    scene._hud.XpOrbs(12, new Vector2(HighmeadowGame.ViewW / 2, HighmeadowGame.ViewH / 2 - 20));
+                    scene._levelUp.Start(s.Level, s.SkillPoints);
+                }
+                break;
             case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
@@ -470,7 +489,7 @@ public sealed partial class PlayScene : IScene
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         UpdateBot(dt);
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
-        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements);
+        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills);
 
         if (worldRuns)
         {
@@ -484,6 +503,7 @@ public sealed partial class PlayScene : IScene
         if (_mode != Mode.Backpack) _backpack.Settle(dt);
         _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(dt, _s);
+        _levelUp.Update(dt);
         if (_g.Settings.Minimap) _minimap.Update(dt, _s, _player.Pos);
         UpdateTorch(dt);
         UpdateAchievements(dt);
@@ -561,7 +581,7 @@ public sealed partial class PlayScene : IScene
                 if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
                 {
                     Sfx("menu");
-                    OpenPause(4);
+                    OpenPause(5);
                 }
                 break;
             case Mode.Achievements:
@@ -571,8 +591,16 @@ public sealed partial class PlayScene : IScene
                     OpenPause(2);
                 }
                 break;
+            case Mode.Skills:
+                if (!_tree.Update(dt, In, _s, Sfx))
+                {
+                    Sfx("menu");
+                    if (_treeFromPause) OpenPause(3);
+                    else _mode = Mode.Playing;
+                }
+                break;
             case Mode.Settings:
-                if (!_settings.Update(dt)) OpenPause(3);
+                if (!_settings.Update(dt)) OpenPause(4);
                 break;
             case Mode.SleepConfirm:
                 Idle(dt);
@@ -639,6 +667,13 @@ public sealed partial class PlayScene : IScene
             _hud.ShowTips = !_hud.ShowTips;
             _tipsTouched = true;
         }
+        if (In.Pressed(Keys.K) && !_player.Busy)
+        {
+            OpenTree(fromPause: false);
+            return;
+        }
+        _s.Facing = _player.Dir;
+        _player.SpeedBoost = _s.Has("fleet_foot") ? 1.15f : 1;
 
         if (!AdvanceClock(dt)) return;
         // The endless valley: more of it grows ahead whenever the farmer nears an end.
@@ -745,7 +780,8 @@ public sealed partial class PlayScene : IScene
 
     void OpenPause(int selected = 0)
     {
-        _choice.Open("Paused", selected, "Resume", "Save game", "Achievements", "Settings", "Controls", "Save and quit to title", "Save and quit game");
+        string tree = _s.SkillPoints > 0 ? $"Level-up tree ({_s.SkillPoints})" : "Level-up tree";
+        _choice.Open("Paused", selected, "Resume", "Save game", "Achievements", tree, "Settings", "Controls", "Save and quit to title", "Save and quit game");
         _mode = Mode.Pause;
         if (selected == 0)
         {
@@ -771,21 +807,34 @@ public sealed partial class PlayScene : IScene
                 OpenAchievements();
                 break;
             case 3:
+                OpenTree(fromPause: true);
+                break;
+            case 4:
                 _settings.Open();
                 _mode = Mode.Settings;
                 break;
-            case 4:
+            case 5:
                 _mode = Mode.Controls;
                 break;
-            case 5:
+            case 6:
                 SaveNow();
                 _g.SwitchTo(new TitleScene(_g));
                 break;
-            case 6:
+            case 7:
                 SaveNow();
                 _g.Exit();
                 break;
         }
+    }
+
+    /// <summary>Opens the level-up tree, from the K key or the pause menu.</summary>
+    void OpenTree(bool fromPause)
+    {
+        StopFishing();
+        _tree.Open(_s);
+        _treeFromPause = fromPause;
+        _mode = Mode.Skills;
+        Sfx("menu");
     }
 
     /// <summary>Saves the world where the farmer stands. Returns why it couldn't, or null when it worked.</summary>
@@ -1064,6 +1113,9 @@ public sealed partial class PlayScene : IScene
             case Mode.Achievements:
                 _achPanel.Draw(sb, _s, t);
                 break;
+            case Mode.Skills:
+                _tree.Draw(sb, _s, t);
+                break;
             case Mode.Settings:
                 _settings.Draw(sb, t);
                 break;
@@ -1072,6 +1124,7 @@ public sealed partial class PlayScene : IScene
                 break;
         }
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
+        if (_mode is not (Mode.Summary or Mode.FadeOut)) _levelUp.Draw(sb, t);
         DrawTeleportFlash(sb);
         float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
         float fade = Math.Max(Math.Max(_fade, _enterFade), door);

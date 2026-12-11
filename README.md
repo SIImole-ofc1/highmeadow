@@ -61,11 +61,12 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | Hold right click | Action wheel: interact, backpack, craft, build, clothes, sit, wave, menu, and your starred items |
 | F in the backpack | Star an item for the action wheel |
 | T | Raise or lower the torch in your other hand |
+| K | Level-up tree: spend skill points on perks |
 | Tab or I | Backpack: your bag, crafting, decorations, building and clothes (1-5 or Q/E switch tabs) |
 | 1–0, -, = | Choose a hotbar slot |
 | Q / mouse wheel | Previous / next slot |
 | H | Show or hide the tips |
-| Esc | Pause menu (save, settings, controls, quit) |
+| Esc | Pause menu (save, achievements, level-up tree, settings, controls, quit) |
 | M | Mute (volume is in Settings) |
 | F11 or Alt+Enter | Fullscreen |
 
@@ -104,7 +105,12 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Homes.** Walk through a door to go inside. Furniture (beds, tables, chairs, rugs, lamps, a fireplace, a wardrobe and more) can be placed indoors or out; tap it with the axe or pickaxe to pick it up again. Use the wardrobe, or **Clothes** in the backpack, to change outfits.
 - **Animals.** Chickens lay eggs, sheep grow wool and cows give milk. They go out to graze on sunny days and come home in the evening. Pet them every day.
 - **Fishing.** Face water with the rod and press C to cast. When the bobber dips, press again to strike, then hold the button to lift the green bar and keep the fish inside it until the catch meter fills.
-- **Screen.** The camera keeps the farmer in the middle of the screen. Top right: the date, the time and how many days until the next season begins, then your gold, your hearts and a minimap of the valley around you (trees, roads, water, fields and houses, with a frame showing what's on screen; turn it off in Settings). The tool you have selected is carried small in your hand and swung at full size.
+- **Screen.** The camera keeps the farmer in the middle of the screen. Top left: a minimap of the valley around you (trees, roads, water, fields and houses, with a frame showing what's on screen; turn it off in Settings). Top right: the date, the time and how many days until the next season begins, then your gold and your hearts. Along the top of the hotbar runs the green XP bar with your level above it. The tool you have selected is carried small in your hand and swung at full size.
+- **Levels and the level-up tree.** Nearly everything earns XP: felling trees, breaking rocks, mining ore, harvesting, planting, foraging, crafting, building, fishing, beating monsters, collecting eggs, milk, wool and honey, and the first chat of the day with a neighbour. Little green orbs fly from where you earned it into the bar. Fill it and you level up: a ribbon drops in, fireworks burst and confetti falls, and you get a skill point. Each level needs a little more XP than the last. Press **K** (or choose **Level-up tree** in the pause menu) to spend points. The tree has four columns, and each perk needs the one above it first:
+  - **Farming:** Swift Can (watering is twice as quick and takes no energy), Deep Can (holds twice as much), Wide Can (waters the soil either side too), Rich Soil (watered crops sometimes grow two steps in a night).
+  - **Crafting:** plans for new workbench things. Garden Plans: a scarecrow, and a rain barrel that fills your watering can. Cottage Plans: a rocking chair and a ticking cuckoo clock. Keeper's Plans: a bee house that makes a jar of honey every 3 nights (not in winter; press E to collect). Then Big Harvest: harvests sometimes give one more crop.
+  - **Gathering:** Woodcutter (more wood, trees fall in fewer chops), Miner (more stone, sometimes more ore), Keen Eye (forage and berries sometimes come in twos), Quick Bite (fish bite twice as soon).
+  - **Vitality:** Stamina (20 more energy), Tough (one more heart), Swordplay (every sword hits 1 harder), Fleet Foot (walk and run a little faster).
 - **Day and night.** A whole day lasts 15 minutes, from 6 am until 2 am, but the light changes with the season: summer days last 11 minutes and night falls at 9 pm; spring is 10 and 5; fall 9 and 6; and in winter it stays dark until half past 7 and night falls at half past 5, so the nights are longer than the days. Nights are foggy, with fires burning on the hills. Lamps and windows glow warmly, wavering a little and blinking now and then. Carry a torch or place lamp posts, campfires and braziers to see.
 - **Light and colour.** The world is drawn through shaders: lamplight warms and brightens what it falls on and hazes the air around it, flames, windows and lanterns glow softly, and the whole picture is coloured for the moment: fresh green in spring, warm and rich in summer, golden in fall, cool and pale in winter, golden at sunrise and sunset, blue in the shadows at night, greyer in the rain, and warm like lamplight indoors, with the corners gently shaded. If the shaders don't run on a computer, or you'd rather not have them, **Lighting** in Settings switches to the simple look.
 - **Night monsters** come out after 9 pm (you can turn them off in Settings) and fade away at dawn. Lamps, campfires, braziers, torches set on the ground and lit windows keep them all off, so a well-lit farm is safe.
@@ -112,7 +118,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
   - **Gnomes** turn up from the second night. They're quick: they circle you, crouch with a giggle, then dart in with a thorn and scamper off. They drop a few coins, and now and then some ore.
   - **Skeletons** climb out of a heap of bones from the fourth night, late at night. They're slow but tough. They raise their bone club with a rattle and bring it down for a whole heart. Hit one while its club is up to knock it off balance. Beaten, they fall apart into bones: sell them, or make bone lanterns.
   - **The sword.** Hold C or the left mouse button to keep slashing, back and forth. You can walk (a bit slower) and even jump while you swing. It turns toward the mouse, the way you're walking, or the nearest monster. Each blow lands with a short freeze, a flash and a number, and pushes the monster back. Better swords hit harder: wooden 2, copper 4, iron 6, crystal 10. Jumping dodges a blow.
-- **Hearts.** Ten hearts under the gold show your health. Monsters take half a heart (a skeleton's club takes a whole one). Food mends about a heart for every 20 energy it gives, and a night's sleep mends them all. If they run out, you faint: a neighbour carries you home, takes a tenth of your gold (up to 250g; it depends on the difficulty), and you wake with half your hearts and half your energy.
+- **Hearts.** Ten hearts under the gold show your health (eleven with the Tough perk). Monsters take half a heart (a skeleton's club takes a whole one). Food mends about a heart for every 20 energy it gives, and a night's sleep mends them all. If they run out, you faint: a neighbour carries you home, takes a tenth of your gold (up to 250g; it depends on the difficulty), and you wake with half your hearts and half your energy.
 - **Energy.** Tools use energy, monsters don't. Eat hot cocoa, trail mix, cooked food, goat milk or most forage to get some back, and sleep to refill it.
 - **Days.** Go to bed to end the day. If you're still out at 2 am you pass out, wake up at home and lose a little gold.
 - **Seasons.** Each season is 28 days. Crops that don't grow in the new season wither, and rain waters your crops for you.
@@ -172,7 +178,7 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
-#   --menu shop|merchant|pause|settings|song|controls|sleep|summary|fainted|fight|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers|waystones|rename|teleport|arrive|bagmove|bagclose|hop|decor|decortab
+#   --menu shop|merchant|pause|settings|song|controls|sleep|summary|fainted|fight|dialogue|backpack|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers|waystones|rename|teleport|arrive|bagmove|bagclose|hop|decor|decortab|skills|levelup
 #   --menu achievements (or achievements2-5 for a later page)
 #   --farm   --merchant   --inside   --dragon   --slimes   --monsters   --health N   --view WxH   --frames N
 #   --flat   draws without the light and colour shaders, to compare

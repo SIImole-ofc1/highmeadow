@@ -69,6 +69,11 @@ public sealed class SaveData
     public Dictionary<string, int> Achieved { get; set; } = new();
     public List<string> Visited { get; set; } = new();
 
+    public int Level { get; set; }
+    public int Xp { get; set; }
+    public int SkillPoints { get; set; }
+    public List<string> Perks { get; set; } = new();
+
     /// <summary>Null in worlds saved before the new world choices: they play by the usual rules.</summary>
     public WorldRules? Rules { get; set; }
 
@@ -176,6 +181,10 @@ public static class SaveSystem
             Achieved = new Dictionary<string, int>(s.Achieved),
             Visited = s.Visited.ToList(),
             Rules = s.Rules.Clone(),
+            Level = s.Level,
+            Xp = s.Xp,
+            SkillPoints = s.SkillPoints,
+            Perks = s.Perks.ToList(),
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
@@ -309,6 +318,10 @@ public static class SaveSystem
         foreach (var (k, n) in d.Counters ?? new()) if (n > 0) s.Counters[k] = n;
         foreach (var (k, day) in d.Achieved ?? new()) if (Achievements.Get(k) != null) s.Achieved[k] = day;
         foreach (var v in d.Visited ?? new()) s.Visited.Add(v);
+        s.Level = Math.Max(0, d.Level);
+        s.Xp = Math.Max(0, d.Xp);
+        s.SkillPoints = Math.Max(0, d.SkillPoints);
+        foreach (var p in d.Perks ?? new()) if (Skills.Get(p) != null) s.Perks.Add(p);
         if (d.Rules is { } rules)
         {
             s.Rules = rules.Clone();

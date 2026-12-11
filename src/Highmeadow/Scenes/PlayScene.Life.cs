@@ -381,6 +381,12 @@ public sealed partial class PlayScene
                     Sfx("wear", 0.8f);
                     _player.Look = _s.Look;
                     break;
+                case Fx.Xp:
+                    _hud.XpOrbs(e.Amount, ToScreen(at - new Vector2(0, 8)));
+                    break;
+                case Fx.LevelUp:
+                    _levelUp.Start(e.Amount, _s.SkillPoints);
+                    break;
             }
         }
         _ev.Clear();
@@ -504,7 +510,7 @@ public sealed partial class PlayScene
         {
             Mode.FadeOut => 1 - _fade,
             Mode.FadeIn => 1 - _fade,
-            Mode.Pause or Mode.Controls or Mode.Settings or Mode.Achievements => 0.5f,
+            Mode.Pause or Mode.Controls or Mode.Settings or Mode.Achievements or Mode.Skills => 0.5f,
             _ => 1,
         };
         bool rain = !asleep && !inside && _s.Weather == Weather.Rain;

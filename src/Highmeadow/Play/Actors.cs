@@ -279,7 +279,7 @@ public sealed class Player : IActor
         // Mid-slash the farmer keeps facing the blow while their feet carry on.
         if (!slashing) FaceMove(move);
 
-        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1);
+        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * SpeedBoost;
         var d = move * speed * dt;
         var was = Pos;
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
@@ -317,12 +317,19 @@ public sealed class Player : IActor
         return true;
     }
 
-    public void StartSwing(string itemId, ToolType tool)
+    /// <summary>Starts a tool swing; speed above 1 makes it quicker.</summary>
+    public void StartSwing(string itemId, ToolType tool, float speed = 1)
     {
         _swingItem = itemId;
         _swingTool = tool;
-        SwingTimer = SwingDuration;
+        _swingTotal = SwingDuration / Math.Max(0.1f, speed);
+        SwingTimer = _swingTotal;
     }
+
+    float _swingTotal = SwingDuration;
+
+    /// <summary>How much faster than usual the farmer walks and runs: the Fleet Foot perk.</summary>
+    public float SpeedBoost { get; set; } = 1;
 
     /// <summary>Starts a sword swing: the same arc as a tool, quicker, and back the other way each time.</summary>
     public void StartSlash(string itemId)
@@ -331,6 +338,7 @@ public sealed class Player : IActor
         _swingItem = itemId;
         _swingTool = ToolType.Sword;
         _slashFlip = !_slashFlip;
+        _swingTotal = SlashDuration;
         SwingTimer = SlashDuration;
     }
 
@@ -539,8 +547,7 @@ public sealed class Player : IActor
     {
         get
         {
-            float total = _swingTool == ToolType.Sword ? SlashDuration : SwingDuration;
-            float p = 1 - SwingTimer / total;
+            float p = 1 - SwingTimer / _swingTotal;
             return 1 - (1 - p) * (1 - p); // ease out
         }
     }

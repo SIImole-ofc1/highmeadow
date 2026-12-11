@@ -494,6 +494,8 @@ public sealed class WorldRenderer
             "banner" => (int)(time * 5 + bx * 0.021f) % frames.Length,
             "shadow_lamp" => (int)(time * 3 + bx * 0.017f) % frames.Length,
             GameState.SatchelId => (int)(time * 5) % frames.Length,
+            "bee_house" => (o.Variant >= GameState.HoneyDays ? Sprites.BeeFrames : 0) + (int)(time * 6 + bx * 0.02f) % Sprites.BeeFrames,
+            "cuckoo_clock" => (int)(time * 2.5f) % frames.Length,
             "waystone" => (int)(time * 2.2f + bx * 0.013f) % frames.Length, // the rune breathes slowly
             Irrigation.Pump => Irrigation.IsWet(o) ? (int)(time * 4) % frames.Length : 0,
             Irrigation.Sprinkler or Irrigation.IronSprinkler => SprinklersOn && Irrigation.IsWet(o) ? (int)(time * 7) % frames.Length : 0,

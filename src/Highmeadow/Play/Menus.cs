@@ -30,7 +30,7 @@ static class Ui
         foreach (var (k, l) in hints) w += Gfx.KeyCapWidth(k) + 3 + Font.Measure(l) + 8;
         int x = right - w + 8;
         // A dark plate behind the hints, so they read over grass, snow or sky alike.
-        var plate = new Rectangle(x - 4, y - 2, w - 4, 14);
+        var plate = new Rectangle(x - 4, y - 2, w, 14);   // 4 px either side of the keys and words
         sb.Fill(new Rectangle(plate.X + 1, plate.Y, plate.Width - 2, plate.Height), Hex(0x2A1E22) * 0.78f);
         sb.Fill(new Rectangle(plate.X, plate.Y + 1, plate.Width, plate.Height - 2), Hex(0x2A1E22) * 0.78f);
         foreach (var (k, l) in hints)
@@ -430,6 +430,7 @@ public static class ControlsPanel
         ("Hold right click", "Action wheel: sit, wave, more"),
         ("F in backpack", "Star an item for the wheel"),
         ("T", "Raise or lower your torch"),
+        ("K", "Level-up tree and perks"),
         ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),
         ("Q / Wheel", "Previous / next slot"),
@@ -449,7 +450,7 @@ public static class ControlsPanel
         for (int i = 0; i < Rows.Length; i++)
         {
             var (k, w) = Rows[i];
-            int y = box.Y + 30 + i * 13;
+            int y = box.Y + 29 + i * 12;
             f.Draw(sb, k, new Vector2(box.X + 16, y), Hex(0xB5452F));
             f.Draw(sb, w, new Vector2(box.X + 118, y), Gfx.TextDark);
         }
@@ -558,6 +559,6 @@ public sealed class SummaryPanel
         int fy = box.Bottom - 20;
         if (_saveNote != null) f.Draw(sb, _saveNote, new Vector2(x, fy + 2), Ui.Muted);
         if (_t > 0.6f)
-            Ui.Hints(sb, right + 4, fy, ("Enter", "next day"));
+            Ui.Hints(sb, right, fy, ("Enter", "next day"));
     }
 }

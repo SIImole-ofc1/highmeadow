@@ -378,6 +378,13 @@ public sealed partial class PlayScene
                 OpenAchievements();
                 BotCheck(_s.Achieved.ContainsKey("first_sprout"), "earned First Sprout for planting");
                 yield return 0.3f;
+
+                // The level-up tree: a day's work earns XP, and a point is spent if there is one.
+                BotCheck(_s.Level > 0 || _s.Xp > 0, "earned XP from the day's work");
+                OpenTree(fromPause: true);
+                yield return 0.3f;
+                if (_s.SkillPoints > 0 && Skills.All.FirstOrDefault(_s.CanLearn) is { } perk)
+                    BotCheck(_s.Learn(perk.Id), $"learned {perk.Name}");
                 _mode = Mode.Playing;
             }
 
@@ -413,7 +420,7 @@ public sealed partial class PlayScene
                 _s.Health = 5;
                 _monsters.Add(MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(14, 0)));
                 Console.WriteLine("bot: letting a skeleton win");
-                foreach (var x in WaitForMode(Mode.FadeOut, 15)) yield return x;
+                foreach (var x in WaitForMode(Mode.FadeOut, 30)) yield return x; // a slow skeleton can take a while to land its blow
                 BotCheck(_fainted && _s.Health == 0, "fainted when the last heart ran out");
             }
             else

@@ -303,6 +303,42 @@ public static class SoundBank
             Tone(b, 0.06f, 0.08f, 1568, 1568, 0.12f, Wave.Triangle, decay: 20);
             Tone(b, 0.14f, 0.3f, 2093, 2093, 0.12f, Wave.Triangle, decay: 9);
         });
+        d["levelup"] = make(2.6f, b =>
+        {
+            // A fanfare: a quick climb, then a big major chord ringing out, with sparkle on top.
+            int[] climb = { 67, 72, 76, 79 };
+            for (int i = 0; i < climb.Length; i++)
+            {
+                Tone(b, i * 0.09f, 0.12f, Midi(climb[i]), Midi(climb[i]), 0.13f, Wave.Square, decay: 14);
+                Pluck(b, (int)(i * 0.09f * Rate), Midi(climb[i] - 12), 0.4f, 0.12f);
+            }
+            float t = 0.4f;
+            foreach (int n in new[] { 72, 76, 79, 84 })
+            {
+                Tone(b, t, 1.3f, Midi(n), Midi(n), 0.09f, Wave.Square, attack: 0.01f, decay: 2.2f, vibratoHz: 5.5f, vibratoDepth: 0.004f);
+                Bell(b, (int)(t * Rate), Midi(n + 12), 1.6f, 0.07f);
+            }
+            Tone(b, t, 1.2f, Midi(48), Midi(48), 0.22f, Wave.Triangle, decay: 2.5f);
+            for (int i = 0; i < 10; i++) Tone(b, 0.45f + i * 0.08f, 0.06f, 2800 + i * 220, 3000 + i * 220, 0.03f, Wave.Triangle, decay: 30);
+            Reverb(b, 0.4f);
+        });
+        d["firework_launch"] = make(0.7f, b =>
+        {
+            // A whistling rise.
+            Tone(b, 0, 0.6f, 900, 2600, 0.06f, Wave.Sine, attack: 0.05f, decay: 2);
+            Noise(b, 0, 0.5f, 0.12f, 2000, 5000, attack: 0.05f, decay: 5, highpass: true, seed: 81);
+        });
+        d["firework"] = make(1.4f, b =>
+        {
+            // The bang, then crackling sparks.
+            Tone(b, 0, 0.25f, 140, 50, 0.5f, decay: 14);
+            Noise(b, 0, 0.3f, 0.7f, 2500, 300, decay: 12, seed: 82);
+            var r = new Random(83);
+            for (int i = 0; i < 26; i++)
+                Noise(b, 0.15f + (float)r.NextDouble() * 1.0f, 0.02f, 0.18f + (float)r.NextDouble() * 0.15f, 6000, 3000, decay: 120, highpass: true, seed: 84 + i);
+            Reverb(b, 0.3f);
+        });
+        d["xp"] = make(0.12f, b => Tone(b, 0, 0.09f, 1760, 2093, 0.08f, Wave.Triangle, decay: 35));
         d["achieve"] = make(1.8f, b =>
         {
             // A bright little rise, a held chord, and a shimmer on top.

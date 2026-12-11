@@ -241,8 +241,10 @@ public sealed partial class PlayScene
     void Swing(ItemDef item, Point tile)
     {
         _player.FaceTile(tile);
-        _player.StartSwing(item.Id, item.Tool);
-        _impact = ImpactDelay;
+        // The Swift Can perk: watering swings go twice as quick.
+        float speed = item.Tool == ToolType.WateringCan && _s.Has("swift_can") ? 2 : 1;
+        _player.StartSwing(item.Id, item.Tool, speed);
+        _impact = ImpactDelay / speed;
         _impactTile = tile;
         Sfx("swing", 0.35f, 0.1f);
     }
@@ -387,7 +389,7 @@ public sealed partial class PlayScene
         else if (NearestMonster(_player.Pos, 36) is { } m) _player.FaceToward(m.Center);
         _player.StartSlash(sword.Id);
         _slash = 0.08f;
-        _slashDamage = Math.Max(1, sword.Damage);
+        _slashDamage = Math.Max(1, sword.Damage) + (_s.Has("swordplay") ? 1 : 0);
         Sfx("swing", 0.5f, 0.15f);
     }
 

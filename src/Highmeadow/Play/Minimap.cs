@@ -15,8 +15,8 @@ public sealed class Minimap
 {
     public const int Cols = 96, Rows = WorldGen.Height - WorldGen.Horizon;
 
-    /// <summary>Where the map's panel goes: under the hearts, as wide as the clock.</summary>
-    public static Rectangle Box => new(HighmeadowGame.ViewW - 108, Hud.MinimapTop, Cols + 8, Rows + 8);
+    /// <summary>Where the map's panel goes: the top-left corner.</summary>
+    public static Rectangle Box => new(4, 4, Cols + 8, Rows + 8);
 
     readonly Color[] _px = new Color[Cols * Rows];
     Texture2D? _tex;

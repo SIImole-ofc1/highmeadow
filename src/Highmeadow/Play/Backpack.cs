@@ -223,7 +223,7 @@ public sealed class Backpack
         switch (_tab)
         {
             case Tab.Bag: UpdateBag(s); break;
-            case Tab.Craft: UpdateCraft(s, ev, RecipeDb.Crafting); break;
+            case Tab.Craft: UpdateCraft(s, ev, Known(s, RecipeDb.Crafting)); break;
             case Tab.Decor: UpdateCraft(s, ev, RecipeDb.Decor); break;
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
@@ -567,6 +567,10 @@ public sealed class Backpack
 
     bool ActionPressed => In.Confirm || (In.LeftPressed && ActionButton.Contains(In.Mouse)) || In.PadPressed(Buttons.A);
 
+    /// <summary>The recipes the farmer knows: some need plans from the level-up tree first.</summary>
+    static IReadOnlyList<Recipe> Known(GameState s, IReadOnlyList<Recipe> list) =>
+        list.All(s.Knows) ? list : list.Where(s.Knows).ToList();
+
     void UpdateCraft(GameState s, List<GameEvent> ev, IReadOnlyList<Recipe> list)
     {
         int sel = UpdateList(list.Count);
@@ -676,7 +680,7 @@ public sealed class Backpack
         switch (_tab)
         {
             case Tab.Bag: DrawBag(sb, s, time); break;
-            case Tab.Craft: DrawCraft(sb, s, time, RecipeDb.Crafting, "Recipes"); break;
+            case Tab.Craft: DrawCraft(sb, s, time, Known(s, RecipeDb.Crafting), "Recipes"); break;
             case Tab.Decor: DrawCraft(sb, s, time, RecipeDb.Decor, "Decorations"); break;
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;

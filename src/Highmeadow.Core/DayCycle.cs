@@ -58,7 +58,10 @@ public static class DayCycle
             var crop = w.Crops[i];
             // In winter only frost kale grows in the cold; everything else needs a fire nearby.
             if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(w.XOf(i), w.YOf(i))))
+            {
                 crop.Grow();
+                if (s.Has("rich_soil") && rng.NextDouble() < 0.15) crop.Grow();
+            }
             if (crop == null && w.Ground[i] == Ground.Tilled && !w.Watered[i] && rng.NextDouble() < 0.08)
             {
                 int x = w.XOf(i), y = w.YOf(i);
@@ -68,6 +71,7 @@ public static class DayCycle
         }
 
         int produce = AnimalsOvernight(s);
+        BeesOvernight(s);
 
         bool newSeason = s.Clock.NextDay();
         if (newSeason) WitherOutOfSeasonCrops(s);
@@ -101,6 +105,16 @@ public static class DayCycle
             Merchant = s.Merchant?.Name,
             Fainted = fainted,
         };
+    }
+
+    /// <summary>Bee houses fill a little more with honey each night, outside of winter.</summary>
+    static void BeesOvernight(GameState s)
+    {
+        if (s.Clock.Season == Season.Winter) return;
+        var w = s.Outdoors;
+        for (int i = 0; i < w.Objects.Length; i++)
+            if (w.Objects[i] is { Type: ObjType.Placed, Item: "bee_house" } o && o.Variant < GameState.HoneyDays)
+                w.Objects[i].Variant++;
     }
 
     /// <summary>Animals grow up and make eggs, wool and milk for the morning. Returns how many things were made.</summary>

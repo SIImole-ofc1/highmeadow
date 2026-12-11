@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>Clock, gold, hearts, energy, the hotbar, pickup toasts and short messages.</summary>
-public sealed class Hud
+public sealed partial class Hud
 {
     sealed class Toast
     {
@@ -108,14 +108,14 @@ public sealed class Hud
     /// <summary>The hearts, under the gold.</summary>
     static Rectangle HeartsBox => new(ViewW - 108, GoldBox.Bottom + 1, 104, 14);
 
-    /// <summary>The top of the minimap, under the hearts.</summary>
-    public static int MinimapTop => HeartsBox.Bottom + 2;
-
     /// <summary>Whether the minimap is on screen this frame: set by the scene.</summary>
     public static bool MinimapShown;
 
-    /// <summary>Where banners and the track's name go on the right: just under the hearts, or the minimap.</summary>
-    public static int StackTop => (MinimapShown ? Minimap.Box.Bottom : HeartsBox.Bottom) + 3;
+    /// <summary>Where banners and the track's name go on the right: just under the hearts.</summary>
+    public static int StackTop => HeartsBox.Bottom + 3;
+
+    /// <summary>The top of the free space down the left side: under the minimap when it's showing.</summary>
+    static int LeftTop => MinimapShown ? Minimap.Box.Bottom + 4 : 6;
 
     public bool Noticing => _noticeTime > 0;
 
@@ -194,6 +194,7 @@ public sealed class Hud
 
     public void Update(float dt, GameState s)
     {
+        UpdateXp(dt, s);
         foreach (var t in _toasts) t.Time -= dt;
         _torchBump = Math.Max(0, _torchBump - dt);
         for (int i = 0; i < _bump.Length; i++) _bump[i] = Math.Max(0, _bump[i] - dt);
@@ -306,6 +307,7 @@ public sealed class Hud
         int up = 0;
         for (int i = 0; i < _dock.Length; i++) up = Math.Max(up, (int)MathF.Round(18 * (_dock[i] - 1)));
         var bar = Hotbar;
+        up = Math.Max(up, bar.Y - XpBar.Y);
         return new Rectangle(bar.X - (int)left, bar.Y - up, bar.Width + (int)(left + right) + 1, bar.Height + up).Contains(p);
     }
 
@@ -317,17 +319,19 @@ public sealed class Hud
         DrawHearts(sb, s, time);
         DrawSong(sb);
         DrawEnergy(sb, s);
+        DrawXp(sb, s, time);
         DrawHotbar(sb, s);
         DrawTorchSlot(sb, s, time);
         DrawFlyers(sb, s);
+        DrawOrbs(sb, time);
         if (ShowTips) DrawTips(sb);
-        DrawToasts(sb, ShowTips ? TipsBox.Bottom + 4 : 6);
+        DrawToasts(sb, ShowTips ? TipsBox.Bottom + 4 : LeftTop);
 
         if (_noticeTime > 0 && _notice != null)
         {
             var lines = Font.Wrap(_notice, 300);
             int w = lines.Max(l => Font.Measure(l)) + 16, h = lines.Count * 10 + 8;
-            var r = new Rectangle(ViewW / 2 - w / 2, Hotbar.Y - h - 18, w, h);
+            var r = new Rectangle(ViewW / 2 - w / 2, Hotbar.Y - h - LabelLift - 2, w, h);
             float a = Math.Min(1, _noticeTime * 3);
             sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * (0.82f * a));
             sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * (0.82f * a));
@@ -354,7 +358,7 @@ public sealed class Hud
             string name = item.Name;
             if (item.Tool == ToolType.WateringCan) name += $"  ({s.Water}/{s.CanCapacity})";
             int w = Font.Measure(name) + 12;
-            var r = new Rectangle(ViewW / 2 - w / 2, Hotbar.Y - 16, w, 13);
+            var r = new Rectangle(ViewW / 2 - w / 2, Hotbar.Y - LabelLift, w, 13);
             sb.Fill(r, Hex(0xF4E4C1) * a);
             sb.Border(r, Hex(0x5E3A20) * a);
             Font.DrawCentered(sb, name, new Vector2(ViewW / 2, r.Y + 3), Gfx.TextDark * a);
@@ -409,7 +413,7 @@ public sealed class Hud
         var r = HeartsBox;
         sb.Panel(r);
         int n = Math.Max(1, s.MaxHealth / GameState.HeartHp);
-        const int gap = 2;
+        int gap = n > 10 ? 1 : 2;   // a heart more than ten still fits the box
         int total = n * Sprites.HeartW + (n - 1) * gap;
         int x0 = r.Center.X - total / 2, y0 = r.Y + 4;
         bool low = s.Health > 0 && s.Health <= 2 * GameState.HeartHp;
@@ -541,10 +545,13 @@ public sealed class Hud
     {
         ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
         ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "choose item"),
-        ("Q", "previous item"), ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("Esc", "menu"), ("H", "hide tips"),
+        ("Q", "previous item"), ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("K", "level-up tree"), ("Esc", "menu"), ("H", "hide tips"),
     };
 
-    static readonly Rectangle TipsBox = new(6, 6, 124, 5 + TipLines.Length * 13);
+    const int TipRowH = 12;
+
+    /// <summary>The tips, down the left side under the minimap.</summary>
+    static Rectangle TipsBox => new(6, LeftTop, 124, 5 + TipLines.Length * TipRowH);
 
     void DrawTips(SpriteBatch sb)
     {
@@ -555,8 +562,8 @@ public sealed class Hud
         for (int i = 0; i < lines.Length; i++)
         {
             var (key, text) = lines[i];
-            sb.KeyCap(new Vector2(r.X + 4, r.Y + 4 + i * 13), key);
-            Font.Draw(sb, text, new Vector2(r.X + 8 + Gfx.KeyCapWidth(key), r.Y + 6 + i * 13), Hex(0xFFF3D6));
+            sb.KeyCap(new Vector2(r.X + 4, r.Y + 4 + i * TipRowH), key);
+            Font.Draw(sb, text, new Vector2(r.X + 8 + Gfx.KeyCapWidth(key), r.Y + 6 + i * TipRowH), Hex(0xFFF3D6));
         }
     }
 

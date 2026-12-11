@@ -227,6 +227,7 @@ public static partial class Sprites
             c.Set(8, 4, Hex(0xD8DEE6));
             c.Set(9, 3, Hex(0xD8DEE6));
         });
+        Add("honey", PaintHoneyIcon);
         Add("trail_mix", c =>
         {
             c.Rect(4, 5, 8, 9, Hex(0xC9A274));

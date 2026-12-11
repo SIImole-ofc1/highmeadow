@@ -5,6 +5,10 @@ public enum Fx
 {
     Till, Water, Chop, TreeFall, StumpBreak, Mine, RockBreak, Cut, Plant, Harvest, Pickup, Refill, Fail, Ship, Eat, Buy, Pet, Message,
     Place, Remove, Craft, Build, Collect, Gate, Catch, Wear, Ore, Talk, Sell, Land, Snowman, Twinkle, Spray, Stow, Tread, Loot,
+    /// <summary>XP earned (Amount) at a tile, or at the farmer when X and Y are both 0.</summary>
+    Xp,
+    /// <summary>The farmer reached a new level (Amount).</summary>
+    LevelUp,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -297,9 +301,19 @@ public sealed class GameState
             return;
         }
         Water--;
-        Spend(1);
+        if (!Has("swift_can")) Spend(1);
         World.Watered[World.Idx(x, y)] = true;
         ev.Add(new(Fx.Water, x, y));
+        if (!Has("wide_can")) return;
+        // The wide can waters the soil either side of the target too, across the way the farmer faces.
+        var sides = Facing >= 2 ? new[] { (x, y - 1), (x, y + 1) } : new[] { (x - 1, y), (x + 1, y) };
+        foreach (var (sx, sy) in sides)
+        {
+            if (Water <= 0 || !NeedsWater(sx, sy)) continue;
+            Water--;
+            World.Watered[World.Idx(sx, sy)] = true;
+            ev.Add(new(Fx.Water, sx, sy));
+        }
     }
 
     /// <summary>How far away, in tiles, the farmer can work and interact.</summary>
@@ -311,7 +325,8 @@ public sealed class GameState
 
     /// <summary>Water or the well, where the watering can fills up.</summary>
     public bool CanRefillAt(int x, int y) =>
-        World.GroundAt(x, y) == Ground.Water || World.BuildingAt(x, y)?.Kind == BuildingKind.Well;
+        World.GroundAt(x, y) == Ground.Water || World.BuildingAt(x, y)?.Kind == BuildingKind.Well
+        || World.InBounds(x, y) && World.ObjectAt(x, y) is { Type: ObjType.Placed, Item: "rain_barrel" };
 
     /// <summary>
     /// The dry soil the watering can should go to next when the use button is held: the target
@@ -348,7 +363,8 @@ public sealed class GameState
     void UseAxe(int tier, int x, int y, List<GameEvent> ev)
     {
         ref var obj = ref World.ObjectAt(x, y);
-        int hit = 1 + tier;
+        bool woodcutter = Has("woodcutter");
+        int hit = 1 + tier + (woodcutter ? 1 : 0);
         switch (obj.Type)
         {
             case ObjType.Pine:
@@ -361,7 +377,7 @@ public sealed class GameState
                     ev.Add(new(Fx.Chop, x, y));
                     return;
                 }
-                int wood = (obj.Type == ObjType.Oak ? 8 : 5) + Rng.Next(3);
+                int wood = (obj.Type == ObjType.Oak ? 8 : 5) + Rng.Next(3) + (woodcutter ? 2 : 0);
                 if (!Inventory.CanAdd("wood", wood))
                 {
                     obj.Hp = 1;
@@ -372,6 +388,7 @@ public sealed class GameState
                 obj = WorldObject.Of(ObjType.Stump, kind == ObjType.Birch ? 1 : 0, 3);
                 ev.Add(new(Fx.TreeFall, x, y, Amount: (int)kind));
                 Give("wood", wood, x, y, ev);
+                GainXp(5, x, y, ev);
                 if (kind == ObjType.Oak && Rng.NextDouble() < 0.5) Give("hazelnut", 1, x, y, ev);
                 return;
 
@@ -384,8 +401,9 @@ public sealed class GameState
                     ev.Add(new(Fx.Chop, x, y));
                     return;
                 }
-                if (!TryGiveAndClear(ref obj, "wood", obj.Type == ObjType.Log ? 5 : 2, x, y, ev)) return;
+                if (!TryGiveAndClear(ref obj, "wood", (obj.Type == ObjType.Log ? 5 : 2) + (woodcutter ? 1 : 0), x, y, ev)) return;
                 ev.Add(new(Fx.StumpBreak, x, y));
+                GainXp(2, x, y, ev);
                 return;
 
             case ObjType.Twig:
@@ -409,9 +427,10 @@ public sealed class GameState
         {
             case ObjType.Rock:
                 Spend(ToolEnergy);
-                if (TryGiveAndClear(ref obj, "stone", 1 + (Rng.NextDouble() < 0.5 ? 1 : 0), x, y, ev))
+                if (TryGiveAndClear(ref obj, "stone", 1 + (Rng.NextDouble() < 0.5 ? 1 : 0) + (Has("miner") ? 1 : 0), x, y, ev))
                 {
                     ev.Add(new(Fx.RockBreak, x, y));
+                    GainXp(2, x, y, ev);
                     if (Rng.NextDouble() < 0.12) Give("coal", 1, x, y, ev);
                 }
                 return;
@@ -423,8 +442,11 @@ public sealed class GameState
                     ev.Add(new(Fx.Mine, x, y));
                     return;
                 }
-                if (TryGiveAndClear(ref obj, "stone", 6 + Rng.Next(3), x, y, ev))
+                if (TryGiveAndClear(ref obj, "stone", 6 + Rng.Next(3) + (Has("miner") ? 2 : 0), x, y, ev))
+                {
                     ev.Add(new(Fx.RockBreak, x, y, Amount: 1));
+                    GainXp(5, x, y, ev);
+                }
                 else obj.Hp = 1;
                 return;
             case ObjType.Ore:
@@ -446,6 +468,7 @@ public sealed class GameState
                     return;
                 }
                 int count = ore == "crystal" ? 1 : 1 + Rng.Next(2) + (ore == "copper_ore" ? 1 : 0);
+                if (Has("miner") && Rng.NextDouble() < 0.35) count++;
                 if (!Inventory.CanAdd(ore, count))
                 {
                     obj.Hp = 1;
@@ -457,6 +480,7 @@ public sealed class GameState
                 ev.Add(new(Fx.Ore, x, y, ItemId: ore));
                 Give(ore, count, x, y, ev);
                 Give("stone", 1, x, y, ev);
+                GainXp(ore == "crystal" ? 10 : 3 + WorldGen.OreTier(ore) * 2, x, y, ev);
                 return;
             }
             case ObjType.Placed:
@@ -552,6 +576,7 @@ public sealed class GameState
         World.Crops[World.Idx(x, y)] = new Crop(crop.Id);
         Inventory.RemoveFromSlot(Inventory.Selected, 1);
         ev.Add(new(Fx.Plant, x, y));
+        GainXp(1, x, y, ev);
     }
 
     /// <summary>Eating gives back energy and health. It is turned down only when both are full.</summary>
@@ -748,7 +773,11 @@ public sealed class GameState
                 case "winter_tree":
                     AdmireTree(x, y, ev);
                     return InteractResult.Handled;
-                case "chair": return InteractResult.Sit;
+                case "chair":
+                case "rocking_chair": return InteractResult.Sit;
+                case "bee_house":
+                    CollectHoney(x, y, ev);
+                    return InteractResult.Handled;
                 case Core.Waystones.Id when !World.IsInterior: return InteractResult.OpenWaystones;
             }
         }
@@ -774,9 +803,11 @@ public sealed class GameState
                 ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
                 return InteractResult.Handled;
             }
+            int berries = Has("keen_eye") && Rng.NextDouble() < 0.35 ? 3 : 2;
             obj.Hp = 0;
-            Inventory.Add("wild_berries", 2);
-            ev.Add(new(Fx.Harvest, x, y, "+2 Wild Berries", "wild_berries", 2));
+            Inventory.Add("wild_berries", berries);
+            ev.Add(new(Fx.Harvest, x, y, $"+{berries} Wild Berries", "wild_berries", berries));
+            GainXp(1, x, y, ev);
             return InteractResult.Handled;
         }
 
@@ -812,7 +843,7 @@ public sealed class GameState
         if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
-            or "snowman" or "winter_tree" or "chair" or Core.Waystones.Id;
+            or "snowman" or "winter_tree" or "chair" or "rocking_chair" or "bee_house" or "rain_barrel" or Core.Waystones.Id;
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)
@@ -820,7 +851,7 @@ public sealed class GameState
         int i = World.Idx(x, y);
         var crop = World.Crops[i]!;
         var def = crop.Def;
-        int qty = def.Yield + (Rng.NextDouble() < 0.1 ? 1 : 0);
+        int qty = def.Yield + (Rng.NextDouble() < 0.1 ? 1 : 0) + (Has("big_harvest") && Rng.NextDouble() < 0.2 ? 1 : 0);
         if (!Inventory.CanAdd(def.Id, qty))
         {
             ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
@@ -830,6 +861,7 @@ public sealed class GameState
         else World.Crops[i] = null;
         Inventory.Add(def.Id, qty);
         ev.Add(new(Fx.Harvest, x, y, $"+{qty} {def.Name}", def.Id, qty));
+        GainXp(Math.Max(2, ItemDb.Get(def.Id).SellPrice * qty / 25), x, y, ev);
     }
 
     void PickForage(int x, int y, List<GameEvent> ev)
@@ -841,9 +873,11 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
             return;
         }
+        int n = Has("keen_eye") && Rng.NextDouble() < 0.3 && Inventory.CanAdd(item, 2) ? 2 : 1;
         obj = default;
-        Inventory.Add(item, 1);
-        ev.Add(new(Fx.Harvest, x, y, $"+1 {ItemDb.Get(item).Name}", item, 1));
+        Inventory.Add(item, n);
+        ev.Add(new(Fx.Harvest, x, y, $"+{n} {ItemDb.Get(item).Name}", item, n));
+        GainXp(2, x, y, ev);
     }
 
     void ShipSelected(int x, int y, List<GameEvent> ev)
@@ -890,8 +924,16 @@ public sealed class GameState
 
     public bool HasIngredients(Recipe r) => r.Needs.All(n => Inventory.Count(n) >= n.Count);
 
+    /// <summary>Whether the farmer knows how to make this: some workbench things need plans from the level-up tree.</summary>
+    public bool Knows(Recipe r) => !Skills.PlansFor.TryGetValue(r.Output, out var plans) || Has(plans);
+
     public bool Craft(Recipe r, ISet<Station> near, List<GameEvent> ev)
     {
+        if (!Knows(r))
+        {
+            ev.Add(new(Fx.Fail, 0, 0, $"You need the {Skills.Get(Skills.PlansFor[r.Output])!.Name} from the level-up tree."));
+            return false;
+        }
         if (!near.Contains(r.Station))
         {
             ev.Add(new(Fx.Fail, 0, 0, $"You need to be next to a {r.Station.ToString().ToLowerInvariant()}."));
@@ -913,6 +955,7 @@ public sealed class GameState
         foreach (var n in r.Needs) Inventory.Remove(n);
         Inventory.Add(r.Output, r.Count);
         ev.Add(new(Fx.Craft, 0, 0, $"Made {(r.Count > 1 ? r.Count + " " : "")}{r.Def.Name}", r.Output, r.Count));
+        GainXp(2, 0, 0, ev);
         return true;
     }
 
@@ -978,6 +1021,7 @@ public sealed class GameState
             for (int tx = x; tx < x + bp.W; tx++)
                 if (Outdoors.GroundAt(tx, ty) == Ground.Path) Outdoors.SetGround(tx, ty, Ground.Grass);
         ev.Add(new(Fx.Build, x + bp.W / 2, y + bp.H - 1, $"Built a {bp.Name.ToLowerInvariant()}!"));
+        GainXp(25, x + bp.W / 2, y + bp.H - 1, ev);
         return true;
     }
 
@@ -997,6 +1041,7 @@ public sealed class GameState
             return;
         }
         ev.Add(new(Fx.Catch, 0, 0, $"Caught a {fish.Name}!", fish.Id, 1));
+        GainXp(5 + fish.Price / 25, 0, 0, ev);
     }
 
     /// <summary>A night slime was beaten: it leaves something behind.</summary>
@@ -1009,6 +1054,7 @@ public sealed class GameState
     public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev)
     {
         Bump(Achievements.Monsters);
+        GainXp(kind switch { MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 }, 0, 0, ev);
         switch (kind)
         {
             case MonsterKind.Slime:
@@ -1038,13 +1084,99 @@ public sealed class GameState
         if (got > 0) ev.Add(new(Fx.Loot, 0, 0, $"+{got} {ItemDb.Get(id).Name}", id, got));
     }
 
-    /// <summary>A night monster hit the farmer. It costs health, not energy. Returns true if they faint.</summary>
     /// <summary>A monster's blow, softer or harder with the world's difficulty. Returns true if the farmer faints.</summary>
     public bool Hurt(int damage)
     {
         int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage));
         Health = Math.Max(0, Health - felt);
         return Health <= 0;
+    }
+
+    // ───────────────────────── Bee houses ─────────────────────────
+
+    /// <summary>Nights a bee house takes to fill with honey (counted in its Variant).</summary>
+    public const int HoneyDays = 3;
+
+    void CollectHoney(int x, int y, List<GameEvent> ev)
+    {
+        ref var o = ref World.ObjectAt(x, y);
+        if (o.Variant < HoneyDays)
+        {
+            int left = HoneyDays - o.Variant;
+            ev.Add(new(Fx.Message, x, y, $"The bees are busy. Honey in {left} more night{(left == 1 ? "" : "s")}."));
+            return;
+        }
+        if (!Inventory.CanAdd("honey", 1))
+        {
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+            return;
+        }
+        o.Variant = 0;
+        Inventory.Add("honey", 1);
+        ev.Add(new(Fx.Collect, x, y, "+1 Honey", "honey", 1));
+        GainXp(3, x, y, ev);
+    }
+
+    // ───────────────────────── Levels ─────────────────────────
+
+    public int Level { get; set; }
+
+    /// <summary>XP gathered towards the next level.</summary>
+    public int Xp { get; set; }
+
+    /// <summary>Points from levelling up, not yet spent on the level-up tree.</summary>
+    public int SkillPoints { get; set; }
+
+    /// <summary>The perks learned on the level-up tree.</summary>
+    public HashSet<string> Perks { get; } = new();
+
+    public bool Has(string perk) => Perks.Contains(perk);
+
+    /// <summary>Which way the farmer faces (0 down, 1 up, 2 left, 3 right): set by the scene, for the wide can.</summary>
+    public int Facing { get; set; }
+
+    /// <summary>
+    /// Earns XP for something done at a tile (or at the farmer, when x and y are both 0), and
+    /// levels up as often as it fills the bar: each level is a skill point.
+    /// </summary>
+    public void GainXp(int amount, int x, int y, List<GameEvent> ev)
+    {
+        if (amount <= 0) return;
+        Xp += amount;
+        ev.Add(new(Fx.Xp, x, y, Amount: amount));
+        while (Xp >= Skills.XpToNext(Level))
+        {
+            Xp -= Skills.XpToNext(Level);
+            Level++;
+            SkillPoints++;
+            ev.Add(new(Fx.LevelUp, 0, 0, $"Level {Level}!", Amount: Level));
+        }
+    }
+
+    public bool CanLearn(Perk p) => SkillPoints > 0 && !Has(p.Id) && (Skills.Before(p) is not { } before || Has(before.Id));
+
+    /// <summary>Spends a skill point on a perk. Returns false if it can't be learned yet.</summary>
+    public bool Learn(string id)
+    {
+        if (Skills.Get(id) is not { } p || !CanLearn(p)) return false;
+        SkillPoints--;
+        Perks.Add(id);
+        switch (id)
+        {
+            case "deep_can":
+                CanCapacity *= 2;
+                Water = CanCapacity;
+                break;
+            case "stamina":
+                MaxEnergy += 20;
+                Energy += 20;
+                break;
+            case "tough":
+                MaxHealth += HeartHp;
+                Health += HeartHp;
+                break;
+        }
+        return true;
     }
 
     // ───────────────────────── Lost satchels ─────────────────────────
@@ -1176,6 +1308,7 @@ public sealed class GameState
         string line = VillagerDb.Greeting(v, this, Rng);
         if (!v.TalkedToday)
         {
+            GainXp(2, 0, 0, ev);
             v.TalkedToday = true;
             v.Friendship = Math.Min(100, v.Friendship + 3);
             ev.Add(new(Fx.Talk, 0, 0, ItemId: v.Name, Amount: v.Id));
@@ -1380,7 +1513,11 @@ public sealed class GameState
         {
             int left = Inventory.Add(st.Id, st.Count);
             int got = st.Count - left;
-            if (got > 0) ev.Add(new(Fx.Collect, x, y, $"+{got} {st.Def.Name}", st.Id, got));
+            if (got > 0)
+            {
+                ev.Add(new(Fx.Collect, x, y, $"+{got} {st.Def.Name}", st.Id, got));
+                GainXp(got, x, y, ev);
+            }
             st.Count = left;
             if (left > 0)
             {

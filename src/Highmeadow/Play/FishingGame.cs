@@ -53,6 +53,7 @@ public sealed class FishingGame
                 {
                     State = Stage.Waiting;
                     _wait = 1.8f + (float)_rng.NextDouble() * (s.Weather == Weather.Rain ? 3.5f : 6f);
+                    if (s.Has("quick_bite")) _wait *= 0.5f;   // the Quick Bite perk: bites come twice as soon
                     _t = 0;
                     sound("plop", 0.6f);
                 }

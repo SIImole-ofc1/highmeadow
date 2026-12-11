@@ -69,6 +69,12 @@ public static class RecipeDb
         R("fireplace", 1, Station.Workbench, ("stone", 30), ("copper_bar", 2)),
         R("wardrobe", 1, Station.Workbench, ("wood", 25)),
         R("painting", 1, Station.Workbench, ("wood", 5), ("fiber", 5), ("crystal", 1)),
+        // These need plans from the level-up tree (see Skills.PlansFor).
+        R("scarecrow", 1, Station.Workbench, ("wood", 10), ("fiber", 10)),
+        R("rain_barrel", 1, Station.Workbench, ("wood", 20), ("copper_bar", 1)),
+        R("rocking_chair", 1, Station.Workbench, ("wood", 25), ("fiber", 5)),
+        R("cuckoo_clock", 1, Station.Workbench, ("wood", 15), ("copper_bar", 2)),
+        R("bee_house", 1, Station.Workbench, ("wood", 30), ("copper_bar", 1), ("fiber", 10)),
 
         R("grilled_fish", 1, Station.Campfire, ("#fish", 1)),
         R("baked_potato", 1, Station.Campfire, ("potato", 1)),
