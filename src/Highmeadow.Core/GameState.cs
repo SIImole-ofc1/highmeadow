@@ -1147,10 +1147,12 @@ public sealed class GameState
     /// A night monster was beaten, and leaves something behind: shadow essence from a slime,
     /// a few coins from a gnome's pockets, bones from a skeleton.
     /// </summary>
-    public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev)
+    public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev, SkeletonType type = SkeletonType.Club)
     {
         Bump(Achievements.Monsters);
-        GainXp(kind switch { MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 }, 0, 0, ev);
+        int xp = kind switch { MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 };
+        if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
+        GainXp(xp, 0, 0, ev);
         switch (kind)
         {
             case MonsterKind.Slime:
@@ -1167,9 +1169,12 @@ public sealed class GameState
                 break;
             case MonsterKind.Skeleton:
                 Bump(Achievements.Skeletons);
-                Loot("bone", 1 + (Rng.NextDouble() < 0.4 ? 1 : 0), ev);
-                if (Rng.NextDouble() < 0.25) Loot("coal", 1, ev);
-                if (Rng.NextDouble() < 0.08) Loot("iron_ore", 1, ev);
+                Loot("bone", 1 + (Rng.NextDouble() < 0.4 ? 1 : 0) + (type == SkeletonType.Brute ? 2 : 0), ev);
+                if (Rng.NextDouble() < (type == SkeletonType.Brute ? 1 : 0.25)) Loot("coal", type == SkeletonType.Brute ? 3 : 1, ev);
+                if (Rng.NextDouble() < (type == SkeletonType.Brute ? 0.6 : 0.08)) Loot("iron_ore", 1, ev);
+                // A shield leaves its splintered planks; a cutthroat sometimes a bit of copper.
+                if (type == SkeletonType.Shield) Loot("wood", 2, ev);
+                if (type == SkeletonType.Knife && Rng.NextDouble() < 0.3) Loot("copper_ore", 1, ev);
                 break;
         }
     }

@@ -37,9 +37,10 @@ public sealed class MeadowView
     /// Draws the map seen from cam. <paramref name="overlay"/> runs in world space after particles
     /// (for the tile cursor and prompts) and before weather and light. <paramref name="extraLights"/>
     /// adds lights of the scene's own, such as the farmer's lantern glow, given how dark it is.
+    /// <paramref name="onGround"/> draws on the ground, under everyone standing on it (burning patches).
     /// </summary>
     public void Draw(SpriteBatch sb, GameState s, Vector2 cam, float time, IReadOnlyList<IActor> actors, Player? player,
-        bool brunoHere, Action<SpriteBatch>? overlay = null, Action<Lights, float>? extraLights = null)
+        bool brunoHere, Action<SpriteBatch>? overlay = null, Action<Lights, float>? extraLights = null, Action<SpriteBatch>? onGround = null)
     {
         var w = s.World;
         float hour = s.Clock.SolarHour;
@@ -74,6 +75,7 @@ public sealed class MeadowView
         sb.Begin(samplerState: SamplerState.PointClamp);
         if (!inside) Backdrop.Draw(sb, cam, season, light, hour, s.Weather, horizonY, time);
         Renderer.DrawGround(sb, w, season, cam, time);
+        onGround?.Invoke(sb);
         Renderer.DrawStanding(sb, s, cam, time, actors, player, brunoHere);
         if (!inside) Ambient.DrawWorld(sb, cam, time);
         Fx.Draw(sb, cam);

@@ -15,11 +15,13 @@ public sealed partial class PlayScene
     Vector2? _botMove;   // the bot's hands on the keys: a direction to walk, and a jump
     bool _botJump, _botRoll;
     float _botWait;
+    float _botClock;     // game seconds since the bot started, for timing things exactly
     int _botFailures;
 
     void UpdateBot(float dt)
     {
         if (_bot == null) return;
+        _botClock += dt;
         _botWait -= dt;
         if (_botWait > 0) return;
         if (!_bot.MoveNext())
@@ -406,6 +408,7 @@ public sealed partial class PlayScene
             {
                 foreach (var x in BotNightFight()) yield return x;
                 foreach (var x in BotMagic()) yield return x;
+                foreach (var x in BotFoes()) yield return x;
                 foreach (var x in BotCrypt()) yield return x;
             }
 
@@ -430,7 +433,7 @@ public sealed partial class PlayScene
                 BotSelect("wooden_sword");
                 StandAtFightSpot();
                 _s.Health = 5;
-                _monsters.Add(MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(14, 0)));
+                _monsters.Add(MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(14, 0), type: SkeletonType.Club));
                 Console.WriteLine("bot: letting a skeleton win");
                 foreach (var x in WaitForMode(Mode.FadeOut, 30)) yield return x; // a slow skeleton can take a while to land its blow
                 BotCheck(_fainted && _s.Health == 0, "fainted when the last heart ran out");
@@ -507,7 +510,7 @@ public sealed partial class PlayScene
 
         foreach (var kind in new[] { MonsterKind.Slime, MonsterKind.Gnome, MonsterKind.Skeleton })
         {
-            var m = MakeMonster(kind, _player.Pos + new Vector2(16, 0));
+            var m = MakeMonster(kind, _player.Pos + new Vector2(16, 0), forceChampion: false, type: SkeletonType.Club);
             _monsters.Add(m);
             yield return 0.6f;
             int before = _s.Counter(Achievements.Monsters), swings = 0;
@@ -527,14 +530,19 @@ public sealed partial class PlayScene
         BotCheck(_s.SlimesDefeated == 1 && _s.Counter(Achievements.Gnomes) == 1 && _s.Inventory.Count("bone") > 0,
             "each monster left its loot");
 
-        // A gnome left alone darts in and takes half a heart, not energy.
-        _monsters.RemoveAll(m => m.Dead);
+        // A gnome left alone (no other monster wandering in) darts in and takes half a heart, not energy.
+        _monsters.Clear();
         _s.Health = _s.MaxHealth;
         float energy = _s.Energy;
-        var g = MakeMonster(MonsterKind.Gnome, _player.Pos + new Vector2(50, 0));
+        var g = MakeMonster(MonsterKind.Gnome, _player.Pos + new Vector2(50, 0), forceChampion: false);
         _monsters.Add(g);
-        for (float t = 0; t < 12 && _s.Health == _s.MaxHealth; t += 0.1f) yield return 0.1f;
-        BotCheck(_s.Health == _s.MaxHealth - Monsters.Damage(MonsterKind.Gnome) && _s.Energy == energy, $"a gnome's dart took half a heart and no energy (hearts {_s.Health}/{_s.MaxHealth}, energy {energy} -> {_s.Energy}, {_monsters.Count(m => m.Active)} about)");
+        for (float t = 0; t < 12 && _s.Health == _s.MaxHealth; t += 0.1f)
+        {
+            _spawnTimer = 5;
+            yield return 0.1f;
+        }
+        int dart = Math.Max(1, (int)MathF.Round(Monsters.Damage(MonsterKind.Gnome) * Monsters.DamageGrowth(MonsterLevel)));
+        BotCheck(_s.Health == _s.MaxHealth - dart && _s.Energy == energy, $"a gnome's dart took half a heart and no energy (hearts {_s.Health}/{_s.MaxHealth}, energy {energy} -> {_s.Energy}, {_monsters.Count(m => m.Active)} about)");
         g.Leaving = true;
 
         // Food mends hearts (eaten from the first hotbar slot, borrowed for a moment).
@@ -617,7 +625,7 @@ public sealed partial class PlayScene
         // Frost slows.
         _monsters.Clear();
         Hold("frost_staff");
-        var sk = MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(44, 0), forceChampion: false);
+        var sk = MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(44, 0), forceChampion: false, type: SkeletonType.Club);
         sk.Hp = 50;
         _monsters.Add(sk);
         yield return 0.5f;
@@ -649,6 +657,99 @@ public sealed partial class PlayScene
         _s.Inventory.Slots[Inventory.HotbarSize - 1] = kept;
         _s.Health = _s.MaxHealth;
         _s.Mana = _s.MaxMana;
+        yield return 0.3f;
+    }
+
+    /// <summary>
+    /// The harder skeletons: a shield takes the first blow and breaks, an archer's arrow finds the
+    /// farmer from a distance, a brute glows red for two seconds and then lobs something at the
+    /// farmer's feet, and with two skeletons about, the second goes round behind the farmer.
+    /// </summary>
+    IEnumerable<float> BotFoes()
+    {
+        _monsters.Clear();
+        ClearHostile();
+        _s.Clock.Minutes = 22 * 60;
+        StandAtFightSpot();
+        _s.Health = _s.MaxHealth;
+        yield return 0.2f;
+        Skeleton Foe(SkeletonType type, Vector2 off)
+        {
+            var m = (Skeleton)MakeMonster(MonsterKind.Skeleton, _player.Pos + off, forceChampion: false, type: type);
+            m.ShowNow();
+            _monsters.Add(m);
+            return m;
+        }
+
+        // A shield takes the first blow and splits apart; the second gets through.
+        var sh = Foe(SkeletonType.Shield, new Vector2(40, 0));
+        int hp = sh.Hp;
+        HitMonsters(2, sh.Center, 4, 60);
+        BotCheck(!sh.Shielded && sh.Hp == hp, $"the shield took the first blow and broke ({sh.Hp}/{hp})");
+        yield return 0.4f;
+        HitMonsters(2, sh.Center, 4, 60);
+        BotCheck(sh.Hp == hp - 2, $"the second blow got through ({sh.Hp}/{hp})");
+        _monsters.Clear();
+
+        // An archer keeps its distance and shoots.
+        StandAtFightSpot();
+        _s.Health = _s.MaxHealth;
+        var archer = Foe(SkeletonType.Archer, new Vector2(80, 0));
+        bool shot = false;
+        for (float t = 0; t < 8 && _s.Health == _s.MaxHealth; t += 0.05f)
+        {
+            shot |= _flying.Any(f => f.Kind == Missile.Arrow);
+            yield return 0.05f;
+        }
+        BotCheck(shot && _s.Health < _s.MaxHealth, $"an archer shot the farmer from {Vector2.Distance(archer.Pos, _player.Pos):0} pixels (hearts {_s.Health}/{_s.MaxHealth})");
+        _monsters.Clear();
+        ClearHostile();
+
+        // A brute glows red for two seconds, then lobs a bomb or a fire bottle at the farmer's feet.
+        StandAtFightSpot();
+        _s.Health = _s.MaxHealth;
+        var brute = Foe(SkeletonType.Brute, new Vector2(90, 0));
+        float warnAt = -1, thrownAt = -1, start = _botClock;
+        Vector2 aimed = default, stood = default;
+        while (_botClock - start < 10 && thrownAt < 0)
+        {
+            if (warnAt < 0)
+            {
+                brute.Pos = _player.Pos + new Vector2(90, 0); // held at a throwing distance until it starts
+                if (brute.Warning) warnAt = _botClock;
+            }
+            if (_flying.FirstOrDefault(f => f.Kind != Missile.Arrow) is { } lob)
+            {
+                thrownAt = _botClock;
+                aimed = lob.To;
+                stood = _player.Pos;
+            }
+            yield return 0.05f;
+        }
+        float glowed = thrownAt - warnAt;
+        BotCheck(warnAt >= 0 && thrownAt > 0 && MathF.Abs(glowed - Skeleton.WarnTime) < 0.1f, $"a brute glowed red for {glowed:0.00}s, then threw");
+        BotCheck(Vector2.Distance(aimed, stood) < 3, "it threw at the farmer's feet");
+        for (float t = 0; t < 3 && _s.Health == _s.MaxHealth; t += 0.05f) yield return 0.05f;
+        BotCheck(_s.Health < _s.MaxHealth, $"standing still under it hurt (hearts {_s.Health}/{_s.MaxHealth}, fires {_fires.Count})");
+        _monsters.Clear();
+        ClearHostile();
+
+        // Two at once: the nearer keeps the farmer busy in front, the other goes round behind.
+        StandAtFightSpot();
+        var front = Foe(SkeletonType.Club, new Vector2(30, 0));
+        var other = Foe(SkeletonType.Club, new Vector2(46, 12));
+        bool round = false;
+        for (float t = 0; t < 10 && !round; t += 0.05f)
+        {
+            _player.Dir = 3; // facing the first one, to the east
+            _s.Health = _s.MaxHealth;
+            round = other.Pos.X < _player.Pos.X - 4;
+            yield return 0.05f;
+        }
+        BotCheck(round && front.Flank == Vector2.Zero && other.Flank != Vector2.Zero,
+            $"with two skeletons about, one kept the farmer busy in front and the other went round behind ({other.Pos.X - _player.Pos.X:0} px)");
+        _monsters.Clear();
+        _s.Health = _s.MaxHealth;
         yield return 0.3f;
     }
 

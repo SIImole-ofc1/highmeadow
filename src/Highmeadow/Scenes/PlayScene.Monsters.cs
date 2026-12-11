@@ -37,6 +37,9 @@ public sealed partial class PlayScene
     /// <summary>How close the farmer comes before a monster lying in wait in a castle or crypt stirs.</summary>
     const float LairWake = 84;
 
+    /// <summary>The farmer's level, as far as the monsters care: nothing, if the world doesn't let them grow.</summary>
+    int MonsterLevel => _s.Rules.GrowingMonsters ? _s.Level : 0;
+
     /// <summary>
     /// Through a door into a castle or crypt, the monsters outside stay outside and the ones living down
     /// there come out of their lairs, fresh every visit. Back out, the night's monsters are where they were.
@@ -47,7 +50,11 @@ public sealed partial class PlayScene
         if (w == _monsterWorld) return;
         var was = _monsterWorld;
         _monsterWorld = w;
-        if (was != null) ClearMagic();
+        if (was != null)
+        {
+            ClearMagic();
+            ClearHostile();
+        }
         if (was is { IsDungeon: true })
         {
             _monsters.Clear();
@@ -115,11 +122,11 @@ public sealed partial class PlayScene
             _spawnTimer -= dt;
             int alive = _monsters.Count(m => !m.Dead && !m.Leaving);
             float numbers = _s.Rules.MonsterNumbers;
-            int most = Math.Max(1, (int)MathF.Round(Monsters.MostAtOnce(_s.DaysPlayed) * numbers));
+            int most = Math.Max(1, (int)MathF.Round(Monsters.MostAtOnce(_s.DaysPlayed) * numbers)) + Monsters.NumbersGrowth(MonsterLevel);
             if (_spawnTimer <= 0 && alive < most)
             {
                 _spawnTimer = (5 + (float)_rng.NextDouble() * 8) / numbers;
-                TrySpawnMonster(w, shy, Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights));
+                TrySpawnMonster(w, shy, Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights, MonsterLevel));
             }
         }
 
@@ -134,10 +141,17 @@ public sealed partial class PlayScene
         if (!inside)
         {
             var feet = _player.Pos;
+            _flankTimer -= dt;
+            if (_flankTimer <= 0)
+            {
+                _flankTimer = 0.25f;
+                AssignFlanks();
+            }
             foreach (var m in _monsters)
             {
                 m.Update(dt, w, feet, m.Kind == MonsterKind.Slime ? shy : lit);
                 if (m.Say != null) SfxAt(m.Say, m.Pos, 0.55f, 0.1f);
+                if (m.Throw is { } launch) Launch(m, launch);
                 if (!m.Active || _mode != Mode.Playing) continue;
                 // Jumping over a monster (or its club) is a fine way to dodge it.
                 if (_player.HurtFlash > 0 || _player.Z >= 7 || _player.Rolling) continue;
@@ -163,38 +177,117 @@ public sealed partial class PlayScene
         }
     }
 
-    Monster MakeMonster(MonsterKind kind, Vector2 at, bool? forceChampion = null)
+    /// <summary>
+    /// A new monster, as tough and quick as the world's rules and the farmer's level make it. Skeletons
+    /// come in kinds; the higher the level, the more of the harder ones.
+    /// </summary>
+    Monster MakeMonster(MonsterKind kind, Vector2 at, bool? forceChampion = null, SkeletonType? type = null)
     {
         var rules = _s.Rules;
-        bool champion = forceChampion ?? _rng.NextDouble() < rules.ChampionChance;
-        float tough = rules.MonsterToughness * (champion ? 2 : 1);
+        int level = MonsterLevel;
+        bool champion = forceChampion ?? _rng.NextDouble() < rules.ChampionChance + Monsters.ChampionGrowth(level);
+        var sort = type ?? Monsters.PickSkeleton(_rng, _s.DaysPlayed, level, rules.NoGraceNights);
+        float tough = rules.MonsterToughness * (champion ? 2 : 1) * Monsters.HealthGrowth(level)
+            * (kind == MonsterKind.Skeleton ? Monsters.Toughness(sort) : 1);
         int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2)) * tough));
         Monster m = kind switch
         {
             MonsterKind.Gnome => new Gnome(at, hp, _rng.Next()),
-            MonsterKind.Skeleton => new Skeleton(at, hp, _rng.Next()),
+            MonsterKind.Skeleton => new Skeleton(at, hp, _rng.Next(), sort),
             _ => new Slime(at, hp, _rng.Next()),
         };
-        m.Pace = rules.MonsterPace;
+        m.Pace = rules.MonsterPace * Monsters.PaceGrowth(level);
         m.Champion = champion;
         return m;
     }
 
-    /// <summary>A monster's blow landed: hearts lost, a push and a flash, and fainting if that was the last of them.</summary>
+    float _flankTimer;
+    /// <summary>The monster keeping the farmer busy in front while the others go round. It keeps the job until it's beaten or drifts off.</summary>
+    Monster? _front;
+
+    /// <summary>
+    /// Monsters gang up: with two or more on the farmer, one keeps them busy in front while the rest make
+    /// for their back and sides, where the sword isn't. One alone comes straight on, until it takes a
+    /// blow; then it tries to get round behind too. Archers and brutes keep their distance.
+    /// </summary>
+    void AssignFlanks()
+    {
+        var feet = _player.Pos;
+        var facing = Player.DirOffset(_player.Dir).ToVector2();
+        var near = _monsters.Where(m => m.Active && !m.Lurking && m.Melee && Vector2.DistanceSquared(m.Pos, feet) < 120 * 120)
+            .OrderBy(m => Vector2.DistanceSquared(m.Pos, feet)).ToList();
+        foreach (var m in _monsters) m.Flank = Vector2.Zero;
+        if (near.Count == 0)
+        {
+            _front = null;
+            return;
+        }
+        if (near.Count == 1)
+        {
+            _front = near[0];
+            if (near[0].SinceHit < 4) near[0].Flank = -facing;
+            return;
+        }
+        // A new one to keep the farmer busy: whoever is closest, counting those they face as closer still.
+        if (_front == null || !near.Contains(_front))
+            _front = near.OrderBy(m =>
+            {
+                var to = m.Pos - feet;
+                float d = to.Length();
+                return d * (1.6f - (d > 0.01f ? Vector2.Dot(facing, to / d) : 0));
+            }).First();
+        // The rest take the spots straight behind, and behind to either side.
+        var back = -facing;
+        var spots = new List<Vector2> { back, Rotate(back, 0.9f), Rotate(back, -0.9f) };
+        foreach (var m in near)
+        {
+            if (m == _front || spots.Count == 0) continue;
+            var bearing = m.Pos - feet;
+            float now = MathF.Atan2(bearing.Y, bearing.X);
+            // Whichever free spot is the shortest way round from where it is.
+            var best = spots.OrderBy(s => MathF.Abs(MathHelper.WrapAngle(MathF.Atan2(s.Y, s.X) - now))).First();
+            spots.Remove(best);
+            m.Flank = best;
+        }
+    }
+
+    static Vector2 Rotate(Vector2 v, float angle)
+    {
+        float c = MathF.Cos(angle), s = MathF.Sin(angle);
+        return new Vector2(v.X * c - v.Y * s, v.X * s + v.Y * c);
+    }
+
+    /// <summary>A monster's blow landed: champions hit half as hard again, and the monster is bumped back.</summary>
     void HurtBy(Monster m, int damage)
     {
         if (m.Champion) damage = damage * 3 / 2;
         m.Landed(_player.Pos);
+        m.Knock(_player.Pos, 60);
+        bool heavy = m.Kind == MonsterKind.Skeleton;
+        HurtFrom(m.Pos, damage, heavy ? 190 : 150, heavy ? 0.22f : 0.15f);
+        if (m.Kind == MonsterKind.Slime) Sfx("slime", 0.6f, 0.1f);
+    }
+
+    /// <summary>
+    /// Something at <paramref name="from"/> hurt the farmer (a blow, an arrow, a bomb, flames): hearts lost (more
+    /// as the farmer's level goes up, if monsters grow), a push away and a flash, and fainting if that was the last of them.
+    /// </summary>
+    void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false)
+    {
+        damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel)));
         bool fainted = _s.Hurt(damage);
         _player.HurtFlash = 1.1f;
-        var away = _player.Pos - m.Pos;
+        var away = _player.Pos - from;
         if (away.LengthSquared() < 0.01f) away = new Vector2(0, 1);
         away.Normalize();
-        _knock = away * (m.Kind == MonsterKind.Skeleton ? 190 : 150);
-        m.Knock(_player.Pos, 60);
-        _shake = Math.Max(_shake, m.Kind == MonsterKind.Skeleton ? 0.22f : 0.15f);
+        _knock = away * knock;
+        _shake = Math.Max(_shake, shake);
         Sfx("hurt", 0.7f, 0.08f);
-        if (m.Kind == MonsterKind.Slime) Sfx("slime", 0.6f, 0.1f);
+        if (burnt)
+        {
+            Sfx("flames", 0.4f, 0.1f);
+            Parts.Burst(_player.Pos - new Vector2(0, 8), new Color(255, 140, 50), 6, 40, 60, 1);
+        }
         if (fainted)
         {
             _fainted = true;
@@ -228,10 +321,19 @@ public sealed partial class PlayScene
         {
             if (!m.Active || Vector2.Distance(m.Center, center) > reach + m.Radius * m.Size) continue;
             hits++;
-            m.Hit(damage, from ?? _player.Pos, push);
-            also?.Invoke(m);
-            _popups.Add((m.Pos - new Vector2((_rng.Next(5) - 2) * 2, m.Height + 17), damage.ToString(), Hex(0xFFF3D6), 0));
             var mid = m.Center;
+            var over = m.Pos - new Vector2((_rng.Next(5) - 2) * 2, m.Height * m.Size + 17);
+            if (!m.Hit(damage, from ?? _player.Pos, push))
+            {
+                // Caught on a shield: it splits apart, and the next blow will get through.
+                _popups.Add((over, "Shield!", Hex(0xE8C27A), 0));
+                Parts.Burst(mid, Hex(0xB07A44), 10, 60, 50, 2);
+                Parts.Burst(mid, Hex(0x6E4422), 6, 50, 50, 1);
+                Sfx("shieldbreak", 0.8f, 0.08f);
+                continue;
+            }
+            also?.Invoke(m);
+            _popups.Add((over, damage.ToString(), Hex(0xFFF3D6), 0));
             switch (m.Kind)
             {
                 case MonsterKind.Slime:
@@ -281,11 +383,12 @@ public sealed partial class PlayScene
                 break;
         }
         _eventOrigin = m.Pos - new Vector2(0, 6);
-        _s.MonsterDefeated(m.Kind, _ev);
+        var type = (m as Skeleton)?.Type ?? SkeletonType.Club;
+        _s.MonsterDefeated(m.Kind, _ev, type);
         if (m.Champion)
         {
             // A champion leaves twice the loot, and goes out with a flash of red and gold.
-            _s.MonsterDefeated(m.Kind, _ev);
+            _s.MonsterDefeated(m.Kind, _ev, type);
             _s.Bump(Achievements.Champions);
             Parts.Burst(mid, Hex(0xE8402E), 14, 70, 60, 2);
             Parts.Sparkle(mid - new Vector2(0, 6), Gfx.Gold, 8);
@@ -300,12 +403,20 @@ public sealed partial class PlayScene
     }
 
     /// <summary>A faint glow at each monster's eyes, so they can be seen coming in the dark.</summary>
-    void AddMonsterLights(Lights lights, Vector2 cam, float dark)
+    void AddMonsterLights(Lights lights, Vector2 cam, float dark, float t)
     {
         if (dark < 0.2f || _s.World.IsInterior && !_s.World.IsDungeon) return;
         foreach (var m in _monsters)
-            if (!m.Dead && !m.Leaving && m.Shown > 0)
-                lights.Add(m.Eyes - cam, (m.Champion ? 12 : 7) * m.Shown, (m.Champion ? new Color(255, 70, 50) : m.EyeColor) * m.Shown, (m.Champion ? 0.5f : 0.35f) * dark * m.Shown);
+        {
+            if (m.Dead || m.Leaving || m.Shown <= 0) continue;
+            lights.Add(m.Eyes - cam, (m.Champion ? 12 : 7) * m.Shown, (m.Champion ? new Color(255, 70, 50) : m.EyeColor) * m.Shown, (m.Champion ? 0.5f : 0.35f) * dark * m.Shown);
+            // A brute about to throw blazes red, so the warning shows in the dark too.
+            if (m is Skeleton { Warning: true })
+            {
+                float pulse = 0.6f + 0.4f * MathF.Sin(t * 16);
+                lights.Add(m.Center - cam, 44 * pulse, new Color(255, 50, 30), 0.7f * pulse);
+            }
+        }
     }
 
     /// <summary>The damage numbers, drawn over the lit world so they read in the dark.</summary>

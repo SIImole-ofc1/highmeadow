@@ -278,6 +278,7 @@ public sealed partial class PlayScene : IScene
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
             case "magic": scene.DevMagic(); break;
+            case "foes": scene.DevFoes(); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
             case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
@@ -943,6 +944,7 @@ public sealed partial class PlayScene : IScene
             _popups.Clear();
             _hitStop = 0;
             ClearMagic();
+            ClearHostile();
         }
         else WakeUp();
         _stayedUp = false;
@@ -961,6 +963,7 @@ public sealed partial class PlayScene : IScene
         _monsters.Clear();
         _outdoorMonsters = null;
         _popups.Clear();
+        ClearHostile();
         _hitStop = 0;
         var home = !_passedOut && !_dozed && _s.Inside != null ? _s.Inside : _s.Outdoors.FindBuilding(BuildingKind.Cabin);
         if (home == null)
@@ -1217,7 +1220,8 @@ public sealed partial class PlayScene : IScene
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
-            b => DrawOverlay(b, cam, t), (lights, dark) => AddSceneLights(lights, cam, dark, t));
+            b => DrawOverlay(b, cam, t), (lights, dark) => AddSceneLights(lights, cam, dark, t),
+            b => { if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t); });
 
     void DrawOverlay(SpriteBatch sb, Vector2 cam, float t)
     {
@@ -1233,6 +1237,7 @@ public sealed partial class PlayScene : IScene
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
         if (!_s.World.IsInterior || _s.World.IsDungeon)
         {
+            DrawFlying(sb, cam, t);
             DrawBolts(sb, cam, t);
             DrawMonsterBars(sb, cam);
         }

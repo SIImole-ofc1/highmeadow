@@ -6,6 +6,12 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
+/// <summary>What a monster can let fly: an arrow, a bomb, or a bottle of fire.</summary>
+public enum Missile { Arrow, Bomb, Molotov }
+
+/// <summary>Something a monster has let fly, from where (on the ground below it) and at where, and how much it hurts.</summary>
+public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int Damage);
+
 /// <summary>
 /// Something that comes out after dark: it fades in, keeps away from lights, comes after the
 /// farmer, staggers and flashes when hit, shows how hurt it is, and fades away at dawn or when
@@ -36,6 +42,24 @@ public abstract class Monster : IActor
     /// <summary>A sound to play from where the monster stands, set for one update.</summary>
     public string? Say;
 
+    /// <summary>Something it let fly this update (an arrow, a bomb, a fire bottle), for the scene to send on its way.</summary>
+    public Launch? Throw;
+
+    /// <summary>
+    /// Which side of the farmer to come at them from, as a direction out from the farmer: mostly behind
+    /// them, while another keeps them busy in front. Zero means straight at them. The scene hands these out.
+    /// </summary>
+    public Vector2 Flank;
+
+    /// <summary>Seconds since the farmer last hit it.</summary>
+    public float SinceHit = 99;
+
+    /// <summary>Does it fight up close, and so take part in surrounding the farmer? Archers and brutes keep their distance.</summary>
+    public virtual bool Melee => true;
+
+    /// <summary>Glowing red as a warning (a brute about to throw).</summary>
+    protected bool Warn;
+
     /// <summary>
     /// Lying in wait (down in a castle or crypt): it doesn't stir until the farmer comes this close
     /// or lands a blow. Zero means it's up and about from the start.
@@ -53,7 +77,7 @@ public abstract class Monster : IActor
     public float Chill;
 
     /// <summary>How big it's drawn and how wide it is to hit: champions are a third bigger.</summary>
-    public float Size => Champion ? 1.3f : 1;
+    public virtual float Size => Champion ? 1.3f : 1;
 
     protected Monster(MonsterKind kind, Vector2 pos, int hp, int seed)
     {
@@ -92,6 +116,8 @@ public abstract class Monster : IActor
     public void Update(float dt, World w, Vector2 farmer, Func<Vector2, bool> avoid)
     {
         Say = null;
+        Throw = null;
+        SinceHit += dt;
         Fade = Leaving || Dead ? Math.Max(0, Fade - dt * FadeOutRate) : Math.Min(1, Fade + dt * 1.5f);
         HurtTimer = Math.Max(0, HurtTimer - dt);
         Flash = Math.Max(0, Flash - dt);
@@ -158,18 +184,33 @@ public abstract class Monster : IActor
     /// <summary>Its blow landed.</summary>
     public virtual void Landed(Vector2 farmer) { }
 
-    /// <summary>A blow from the farmer: damage, a push away from them, and a flash.</summary>
-    public void Hit(int damage, Vector2 from, float strength)
+    /// <summary>
+    /// A blow from the farmer: damage, a push away from them, and a flash. Returns false if it was
+    /// caught on a shield instead (no damage, but the shield is gone).
+    /// </summary>
+    public bool Hit(int damage, Vector2 from, float strength)
     {
-        Hp = Math.Max(0, Hp - damage);
         var d = Pos - from;
         if (d.LengthSquared() > 0.01f) d.Normalize();
+        SinceHit = 0;
+        Flash = 0.12f;
+        if (Block(from))
+        {
+            // Rocked back on its heels behind the shield.
+            Shove = d * strength * 1.3f / (Weight * Size);
+            HurtTimer = 0.2f;
+            return false;
+        }
+        Hp = Math.Max(0, Hp - damage);
         Shove = d * strength / (Weight * Size);
         HurtTimer = 0.35f;
-        Flash = 0.12f;
         _bar = 2.5f;
         Hurt(from);
+        return true;
     }
+
+    /// <summary>Takes the blow on something (a shield) instead of the body? Called once for each blow.</summary>
+    protected virtual bool Block(Vector2 from) => false;
 
     /// <summary>Bumped into something (the farmer): a push without damage.</summary>
     public void Knock(Vector2 from, float strength)
@@ -197,6 +238,23 @@ public abstract class Monster : IActor
         return d.LengthSquared() < 0.01f ? Vector2.Zero : Vector2.Normalize(d);
     }
 
+    /// <summary>
+    /// Where to head for to reach <paramref name="spot"/> beside the farmer: straight there, or, when the
+    /// farmer stands in the way, round them first at a safe distance, so it comes at their back from the side.
+    /// </summary>
+    protected Vector2 Approach(Vector2 farmer, Vector2 spot)
+    {
+        var a = Pos - farmer;
+        var b = spot - farmer;
+        if (a.LengthSquared() < 1 || b.LengthSquared() < 1) return spot;
+        float from = MathF.Atan2(a.Y, a.X);
+        float turn = MathHelper.WrapAngle(MathF.Atan2(b.Y, b.X) - from);
+        if (MathF.Abs(turn) < 0.9f) return spot;
+        float r = Math.Max(a.Length(), 30);
+        float angle = from + MathF.Sign(turn) * 0.8f;
+        return farmer + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * r;
+    }
+
     public abstract void Draw(SpriteBatch sb, Vector2 cam);
 
     protected void DrawShadow(SpriteBatch sb, Vector2 cam, int width)
@@ -221,12 +279,16 @@ public abstract class Monster : IActor
         var origin = new Vector2(fx, h - 1);
         var src = new Rectangle(frame * w, 0, w, h);
         var effects = FaceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        var tint = HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170)
+        bool warnOn = Warn && (int)(Anim * 8) % 2 == 0;
+        var tint = warnOn ? new Color(255, 120, 110)
+            : HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170)
             : Chill > 0 ? new Color(165, 215, 255)
             : Champion ? new Color(255, 185, 170) : Color.White;
         sb.Draw(sheet, at, src, tint * Fade, 0, origin, Size, effects, 0);
         // Added on top with no alpha, the same picture brightens to white for a moment.
         if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade), 0, origin, Size, effects, 0);
+        // A brute's warning: it blazes red, on and off, before it throws.
+        if (warnOn) sb.Draw(sheet, at, src, new Color(255, 40, 20, 0) * (0.85f * Fade), 0, origin, Size, effects, 0);
     }
 
     /// <summary>A little health bar over its head for a while after each hit.</summary>
@@ -264,7 +326,9 @@ public sealed class Slime : Monster
         {
             _think = 0.5f + (float)Rng.NextDouble() * 0.6f;
             var toFarmer = farmer - Pos;
-            if (toFarmer.Length() < 130) _vel = Vector2.Normalize(toFarmer) * 26;
+            // Hops for the farmer's back when told to, round them rather than into their sword.
+            var aim = Flank == Vector2.Zero ? farmer : Approach(farmer, farmer + Flank * 10);
+            if (toFarmer.Length() < 130) _vel = Toward(Pos, aim) * 26;
             else
             {
                 float a = (float)Rng.NextDouble() * MathHelper.TwoPi;
@@ -331,14 +395,23 @@ public sealed class Gnome : Monster
 
             case State.Circle:
             {
-                // Round the farmer at a wary distance, closing in as it goes.
+                // Round the farmer at a wary distance, closing in as it goes, making for their back when
+                // told to and only darting in once it's there (or tired of waiting).
                 var away = Pos - farmer;
-                float angle = MathF.Atan2(away.Y, away.X) + 0.5f * _spin;
+                float now = MathF.Atan2(away.Y, away.X);
+                bool placed = true;
+                if (Flank != Vector2.Zero)
+                {
+                    float turn = MathHelper.WrapAngle(MathF.Atan2(Flank.Y, Flank.X) - now);
+                    _spin = turn > 0 ? 1 : -1;
+                    placed = MathF.Abs(turn) < 0.6f || _timer < -2.5f;
+                }
+                float angle = now + 0.5f * _spin;
                 var spot = farmer + new Vector2(MathF.Cos(angle), MathF.Sin(angle) * 0.7f) * 40;
                 if (!Step(w, Toward(Pos, spot) * 52 * dt, avoid)) _spin = -_spin;
                 FaceLeft = farmer.X < Pos.X;
                 if (dist > 200) Go(State.Wander, 1);
-                else if (_timer <= 0 && dist < 75)
+                else if (_timer <= 0 && dist < 75 && placed)
                 {
                     Go(State.Windup, 0.4f);
                     Say = "gnome";
@@ -404,19 +477,38 @@ public sealed class Gnome : Monster
 }
 
 /// <summary>
-/// A night skeleton: slow, sturdy and hard-hitting. It plods after the farmer, raises its bone
-/// club, and brings it down; a hit while the club is up knocks it off balance. When beaten it
-/// falls apart into a heap of bones. It climbs out of one when it appears, too.
+/// A night skeleton: slow, sturdy and hard-hitting. It plods after the farmer, raises its weapon,
+/// and brings it down; a hit while it's raised knocks it off balance. When beaten it falls apart
+/// into a heap of bones (and it climbs out of one when it appears). There are five kinds:
+/// <list type="bullet">
+/// <item>the plain one with a bone club;</item>
+/// <item>a quick cutthroat that darts in with a knife;</item>
+/// <item>one behind a wooden shield, which takes the first blow and breaks;</item>
+/// <item>an archer that keeps its distance and shoots;</item>
+/// <item>a big brute that slams up close and, from further off, glows red for two seconds and then
+/// throws a bomb or a fire bottle at the farmer's feet.</item>
+/// </list>
 /// </summary>
 public sealed class Skeleton : Monster
 {
-    enum State { Rising, Wander, Chase, Windup, Swing, Recover }
+    enum State { Rising, Wander, Chase, Windup, Swing, Recover, Warn }
+    public readonly SkeletonType Type;
     State _state = State.Rising;
-    float _timer = 0.9f, _steps;
-    Vector2 _wander;
-    bool _swung;
+    float _timer = 0.9f, _steps, _chase, _reload;
+    Vector2 _wander, _lunge;
+    int _spin;
+    bool _swung, _shield;
 
-    public Skeleton(Vector2 pos, int hp, int seed) : base(MonsterKind.Skeleton, pos, hp, seed) { }
+    /// <summary>How long a brute glows red before it throws.</summary>
+    public const float WarnTime = 2f;
+
+    public Skeleton(Vector2 pos, int hp, int seed, SkeletonType type = SkeletonType.Club) : base(MonsterKind.Skeleton, pos, hp, seed)
+    {
+        Type = type;
+        _shield = type == SkeletonType.Shield;
+        _spin = Rng.Next(2) == 0 ? -1 : 1;
+        _reload = 1.5f + (float)Rng.NextDouble() * 2;
+    }
 
     public override void ShowNow()
     {
@@ -424,20 +516,47 @@ public sealed class Skeleton : Monster
         _state = State.Chase;
     }
 
+    /// <summary>Still behind its shield: the next blow only breaks it.</summary>
+    public bool Shielded => _shield;
+    /// <summary>A brute glowing red, about to throw.</summary>
+    public bool Warning => _state == State.Warn && !Dead;
+    /// <summary>For a look at it: a brute caught part-way through its warning.</summary>
+    public void StartWarning(float elapsed = 0)
+    {
+        Go(State.Warn, (WarnTime - elapsed) * Pace);
+        Warn = true;
+    }
+
+    public override float Size => Type == SkeletonType.Brute ? (Champion ? 1.75f : 1.45f) : base.Size;
+    public override bool Melee => Type is not (SkeletonType.Archer or SkeletonType.Brute);
     public override float Height => 22;
     public override float Radius => 7;
-    protected override float Weight => 2.4f;
+    protected override float Weight => Type switch { SkeletonType.Brute => 4, SkeletonType.Knife => 1.6f, _ => 2.4f };
     protected override float FadeOutRate => 0.8f; // stays a while as a heap of bones
-    public override Vector2 Eyes => Pos - new Vector2(FaceLeft ? 3 : -3, 22);
-    public override Color EyeColor => new(138, 244, 230);
+    public override Vector2 Eyes => Pos - new Vector2(FaceLeft ? 3 : -3, 22) * Size;
+    public override Color EyeColor => Type == SkeletonType.Brute ? new(255, 120, 80) : new(138, 244, 230);
 
-    /// <summary>Where the club comes down: a little in front.</summary>
-    Vector2 ClubAt => Pos + new Vector2(FaceLeft ? -12 : 12, -2);
+    float Speed => Type switch
+    {
+        SkeletonType.Knife => 44,
+        SkeletonType.Shield => 24,
+        SkeletonType.Archer => 30,
+        SkeletonType.Brute => 20,
+        _ => 27,
+    };
+
+    /// <summary>How far in front the weapon reaches, and so how far to one side of the farmer it lines up.</summary>
+    float Reach => (Type == SkeletonType.Knife ? 11 : 12) * Size;
+
+    /// <summary>Where the blow comes down: a little in front.</summary>
+    Vector2 WeaponAt => Pos + new Vector2(FaceLeft ? -Reach : Reach, -2);
 
     protected override void Think(float dt, World w, Vector2 farmer, Func<Vector2, bool> avoid)
     {
         _timer -= dt;
+        _reload -= dt;
         float dist = Vector2.Distance(Pos, farmer);
+        Warn = _state == State.Warn;
         switch (_state)
         {
             case State.Rising:
@@ -452,40 +571,111 @@ public sealed class Skeleton : Monster
                     _wander = new Vector2(MathF.Cos(a), MathF.Sin(a)) * (Rng.Next(3) == 0 ? 0 : 12);
                 }
                 Step(w, _wander * dt, avoid);
-                if (dist < 160) _state = State.Chase;
+                if (dist < (Type == SkeletonType.Archer ? 190 : 160)) Go(State.Chase, 0);
                 break;
 
             case State.Chase:
                 if (HurtTimer > 0.2f) break;
-                var to = farmer - Pos;
-                // Lines up beside the farmer, so the club comes down sideways.
-                var aim = farmer + new Vector2(to.X > 0 ? -12 : 12, 0);
-                Step(w, Toward(Pos, aim) * 27 * dt, avoid);
-                FaceLeft = to.X < 0;
-                if (dist > 220) _state = State.Wander;
-                else if (MathF.Abs(to.Y) < 10 && MathF.Abs(to.X) < 24)
+                _chase += dt;
+                if (dist > 220)
                 {
-                    Go(State.Windup, 0.6f);
-                    Say = "rattle";
+                    _state = State.Wander;
+                    break;
                 }
+                if (Type == SkeletonType.Archer) Keep(dt, w, farmer, avoid);
+                else if (Type == SkeletonType.Brute && _reload <= 0 && dist is > 40 and < 130)
+                {
+                    // Stops dead and blazes red: a bomb or a fire bottle is coming. Two seconds by the clock,
+                    // however quick the world makes its monsters (its time runs at Pace).
+                    Go(State.Warn, WarnTime * Pace);
+                    Warn = true;
+                    Say = "fuse";
+                }
+                else Close(dt, w, farmer, avoid);
+                FaceLeft = farmer.X < Pos.X;
                 break;
 
             case State.Windup:
+                if (Type == SkeletonType.Archer) FaceLeft = farmer.X < Pos.X;
                 if (_timer <= 0)
                 {
-                    Go(State.Swing, 0.18f);
                     _swung = false;
-                    Say = "club";
+                    if (Type == SkeletonType.Archer)
+                    {
+                        // Loose: an arrow straight at where the farmer stands now.
+                        var bow = Pos + new Vector2(FaceLeft ? -7 : 7, 0);
+                        Throw = new Launch(Missile.Arrow, bow, farmer, Monsters.Damage(Type));
+                        Say = "arrow";
+                        Go(State.Swing, 0.2f);
+                        _reload = 1.4f + (float)Rng.NextDouble() * 0.9f;
+                        break;
+                    }
+                    Go(State.Swing, Type == SkeletonType.Knife ? 0.16f : 0.18f);
+                    _lunge = Toward(Pos, farmer);
+                    Say = Type == SkeletonType.Knife ? "swing" : "club";
                 }
                 break;
 
             case State.Swing:
-                if (_timer <= 0) Go(State.Recover, 0.75f);
+                // A cutthroat throws itself forward with the jab.
+                if (Type == SkeletonType.Knife) Step(w, _lunge * 120 * dt, avoid);
+                if (_timer <= 0) Go(State.Recover, Type switch { SkeletonType.Knife => 0.45f, SkeletonType.Archer => 0.4f, SkeletonType.Brute => 1f, _ => 0.75f });
                 break;
 
             case State.Recover:
-                if (_timer <= 0) _state = State.Chase;
+                if (_timer <= 0) Go(State.Chase, 0);
                 break;
+
+            case State.Warn:
+                FaceLeft = farmer.X < Pos.X;
+                if (_timer <= 0)
+                {
+                    // Over its head and away, to land at the farmer's feet.
+                    var kind = Rng.Next(2) == 0 ? Missile.Bomb : Missile.Molotov;
+                    Throw = new Launch(kind, Pos + new Vector2(FaceLeft ? 4 : -4, 0), farmer, Monsters.Damage(Type));
+                    Say = "throw";
+                    Warn = false;
+                    Go(State.Recover, 0.7f);
+                    _reload = 4.5f + (float)Rng.NextDouble() * 2;
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Closing in to strike: to one side of the farmer (the weapon swings sideways), on whichever side
+    /// it was told to take, going round them to get there. Raises its weapon once it's in place.
+    /// </summary>
+    void Close(float dt, World w, Vector2 farmer, Func<Vector2, bool> avoid)
+    {
+        var to = farmer - Pos;
+        int side = MathF.Abs(Flank.X) > 0.2f ? MathF.Sign(Flank.X) : to.X > 0 ? -1 : 1;
+        var spot = farmer + new Vector2(side * Reach, Flank.Y * 10);
+        bool front = Flank == Vector2.Zero;
+        var aim = front ? farmer + new Vector2(to.X > 0 ? -Reach : Reach, 0) : Approach(farmer, spot);
+        Step(w, Toward(Pos, aim) * Speed * dt, avoid);
+        bool linedUp = MathF.Abs(to.Y) < 10 && MathF.Abs(to.X) < Reach * 2;
+        // Once it has been circling a while it takes whatever opening it gets.
+        bool ready = front ? linedUp : Vector2.Distance(Pos, spot) < 6 || (linedUp && _chase > 3);
+        if (!ready) return;
+        _chase = 0;
+        Go(State.Windup, Type switch { SkeletonType.Knife => 0.25f, SkeletonType.Brute => 0.8f, _ => 0.6f });
+        Say = "rattle";
+    }
+
+    /// <summary>An archer keeps a bowshot away, backing off if the farmer comes close, and draws when it can.</summary>
+    void Keep(float dt, World w, Vector2 farmer, Func<Vector2, bool> avoid)
+    {
+        var to = farmer - Pos;
+        float dist = to.Length();
+        var dir = Toward(Pos, farmer);
+        var move = dist < 64 ? -dir : dist > 105 ? dir : new Vector2(-dir.Y, dir.X) * _spin * 0.5f;
+        if (!Step(w, move * Speed * dt, avoid) && dist < 64) _spin = -_spin;
+        if (Rng.NextDouble() < dt * 0.3) _spin = -_spin;
+        if (_reload <= 0 && dist is > 28 and < 150)
+        {
+            Go(State.Windup, 0.8f);
+            Say = "rattle";
         }
     }
 
@@ -495,23 +685,41 @@ public sealed class Skeleton : Monster
         _timer = time;
     }
 
-    void Step(World w, Vector2 step, Func<Vector2, bool> avoid)
+    bool Step(World w, Vector2 step, Func<Vector2, bool> avoid)
     {
         _steps += step.Length();
-        Walk(w, step, avoid);
+        return Walk(w, step, avoid);
     }
 
-    public override int Strike(Vector2 farmer) =>
-        Active && _state == State.Swing && !_swung && Vector2.Distance(ClubAt, farmer) < 14 ? Monsters.Damage(Kind) : 0;
+    public override int Strike(Vector2 farmer)
+    {
+        if (!Active || _state != State.Swing || _swung || Type == SkeletonType.Archer) return 0;
+        float reach = Type == SkeletonType.Brute ? 14 * Size : Type == SkeletonType.Knife ? 12 : 14;
+        return Vector2.Distance(WeaponAt, farmer) < reach ? Monsters.Damage(Type) : 0;
+    }
 
     public override void Landed(Vector2 farmer) => _swung = true;
 
+    protected override bool Block(Vector2 from)
+    {
+        if (!_shield) return false;
+        // The shield takes it, and splits apart; the blow knocks it out of a wind-up too.
+        _shield = false;
+        Say = "shieldbreak";
+        if (_state == State.Windup) Go(State.Recover, 0.5f);
+        return true;
+    }
+
     protected override void Hurt(Vector2 from)
     {
-        // A hit while the club is up knocks it off balance.
-        if (_state == State.Windup) Go(State.Recover, 0.5f);
+        // A hit while the weapon is up knocks it off balance (a brute is too big to care).
+        if (_state == State.Windup && Type != SkeletonType.Brute) Go(State.Recover, 0.5f);
         Say = Dead ? "bones" : "rattle";
-        if (Dead) _timer = 0;
+        if (Dead)
+        {
+            _timer = 0;
+            Warn = false;
+        }
     }
 
     protected override void Dying(float dt) => _timer += dt;
@@ -527,10 +735,12 @@ public sealed class Skeleton : Monster
             State.Windup => Sprites.SkeletonWindup,
             State.Swing => Sprites.SkeletonSwing,
             State.Recover => Sprites.SkeletonRecover,
+            State.Warn => Sprites.SkeletonThrow,
             _ => (int)(_steps / 5) % 4,
         };
-        float shake = _state == State.Windup && !Dead ? MathF.Sin(Anim * 50) * 0.5f : 0;
+        float shake = (_state is State.Windup or State.Warn) && !Dead ? MathF.Sin(Anim * 50) * 0.5f : 0;
+        int sheet = Type == SkeletonType.Shield && !_shield ? Sprites.SkeletonShieldless : (int)Type;
         DrawShadow(sb, cam, 14);
-        DrawFrame(sb, cam, Sprites.Skeleton, frame, Sprites.SkeletonW, Sprites.SkeletonH, Sprites.SkeletonFeetX, shake);
+        DrawFrame(sb, cam, Sprites.Skeletons[sheet], frame, Sprites.SkeletonW, Sprites.SkeletonH, Sprites.SkeletonFeetX, shake);
     }
 }

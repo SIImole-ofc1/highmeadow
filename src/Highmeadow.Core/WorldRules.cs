@@ -46,6 +46,9 @@ public sealed class WorldRules
     /// <summary>Begin with copper hoe and watering can, and some wood and stone to build with.</summary>
     public bool HandyStart { get; set; }
 
+    /// <summary>Monsters grow tougher, harder-hitting and more numerous as the farmer levels up.</summary>
+    public bool GrowingMonsters { get; set; } = true;
+
     /// <summary>How much slower the clock runs than usual: 2 for a 30-minute day.</summary>
     public double ClockPace => Math.Clamp(DayMinutes, 5, 60) / 15.0;
 

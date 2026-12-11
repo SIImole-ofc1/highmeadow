@@ -4,6 +4,13 @@ namespace Highmeadow.Core;
 public enum MonsterKind { Slime, Gnome, Skeleton }
 
 /// <summary>
+/// The kinds of skeleton: the plain one with a bone club; a quick one with a knife; one behind a
+/// wooden shield that takes a blow before it breaks; an archer that keeps its distance; and a big
+/// brute that flashes red before it throws a bomb or a fire bottle at the farmer's feet.
+/// </summary>
+public enum SkeletonType { Club, Knife, Shield, Archer, Brute }
+
+/// <summary>
 /// The night monsters' numbers: how tough they are, how hard they hit, and when they turn up.
 /// Health is in points, ten to a heart.
 /// </summary>
@@ -25,17 +32,77 @@ public static class Monsters
 
     /// <summary>
     /// Which monster comes out next. Slimes from the first night; gnomes from the second;
-    /// skeletons from the fourth, and only late (after ten).
+    /// skeletons from the fourth, and only late (after ten). A farmer of level 3 or more meets
+    /// skeletons whatever the day, from level 6 at any hour, and more of them the higher they go.
     /// </summary>
-    public static MonsterKind Pick(Random rng, int totalDays, int minutes, bool noGrace = false)
+    public static MonsterKind Pick(Random rng, int totalDays, int minutes, bool noGrace = false, int level = 0)
     {
         bool late = minutes >= 22 * 60 || minutes < 5 * 60;
         // On Hard, everything comes from the first night, and skeletons at any hour of it.
         if (noGrace) (totalDays, late) = (Math.Max(totalDays, 4), true);
-        int slime = 5, gnome = totalDays >= 2 ? 3 : 0, skeleton = totalDays >= 4 && late ? 2 : 0;
+        if (level >= 3) totalDays = Math.Max(totalDays, 4);
+        if (level >= 6) late = true;
+        int slime = 5, gnome = totalDays >= 2 ? 3 : 0, skeleton = totalDays >= 4 && late ? 2 + Math.Min(4, level / 4) : 0;
         int r = rng.Next(slime + gnome + skeleton);
         return r < slime ? MonsterKind.Slime : r < slime + gnome ? MonsterKind.Gnome : MonsterKind.Skeleton;
     }
+
+    /// <summary>
+    /// Which kind of skeleton comes. Plain ones always can; knives and shields from the second
+    /// night (or level 2); archers from the third (level 3); brutes from the fifth (level 5). The
+    /// higher the farmer's level, the more of the harder kinds.
+    /// </summary>
+    public static SkeletonType PickSkeleton(Random rng, int totalDays, int level, bool hard = false)
+    {
+        int stage = Math.Max(totalDays + (hard ? 2 : 0), level + 1);
+        int club = 10, knife = stage >= 2 ? 5 + level / 2 : 0, shield = stage >= 2 ? 5 + level / 2 : 0;
+        int archer = stage >= 3 ? 4 + level / 2 : 0, brute = stage >= 5 ? 1 + level / 3 : 0;
+        int r = rng.Next(club + knife + shield + archer + brute);
+        if ((r -= club) < 0) return SkeletonType.Club;
+        if ((r -= knife) < 0) return SkeletonType.Knife;
+        if ((r -= shield) < 0) return SkeletonType.Shield;
+        return r < archer ? SkeletonType.Archer : SkeletonType.Brute;
+    }
+
+    /// <summary>How tough each kind of skeleton is, next to a plain one.</summary>
+    public static float Toughness(SkeletonType t) => t switch
+    {
+        SkeletonType.Knife => 0.7f,
+        SkeletonType.Archer => 0.6f,
+        SkeletonType.Brute => 2.6f,
+        _ => 1,
+    };
+
+    /// <summary>Health each blow takes: a knife's quick jab or an arrow half a heart, a brute's slam or bomb a heart and a half.</summary>
+    public static int Damage(SkeletonType t) => t switch
+    {
+        SkeletonType.Knife or SkeletonType.Archer => 5,
+        SkeletonType.Brute => 15,
+        _ => 10,
+    };
+
+    /// <summary>Health a fire bottle's flames take each time they lick the farmer.</summary>
+    public const int FireDamage = 5;
+
+    /// <summary>
+    /// How much tougher (more health), harder-hitting and quicker monsters are as the farmer levels up,
+    /// when the world lets them grow: 7% more health and 4% harder blows a level, up to 2½ and 2 times.
+    /// </summary>
+    public static float HealthGrowth(int level) => Math.Min(2.5f, 1 + 0.07f * level);
+    public static float DamageGrowth(int level) => Math.Min(2f, 1 + 0.04f * level);
+    public static float PaceGrowth(int level) => Math.Min(1.3f, 1 + 0.012f * level);
+    public static double ChampionGrowth(int level) => Math.Min(0.12, 0.006 * level);
+    /// <summary>One more monster about at once for every five levels, up to four more.</summary>
+    public static int NumbersGrowth(int level) => Math.Min(4, level / 5);
+
+    public static string Name(SkeletonType t) => t switch
+    {
+        SkeletonType.Knife => "skeleton cutthroat",
+        SkeletonType.Shield => "shield skeleton",
+        SkeletonType.Archer => "skeleton archer",
+        SkeletonType.Brute => "skeleton brute",
+        _ => "night skeleton",
+    };
 
     public static string Name(MonsterKind kind) => kind switch
     {

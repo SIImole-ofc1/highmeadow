@@ -43,10 +43,10 @@ public sealed class NewWorldScene : IScene
         _bg = bg;
         _seed = _rng.Next(100000, 999999).ToString();
         if (g.Dev.Menu == "creator") _page = Page.Farmer;
-        if (g.Dev.Menu == "valley")
+        if (g.Dev.Menu is "valley" or "valley2")
         {
             _page = Page.Valley;
-            _focus = 1;
+            _focus = g.Dev.Menu == "valley2" ? 5 : 1;
             _rules.CropGrowth = Growth.Fast;
             _rules.HandyStart = true;
         }
@@ -81,7 +81,7 @@ public sealed class NewWorldScene : IScene
     static readonly string[] RuleNames =
     {
         "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint",
-        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit",
+        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you",
     };
     /// <summary>The rows on this page (then Next, then Back), and the first of them in <see cref="RuleNames"/>.</summary>
     int RuleRows => _page == Page.Valley ? RuleNames.Length - FirstPageRows : FirstPageRows;
@@ -154,6 +154,7 @@ public sealed class NewWorldScene : IScene
             case 6: _rules.PricePercent = Step(WorldRules.PriceChoices, _rules.PricePercent, d); break;
             case 7: _rules.Rain = (Rainfall)Math.Clamp((int)_rules.Rain + d, 0, 2); break;
             case 8: _rules.HandyStart = !_rules.HandyStart; break;
+            case 9: _rules.GrowingMonsters = !_rules.GrowingMonsters; break;
         }
     }
 
@@ -174,7 +175,8 @@ public sealed class NewWorldScene : IScene
         5 => _rules.CropGrowth.ToString(),
         6 => $"{_rules.PricePercent}%",
         7 => _rules.Rain switch { Rainfall.Dry => "Seldom", Rainfall.Wet => "Often", _ => "Normal" },
-        _ => _rules.HandyStart ? "Handy" : "Basic",
+        8 => _rules.HandyStart ? "Handy" : "Basic",
+        _ => _rules.GrowingMonsters ? "On" : "Off",
     };
 
     string RuleNote(int row) => (row < RuleRows ? RuleBase + row : 99) switch
@@ -213,6 +215,9 @@ public sealed class NewWorldScene : IScene
         8 => _rules.HandyStart
             ? "Begin with a copper hoe and watering can (they work two patches in a row), and 30 wood and 30 stone."
             : "Begin with the plain tools, as usual.",
+        9 => _rules.GrowingMonsters
+            ? "Every level you gain makes the night's monsters tougher, quicker and more numerous, with more archers, shields and brutes."
+            : "Monsters stay as they are, whatever your level.",
         _ => _focus == RuleRows ? (_page == Page.Rules ? "On to the valley." : "On to your farmer.") : (_page == Page.Rules ? "Back to the name and seed." : "Back to how the world plays."),
     };
 

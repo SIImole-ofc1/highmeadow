@@ -94,6 +94,7 @@ public sealed partial class PlayScene
         UpdateVillagers(dt, minutes, inside);
         UpdateMonsters(dt, minutes, inside);
         UpdateMagic(dt);
+        UpdateHostile(dt);
         UpdateBlasts(dt);
     }
 
@@ -167,8 +168,9 @@ public sealed partial class PlayScene
     void AddSceneLights(Lights lights, Vector2 cam, float dark, float t)
     {
         AddTeleportLight(lights, cam);
-        AddMonsterLights(lights, cam, dark);
+        AddMonsterLights(lights, cam, dark, t);
         AddMagicLights(lights, cam);
+        AddHostileLights(lights, cam, t);
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
         if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
         {
