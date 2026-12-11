@@ -422,14 +422,14 @@ public static class ControlsPanel
     static readonly (string Keys, string What)[] Rows =
     {
         ("WASD / Arrows", "Walk (hold Shift to run)"),
-        ("Space", "Jump (dodges a monster's blow)"),
+        ("Space", "Jump; again in the air: higher"),
         ("Ctrl / Cmd", "Dodge roll two tiles forward"),
         ("Mouse", "Aim at a tile up to 4 away"),
         ("C / Left click", "Use tool or item"),
         ("E / Right click", "Talk, harvest, open, ship"),
         ("Hold C or E", "Water each dry patch once"),
         ("Hold right click", "Action wheel: sit, wave, more"),
-        ("F in backpack", "Star an item for the wheel"),
+        ("F", "Super swing (in the bag: star)"),
         ("T", "Raise or lower your torch"),
         ("K", "Level-up tree and perks"),
         ("Tab / I", "Backpack, crafting, building"),

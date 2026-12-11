@@ -97,6 +97,48 @@ public sealed partial class Hud
         }
         Font.DrawOutlined(sb, "T", new Vector2(r.X + 1, r.Y), Hex(0xFFE7A8), Hex(0x2B1D14));
     }
+    /// <summary>How far the super swing has charged back up (1 is ready), and a shake when it was tried too soon.</summary>
+    public float SpinCharge = 1, SpinFlash;
+
+    /// <summary>The super swing's button, just right of the hotbar: a ring of fire that fills back up.</summary>
+    public static Rectangle SpinBox => new(Hotbar.Right + 2, Hotbar.Y, 27, 28);
+
+    void DrawSpinButton(SpriteBatch sb, float time)
+    {
+        var box = SpinBox;
+        box.X += (int)MathF.Round(DockGrowth().Right);
+        if (SpinFlash > 0) box.X += (int)MathF.Round(MathF.Sin(SpinFlash * 50) * 2);
+        sb.Panel(box, parchment: false);
+        var r = new Rectangle(box.X + 5, box.Y + 5, 18, 18);
+        bool ready = SpinCharge >= 1;
+        if (ready)
+        {
+            float g = 0.55f + 0.25f * MathF.Sin(time * 4);
+            sb.Draw(Gfx.Glow, new Rectangle(r.X - 9, r.Y - 9, r.Width + 18, r.Height + 18), new Color(255, 140, 60) * (0.45f * g));
+        }
+        sb.Slot(r, false);
+        // A little ring of flames round a sword's point.
+        var c = r.Center.ToVector2() + new Vector2(0, 1);
+        for (int i = 0; i < 12; i++)
+        {
+            float a = i / 12f * MathF.Tau + (ready ? time * 3 : 0);
+            var p = c + new Vector2(MathF.Cos(a) * 6, MathF.Sin(a) * 5);
+            var col = Color.Lerp(Hex(0xFFD24A), Hex(0xD8401E), i / 12f);
+            sb.Fill(new Rectangle((int)MathF.Round(p.X), (int)MathF.Round(p.Y), i % 3 == 0 ? 2 : 1, i % 3 == 0 ? 2 : 1), col * (ready ? 1 : 0.5f));
+        }
+        sb.Fill(new Rectangle((int)c.X, (int)c.Y - 5, 1, 8), ready ? Hex(0xE8EEF4) : Hex(0x8C9096));
+        sb.Fill(new Rectangle((int)c.X - 2, (int)c.Y + 1, 5, 1), ready ? Hex(0xC8A040) : Hex(0x7A6A4A));
+        if (!ready)
+        {
+            // Still charging: dark from the top down to how far it has come back.
+            int dark = (int)MathF.Round(r.Height * (1 - SpinCharge));
+            sb.Fill(new Rectangle(r.X, r.Y, r.Width, dark), Hex(0x1A1216) * 0.55f);
+            string left = $"{MathF.Ceiling((1 - SpinCharge) * Scenes.PlayScene.SpinCooldown):0}";
+            Font.DrawOutlined(sb, left, new Vector2(r.Center.X - Font.Measure(left) / 2, r.Y + 6), Color.White, Hex(0x2B1D14));
+        }
+        Font.DrawOutlined(sb, "F", new Vector2(r.X + 1, r.Y), Hex(0xFFE7A8), Hex(0x2B1D14));
+    }
+
     static int ViewW => HighmeadowGame.ViewW;
     static int ViewH => HighmeadowGame.ViewH;
 
@@ -199,6 +241,7 @@ public sealed partial class Hud
         UpdateXp(dt, s);
         foreach (var t in _toasts) t.Time -= dt;
         _torchBump = Math.Max(0, _torchBump - dt);
+        SpinFlash = Math.Max(0, SpinFlash - dt);
         for (int i = 0; i < _bump.Length; i++) _bump[i] = Math.Max(0, _bump[i] - dt);
         for (int i = _flyers.Count - 1; i >= 0; i--)
         {
@@ -325,6 +368,7 @@ public sealed partial class Hud
         DrawXp(sb, s, time);
         DrawHotbar(sb, s);
         DrawTorchSlot(sb, s, time);
+        DrawSpinButton(sb, time);
         DrawFlyers(sb, s);
         DrawOrbs(sb, time);
         if (ShowTips) DrawTips(sb);

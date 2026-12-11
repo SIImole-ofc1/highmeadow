@@ -84,8 +84,26 @@ public sealed partial class PlayScene
     }
 
     /// <summary>Birdsong, night calls, thunder, and the footsteps of the farm animals and villagers nearby.</summary>
+    float _ruinNoise = 4;
+
+    /// <summary>Now and then down in the ruins, something far off: a drip, a groan, chains, a rumble, a sigh of wind.</summary>
+    void RuinNoises(float dt)
+    {
+        _ruinNoise -= dt;
+        if (_ruinNoise > 0) return;
+        _ruinNoise = Rand(6, 15);
+        string[] noises = { "drip", "drip", "distantgroan", "chains", "farrumble", "whisperwind" };
+        string pick = noises[_rng.Next(noises.Length)];
+        float vol = pick == "drip" ? Rand(0.2f, 0.32f) : Rand(0.14f, 0.24f);
+        _g.Audio.PlayAt(pick, vol, Rand(-0.2f, 0.1f), Rand(-0.8f, 0.8f));
+        RuinNoisesHeard++;
+    }
+
+    public int RuinNoisesHeard { get; private set; }
+
     void UpdateSoundscape(float dt, float hour)
     {
+        if (_s.World.IsDungeon) RuinNoises(dt);
         bool inside = _s.World.IsInterior;
         var season = _s.Clock.Season;
         var weather = _s.Weather;
@@ -263,6 +281,12 @@ public sealed partial class PlayScene
     void AskLoops(float hour, bool asleep)
     {
         if (asleep) return;
+        if (_s.World.IsDungeon)
+        {
+            // The air of the ruins: wind in a castle's halls, a deeper hum in a crypt.
+            _g.Audio.Loop(_s.Inside?.Kind == BuildingKind.Castle ? "castleair" : "cryptair", 0.55f);
+            return;
+        }
         bool inside = _s.World.IsInterior;
         var season = _s.Clock.Season;
         if (_s.Weather == Weather.Rain && inside)

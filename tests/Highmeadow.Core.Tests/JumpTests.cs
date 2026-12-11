@@ -52,6 +52,24 @@ public class JumpTests
     }
 
     [Fact]
+    public void A_double_jump_sails_over_a_tree_but_never_a_building()
+    {
+        var w = GameState.NewGame(1234).Outdoors;
+        var (tx, ty) = FindBetweenOpen(w, o => o.Type is ObjType.Pine or ObjType.Oak or ObjType.Birch);
+        float px = tx * T - Physics.HalfWidth - 0.5f, py = ty * T + 8;
+        var f = Physics.Footing.At(w, px, py);
+        var hop = Physics.HopTarget(w, px, py, 1, 0, f, high: true);
+        Assert.NotNull(hop);
+        Assert.True(hop.Value.X - Physics.HalfWidth >= (tx + 1) * T, "lands past the tree");
+
+        // Straight at the cabin's wall, even a double jump finds nowhere to go.
+        var cabin = w.Buildings.First();
+        float cx = cabin.X * T - Physics.HalfWidth - 0.5f, cy = (cabin.Y + cabin.H - 1) * T + 8;
+        var at = Physics.Footing.At(w, cx, cy);
+        Assert.Null(Physics.HopTarget(w, cx, cy, 1, 0, at, high: true));
+    }
+
+    [Fact]
     public void A_jump_drops_off_a_ledge_and_climbs_back_up()
     {
         var w = GameState.NewGame(1234).Outdoors;

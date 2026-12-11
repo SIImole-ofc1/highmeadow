@@ -172,6 +172,7 @@ public sealed partial class PlayScene
         AddMonsterLights(lights, cam, dark, t);
         AddMagicLights(lights, cam);
         AddHostileLights(lights, cam, t);
+        AddSpinLights(lights, cam);
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
         if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
         {

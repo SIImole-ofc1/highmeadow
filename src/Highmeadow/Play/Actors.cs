@@ -14,6 +14,19 @@ public sealed class Player : IActor
     public const float SwingDuration = 0.3f;
     const float JumpSpeed = 132f, Gravity = 560f;
 
+    /// <summary>A second jump in the air: a magic push upward, high enough to sail over trees and big rocks.</summary>
+    const float DoubleJumpSpeed = 205f;
+    bool _doubleUsed;
+
+    /// <summary>Up high from a double jump, until the feet are down: hops clear tall things.</summary>
+    public bool Soaring { get; private set; }
+
+    /// <summary>True for the frame a jump was the double one.</summary>
+    public bool DoubleJumped { get; private set; }
+
+    /// <summary>The last landing came down from a double jump (for a bigger thump).</summary>
+    public bool HighLanding { get; private set; }
+
     public Vector2 Pos;
     public int Dir; // 0 down, 1 up, 2 left, 3 right
     public bool Moving { get; private set; }
@@ -100,6 +113,7 @@ public sealed class Player : IActor
         Moving = false;
         Z = _vz = 0;
         _hopping = false;
+        _doubleUsed = Soaring = false;
         _roll = -1;
         _footStale = true;
     }
@@ -114,6 +128,7 @@ public sealed class Player : IActor
         Moving = false;
         Z = _vz = 0;
         _hopping = false;
+        _doubleUsed = Soaring = false;
         _footStale = true;
     }
 
@@ -220,9 +235,26 @@ public sealed class Player : IActor
     public bool Jump()
     {
         if (Sitting) StandUp();
-        if (InAir || (Busy && !Slashing)) return false;
+        if (Busy && !Slashing) return false;
+        if (InAir)
+        {
+            // Once in the air, a second press: a magic jump off nothing, high enough to clear the trees.
+            if (_doubleUsed || _hopping || Rolling) return false;
+            _doubleUsed = true;
+            Soaring = true;
+            DoubleJumped = true;
+            _vz = DoubleJumpSpeed;
+            return true;
+        }
         _vz = JumpSpeed;
         return true;
+    }
+
+    void Landed(Action? onLand)
+    {
+        HighLanding = Soaring;
+        _doubleUsed = Soaring = false;
+        onLand?.Invoke();
     }
 
     public void Update(float dt, Vector2 move, bool run, World w, Action<Ground> onStep, Action? onLand = null)
@@ -234,6 +266,7 @@ public sealed class Player : IActor
         }
         _clock += dt;
         HopStarted = false;
+        DoubleJumped = false;
 
         // Blinking now and then.
         _blink -= dt;
@@ -272,7 +305,7 @@ public sealed class Player : IActor
                 _hopping = false;
                 Z = _vz = 0;
                 Foot = _hopFoot;
-                onLand?.Invoke();
+                Landed(onLand);
             }
             return;
         }
@@ -304,7 +337,7 @@ public sealed class Player : IActor
             {
                 Z = 0;
                 _vz = 0;
-                onLand?.Invoke();
+                Landed(onLand);
             }
         }
 
@@ -352,7 +385,7 @@ public sealed class Player : IActor
     /// <summary>Starts a hop over whatever is in the way in the direction of travel, if a jump can clear it.</summary>
     bool TryHop(World w, Vector2 move)
     {
-        if (Physics.HopTarget(w, Pos.X, Pos.Y, move.X, move.Y, Foot) is not { } hop) return false;
+        if (Physics.HopTarget(w, Pos.X, Pos.Y, move.X, move.Y, Foot, high: Soaring) is not { } hop) return false;
         _hopFrom = Pos;
         _hopTo = new Vector2(hop.X, hop.Y);
         _hopFoot = hop.Foot;
@@ -361,6 +394,7 @@ public sealed class Player : IActor
         _hopT = 0;
         _hopZ0 = Z;
         _hopPeak = hop.Foot.Level > Foot.Level ? 18 : hop.Foot.Level < Foot.Level ? 7 : 12;
+        if (Soaring) _hopPeak = Math.Max(_hopPeak, 34);   // up and over the treetops
         _vz = 0;
         _hopping = true;
         HopStarted = true;
@@ -433,7 +467,7 @@ public sealed class Player : IActor
     /// <summary>How the farmer looks: set from the save.</summary>
     public Appearance Look = new();
 
-    public float SortY => Posing == Pose.Sit ? _seatSort : Pos.Y + (_hopping ? 14 : 0); // over the bush, not behind it
+    public float SortY => Posing == Pose.Sit ? _seatSort : Pos.Y + (_hopping || Soaring ? 14 : 0); // over the bush (or the treetop), not behind it
 
     public void Draw(SpriteBatch sb, Vector2 cam) => Draw(sb, cam, Look);
 

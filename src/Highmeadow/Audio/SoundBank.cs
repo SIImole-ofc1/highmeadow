@@ -158,6 +158,7 @@ public static class SoundBank
         NatureSounds.Add(d);
         MagicSounds.Add(d);
         BattleSounds.Add(d);
+        DarkSounds.Add(d);
         return d;
     }
 

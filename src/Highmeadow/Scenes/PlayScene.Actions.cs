@@ -46,6 +46,13 @@ public sealed partial class PlayScene
     void OnLand()
     {
         Sfx("land", 0.4f, 0.1f);
+        if (_player.HighLanding)
+        {
+            // Down from a double jump: a thump and a ring of dust.
+            Sfx("bigland", 0.5f, 0.1f);
+            Parts.Burst(_player.Pos, new Color(170, 150, 120), 10, 50, 15, 1);
+            _shake = Math.Max(_shake, 0.08f);
+        }
         var t = _player.Tile;
         if (_s.TreadDown(t.X, t.Y, _ev)) HandleEvents();
     }
@@ -83,7 +90,18 @@ public sealed partial class PlayScene
         if (_fishing.Active) move = Vector2.Zero;
         bool jump = In.JumpPressed || _botJump;
         _botJump = false;
-        if (jump && !_fishing.Active && _player.Jump()) Sfx("jump", 0.45f, 0.1f);
+        if (jump && !_fishing.Active && !Spinning && _player.Jump())
+        {
+            if (_player.DoubleJumped)
+            {
+                // The second jump: a puff of magic under the feet, and up over the treetops.
+                Sfx("doublejump", 0.6f, 0.08f);
+                var feet = _player.Pos - new Vector2(0, _player.Z);
+                Parts.Burst(feet, Hex(0xBFE8FF), 10, 45, 10, 1);
+                Parts.Sparkle(feet, Hex(0xFFF4C0), 4);
+            }
+            else Sfx("jump", 0.45f, 0.1f);
+        }
         bool roll = In.RollPressed || _botRoll;
         _botRoll = false;
         if (roll && !_fishing.Active && _player.Roll(move))
@@ -93,7 +111,12 @@ public sealed partial class PlayScene
             _slash = -1;
             _cast = -1;
         }
+        bool spin = (In.SpinPressed || _botSpin) && !_fishing.Active;
+        _botSpin = false;
+        if (spin) TrySpin();
+        if (Spinning) move = Vector2.Zero;
         _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
+        UpdateSpin(dt);
         if (_player.HopStarted) Sfx("jump", 0.3f, 0.15f);
         if (_knock.LengthSquared() > 1)
         {
@@ -103,6 +126,7 @@ public sealed partial class PlayScene
         UpdateTarget();
         CheckDoors(move);
         if (_mode != Mode.Playing && _mode != Mode.FadeIn) return;
+        if (Spinning) return;   // no tools or blows mid-whirl
 
         if (_fishing.Active)
         {

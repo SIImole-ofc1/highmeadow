@@ -282,6 +282,30 @@ public sealed partial class PlayScene : IScene
             case "golem": scene.DevGolem(asleep: false); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
+            case "spin":
+                // The super swing at night, slimes all round, caught as the flames come round.
+                s.Clock.Minutes = 22 * 60;
+                foreach (var off in new[] { new Vector2(34, 4), new Vector2(-30, 10), new Vector2(6, -30), new Vector2(-12, 32) })
+                {
+                    var slime = scene.MakeMonster(MonsterKind.Slime, scene._player.Pos + off, forceChampion: false);
+                    slime.ShowNow();
+                    scene._monsters.Add(slime);
+                }
+                scene.TrySpin();
+                scene._spinT = SpinTime * 0.5f;
+                scene._spinHit = true;
+                break;
+            case "soar":
+                // A double jump over a tree, caught at the top.
+                if (scene.TreeToJump() is { } tree)
+                {
+                    scene._player.PlaceAt(tree.X - 1, tree.Y, 3);
+                    scene.SnapCamera();
+                    scene._player.Jump();
+                    scene._player.Jump();
+                    scene._botMove = new Vector2(1, 0);
+                }
+                break;
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
             case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
             case "castlevault": scene.DevDungeon(BuildingKind.Castle, "vault"); break;
@@ -1258,6 +1282,7 @@ public sealed partial class PlayScene : IScene
         }
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
+        DrawSpin(sb, cam, t);
         if (!_s.World.IsInterior || _s.World.IsDungeon)
         {
             DrawFlying(sb, cam, t);

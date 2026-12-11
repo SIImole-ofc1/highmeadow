@@ -410,6 +410,7 @@ public sealed partial class PlayScene
                 foreach (var x in BotMagic()) yield return x;
                 foreach (var x in BotFoes()) yield return x;
                 foreach (var x in BotPerks()) yield return x;
+                foreach (var x in BotMoves()) yield return x;
                 foreach (var x in BotCrypt()) yield return x;
             }
 
@@ -776,6 +777,10 @@ public sealed partial class PlayScene
         yield return 0.3f;
         BotCheck(_monsters.Count >= w.Lairs.Count / 2 && _monsters.All(m => m.Lurking), $"{_monsters.Count} monsters lie waiting in their lairs");
         BotCheck(_player.TorchLit || _s.Inventory.Torch == null, "the torch lit itself in the dark");
+        _ruinNoise = 0;
+        int noises = RuinNoisesHeard;
+        yield return 0.2f;
+        BotCheck(RuinNoisesHeard > noises, "something far off echoed through the crypt");
 
         // The great chest, at the far end.
         Point? chest = null;

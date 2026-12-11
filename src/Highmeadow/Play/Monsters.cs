@@ -57,6 +57,9 @@ public abstract class Monster : IActor
     /// <summary>Does it fight up close, and so take part in surrounding the farmer? Archers and brutes keep their distance.</summary>
     public virtual bool Melee => true;
 
+    /// <summary>It has caught sight of the farmer (set by the scene, once, the first time they come near).</summary>
+    public bool Noticed;
+
     /// <summary>Glowing red as a warning (a brute about to throw).</summary>
     protected bool Warn;
 

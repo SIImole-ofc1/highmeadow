@@ -99,8 +99,30 @@ public sealed partial class PlayScene
     /// <summary>How close the farmer comes before a sleeping golem stirs: it has the whole chamber to itself.</summary>
     const float GolemWake = 112;
 
+    const float NoticeRange = 120;
+    float _screamChance = 0.4f;   // not every monster shrieks on seeing the farmer: some come on quietly
+    float _screamWait;
+    int _screams;
+
+    /// <summary>
+    /// The first time a monster comes near enough to see the farmer, now and then it shrieks
+    /// (a slime's gurgling squeal, a gnome's cackle, a skeleton's rattling scream), with a "!" over it.
+    /// </summary>
+    void Notice(Monster m, Vector2 farmer)
+    {
+        if (m.Noticed || m.Lurking || Vector2.DistanceSquared(m.Pos, farmer) > NoticeRange * NoticeRange) return;
+        m.Noticed = true;
+        if (m.Kind == MonsterKind.Golem || _screamWait > 0 || _rng.NextDouble() >= _screamChance) return;
+        _screamWait = 2.5f;
+        _screams++;
+        string cry = m.Kind switch { MonsterKind.Slime => "slimeshriek", MonsterKind.Gnome => "gnomecackle", _ => "bonescream" };
+        SfxAt(cry, m.Pos, 0.6f, m is Skeleton { Type: SkeletonType.Brute } ? 0.02f : 0.12f);
+        _popups.Add((m.Pos - new Vector2(0, m.Height * m.Size + 20), "!", Hex(0xFF6A4A), 0));
+    }
+
     void UpdateMonsters(float dt, int minutes, bool inside)
     {
+        _screamWait = Math.Max(0, _screamWait - dt);
         MonstersFollowWorld();
         // Down in a castle or crypt the monsters there are about at any hour, torch or not.
         bool dungeon = _s.World.IsDungeon;
@@ -159,6 +181,7 @@ public sealed partial class PlayScene
                 if (m is Golem { Roared: true } golem) GolemRoars(golem);
                 if (m.Throw is { } launch) Launch(m, launch);
                 if (!m.Active || _mode != Mode.Playing) continue;
+                Notice(m, feet);
                 // Jumping over a monster (or its club) is a fine way to dodge it.
                 if (_player.HurtFlash > 0 || _player.Z >= 7 || _player.Rolling) continue;
                 int damage = m.Strike(feet);

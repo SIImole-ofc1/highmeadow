@@ -111,17 +111,17 @@ public static class Physics
     /// in reach, or something tall (a tree, a wall, a building) is in the way, or the level changes
     /// by more than one.
     /// </summary>
-    public static (float X, float Y, Footing Foot)? HopTarget(World w, float x, float y, float dirX, float dirY, Footing f)
+    public static (float X, float Y, Footing Foot)? HopTarget(World w, float x, float y, float dirX, float dirY, Footing f, bool high = false)
     {
         float len = MathF.Sqrt(dirX * dirX + dirY * dirY);
         if (len < 0.01f) return null;
         dirX /= len;
         dirY /= len;
         bool crossed = false;
-        for (float d = 2; d <= HopReach; d += 2)
+        for (float d = 2; d <= (high ? HighHopReach : HopReach); d += 2)
         {
             float px = x + dirX * d, py = y + dirY * d;
-            if (!AirPassable(w, px, py)) return null;
+            if (!AirPassable(w, px, py, high)) return null;
             var at = Footing.At(w, px, py);
             if (w.GroundAt((int)MathF.Floor(px / World.Tile), (int)MathF.Floor(py / World.Tile)) == Ground.Stairs) at.Level = f.Level;
             if (Math.Abs(at.Level - f.Level) > 1) return null;
@@ -136,8 +136,17 @@ public static class Physics
         return null;
     }
 
-    /// <summary>True when nothing tall is under a jumper's feet box here: only open ground, low things, cliff edges or water.</summary>
-    static bool AirPassable(World w, float x, float y)
+    /// <summary>
+    /// How far a double jump's hop carries a jumper: high enough to clear trees, boulders and big
+    /// rocks (but never a building or a wall), up to four tiles of them.
+    /// </summary>
+    public const float HighHopReach = 68f;
+
+    /// <summary>
+    /// True when nothing tall is under a jumper's feet box here: only open ground, low things, cliff
+    /// edges or water. A high jumper (a double jump) also passes over trees, boulders and the like.
+    /// </summary>
+    static bool AirPassable(World w, float x, float y, bool high = false)
     {
         int x0 = (int)MathF.Floor((x - HalfWidth) / World.Tile);
         int x1 = (int)MathF.Floor((x + HalfWidth - 0.01f) / World.Tile);
@@ -151,7 +160,7 @@ public static class Physics
                 if (g is Ground.Backdrop or Ground.Wall) return false;
                 if (w.BuildingAt(tx, ty) != null) return false;
                 ref var o = ref w.ObjectAt(tx, ty);
-                if (World.IsSolidObject(o) && !World.IsLowObject(o)) return false;
+                if (World.IsSolidObject(o) && !World.IsLowObject(o) && !(high && o.Type != ObjType.Placed)) return false;
             }
         return true;
     }

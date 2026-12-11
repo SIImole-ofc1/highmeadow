@@ -120,6 +120,8 @@ public sealed class Input
     /// <summary>The dodge roll: Ctrl, or Command on a Mac (the right trigger on a gamepad).</summary>
     public bool RollPressed => Pressed(Keys.LeftControl) || Pressed(Keys.RightControl) || Pressed(Keys.LeftWindows)
         || Pressed(Keys.RightWindows) || PadPressed(Buttons.RightTrigger);
+    /// <summary>The super swing: F (pressing the right stick on a gamepad).</summary>
+    public bool SpinPressed => Pressed(Keys.F) || PadPressed(Buttons.RightStick);
     public bool RunHeld => Shift || PadDown(Buttons.LeftTrigger) || PadDown(Buttons.LeftStick);
     // The right mouse button isn't here: held, it opens the action wheel instead.
     public bool InteractHeld => Down(Keys.E) || Down(Keys.X) || PadDown(Buttons.A);
