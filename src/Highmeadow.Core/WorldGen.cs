@@ -37,6 +37,7 @@ public static partial class WorldGen
         foreach (var (sx, sy) in stairs) PathDown(w, sx, sy + 1);
         Gravel(w, rng, 0, Width);
         Lakes(w, rng, biomes, d1, home, 0, Width, 3, Width - 3);
+        River(w, seed, 0, Width, home, RiverChance);
         PlaceHome(w, home);
         PlaceVillages(w, rng, biomes, home, 0, Width);
         PlaceLanterns(w, 0, Width);
@@ -312,6 +313,56 @@ public static partial class WorldGen
         }
     }
 
+    /// <summary>How likely a new valley is to have a river, and each stretch it grows by.</summary>
+    public const double RiverChance = 0.35, StretchRiverChance = 0.2;
+    public const int RiverWidth = 4;
+
+    /// <summary>
+    /// Now and then a river: it wells up under the terrace cliff and winds down to the bottom of
+    /// the valley, four tiles wide so its middle is too deep to wade. Where it crosses the road or
+    /// a path it gets a bridge. It has a random generator of its own, so a valley without one
+    /// comes out exactly as it did before rivers.
+    /// </summary>
+    /// <returns>The column the river starts from, or -1 when this valley has none.</returns>
+    public static int River(World w, int seed, int x0, int x1, int home, double chance)
+    {
+        var rng = new Random(Seeds.Mix(seed, x0, 707));
+        if (rng.NextDouble() >= chance) return -1;
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            int cx = rng.Next(x0 + 12, x1 - 12 - RiverWidth);
+            if (Math.Abs(cx - home) < 60 || !RiverRoom(w, cx)) continue;
+            double phase = rng.NextDouble() * 6.3, phase2 = rng.NextDouble() * 6.3;
+            int prev = cx;
+            for (int y = Horizon; y < Height; y++)
+            {
+                double bend = 2.6 * Math.Sin(y * 0.21 + phase) + 1.2 * Math.Sin(y * 0.47 + phase2);
+                int c = Math.Clamp((int)Math.Round(cx + bend), prev - 1, prev + 1);
+                prev = c;
+                for (int k = 0; k < RiverWidth; k++)
+                {
+                    int x = c + k;
+                    if (!w.InBounds(x, y) || w.LevelAt(x, y) != 0) continue;
+                    var g = w.GroundAt(x, y);
+                    if (g is not (Ground.Grass or Ground.Sand or Ground.Path or Ground.Water)) continue;
+                    w.SetGround(x, y, Ground.Water);
+                    w.ObjectAt(x, y) = g == Ground.Path ? WorldObject.Placed(World.Bridge) : default;
+                }
+            }
+            return cx;
+        }
+        return -1;
+    }
+
+    /// <summary>No stairs come down anywhere near: a river at the foot of a stairway would cut it off.</summary>
+    static bool RiverRoom(World w, int cx)
+    {
+        for (int x = cx - 6; x < cx + RiverWidth + 6; x++)
+            for (int y = Horizon; y < Height; y++)
+                if (!w.InBounds(x, y) || w.GroundAt(x, y) == Ground.Stairs) return false;
+        return true;
+    }
+
     static void Pond(World w, Random rng, double cx, double cy, double rx, double ry, int lo, int hi)
     {
         for (int y = (int)(cy - ry - 1); y <= (int)(cy + ry + 1); y++)
@@ -500,7 +551,11 @@ public static partial class WorldGen
         Clear(w, hx - 1, hy - 1, 6, 5);
         var house = new Building(BuildingKind.VillagerHouse, hx, hy, 4, 3) { Style = rng.Next(4) };
         w.AddBuilding(house);
-        for (int y = hy + 3; y < w.Layout.RoadAt(hx + 2); y++) w.SetGround(hx + 2, y, Ground.Path);
+        for (int y = hy + 3; y < w.Layout.RoadAt(hx + 2); y++)
+        {
+            if (w.GroundAt(hx + 2, y) != Ground.Water) w.SetGround(hx + 2, y, Ground.Path);
+            else if (w.IsClear(hx + 2, y)) w.ObjectAt(hx + 2, y) = WorldObject.Placed(World.Bridge);
+        }
         // A flower bed beside the door.
         foreach (int fx in new[] { hx - 1, hx + 4 })
             if (w.GroundAt(fx, hy + 2) == Ground.Grass && w.IsClear(fx, hy + 2) && rng.NextDouble() < 0.7)
@@ -589,7 +644,7 @@ public static partial class WorldGen
                 {
                     bool open = w.GroundAt(x - 1, y) == Ground.Water && w.GroundAt(x + 1, y) == Ground.Water &&
                                 w.GroundAt(x, y - 1) == Ground.Water && w.GroundAt(x, y + 1) == Ground.Water;
-                    if (open && rng.NextDouble() < 0.09) w.ObjectAt(x, y) = WorldObject.Of(ObjType.Lilypad, rng.Next(3));
+                    if (open && w.IsClear(x, y) && rng.NextDouble() < 0.09) w.ObjectAt(x, y) = WorldObject.Of(ObjType.Lilypad, rng.Next(3));
                 }
                 else if (g == Ground.Grass && w.IsClear(x, y) && NextToWater(w, x, y) && rng.NextDouble() < 0.35)
                 {

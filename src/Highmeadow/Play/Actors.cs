@@ -93,6 +93,18 @@ public sealed class Player : IActor
 
     /// <summary>True while being carried over something by a jump.</summary>
     public bool Hopping => _hopping;
+
+    /// <summary>Knee-deep at the edge of a lake or a river: slower, and splashing.</summary>
+    public bool Wading { get; private set; }
+
+    /// <summary>Set by the scene in winter, when the water is ice to walk on rather than wade through.</summary>
+    public bool WaterFrozen;
+
+    public const float WadeSpeed = 0.58f;
+
+    /// <summary>How far the legs sink below the water while wading.</summary>
+    public const int WadeCut = 8;
+
     public Point Tile => new((int)MathF.Floor(Pos.X / World.Tile), (int)MathF.Floor(Pos.Y / World.Tile));
     public Point Facing => Tile + DirOffset(Dir);
 
@@ -130,6 +142,25 @@ public sealed class Player : IActor
         _hopping = false;
         _doubleUsed = Soaring = false;
         _footStale = true;
+    }
+
+    float _wadeT;
+
+    /// <summary>The ring of water round the farmer's middle: a bright lip that wobbles, and the darker water in front.</summary>
+    void DrawWaterline(SpriteBatch sb, Vector2 line)
+    {
+        _wadeT += 1 / 60f;
+        float wob = MathF.Sin(_wadeT * (Moving ? 11 : 4));
+        int half = 6 + (int)MathF.Round(wob);
+        sb.Fill(line.X - half, line.Y - 1, half * 2, 1, new Color(214, 238, 252) * 0.9f);
+        sb.Fill(line.X - half - 1, line.Y, half * 2 + 2, 1, new Color(120, 180, 222) * 0.85f);
+        sb.Fill(line.X - half + 1, line.Y + 1, half * 2 - 2, 1, new Color(70, 130, 180) * 0.55f);
+        if (Moving)
+        {
+            // A little bow wave pushed ahead of the legs.
+            int side = Dir == 2 ? -half - 2 : Dir == 3 ? half : (int)(wob * 3);
+            sb.Fill(line.X + side, line.Y - 1, 2, 1, Color.White * 0.85f);
+        }
     }
 
     /// <summary>Moves the farmer by a push (a slime's bump), respecting walls and ledges.</summary>
@@ -264,6 +295,8 @@ public sealed class Player : IActor
             Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
             _footStale = false;
         }
+        var feet = Tile;
+        Wading = !WaterFrozen && !_hopping && Z <= 0.5f && !Sitting && w.GroundAt(feet.X, feet.Y) == Ground.Water && !w.HasBridge(feet.X, feet.Y);
         _clock += dt;
         HopStarted = false;
         DoubleJumped = false;
@@ -362,7 +395,7 @@ public sealed class Player : IActor
         // Mid-slash the farmer keeps facing the blow while their feet carry on.
         if (!slashing) FaceMove(move);
 
-        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * SpeedBoost;
+        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * (Wading ? WadeSpeed : 1) * SpeedBoost;
         var d = move * speed * dt;
         var was = Pos;
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
@@ -488,7 +521,8 @@ public sealed class Player : IActor
         // The shadow stays on the ground and shrinks while jumping. On a seat, the seat has its own.
         float shrink = Math.Clamp(Z / 40f, 0, 0.45f);
         int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
-        if (Posing != Pose.Sit)
+        bool wade = Wading && !Rolling && Vanish <= 0;
+        if (Posing != Pose.Sit && !wade)
         {
             sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
             Sun.Smudge(sb, feet, 10 * (1 - shrink), 26, 1 - shrink);
@@ -522,7 +556,14 @@ public sealed class Player : IActor
         var src = Sprites.FarmerFrame(Dir, Frame);
         var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? new Color(255, 150, 150) : Color.White;
-        sb.Draw(Sprites.FarmerSheet(look), at, src, tint, 0, Vector2.Zero, 1, fx, 0);
+        if (wade)
+        {
+            // Legs under the water: the body sinks a little and ends at the waterline, which laps round it.
+            src.Height -= WadeCut;
+            sb.Draw(Sprites.FarmerSheet(look), at + new Vector2(0, 2), src, tint, 0, Vector2.Zero, 1, fx, 0);
+            DrawWaterline(sb, new Vector2(feet.X, at.Y + 2 + src.Height));
+        }
+        else sb.Draw(Sprites.FarmerSheet(look), at, src, tint, 0, Vector2.Zero, 1, fx, 0);
         if (carried != null && !CarryHand.Behind) DrawCarried(sb, cam, carried);
         if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
         if (TorchShown && !TorchHand.Behind) DrawHandTorch(sb, cam);

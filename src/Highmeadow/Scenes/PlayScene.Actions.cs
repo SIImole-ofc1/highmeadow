@@ -45,6 +45,12 @@ public sealed partial class PlayScene
     /// <summary>The farmer's feet came down from a jump: a thump, and bare tilled soil trodden back to grass.</summary>
     void OnLand()
     {
+        if (SplashLanding())
+        {
+            var at = _player.Tile;
+            if (_s.TreadDown(at.X, at.Y, _ev)) HandleEvents();
+            return;
+        }
         Sfx("land", 0.4f, 0.1f);
         if (_player.HighLanding)
         {
@@ -116,6 +122,7 @@ public sealed partial class PlayScene
         if (spin) TrySpin();
         if (Spinning) move = Vector2.Zero;
         _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
+        UpdateWater(dt);
         UpdateSpin(dt);
         if (_player.HopStarted) Sfx("jump", 0.3f, 0.15f);
         if (_knock.LengthSquared() > 1)

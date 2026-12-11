@@ -742,15 +742,20 @@ public sealed partial class PlayScene
         StandAtFightSpot();
         var front = Foe(SkeletonType.Club, new Vector2(30, 0));
         var other = Foe(SkeletonType.Club, new Vector2(46, 12));
-        bool round = false;
+        _front = null;
+        bool round = false, roles = false;
         for (float t = 0; t < 10 && !round; t += 0.05f)
         {
             _player.Dir = 3; // facing the first one, to the east
             _s.Health = _s.MaxHealth;
+            _spawnTimer = 99; // just these two: no night arrivals joining in
+            _monsters.RemoveAll(m => m != front && m != other);
             round = other.Pos.X < _player.Pos.X - 4;
+            roles = front.Flank == Vector2.Zero && other.Flank != Vector2.Zero;
             yield return 0.05f;
         }
-        BotCheck(round && front.Flank == Vector2.Zero && other.Flank != Vector2.Zero,
+        _spawnTimer = 4;
+        BotCheck(round && roles,
             $"with two skeletons about, one kept the farmer busy in front and the other went round behind ({other.Pos.X - _player.Pos.X:0} px)");
         _monsters.Clear();
         _s.Health = _s.MaxHealth;

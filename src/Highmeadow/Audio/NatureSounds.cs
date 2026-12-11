@@ -60,6 +60,13 @@ public static class NatureSounds
                 Noise(b, 0, 0.09f, 0.32f, 380, 180, attack: 0.004f, decay: 35, seed: s + 41);
                 Band(b, 0.01f, 0.03f, 0.06f, 1200, 3000, decay: 90, seed: s + 42);
             });
+            d["step_water" + n] = Make(0.3f, b =>
+            {
+                Band(b, 0, 0.22f, 0.24f, 500 + v * 120, 2600, attack: 0.02f, decay: 16, seed: s + 60);    // the slosh
+                Noise(b, 0, 0.1f, 0.22f, 300, 160, attack: 0.01f, decay: 30, seed: s + 61);              // the leg pushing through
+                Tone(b, 0.05f, 0.05f, 620 + v * 90, 1100, 0.05f, attack: 0.004f, decay: 50);             // a bubble
+                Band(b, 0.1f, 0.15f, 0.09f, 2500, 6500, attack: 0.01f, decay: 26, seed: s + 62);         // the drips
+            });
             d["step_wet" + n] = Make(0.16f, b =>
             {
                 Noise(b, 0, 0.07f, 0.26f, 500, 260, decay: 45, seed: s + 43);

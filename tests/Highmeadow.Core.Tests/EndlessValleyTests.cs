@@ -74,8 +74,9 @@ public class EndlessValleyTests
         for (int x = w.MinX; x < w.Width; x++)
         {
             int r = w.Layout.RoadAt(x);
-            Assert.Equal(Ground.Path, w.GroundAt(x, r));
-            Assert.Equal(Ground.Path, w.GroundAt(x, r + 1));
+            // Where a river crosses, the road is a bridge.
+            Assert.True(w.GroundAt(x, r) == Ground.Path || w.HasBridge(x, r), $"road broken at {x}");
+            Assert.True(w.GroundAt(x, r + 1) == Ground.Path || w.HasBridge(x, r + 1), $"road broken at {x}");
             if (x > w.MinX) Assert.True(Math.Abs(r - w.Layout.RoadAt(x - 1)) <= 12, $"the road jumps at {x}");
         }
         var seen = Reachable(w, w.Layout.CabinDoorFront);

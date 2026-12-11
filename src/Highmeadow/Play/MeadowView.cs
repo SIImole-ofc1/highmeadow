@@ -16,6 +16,9 @@ public sealed class MeadowView
     public readonly WorldRenderer Renderer = new();
     public readonly Ambient Ambient = new();
     public readonly Particles Fx = new();
+    public readonly Ripples Ripples = new();
+
+    public MeadowView() => Renderer.Ripples = Ripples;
     readonly Lights _lights = new();
     RenderTarget2D? _lightMap;
     readonly WorldShader _shader = new();
@@ -28,6 +31,8 @@ public sealed class MeadowView
         float hour = s.Clock.SolarHour;
         Renderer.Update(dt, s.World, farmer);
         Fx.Update(dt, farmer);
+        Ripples.Update(dt, s.World, new Rectangle((int)cam.X, (int)cam.Y, HighmeadowGame.ViewW, HighmeadowGame.ViewH),
+            s.Weather == Weather.Rain, s.Clock.Season == Season.Winter);
         Backdrop.Update(dt, hour >= 6 && hour < 19.5f && s.Weather == Weather.Sunny, hour, cam.X);
         if (!s.World.IsInterior)
             Ambient.Update(dt, cam, s.Clock.Season, s.Weather, hour, s.World.Horizon * World.Tile);

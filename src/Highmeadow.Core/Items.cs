@@ -5,7 +5,7 @@ public enum ItemKind { Tool, Weapon, Seed, Crop, Resource, Forage, Food, AnimalP
 public enum ToolType { None, Hoe, WateringCan, Axe, Pickaxe, Scythe, FishingRod, Sword, Staff }
 
 /// <summary>Where something can be put down.</summary>
-public enum PlaceWhere { Anywhere, Outdoors, Indoors, Wall }
+public enum PlaceWhere { Anywhere, Outdoors, Indoors, Wall, Water }
 
 /// <summary>How a placeable item behaves once it is on the ground.</summary>
 public sealed record PlaceInfo(bool Solid, int Light = 0, PlaceWhere Where = PlaceWhere.Anywhere)
@@ -249,6 +249,7 @@ public static class ItemDb
         Placeable("waystone", "Waystone", 60, new PlaceInfo(true, 40, PlaceWhere.Outdoors), "A standing stone with a glowing rune. Press E at any waystone to travel to another; rename and star them in the list.");
         Placeable("brazier", "Brazier", 45, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "An iron fire bowl. Crops within 4 tiles stay warm enough to grow in winter.");
         Placeable("pump", "Water Pump", 40, new PlaceInfo(true, 0, PlaceWhere.Outdoors), "Set it beside a lake, a stream or the well. It fills the water channels joined to it.");
+        Placeable("bridge", "Bridge", 6, new PlaceInfo(false, 0, PlaceWhere.Water) { Flat = true, Joins = true }, "Planks and rails to walk over deep water. Set it on a lake or a river; joins up with its neighbours.");
         Placeable("pipe", "Water Channel", 1, new PlaceInfo(false, 0, PlaceWhere.Outdoors) { Flat = true }, "A wooden channel that carries water from a pump. Joins up with its neighbours; you can walk over it.");
         Placeable("sprinkler", "Sprinkler", 30, new PlaceInfo(false, 0, PlaceWhere.Outdoors), "On a channel with water, it waters the 8 patches around it every morning.");
         Placeable("iron_sprinkler", "Iron Sprinkler", 70, new PlaceInfo(false, 0, PlaceWhere.Outdoors), "On a channel with water, it waters everything within 2 tiles (24 patches) every morning.");

@@ -78,6 +78,7 @@ public static class RecipeDb
         R("waystone", 1, Station.Workbench, ("stone", 20), ("copper_bar", 2), ("coal", 2)),
         R("pump", 1, Station.Workbench, ("copper_bar", 2), ("stone", 10), ("wood", 5)),
         R("pipe", 4, Station.Workbench, ("wood", 3), ("stone", 1)),
+        R("bridge", 2, Station.Workbench, ("wood", 8), ("stone", 2)),
         R("sprinkler", 1, Station.Workbench, ("copper_bar", 1), ("stone", 2)),
         R("iron_sprinkler", 1, Station.Workbench, ("iron_bar", 1), ("copper_bar", 1)),
         R("bed", 1, Station.Workbench, ("wood", 20), ("fiber", 15)),

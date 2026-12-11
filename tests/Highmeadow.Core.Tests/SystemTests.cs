@@ -155,16 +155,17 @@ public class WorldTests
 public class PhysicsTests
 {
     [Fact]
-    public void Walking_into_water_stops_at_the_shore()
+    public void Walking_into_water_wades_the_shallows_and_stops_at_the_deep()
     {
         var w = new World(6, 3, 0);
         for (int i = 0; i < w.Ground.Length; i++) w.Ground[i] = Ground.Grass;
-        w.SetGround(4, 1, Ground.Water);
-        w.SetGround(4, 0, Ground.Water);
-        w.SetGround(4, 2, Ground.Water);
+        for (int y = 0; y < 3; y++)
+            for (int x0 = 3; x0 < 6; x0++)
+                w.SetGround(x0, y, Ground.Water);
 
         var (x, _) = Physics.Move(w, 24, 24, 60, 0);
 
+        // Column 3 is the shallow edge; column 4 has water all round it.
         Assert.Equal(64 - Physics.HalfWidth, x, 2);
     }
 
@@ -173,7 +174,7 @@ public class PhysicsTests
     {
         var w = new World(6, 6, 0);
         for (int i = 0; i < w.Ground.Length; i++) w.Ground[i] = Ground.Grass;
-        w.SetGround(3, 2, Ground.Water); // a single blocking tile
+        w.SetGround(3, 2, Ground.Cliff); // a single blocking tile
 
         // Walking right, feet just clipping the bottom edge of the water tile (rows 32..48).
         float y = 3 * 16 + Physics.HalfHeight - 2;

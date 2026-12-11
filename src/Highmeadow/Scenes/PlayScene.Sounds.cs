@@ -36,7 +36,11 @@ public sealed partial class PlayScene
         bool soft = g is Ground.Grass or Ground.Path or Ground.Tilled or Ground.Sand;
         bool snowy = outside && soft && (_s.Clock.Season == Season.Winter || SeasonLook.For(_s.Clock).SnowCover > 0.5f);
         bool wet = outside && _s.Weather == Weather.Rain && g is Ground.Grass or Ground.Path or Ground.Tilled;
-        string surface = snowy ? "snow" : wet ? "wet" : g switch
+        var feet = _player.Tile;
+        bool bridge = _s.World.HasBridge(feet.X, feet.Y);
+        bool wading = g == Ground.Water && !bridge && !_player.WaterFrozen;
+        if (wading) Parts.Splash(_player.Pos, 2);
+        string surface = bridge ? "wood" : wading ? "water" : g == Ground.Water ? "stone" : snowy ? "snow" : wet ? "wet" : g switch
         {
             Ground.Path => "dirt",
             Ground.Floor => "wood",
@@ -46,7 +50,7 @@ public sealed partial class PlayScene
             _ => "grass",
         };
         _stepLeft = !_stepLeft;
-        float vol = surface is "grass" or "sand" ? 0.3f : 0.34f;
+        float vol = surface is "grass" or "sand" ? 0.3f : surface == "water" ? 0.4f : 0.34f;
         if (In.RunHeld) vol *= 1.25f;
         _g.Audio.PlayAt("step_" + surface + (_stepLeft ? "" : "2"), vol, Rand(-0.06f, 0.06f), _stepLeft ? -0.06f : 0.06f);
     }

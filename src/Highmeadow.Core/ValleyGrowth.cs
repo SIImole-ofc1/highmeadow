@@ -123,6 +123,7 @@ public static partial class WorldGen
         foreach (var (sx, sy) in stairs) PathDown(w, sx, sy + 1);
         Gravel(w, rng, x0, x1);
         Lakes(w, rng, b, d1, l.CabinDoorX, x0, x1, x0 + 2, x1 - 2);
+        River(w, seed, x0, x1, l.CabinDoorX, StretchRiverChance);
         var villages = PlaceVillages(w, rng, b, l.CabinDoorX, x0, x1);
         PlaceLanterns(w, x0, x1);
         PlaceHorizonEdge(w, rng, x0, x1);

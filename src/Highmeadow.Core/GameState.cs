@@ -690,6 +690,8 @@ public sealed class GameState
             return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "Paintings hang on the back wall of a room.";
         if (place.Where == PlaceWhere.Indoors && !World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs inside a house.";
         if (place.Where == PlaceWhere.Outdoors && World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
+        if (place.Where == PlaceWhere.Water)
+            return g == Ground.Water && World.IsClear(x, y) ? null : $"A {def.Name.ToLowerInvariant()} goes on water: a lake, a pond or a river.";
         // Channels and sprinklers can also go on tilled soil, among the crops.
         bool soilOk = g == Ground.Tilled && Irrigation.IsPart(def.Id);
         if (g is not (Ground.Grass or Ground.Path or Ground.Sand or Ground.Floor) && !soilOk) return "";

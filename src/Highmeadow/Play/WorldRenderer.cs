@@ -129,6 +129,7 @@ public sealed class WorldRenderer
                     case Ground.Water:
                     {
                         sb.Draw(winter ? Sprites.Ice : Sprites.Water[waterFrame], pos, Color.White);
+                        if (!winter) DrawWaves(sb, w, tx, ty, pos, time);
                         var edge = winter ? new Color(240, 248, 255, 200) : Foam;
                         if (w.GroundAt(tx, ty - 1) != Ground.Water)
                         {
@@ -178,6 +179,9 @@ public sealed class WorldRenderer
                 if (g is not (Ground.Cliff or Ground.Wall)) DrawLedges(sb, w, tx, ty, pos);
             }
 
+        // Rings on the water, under the bridges.
+        if (Ripples != null && !w.IsInterior) Ripples.Draw(sb, w, cam);
+
         // Rugs lie flat on the floor, under everything else.
         for (int ty = y0; ty <= y1; ty++)
             for (int tx = x0; tx <= x1; tx++)
@@ -191,6 +195,82 @@ public sealed class WorldRenderer
                 if (id == Irrigation.Pipe && Irrigation.IsWet(o)) DrawChannelWater(sb, o.Variant & 15, tx, ty, c - new Vector2(8, 8), time);
             }
     }
+
+    /// <summary>The scene's rings on the water, drawn with the ground.</summary>
+    public Ripples? Ripples;
+
+    static readonly Color DeepTint = new(18, 52, 104), ShallowTint = new(150, 214, 220);
+    static readonly Color Crest = new(222, 242, 255), Trough = new(40, 92, 150), Glint = new(255, 255, 240);
+
+    /// <summary>
+    /// Life on the water: deep water darker and the shallows lighter, wave crests rolling slowly
+    /// across in broken lines, foam lapping in and out along the banks, and the sun glinting.
+    /// </summary>
+    void DrawWaves(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, float time)
+    {
+        bool shallow = w.IsShallow(tx, ty);
+        if (shallow) sb.Fill(pos.X, pos.Y, 16, 16, ShallowTint * 0.08f);
+        else
+        {
+            // Deep water darkens toward its middle, fading in from the sides that meet the shallows.
+            sb.Fill(pos.X, pos.Y, 16, 16, DeepTint * 0.1f);
+            bool n = !w.IsShallow(tx, ty - 1), e = !w.IsShallow(tx + 1, ty), so = !w.IsShallow(tx, ty + 1), we = !w.IsShallow(tx - 1, ty);
+            int l = we ? 0 : 4, r = e ? 16 : 12, t = n ? 0 : 4, b2 = so ? 16 : 12;
+            sb.Fill(pos.X + l, pos.Y + t, r - l, b2 - t, DeepTint * 0.08f);
+            if (r - l > 4 && b2 - t > 4) sb.Fill(pos.X + l + (we ? 0 : 2), pos.Y + t + (n ? 0 : 2), r - l - (we ? 0 : 2) - (e ? 0 : 2), b2 - t - (n ? 0 : 2) - (so ? 0 : 2), DeepTint * 0.05f);
+        }
+
+        // Crests: each one a line across the whole lake that travels down it, wobbling, broken into dashes.
+        const float Gap = 22, Drift = 6.5f;
+        for (int sx = 0; sx < 16; sx += 4)
+        {
+            float wx = tx * 16 + sx;
+            float bend = 4 * MathF.Sin(wx * 0.07f + time * 0.4f) + 2 * MathF.Sin(wx * 0.19f - time * 0.7f);
+            float baseY = time * Drift + bend;
+            int m0 = (int)MathF.Floor((ty * 16 - baseY) / Gap), m1 = (int)MathF.Floor((ty * 16 + 16 - baseY) / Gap);
+            for (int m = m0; m <= m1; m++)
+            {
+                float cy = m * Gap + baseY - ty * 16;
+                if (cy < 0 || cy >= 15) continue;
+                if (Noise.Hash((int)MathF.Floor(wx / 4), m, 733) < 0.34f) continue;   // the breaks between dashes
+                float a = 0.55f + 0.3f * MathF.Sin(time * 0.9f + m * 1.7f + wx * 0.03f);
+                if (a <= 0.05f) continue;
+                int py = (int)cy;
+                sb.Fill(pos.X + sx, pos.Y + py, 4, 1, Crest * a);
+                sb.Fill(pos.X + sx + 1, pos.Y + py - 1, 2, 1, Crest * (a * 0.45f));
+                sb.Fill(pos.X + sx, pos.Y + py + 1, 4, 1, Trough * (a * 0.55f));
+            }
+        }
+
+        // Foam lapping up the banks and back.
+        float lap = 0.5f + 0.5f * MathF.Sin(time * 2.1f + tx * 0.9f + ty * 1.3f);
+        int reach = (int)MathF.Round(lap * 2);
+        var foam = Crest * (0.35f + 0.35f * lap);
+        if (Shore(w, tx, ty - 1)) sb.Fill(pos.X, pos.Y + 4 + reach, 16, 1, foam);
+        if (Shore(w, tx, ty + 1)) sb.Fill(pos.X, pos.Y + 13 - reach, 16, 1, foam);
+        if (Shore(w, tx - 1, ty)) sb.Fill(pos.X + 2 + reach, pos.Y, 1, 16, foam);
+        if (Shore(w, tx + 1, ty)) sb.Fill(pos.X + 13 - reach, pos.Y, 1, 16, foam);
+
+        // A glint now and then, swelling and fading where the sun catches a wave.
+        float slot = time * 1.4f + Noise.Hash(tx, ty, 737) * 9;
+        int b = (int)MathF.Floor(slot);
+        if (Noise.Hash(tx, ty, b) < 0.16f)
+        {
+            float f = MathF.Sin((slot - b) * MathF.PI);
+            int gx = 3 + (int)(Noise.Hash(tx, b, 739) * 10), gy = 3 + (int)(Noise.Hash(b, ty, 741) * 10);
+            sb.Fill(pos.X + gx, pos.Y + gy, 1, 1, Glint * f);
+            if (f > 0.6f)
+            {
+                var arm = Glint * (f - 0.5f);
+                sb.Fill(pos.X + gx - 1, pos.Y + gy, 1, 1, arm);
+                sb.Fill(pos.X + gx + 1, pos.Y + gy, 1, 1, arm);
+                sb.Fill(pos.X + gx, pos.Y + gy - 1, 1, 1, arm);
+                sb.Fill(pos.X + gx, pos.Y + gy + 1, 1, 1, arm);
+            }
+        }
+    }
+
+    static bool Shore(World w, int x, int y) => w.InBounds(x, y) && w.GroundAt(x, y) is not (Ground.Water or Ground.Backdrop);
 
     /// <summary>Water running along a channel, with glints that drift with the flow from tile to tile.</summary>
     static void DrawChannelWater(SpriteBatch sb, int mask, int tx, int ty, Vector2 at, float time)

@@ -58,6 +58,7 @@ public static partial class Sprites
         Add("wardrobe", MakeWardrobe());
         Add("painting", MakePainting());
         BuildIrrigation((id, frames) => Add(id, frames));
+        BuildBridge();
         BuildDecor((id, frames) => Add(id, frames));
         BuildWorkshop((id, frames) => Add(id, frames));
         BuildDungeonThings((id, frames) => Add(id, frames));

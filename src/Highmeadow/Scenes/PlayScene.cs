@@ -454,6 +454,24 @@ public sealed partial class PlayScene : IScene
                 scene.SnapCamera();
                 break;
             }
+            case "river": // a river beside the farmer: wading in its shallows, a bridge over it, a duck on it
+            {
+                var w = scene._s.Outdoors;
+                var door = w.Layout.CabinDoorFront;
+                int x0 = door.X + 14;
+                int cx = WorldGen.River(w, 1234, x0 - 12, x0 + 30, -1000, 1);
+                if (cx < 0) break;
+                int ry = w.Layout.RoadAt(cx) - 3;
+                int left = cx - 3;
+                while (left < cx + 8 && w.GroundAt(left, ry) != Ground.Water) left++;
+                for (int x = left + 1; x < left + 4; x++)
+                    if (w.GroundAt(x, ry - 1) == Ground.Water) w.ObjectAt(x, ry - 1) = WorldObject.Placed(World.Bridge);
+                scene._player.PlaceAt(left, ry + 1, 3);
+                s.Inventory.Add("bridge", 4);
+                scene._wild.Spawn(CritterKind.Duck, w, new Vector2((left + 2) * World.Tile + 8, (ry + 4) * World.Tile + 10));
+                scene.SnapCamera();
+                break;
+            }
             case "cookbook": // the Craft tab sorted to food, with the makings of a few meat dishes
                 near.Add(Station.Campfire);
                 foreach (var (id, n) in new[] { ("venison", 3), ("boar_meat", 2), ("bread", 2), ("tomato", 3), ("flour", 2), ("milk", 4) })

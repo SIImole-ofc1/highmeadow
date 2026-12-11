@@ -348,12 +348,29 @@ public sealed class World
 
     public static bool IsBlocking(Ground g) => g is Core.Ground.Backdrop or Core.Ground.Water or Core.Ground.Cliff or Core.Ground.Wall;
 
+    /// <summary>Water at the edge of a lake or a river (land beside it): shallow enough to wade through.</summary>
+    public bool IsShallow(int x, int y)
+    {
+        if (GroundAt(x, y) != Core.Ground.Water) return false;
+        return Dry(x, y - 1) || Dry(x + 1, y) || Dry(x, y + 1) || Dry(x - 1, y);
+
+        bool Dry(int nx, int ny) => InBounds(nx, ny) && GroundAt(nx, ny) is not (Core.Ground.Water or Core.Ground.Backdrop or Core.Ground.Cliff or Core.Ground.Wall);
+    }
+
+    /// <summary>A bridge laid over the water here.</summary>
+    public bool HasBridge(int x, int y) => InBounds(x, y) && Objects[Idx(x, y)] is { Type: ObjType.Placed, Item: Bridge };
+
+    public const string Bridge = "bridge";
+
+    /// <summary>Water someone can be in: wading at the edge, or on a bridge.</summary>
+    public bool Walkable(int x, int y) => IsShallow(x, y) || HasBridge(x, y);
+
     /// <summary>Solid for everyone, whatever level they are on.</summary>
     public bool IsSolid(int x, int y)
     {
         if (!InBounds(x, y)) return true;
         int i = Idx(x, y);
-        if (IsBlocking(Ground[i])) return true;
+        if (IsBlocking(Ground[i]) && !(Ground[i] == Core.Ground.Water && Walkable(x, y))) return true;
         if (IsSolidObject(Objects[i])) return true;
         return _buildingAt[i] >= 0;
     }
