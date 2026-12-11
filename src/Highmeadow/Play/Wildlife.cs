@@ -6,7 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-public enum CritterKind { Rabbit, Squirrel, Sparrow, Duck, Deer }
+public enum CritterKind { Rabbit, Squirrel, Sparrow, Duck, Deer, Boar }
 
 /// <summary>Plays a sound from somewhere in the world: name, where, how loud close up.</summary>
 public delegate void SoundAt(string name, Vector2 at, float volume);
@@ -14,7 +14,9 @@ public delegate void SoundAt(string name, Vector2 at, float volume);
 /// <summary>
 /// A wild animal going about its day: rabbits nibble and hop, squirrels dash between the trees,
 /// songbirds peck along the paths, ducks paddle on the lakes and deer graze at the edge of the woods.
-/// Each one runs (or flies, or climbs) away when the farmer comes too close.
+/// Each one runs (or flies, or climbs) away when the farmer comes too close; walking softly gets closer
+/// than running. They can be hunted: every blow stuns them for a moment, then they bolt. A wild boar
+/// stands its ground instead, and charges.
 /// </summary>
 public sealed class Critter : IActor
 {
@@ -23,6 +25,51 @@ public sealed class Critter : IActor
     public float SortY => Pos.Y;
     public bool Gone { get; private set; }
     public bool Fleeing { get; private set; }
+    public bool Dead { get; private set; }
+    public int Hp;
+
+    /// <summary>A boar that has been hit: it paws the ground, then charges, again and again.</summary>
+    public bool Angry { get; private set; }
+    public bool Pawing => Angry && _paw > 0;
+    public bool Charging => Angry && _charge > 0;
+    /// <summary>Set for one update when a boar loses its temper.</summary>
+    public bool JustAngered;
+
+    /// <summary>The name used for its hunting rewards: rabbit, squirrel, sparrow, duck, deer or boar.</summary>
+    public string Name => Kind.ToString().ToLowerInvariant();
+
+    /// <summary>How far from its middle a blow still lands.</summary>
+    public float BodyRadius => Kind switch
+    {
+        CritterKind.Deer or CritterKind.Boar => 9, CritterKind.Rabbit or CritterKind.Duck => 5, CritterKind.Squirrel => 4, _ => 3,
+    };
+
+    /// <summary>The middle of its body, in the air.</summary>
+    public Vector2 Body => Pos - new Vector2(0, Height / 2f + _height);
+
+    public bool Dazed => _daze > 0;
+
+    public bool Hittable => !Gone && !Dead && _fade > 0.6f && !_climbing && _height < 14;
+
+    /// <summary>Fur, feathers or hide: the colour of the tufts that fly when it is hit.</summary>
+    public Color Fur => Kind switch
+    {
+        CritterKind.Rabbit => _alt ? new Color(240, 244, 250) : new Color(160, 120, 84),
+        CritterKind.Squirrel => new Color(196, 102, 50),
+        CritterKind.Sparrow => new Color(150, 110, 80),
+        CritterKind.Duck => new Color(110, 150, 90),
+        CritterKind.Boar => new Color(96, 70, 54),
+        _ => new Color(176, 128, 82),
+    };
+
+    int Height => Kind switch
+    {
+        CritterKind.Rabbit => Sprites.RabbitH, CritterKind.Squirrel => Sprites.SquirrelH, CritterKind.Sparrow => Sprites.SparrowH,
+        CritterKind.Duck => Sprites.DuckH, CritterKind.Boar => Sprites.BoarH, _ => Sprites.DeerH,
+    };
+
+    /// <summary>How much closer than its usual alarm distance a walking farmer can creep.</summary>
+    public const float Sneak = 0.45f;
 
     readonly Random _rng;
     readonly bool _alt; // the rabbit's white winter coat, or a duck hen
@@ -33,6 +80,10 @@ public sealed class Critter : IActor
     int _hops;       // hops left in a rabbit's or sparrow's little run
     int _frame;
     bool _left, _moving, _flying, _leaving, _climbing;
+    float _daze, _flash;  // stunned by a blow; the red flash of it
+    Vector2 _knock;
+    float _rage, _paw, _charge, _rest; // a boar's temper, its pawing, its charge and the breather after
+    Vector2 _chargeDir, _farmer;
 
     public Critter(CritterKind kind, World w, Vector2 pos, int seed, bool alt, bool visible)
     {
@@ -46,7 +97,8 @@ public sealed class Critter : IActor
         _phase = R(0, 3);
         _fade = visible ? 1 : 0;
         _foot = Physics.Footing.At(w, pos.X, pos.Y);
-        _frame = Kind == CritterKind.Deer ? 1 : 0;
+        _frame = Kind is CritterKind.Deer or CritterKind.Boar ? 1 : 0;
+        Hp = GameState.GameHealth(Kind.ToString().ToLowerInvariant());
     }
 
     float R(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
@@ -57,18 +109,83 @@ public sealed class Critter : IActor
         CritterKind.Rabbit => 44,
         CritterKind.Squirrel => 40,
         CritterKind.Sparrow => 34,
+        CritterKind.Boar => 0,
         _ => 28,
     };
+
+    /// <summary>Busy with its food (nibbling, grazing, pecking), it notices less.</summary>
+    bool Busy => Kind switch
+    {
+        CritterKind.Rabbit => _hops == 0 && _frame == 1,
+        CritterKind.Deer => !_moving && _frame == 1,
+        CritterKind.Sparrow => _frame == 1,
+        CritterKind.Squirrel => !_moving,
+        _ => false,
+    };
+
+    /// <summary>
+    /// A blow from the farmer (or a spell): it flinches back, flashes and is stunned for a moment, then
+    /// runs, or a boar turns on them. Returns true if that brought it down.
+    /// </summary>
+    public bool Hit(int damage, Vector2 from, SoundAt sound)
+    {
+        if (!Hittable) return false;
+        Hp -= damage;
+        _flash = 0.22f;
+        var away = Pos - from;
+        away = away.LengthSquared() > 0.01f ? Vector2.Normalize(away) : new Vector2(_left ? 1 : -1, 0);
+        _knock = away * (Kind is CritterKind.Deer or CritterKind.Boar ? 70 : 120);
+        if (Hp <= 0)
+        {
+            Dead = true;
+            return true;
+        }
+        _daze = Kind == CritterKind.Boar ? 0.3f : 0.6f;
+        _flying = false;
+        _height = 0;
+        _hops = 0;
+        _charge = _paw = 0;
+        if (Kind == CritterKind.Boar)
+        {
+            if (!Angry) JustAngered = true;
+            Angry = true;
+            _rage = 14;
+            _rest = 0;
+            sound("boarhurt", Pos, 0.6f);
+        }
+        else sound(Kind switch { CritterKind.Deer => "snort", CritterKind.Duck => "duck", CritterKind.Squirrel => "squirrel", _ => "squeak" }, Pos, 0.45f);
+        return false;
+    }
 
     public void Update(float dt, World w, Vector2 farmer, bool farmerRunning, SoundAt sound)
     {
         _fade = _leaving ? _fade - dt * 1.6f : Math.Min(1, _fade + dt * 1.5f);
         if (_leaving && _fade <= 0) Gone = true;
         _anim += dt;
+        _farmer = farmer;
+        if (Dead) return;
+        _flash = Math.Max(0, _flash - dt);
+        if (_knock.LengthSquared() > 1)
+        {
+            Move(w, _knock * dt);
+            _knock *= MathF.Exp(-9 * dt);
+        }
 
         var away = Pos - farmer;
         float dist = away.Length();
-        if (!Fleeing && dist < Shy * (farmerRunning ? 1.5f : 1))
+        if (_daze > 0)
+        {
+            // Stunned: it sways where it stands, then comes to its senses.
+            _daze -= dt;
+            if (_daze <= 0 && Kind != CritterKind.Boar)
+            {
+                Fleeing = false;
+                Startle(w, away, sound, hurt: true);
+            }
+            return;
+        }
+        float shy = Shy * (farmerRunning ? 1.5f : Sneak) * (Busy && !farmerRunning ? 0.7f : 1);
+        if (!Fleeing && dist < shy)
             Startle(w, away, sound);
 
         switch (Kind)
@@ -77,11 +194,12 @@ public sealed class Critter : IActor
             case CritterKind.Squirrel: UpdateSquirrel(dt, w, sound); break;
             case CritterKind.Sparrow: UpdateSparrow(dt, w, sound); break;
             case CritterKind.Duck: UpdateDuck(dt, w, sound); break;
+            case CritterKind.Boar: UpdateBoar(dt, w, sound); break;
             default: UpdateDeer(dt, w, sound); break;
         }
     }
 
-    void Startle(World w, Vector2 away, SoundAt sound)
+    void Startle(World w, Vector2 away, SoundAt sound, bool hurt = false)
     {
         Fleeing = true;
         _timer = 0;
@@ -108,7 +226,7 @@ public sealed class Critter : IActor
                 sound("squirrel", Pos, 0.35f);
                 break;
             case CritterKind.Deer:
-                _alarm = 0.45f;
+                _alarm = hurt ? 0 : 0.45f;
                 _frame = 0;
                 sound("snort", Pos, 0.35f);
                 break;
@@ -368,6 +486,102 @@ public sealed class Critter : IActor
         }
     }
 
+    void UpdateBoar(float dt, World w, SoundAt sound)
+    {
+        _timer -= dt;
+        _step -= dt;
+        if (Angry)
+        {
+            _rage -= dt;
+            var to = _farmer - Pos;
+            if (_rage <= 0 || to.Length() > 230)
+            {
+                // It has made its point.
+                Angry = false;
+                _charge = _paw = 0;
+                _timer = R(1, 3);
+                return;
+            }
+            if (_charge > 0)
+            {
+                _charge -= dt;
+                _frame = (int)(_anim * 9) % 2 == 0 ? 2 : 3;
+                if (_step <= 0)
+                {
+                    _step = 0.13f;
+                    sound("hoof", Pos, 0.35f);
+                }
+                if (!Move(w, _chargeDir * 165 * dt)) _charge = 0;
+                _left = _chargeDir.X < 0;
+                if (_charge <= 0) _rest = R(0.8f, 1.3f);
+                return;
+            }
+            if (_paw > 0)
+            {
+                // Head down, scraping the ground: the warning before it comes.
+                _paw -= dt;
+                _left = to.X < 0;
+                _frame = (int)(_anim * 6) % 2 == 0 ? 1 : 0;
+                if (_paw <= 0)
+                {
+                    _charge = 0.8f;
+                    _chargeDir = to.LengthSquared() > 0.01f ? Vector2.Normalize(to) : new Vector2(_left ? -1 : 1, 0);
+                    sound("boarcharge", Pos, 0.7f);
+                }
+                return;
+            }
+            _frame = 0;
+            _rest -= dt;
+            if (_rest <= 0)
+            {
+                _paw = 0.75f;
+                sound("boargrunt", Pos, 0.6f);
+            }
+            return;
+        }
+        _call -= dt;
+        if (_call <= 0)
+        {
+            _call = R(5, 12);
+            sound("boargrunt", Pos, 0.25f);
+        }
+        if (_moving)
+        {
+            _frame = (int)(_anim * 4) % 2 == 0 ? 2 : 0;
+            Move(w, _dir * 16 * dt);
+            if (_timer <= 0)
+            {
+                _moving = false;
+                _timer = R(2, 5);
+                _frame = 1;
+            }
+            return;
+        }
+        if (_timer <= 0)
+        {
+            if (_frame == 1 && _rng.Next(3) == 0)
+            {
+                _frame = 0;
+                _timer = R(1, 2);
+            }
+            else
+            {
+                _dir = Wander();
+                _moving = true;
+                _timer = R(1, 3);
+            }
+        }
+    }
+
+    /// <summary>Knocked back after goring the farmer, and a breather before the next charge.</summary>
+    public void Recoil(Vector2 from)
+    {
+        _charge = 0;
+        _rest = 1.4f;
+        var away = Pos - from;
+        _knock = (away.LengthSquared() > 0.01f ? Vector2.Normalize(away) : Vector2.UnitX) * 90;
+    }
+
     /// <summary>The middle of the foot of the closest tree, for a squirrel to run up.</summary>
     Vector2? NearestTree(World w)
     {
@@ -401,10 +615,12 @@ public sealed class Critter : IActor
             CritterKind.Squirrel => (Sprites.Squirrel, Sprites.SquirrelW, Sprites.SquirrelH),
             CritterKind.Sparrow => (Sprites.Sparrow, Sprites.SparrowW, Sprites.SparrowH),
             CritterKind.Duck => (Sprites.Duck, Sprites.DuckW, Sprites.DuckH),
+            CritterKind.Boar => (Sprites.Boar, Sprites.BoarW, Sprites.BoarH),
             _ => (Sprites.Deer, Sprites.DeerW, Sprites.DeerH),
         };
         float a = Math.Clamp(_fade, 0, 1);
         var feet = Pos - cam;
+        if (_daze > 0) feet.X += MathF.Sin(_anim * 30) * 1.2f;
         if (Kind == CritterKind.Duck)
         {
             // Floating: a gentle bob and a ring of ripples.
@@ -422,8 +638,21 @@ public sealed class Critter : IActor
         if (_climbing) a *= Math.Clamp(1 - _height / 24, 0, 1);
         int row = _alt && Kind is CritterKind.Rabbit or CritterKind.Duck ? 1 : 0;
         var at = new Vector2(MathF.Round(feet.X - fw / 2f), MathF.Round(feet.Y - fh + 1 - _height));
-        sb.Draw(tex, at, new Rectangle(_frame * fw, row * fh, fw, fh), Color.White * a, 0, Vector2.Zero, 1,
+        // Hit: a red flash. An angry boar pawing the ground glows red too, as a warning.
+        var tint = _flash > 0 ? new Color(255, 120, 110)
+            : Pawing && (int)(_anim * 10) % 2 == 0 ? new Color(255, 150, 140) : Color.White;
+        sb.Draw(tex, at, new Rectangle(_frame * fw, row * fh, fw, fh), tint * a, 0, Vector2.Zero, 1,
             _left ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        if (_daze > 0)
+        {
+            // Little stars going round its head.
+            for (int i = 0; i < 3; i++)
+            {
+                float ang = _anim * 7 + i * MathHelper.TwoPi / 3;
+                var star = new Vector2(at.X + fw / 2f + MathF.Cos(ang) * 5, at.Y - 2 + MathF.Sin(ang) * 1.6f);
+                sb.Fill(MathF.Round(star.X), MathF.Round(star.Y), 1, 1, new Color(255, 230, 110) * a);
+            }
+        }
     }
 }
 
@@ -459,12 +688,20 @@ public sealed class Wildlife
         {
             var c = All[i];
             c.Update(dt, w, farmer, running, sound);
-            if (c.Gone || !keep.Contains((int)c.Pos.X, (int)c.Pos.Y)) All.RemoveAt(i);
+            if (c.Gone || c.Dead || !keep.Contains((int)c.Pos.X, (int)c.Pos.Y)) All.RemoveAt(i);
         }
         _spawnT -= dt;
         if (_spawnT > 0) return;
         _spawnT = 0.8f;
         if (All.Count < Cap(view)) TrySpawn(w, view, farmer, clock, weather, hour, inView: false);
+    }
+
+    /// <summary>Puts one animal down at a spot (for the dev views and the bot).</summary>
+    public Critter Spawn(CritterKind kind, World w, Vector2 at)
+    {
+        var c = new Critter(kind, w, at, _seed++, false, true);
+        All.Add(c);
+        return c;
     }
 
     /// <summary>One of each, around a spot: for screenshots.</summary>
@@ -475,6 +712,7 @@ public sealed class Wildlife
         {
             (CritterKind.Rabbit, new(-120, -30)), (CritterKind.Squirrel, new(-90, 40)), (CritterKind.Sparrow, new(110, -40)),
             (CritterKind.Sparrow, new(122, -34)), (CritterKind.Deer, new(150, 40)), (CritterKind.Rabbit, new(-150, 10)),
+            (CritterKind.Boar, new(60, 60)),
         };
         foreach (var (k, off) in spots)
             All.Add(new Critter(k, w, at + off, _seed++, k == CritterKind.Rabbit && season == Season.Winter, true));
@@ -552,15 +790,20 @@ public sealed class Wildlife
         float squirrel = trees ? (forest ? 4 : 1.5f) : 0;
         float deer = busy ? 0 : (forest ? 2 : biome is Biome.Meadow or Biome.Highlands ? 0.8f : 0.2f) * (dawnDusk ? 2.2f : 0.5f);
         if (All.Count(c => c.Kind == CritterKind.Deer) >= 2) deer = 0;
+        // Wild boar root about in the deep woods, oak woods most of all.
+        float boar = busy ? 0 : biome == Biome.OakWood ? 1.1f : forest ? 0.6f : 0.08f;
+        if (All.Any(c => c.Kind == CritterKind.Boar)) boar = 0;
 
         if (season == Season.Winter)
         {
             sparrow *= 0.6f;
             squirrel *= 0.4f;
             rabbit *= 0.7f;
+            boar *= 0.6f;
         }
         if (night)
         {
+            boar *= 0.3f;
             sparrow = squirrel = 0;
             rabbit *= 0.35f;
             deer *= 0.4f;
@@ -573,13 +816,14 @@ public sealed class Wildlife
         }
         if (weather == Weather.Snow) sparrow *= 0.5f;
 
-        float total = rabbit + sparrow + squirrel + deer;
+        float total = rabbit + sparrow + squirrel + deer + boar;
         if (total <= 0.05f || _rng.NextDouble() > Math.Min(1, total / 4)) return;
         float pick = R(0, total);
         CritterKind kind = (pick -= rabbit) < 0 ? CritterKind.Rabbit
             : (pick -= sparrow) < 0 ? CritterKind.Sparrow
             : (pick -= squirrel) < 0 ? CritterKind.Squirrel
-            : CritterKind.Deer;
+            : (pick -= deer) < 0 ? CritterKind.Deer
+            : CritterKind.Boar;
 
         bool white = kind == CritterKind.Rabbit && season == Season.Winter;
         All.Add(new Critter(kind, w, feet, _seed++, white, inView));

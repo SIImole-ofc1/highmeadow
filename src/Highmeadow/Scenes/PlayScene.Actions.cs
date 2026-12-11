@@ -440,6 +440,7 @@ public sealed partial class PlayScene
         var d = Player.DirOffset(_player.Dir);
         var center = _player.Pos + new Vector2(d.X * 13, d.Y * 13 - 6);
         HitMonsters(_slashDamage, center, 13, 130, sword: true);
+        HitCritters(_slashDamage, center, 13, _player.Pos);
     }
 
     Monster? NearestMonster(Vector2 from, float within)

@@ -73,6 +73,7 @@ public sealed partial class PlayScene
         }
         _wildSound ??= (name, at, vol) => SfxAt(name, at, vol);
         _wild.Update(dt, w, ViewRect(), _player.Pos, In.RunHeld && _player.Moving, _s.Clock, _s.Weather, hour, _wildSound);
+        UpdateBoars(dt);
     }
 
     void AddWildActors()

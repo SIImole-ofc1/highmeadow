@@ -82,6 +82,7 @@ public sealed partial class PlayScene
         {
             _spinHit = true;
             int hits = HitMonsters(SpinDamage(), mid, SpinRadius, 280, sword: true);
+            hits += HitCritters(SpinDamage(), mid, SpinRadius, mid);
             if (hits > 0)
             {
                 _shake = Math.Max(_shake, 0.4f);

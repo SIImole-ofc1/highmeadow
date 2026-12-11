@@ -3,7 +3,7 @@ namespace Highmeadow.Core;
 /// <summary>What has to be nearby to make something. Hand recipes work anywhere.</summary>
 public enum Station { Hand, Workbench, Furnace, Campfire }
 
-/// <summary>An ingredient: an item id, or "#fish" for any fish, "#milk" for cow or goat milk.</summary>
+/// <summary>An ingredient: an item id, or "#fish" for any fish, "#milk" for cow or goat milk, "#meat" for any raw meat.</summary>
 public readonly record struct Need(string Item, int Count)
 {
     public bool IsTag => Item.StartsWith('#');
@@ -12,6 +12,7 @@ public readonly record struct Need(string Item, int Count)
     {
         "#fish" => def.Kind == ItemKind.Fish,
         "#milk" => def.Id is "milk" or "goat_milk",
+        "#meat" => def.Kind == ItemKind.Meat,
         _ => def.Id == Item,
     };
 
@@ -19,9 +20,13 @@ public readonly record struct Need(string Item, int Count)
     {
         "#fish" => "Any fish",
         "#milk" => "Milk (any)",
+        "#meat" => "Any meat",
         _ => ItemDb.Get(Item).Name,
     };
 }
+
+/// <summary>The sorts the Craft tab can filter by.</summary>
+public enum CraftCat { All, Food, Tools, Magic, Home, Materials }
 
 public sealed record Recipe(string Output, int Count, Station Station, Need[] Needs)
 {
@@ -122,6 +127,30 @@ public static class RecipeDb
         R("sweet_bun", 2, Station.Campfire, ("flour", 1), ("sugar", 1), ("#milk", 1)),
         R("panna_cotta", 1, Station.Campfire, ("#milk", 2), ("sugar", 1)),
 
+        // From the hunt, and more from the kitchen garden.
+        R("cheese", 1, Station.Campfire, ("#milk", 2)),
+        R("roast_meat", 1, Station.Campfire, ("#meat", 1)),
+        R("steak", 1, Station.Campfire, ("venison", 1)),
+        R("burger", 1, Station.Campfire, ("bread", 1), ("#meat", 1), ("tomato", 1)),
+        R("pizza", 1, Station.Campfire, ("flour", 1), ("tomato", 1), ("cheese", 1)),
+        R("salami", 2, Station.Campfire, ("#meat", 2)),
+        R("salami_pizza", 1, Station.Campfire, ("flour", 1), ("tomato", 1), ("cheese", 1), ("salami", 1)),
+        R("sandwich", 1, Station.Campfire, ("bread", 1), ("salami", 1), ("cheese", 1)),
+        R("rabbit_stew", 1, Station.Campfire, ("rabbit_meat", 1), ("carrot", 1), ("potato", 1)),
+        R("hunters_stew", 1, Station.Campfire, ("#meat", 2), ("potato", 1), ("chanterelle", 1)),
+        R("roast_duck", 1, Station.Campfire, ("duck_meat", 1), ("wild_berries", 2)),
+        R("meat_pie", 1, Station.Campfire, ("#meat", 1), ("flour", 1), ("potato", 1)),
+        R("goulash", 1, Station.Campfire, ("#meat", 1), ("tomato", 1), ("potato", 1)),
+        R("bacon_eggs", 1, Station.Campfire, ("boar_meat", 1), ("egg", 2)),
+        R("jerky", 3, Station.Campfire, ("#meat", 1), ("sugar", 1)),
+        R("pumpkin_soup", 1, Station.Campfire, ("pumpkin", 1), ("#milk", 1)),
+        R("carrot_soup", 1, Station.Campfire, ("carrot", 2)),
+        R("kale_soup", 1, Station.Campfire, ("frost_kale", 1), ("potato", 1)),
+        R("leek_soup", 1, Station.Campfire, ("wild_leek", 2), ("potato", 1)),
+        R("fish_soup", 1, Station.Campfire, ("#fish", 1), ("carrot", 1)),
+        R("fries", 1, Station.Campfire, ("potato", 2)),
+        R("blueberry_muffin", 2, Station.Campfire, ("flour", 1), ("blueberry", 2), ("sugar", 1)),
+
         // Decorations: walls, floors and ornaments to build with.
         R("stone_wall", 2, Station.Workbench, ("stone", 2)),
         R("brick_wall", 3, Station.Furnace, ("stone", 2), ("coal", 1)),
@@ -147,6 +176,21 @@ public static class RecipeDb
 
     /// <summary>Walls, floors and ornaments: the Decor tab.</summary>
     public static readonly IReadOnlyList<Recipe> Decor = All.Where(r => r.Def.Place is { Decor: true }).ToArray();
+
+    /// <summary>Which sort a recipe falls under on the Craft tab's filter.</summary>
+    public static CraftCat CategoryOf(Recipe r)
+    {
+        var d = r.Def;
+        if (d.IsStaff || d.Mana > 0 || d.Id == "waystone") return CraftCat.Magic;
+        if (d.Kind == ItemKind.Food || r.Station == Station.Campfire || d.Id == "flour") return CraftCat.Food;
+        if (d.IsTool) return CraftCat.Tools;
+        if (d.Kind == ItemKind.Resource) return CraftCat.Materials;
+        return CraftCat.Home;
+    }
+
+    /// <summary>The recipes of one sort (All gives the whole list back).</summary>
+    public static IReadOnlyList<Recipe> Of(IReadOnlyList<Recipe> list, CraftCat cat) =>
+        cat == CraftCat.All ? list : list.Where(r => CategoryOf(r) == cat).ToList();
 
     static Recipe R(string output, int count, Station station, params (string Item, int Count)[] needs) =>
         new(output, count, station, needs.Select(n => new Need(n.Item, n.Count)).ToArray());

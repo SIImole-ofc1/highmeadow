@@ -1169,6 +1169,36 @@ public sealed class GameState
     /// A night monster was beaten, and leaves something behind: shadow essence from a slime,
     /// a few coins from a gnome's pockets, bones from a skeleton.
     /// </summary>
+    /// <summary>Wild animals that can be hunted, and how many hits' worth of health each has.</summary>
+    public static int GameHealth(string animal) => animal switch
+    {
+        "deer" => 5, "boar" => 10, "rabbit" or "duck" => 2, _ => 1,
+    };
+
+    /// <summary>
+    /// A wild animal brought down: a little experience and its meat (deer and boar give the most).
+    /// Returns the meat's id.
+    /// </summary>
+    public string Hunted(string animal, List<GameEvent> ev)
+    {
+        Bump(Achievements.Hunted);
+        Bump("hunted:" + animal);
+        GainXp(animal switch { "boar" => 14, "deer" => 10, "rabbit" or "duck" => 3, _ => 2 }, 0, 0, ev);
+        _lootTimes = 1 + Lucky(Boost.LootLuck);
+        var (meat, n) = animal switch
+        {
+            "deer" => ("venison", 2 + Rng.Next(2)),
+            "boar" => ("boar_meat", 2 + Rng.Next(2)),
+            "rabbit" => ("rabbit_meat", 1 + (Rng.NextDouble() < 0.3 ? 1 : 0)),
+            "duck" => ("duck_meat", 1 + (Rng.NextDouble() < 0.3 ? 1 : 0)),
+            _ => ("game_meat", 1),
+        };
+        n += Lucky(Boost.ForageYield);
+        Loot(meat, n, ev);
+        _lootTimes = 1;
+        return meat;
+    }
+
     public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev, SkeletonType type = SkeletonType.Club)
     {
         Bump(Achievements.Monsters);

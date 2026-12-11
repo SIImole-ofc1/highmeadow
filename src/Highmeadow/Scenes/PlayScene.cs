@@ -446,6 +446,26 @@ public sealed partial class PlayScene : IScene
                 if (d.Menu == "decortab") s.Inventory.Add("stone", 30);
                 scene.OpenBackpack(d.Menu == "craft" ? Backpack.Tab.Craft : Backpack.Tab.Decor, near);
                 break;
+            case "cookbook": // the Craft tab sorted to food, with the makings of a few meat dishes
+                near.Add(Station.Campfire);
+                foreach (var (id, n) in new[] { ("venison", 3), ("boar_meat", 2), ("bread", 2), ("tomato", 3), ("flour", 2), ("milk", 4) })
+                    s.Inventory.Add(id, n);
+                scene._backpack.Category = CraftCat.Food;
+                scene.OpenBackpack(Backpack.Tab.Craft, near);
+                break;
+            case "hunt": // a boar in a temper, a stunned deer and a rabbit, around the farmer
+            {
+                scene._wildFor = scene._s.World;
+                scene._wild.Clear();
+                var hw = scene._s.World;
+                var me = scene._player.Pos;
+                var boar = scene._wild.Spawn(CritterKind.Boar, hw, me + new Vector2(48, 34));
+                boar.Hit(1, me, (_, _, _) => { });
+                var deer = scene._wild.Spawn(CritterKind.Deer, hw, me + new Vector2(-62, 40));
+                deer.Hit(1, me, (_, _, _) => { });
+                scene._wild.Spawn(CritterKind.Rabbit, hw, me + new Vector2(-18, 46));
+                break;
+            }
             case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;
             case "wardrobe": // every piece owned, to see the grid full and scrolling

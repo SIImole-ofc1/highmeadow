@@ -410,6 +410,7 @@ public sealed partial class PlayScene
                 foreach (var x in BotMagic()) yield return x;
                 foreach (var x in BotFoes()) yield return x;
                 foreach (var x in BotPerks()) yield return x;
+                foreach (var x in BotHunt()) yield return x;
                 foreach (var x in BotMoves()) yield return x;
                 foreach (var x in BotCrypt()) yield return x;
             }

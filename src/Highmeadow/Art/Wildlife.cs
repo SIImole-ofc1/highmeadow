@@ -17,9 +17,11 @@ public static partial class Sprites
     public static Sprite Duck = null!;
     /// <summary>4 frames: alert, grazing, walking, leaping.</summary>
     public static Sprite Deer = null!;
+    /// <summary>4 frames: alert, head down (rooting or pawing), trotting, trotting.</summary>
+    public static Sprite Boar = null!;
 
     public const int RabbitW = 13, RabbitH = 11, SquirrelW = 13, SquirrelH = 11, SparrowW = 9, SparrowH = 8;
-    public const int DuckW = 14, DuckH = 10, DeerW = 28, DeerH = 25;
+    public const int DuckW = 14, DuckH = 10, DeerW = 28, DeerH = 25, BoarW = 25, BoarH = 17;
 
     static void BuildWildlife()
     {
@@ -28,6 +30,7 @@ public static partial class Sprites
         Sparrow = Sheet("sparrow", SparrowW, SparrowH, 4, 1, (f, _) => MakeSparrow(f));
         Duck = Sheet("duck", DuckW, DuckH, 3, 2, (f, row) => MakeDuck(f, row == 1));
         Deer = Sheet("deer", DeerW, DeerH, 4, 1, (f, _) => MakeDeer(f));
+        Boar = Sheet("boar", BoarW, BoarH, 4, 1, (f, _) => MakeBoar(f));
     }
 
     static Sprite Sheet(string name, int w, int h, int frames, int rows, Func<int, int, Canvas> make)
@@ -226,6 +229,48 @@ public static partial class Sprites
             c.Set((int)hx + 1, 2, eye);
             c.Rect((int)hx + 2, 3, 2, 1, bill);
         }
+        return c;
+    }
+
+    static Canvas MakeBoar(int f)
+    {
+        var c = new Canvas(BoarW, BoarH);
+        Color l = Hex(0x8A6A52), m = Hex(0x634A3A), d = Hex(0x3E2C24), bristle = Hex(0x2A1E1A);
+        Color snout = Hex(0xB08878), hoof = Hex(0x1E1614), tusk = Hex(0xF6F0E2), eye = Hex(0x120C0A);
+        int ground = 16;
+        void Leg(int x0, int x1, Color col)
+        {
+            c.Line(x0, 11, x1, ground - 1, col);
+            c.Line(x0 + 1, 11, x1 + 1, ground - 1, col);
+            c.Set(x1, ground - 1, hoof);
+            c.Set(x1 + 1, ground - 1, hoof);
+        }
+        // Legs: still, or swinging in a trot.
+        int sw = f == 2 ? 1 : f == 3 ? -1 : 0;
+        Leg(5, 5 - sw, d);
+        Leg(8, 8 + sw, m);
+        Leg(14, 14 + sw, d);
+        Leg(17, 17 - sw, m);
+        // A deep, bristly body, higher at the shoulders.
+        c.Ball(11, 8.5f, 8.6f, 4.4f, l, m, d);
+        c.Ball(14, 7.4f, 5.4f, 4.2f, l, m, d);
+        for (int x = 6; x <= 17; x += 2) c.Set(x, x > 12 ? 3 : 4, bristle);
+        for (int x = 7; x <= 16; x += 2) c.Set(x, x > 12 ? 2 : 3, bristle);
+        c.HLine(5, 15, 12, d);
+        // A curly tail.
+        c.Set(2, 6, d);
+        c.Set(1, 5, d);
+        c.Set(2, 4, d);
+        // The head: a long wedge ending in a pink snout, with tusks.
+        int hy = f == 1 ? 3 : 0;
+        c.Poly(m, new Vector2(17, 4 + hy), new Vector2(21, 6 + hy), new Vector2(23.5f, 9 + hy), new Vector2(23, 12 + hy), new Vector2(17, 12 + hy));
+        c.Poly(l, new Vector2(17, 4 + hy), new Vector2(20, 5.5f + hy), new Vector2(19, 8 + hy), new Vector2(17, 8 + hy));
+        c.Rect(22, 9 + hy, 2, 3, snout);
+        c.Set(23, 10 + hy, d);
+        c.Set(21, 11 + hy, tusk);
+        c.Set(21, 10 + hy, tusk);
+        c.Set(19, 7 + hy, eye);
+        c.Poly(d, new Vector2(16, 2 + hy), new Vector2(18, 5 + hy), new Vector2(15.5f, 5 + hy)); // ear
         return c;
     }
 

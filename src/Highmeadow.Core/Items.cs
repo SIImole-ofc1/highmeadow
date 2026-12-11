@@ -1,6 +1,6 @@
 namespace Highmeadow.Core;
 
-public enum ItemKind { Tool, Weapon, Seed, Crop, Resource, Forage, Food, AnimalProduct, Fish, Placeable, Clothing, Animal }
+public enum ItemKind { Tool, Weapon, Seed, Crop, Resource, Forage, Food, AnimalProduct, Fish, Placeable, Clothing, Animal, Meat }
 
 public enum ToolType { None, Hoe, WateringCan, Axe, Pickaxe, Scythe, FishingRod, Sword, Staff }
 
@@ -181,6 +181,37 @@ public static class ItemDb
         Food("sweet_bun", "Sweet Bun", 90, 0, 30, "A soft twist of dough with a sugar crust.");
         Food("panna_cotta", "Panna Cotta", 200, 0, 40, "Sweet cream, set just enough to wobble.");
 
+        // Hunted in the woods: raw, so cook it first.
+        Meat("venison", "Venison", 90, "A lean cut from a forest deer. Cook it first.");
+        Meat("boar_meat", "Boar Meat", 110, "Dark, rich meat from a wild boar. Cook it first.");
+        Meat("rabbit_meat", "Rabbit Meat", 45, "A small, tender cut. Cook it first.");
+        Meat("duck_meat", "Duck", 60, "A plump wild duck. Cook it first.");
+        Meat("game_meat", "Small Game", 25, "A few bites from a squirrel or a songbird. Cook it first.");
+
+        // Hearty food from the hunt and the kitchen garden.
+        Food("cheese", "Cheese", 110, 0, 30, "A little wheel, sharp and creamy.");
+        Food("roast_meat", "Roast Meat", 80, 0, 40, "Plain meat browned over the fire.");
+        Food("steak", "Venison Steak", 260, 0, 75, "Seared on the outside, pink in the middle.");
+        Food("burger", "Burger", 300, 0, 90, "Bread, a thick patty and a slice of tomato.");
+        Food("pizza", "Pizza", 320, 0, 85, "Bubbling cheese on tomato and a crisp crust.");
+        Food("salami", "Salami", 120, 0, 30, "Cured, peppery and sliced thin.");
+        Food("salami_pizza", "Salami Pizza", 420, 0, 110, "Pizza with a crown of crispy salami.");
+        Food("sandwich", "Sandwich", 240, 0, 70, "Salami and cheese between two slices of bread.");
+        Food("rabbit_stew", "Rabbit Stew", 280, 0, 90, "Rabbit, carrot and potato, slow cooked.");
+        Food("hunters_stew", "Hunter's Stew", 360, 0, 110, "Two kinds of meat and forest mushrooms.");
+        Food("roast_duck", "Roast Duck", 300, 0, 95, "Crisp skin and a sauce of wild berries.");
+        Food("meat_pie", "Meat Pie", 320, 0, 95, "Meat and potato under a golden lid.");
+        Food("goulash", "Goulash", 280, 0, 85, "A red, peppery stew of meat, tomato and potato.");
+        Food("bacon_eggs", "Bacon and Eggs", 220, 0, 70, "Crispy boar bacon and two eggs, sunny side up.");
+        Food("jerky", "Jerky", 60, 0, 20, "Dried strips of sweet, chewy meat.");
+        Food("pumpkin_soup", "Pumpkin Soup", 260, 0, 70, "Smooth and orange, with a swirl of cream.");
+        Food("carrot_soup", "Carrot Soup", 140, 0, 45, "Bright and sweet.");
+        Food("kale_soup", "Kale Soup", 200, 0, 60, "Winter greens and potato. Warms your boots.");
+        Food("leek_soup", "Leek Soup", 180, 0, 55, "Wild leeks and potato, creamy and green.");
+        Food("fish_soup", "Fish Soup", 220, 0, 65, "Fish and carrot in a golden broth.");
+        Food("fries", "Fries", 120, 0, 40, "Golden potato sticks. Salty and hot.");
+        Food("blueberry_muffin", "Blueberry Muffin", 150, 0, 40, "Soft and sweet, bursting with berries.");
+
         Add(new ItemDef("goat_milk", "Goat Milk", ItemKind.AnimalProduct, 125, 0, ToolType.None, null, 25, "A gift from Pebble. Edible."));
         Add(new ItemDef("egg", "Egg", ItemKind.AnimalProduct, 50, 0, ToolType.None, null, 0, "Still warm from the coop."));
         Add(new ItemDef("wool", "Wool", ItemKind.AnimalProduct, 160, 0, ToolType.None, null, 0, "Soft and thick. Mountain sheep are the best."));
@@ -270,6 +301,9 @@ public static class ItemDb
 
     static void Resource(string id, string name, int sell, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Resource, sell, 0, ToolType.None, null, 0, desc));
+
+    static void Meat(string id, string name, int sell, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Meat, sell, 0, ToolType.None, null, 0, desc));
 
     static void Forage(string id, string name, int sell, int energy, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Forage, sell, 0, ToolType.None, null, energy, desc));

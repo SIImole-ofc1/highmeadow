@@ -32,6 +32,12 @@ public sealed class Backpack
     ItemStack? _held;
     int _cursor;        // keyboard slot cursor: chest slots first, then the bag
     int _listSel, _listScroll;
+
+    /// <summary>The Craft tab's filter: all recipes, or only food, tools, magic, home things or materials.</summary>
+    CraftCat _cat = CraftCat.All;
+    static readonly string[] CatIcons = { "workbench", "bread", "iron_pickaxe", "spark_wand", "chair", "iron_bar" };
+    static readonly string[] CatNames = { "All recipes", "Food", "Tools", "Magic", "Home", "Materials" };
+    const int CatCount = 6;
     ISet<Station> _near = new HashSet<Station> { Station.Hand };
     bool _canBuild;
     float _time;
@@ -223,7 +229,10 @@ public sealed class Backpack
         switch (_tab)
         {
             case Tab.Bag: UpdateBag(s); break;
-            case Tab.Craft: UpdateCraft(s, ev, Known(s, RecipeDb.Crafting)); break;
+            case Tab.Craft:
+                UpdateCats();
+                UpdateCraft(s, ev, CraftList(s));
+                break;
             case Tab.Decor: UpdateCraft(s, ev, RecipeDb.Decor); break;
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
@@ -567,6 +576,43 @@ public sealed class Backpack
 
     bool ActionPressed => In.Confirm || (In.LeftPressed && ActionButton.Contains(In.Mouse)) || In.PadPressed(Buttons.A);
 
+    /// <summary>The Craft tab's filter (the dev views set it).</summary>
+    public CraftCat Category { get => _cat; set => _cat = value; }
+
+    IReadOnlyList<Recipe> CraftList(GameState s) => RecipeDb.Of(Known(s, RecipeDb.Crafting), _cat);
+
+    /// <summary>The category chips under the Craft tab's list.</summary>
+    static Rectangle CatRect(int i) => new(Inside.X + 4 + i * 20, Inside.Bottom - 22, 18, 18);
+
+    void UpdateCats()
+    {
+        int was = (int)_cat, now = was;
+        if (In.MenuLeft) now = (was + CatCount - 1) % CatCount;
+        if (In.MenuRight) now = (was + 1) % CatCount;
+        for (int i = 0; i < CatCount; i++)
+        {
+            if (!CatRect(i).Contains(In.Mouse)) continue;
+            _hoverText = CatNames[i];
+            if (In.LeftPressed) now = i;
+        }
+        if (now == was) return;
+        _cat = (CraftCat)now;
+        _listSel = _listScroll = 0;
+        Sfx("page", 0.5f);
+    }
+
+    void DrawCats(SpriteBatch sb)
+    {
+        for (int i = 0; i < CatCount; i++)
+        {
+            var r = CatRect(i);
+            bool on = i == (int)_cat;
+            sb.Fill(r, on ? Ui.Highlight : LiningDark * 0.35f);
+            sb.Border(r, on ? Hex(0xD9A441) : LiningDark);
+            sb.Draw(Sprites.Icon(CatIcons[i]), new Vector2(r.X + 1, r.Y + 1), Color.White * (on ? 1 : 0.7f));
+        }
+    }
+
     /// <summary>The recipes the farmer knows: some need plans from the level-up tree first.</summary>
     static IReadOnlyList<Recipe> Known(GameState s, IReadOnlyList<Recipe> list) =>
         list.All(s.Knows) ? list : list.Where(s.Knows).ToList();
@@ -692,7 +738,10 @@ public sealed class Backpack
         switch (_tab)
         {
             case Tab.Bag: DrawBag(sb, s, time); break;
-            case Tab.Craft: DrawCraft(sb, s, time, Known(s, RecipeDb.Crafting), "Recipes"); break;
+            case Tab.Craft:
+                DrawCraft(sb, s, time, CraftList(s), CatNames[(int)_cat]);
+                DrawCats(sb);
+                break;
             case Tab.Decor: DrawCraft(sb, s, time, RecipeDb.Decor, "Decorations"); break;
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;
@@ -718,7 +767,8 @@ public sealed class Backpack
         var hints = _tab switch
         {
             Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "to hotbar/bag"), ("F", "star"), ("Q E", "tabs"), ("Tab", "close") },
-            Tab.Craft or Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
@@ -963,7 +1013,7 @@ public sealed class Backpack
         {
             int have = s.Inventory.Count(n);
             bool ok = have >= n.Count;
-            string icon = n.Item switch { "#fish" => "perch", "#milk" => "milk", _ => n.Item };
+            string icon = n.Item switch { "#fish" => "perch", "#milk" => "milk", "#meat" => "venison", _ => n.Item };
             sb.Draw(Sprites.Icon(icon), new Vector2(x, y - 4), Color.White);
             f.Draw(sb, n.Name, new Vector2(x + 18, y), Gfx.TextDark);
             string c = $"{Math.Min(have, 999)}/{n.Count}";
@@ -987,6 +1037,11 @@ public sealed class Backpack
         var f = Ui.Font;
         var inside = Inside;
         f.Draw(sb, title, new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
+        if (list.Count == 0)
+        {
+            f.Draw(sb, "Nothing here yet.", new Vector2(inside.X + 6, inside.Y + 22), Ui.Muted);
+            return;
+        }
         for (int row = 0; row < ListRows && _listScroll + row < list.Count; row++)
         {
             int i = _listScroll + row;
@@ -1006,7 +1061,7 @@ public sealed class Backpack
             Station.Hand => "Made by hand",
             Station.Workbench => "At a workbench",
             Station.Furnace => "In a furnace",
-            _ => "Over a campfire or fireplace",
+            _ => "Over a campfire",
         };
         bool near = _near.Contains(cur.Station);
         f.Draw(sb, where, new Vector2(x + 38, y + 16), near ? Gfx.TextMid : Hex(0xB5452F));

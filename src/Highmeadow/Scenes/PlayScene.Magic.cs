@@ -184,9 +184,10 @@ public sealed partial class PlayScene
                 b.Pos += b.Vel * dt / 2;
                 var air = b.Pos - new Vector2(0, BoltLift);
                 var hit = _monsters.FirstOrDefault(m => m.Active && Vector2.Distance(m.Center, air) < m.Radius * m.Size + 3);
+                var prey = hit == null ? CritterAt(air) : null;
                 int tx = (int)MathF.Floor(b.Pos.X / 16), ty = (int)MathF.Floor(b.Pos.Y / 16);
                 bool wall = w == null || !w.InBounds(tx, ty) || w.IsSolid(tx, ty);
-                if (hit != null || wall) Burst(b, hit != null);
+                if (hit != null || prey != null || wall) Burst(b, hit != null || prey != null);
             }
             if (!b.Done && b.Age >= b.Life) Burst(b, false);
             if (b.Done) continue;
@@ -210,6 +211,7 @@ public sealed partial class PlayScene
         if (b.Spell == Spells.Fireball)
         {
             HitMonsters(b.Damage, air, b.Spell.Blast, 160, from);
+            HitCritters(b.Damage, air, b.Spell.Blast, from);
             Sfx("boom", 0.8f, 0.1f);
             Parts.Burst(b.Pos, new Color(255, 140, 50), 14, 70, 60, 2);
             Parts.Burst(b.Pos, new Color(255, 220, 120), 8, 50, 70, 1);
@@ -222,6 +224,7 @@ public sealed partial class PlayScene
         {
             bool frost = b.Spell == Spells.Frost;
             HitMonsters(b.Damage, air, 4, frost ? 60 : 100, from, frost ? m => m.Chill = Spells.ChillSeconds : null);
+            HitCritters(b.Damage, air, 4, from);
             if (frost) Sfx("shatter", 0.5f, 0.1f);
         }
         else Sfx("fizzle", 0.4f, 0.1f);

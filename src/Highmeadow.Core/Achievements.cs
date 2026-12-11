@@ -26,7 +26,7 @@ public static class Achievements
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
     public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
     public const string CastleChests = "castle_chests", CryptChests = "crypt_chests";
-    public const string Spells = "spells", Champions = "champions", Golems = "golems";
+    public const string Spells = "spells", Champions = "champions", Golems = "golems", Hunted = "hunted";
 
     /// <summary>The icon is an item id, or "wheel:N" for one of the action wheel's pictures.</summary>
     public static readonly IReadOnlyList<Achievement> All = new Achievement[]
@@ -71,6 +71,8 @@ public static class Achievements
         new("angler", "Angler", "Catch 10 fish.", "trout", s => (s.FishCaught, 10)),
         new("master_angler", "Master Angler", "Catch every kind of fish.", "moonfish",
             s => (FishDb.All.Count(f => s.Counter("fish:" + f.Id) > 0), FishDb.All.Count)),
+        new("into_the_wild", "Into the Wild", "Hunt 10 wild animals.", "venison", s => (s.Counter(Hunted), 10)),
+        new("boar_hunter", "Boar Hunter", "Bring down a wild boar.", "boar_meat", s => (s.Counter("hunted:boar"), 1)),
         new("slime_slayer", "Slime Slayer", "Defeat 25 night slimes.", "copper_sword", s => (s.SlimesDefeated, 25)),
         new("gnome_chaser", "Gnome Chaser", "Send 20 night gnomes packing.", "gold_ore", s => (s.Counter(Gnomes), 20)),
         new("bone_collector", "Bone Collector", "Defeat 15 night skeletons.", "bone", s => (s.Counter(Skeletons), 15)),
