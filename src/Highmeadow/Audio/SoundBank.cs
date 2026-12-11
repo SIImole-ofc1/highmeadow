@@ -106,6 +106,12 @@ public static class SoundBank
             Tone(b, 0.11f, 0.18f, 247, 247, 0.22f, Wave.Triangle, decay: 10);
         });
         d["menu"] = Make(0.06f, b => Tone(b, 0, 0.05f, 1200, 1200, 0.15f, Wave.Triangle, decay: 50));
+        // A page of the level-up tree turning: a quick papery swish.
+        d["page"] = Make(0.12f, b =>
+        {
+            Noise(b, 0, 0.1f, 0.12f, 2500, 5000, attack: 0.02f, decay: 22, seed: 41);
+            Tone(b, 0.01f, 0.05f, 900, 1150, 0.05f, Wave.Triangle, decay: 45);
+        });
         d["blip"] = Make(0.04f, b => Tone(b, 0, 0.03f, 700, 640, 0.06f, Wave.Triangle, decay: 60));
         d["select"] = Make(0.2f, b =>
         {

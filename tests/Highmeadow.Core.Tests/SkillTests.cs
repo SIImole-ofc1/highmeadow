@@ -69,19 +69,23 @@ public class SkillTests
     }
 
     [Fact]
-    public void The_tree_has_five_columns_of_four_and_every_perk_after_the_first_needs_the_one_above()
+    public void The_tree_has_ten_branches_of_four_paths_of_five_and_each_perk_needs_the_one_above()
     {
-        Assert.Equal(5, Skills.Branches.Length);
-        Assert.Equal(20, Skills.All.Count);
-        Assert.Equal(20, Skills.All.Select(p => p.Id).Distinct().Count());
-        for (int b = 0; b < 5; b++)
-            for (int t = 0; t < 4; t++)
-            {
-                var p = Assert.Single(Skills.All, p => p.Branch == b && p.Tier == t);
-                Assert.True(ItemDb.Get(p.Icon) != null, p.Icon);
-                if (t == 0) Assert.Null(Skills.Before(p));
-                else Assert.Equal(t - 1, Skills.Before(p)!.Tier);
-            }
+        Assert.Equal(10, Skills.Branches.Length);
+        Assert.Equal(200, Skills.All.Count);
+        Assert.Equal(200, Skills.All.Select(p => p.Id).Distinct().Count());
+        Assert.Equal(200, Skills.All.Select(p => p.Name).Distinct().Count());
+        for (int b = 0; b < 10; b++)
+            for (int path = 0; path < Skills.Paths; path++)
+                for (int t = 0; t < Skills.Tiers; t++)
+                {
+                    var p = Assert.Single(Skills.All, p => p.Branch == b && p.Path == path && p.Tier == t);
+                    Assert.True(ItemDb.Exists(p.Icon), p.Icon);
+                    Assert.False(string.IsNullOrWhiteSpace(p.Description), p.Id);
+                    Assert.Same(p, Skills.At(b, path, t));
+                    if (t == 0) Assert.Null(Skills.Before(p));
+                    else Assert.Equal((b, path, t - 1), (Skills.Before(p)!.Branch, Skills.Before(p)!.Path, Skills.Before(p)!.Tier));
+                }
     }
 
     [Fact]

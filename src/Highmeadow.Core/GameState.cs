@@ -49,7 +49,7 @@ public sealed class GameState
 
     /// <summary>What spells are paid with. It fills back up by itself, and all the way overnight.</summary>
     public float Mana { get; set; } = Spells.BaseMana;
-    public int MaxMana => Spells.BaseMana + (Has("deep_well") ? 40 : 0);
+    public int MaxMana => Spells.BaseMana + (Has("deep_well") ? 40 : 0) + (int)Bonus(Boost.MaxMana);
 
     /// <summary>Patches a bloom spell has already grown today (each crop only once a day).</summary>
     public HashSet<int> BloomedToday { get; } = new();
@@ -196,7 +196,7 @@ public sealed class GameState
 
     public bool MerchantHere => Merchant != null && Clock.Minutes >= MerchantVisit.Arrives && Clock.Minutes < MerchantVisit.Leaves;
 
-    void Spend(float energy) => Energy = Math.Max(0, Energy - energy * Rules.Tiring);
+    void Spend(float energy) => Energy = Math.Max(0, Energy - energy * Rules.Tiring * (1 - Capped(Boost.EnergySaver, 0.5f)));
 
     // ───────────────────────── Going in and out ─────────────────────────
 
@@ -406,7 +406,7 @@ public sealed class GameState
     {
         ref var obj = ref World.ObjectAt(x, y);
         bool woodcutter = Has("woodcutter");
-        int hit = 1 + tier + (woodcutter ? 1 : 0);
+        int hit = (1 + tier + (woodcutter ? 1 : 0)) * (1 + Lucky(Boost.ToolPower));
         switch (obj.Type)
         {
             case ObjType.Pine:
@@ -419,7 +419,7 @@ public sealed class GameState
                     ev.Add(new(Fx.Chop, x, y));
                     return;
                 }
-                int wood = (obj.Type == ObjType.Oak ? 8 : 5) + Rng.Next(3) + (woodcutter ? 2 : 0);
+                int wood = (obj.Type == ObjType.Oak ? 8 : 5) + Rng.Next(3) + (woodcutter ? 2 : 0) + Lucky(Boost.WoodYield) * 2;
                 if (!Inventory.CanAdd("wood", wood))
                 {
                     obj.Hp = 1;
@@ -443,7 +443,7 @@ public sealed class GameState
                     ev.Add(new(Fx.Chop, x, y));
                     return;
                 }
-                if (!TryGiveAndClear(ref obj, "wood", (obj.Type == ObjType.Log ? 5 : 2) + (woodcutter ? 1 : 0), x, y, ev)) return;
+                if (!TryGiveAndClear(ref obj, "wood", (obj.Type == ObjType.Log ? 5 : 2) + (woodcutter ? 1 : 0) + Lucky(Boost.WoodYield), x, y, ev)) return;
                 ev.Add(new(Fx.StumpBreak, x, y));
                 GainXp(2, x, y, ev);
                 return;
@@ -464,12 +464,12 @@ public sealed class GameState
     void UsePickaxe(int tier, int x, int y, List<GameEvent> ev)
     {
         ref var obj = ref World.ObjectAt(x, y);
-        int hit = 1 + tier;
+        int hit = (1 + tier) * (1 + Lucky(Boost.ToolPower));
         switch (obj.Type)
         {
             case ObjType.Rock:
                 Spend(ToolEnergy);
-                if (TryGiveAndClear(ref obj, "stone", 1 + (Rng.NextDouble() < 0.5 ? 1 : 0) + (Has("miner") ? 1 : 0), x, y, ev))
+                if (TryGiveAndClear(ref obj, "stone", 1 + (Rng.NextDouble() < 0.5 ? 1 : 0) + (Has("miner") ? 1 : 0) + Lucky(Boost.StoneYield), x, y, ev))
                 {
                     ev.Add(new(Fx.RockBreak, x, y));
                     GainXp(2, x, y, ev);
@@ -484,7 +484,7 @@ public sealed class GameState
                     ev.Add(new(Fx.Mine, x, y));
                     return;
                 }
-                if (TryGiveAndClear(ref obj, "stone", 6 + Rng.Next(3) + (Has("miner") ? 2 : 0), x, y, ev))
+                if (TryGiveAndClear(ref obj, "stone", 6 + Rng.Next(3) + (Has("miner") ? 2 : 0) + Lucky(Boost.StoneYield) * 3, x, y, ev))
                 {
                     ev.Add(new(Fx.RockBreak, x, y, Amount: 1));
                     GainXp(5, x, y, ev);
@@ -511,6 +511,7 @@ public sealed class GameState
                 }
                 int count = ore == "crystal" ? 1 : 1 + Rng.Next(2) + (ore == "copper_ore" ? 1 : 0);
                 if (Has("miner") && Rng.NextDouble() < 0.35) count++;
+                count += Lucky(Boost.OreYield);
                 if (!Inventory.CanAdd(ore, count))
                 {
                     obj.Hp = 1;
@@ -626,10 +627,13 @@ public sealed class GameState
             }
         }
         World.Crops[World.Idx(x, y)] = new Crop(crop.Id);
-        Inventory.RemoveFromSlot(Inventory.Selected, 1);
+        if (Lucky(Boost.SeedSaver) == 0) Inventory.RemoveFromSlot(Inventory.Selected, 1);
         ev.Add(new(Fx.Plant, x, y));
-        GainXp(1, x, y, ev);
+        GainXp(FarmXp(1), x, y, ev);
     }
+
+    /// <summary>XP from farm work, with the Seeds path's extra.</summary>
+    int FarmXp(int xp) => xp + (int)MathF.Round(xp * Bonus(Boost.FarmXp));
 
     /// <summary>Eating gives back energy and health. It is turned down only when both are full.</summary>
     void Eat(ItemDef food, List<GameEvent> ev)
@@ -652,9 +656,11 @@ public sealed class GameState
             ev.Add(new(Fx.Message, 0, 0, "You're already full of energy, and not hurt."));
             return;
         }
-        int energy = (int)MathF.Ceiling(Math.Min(MaxEnergy, Energy + food.Energy) - Energy);
-        int heal = Math.Min(MaxHealth, Health + food.Heal) - Health;
-        Energy = Math.Min(MaxEnergy, Energy + food.Energy);
+        float hearty = 1 + Bonus(Boost.FoodBoost);
+        float gives = food.Energy * hearty;
+        int energy = (int)MathF.Ceiling(Math.Min(MaxEnergy, Energy + gives) - Energy);
+        int heal = Math.Min(MaxHealth, Health + (int)MathF.Round(food.Heal * hearty)) - Health;
+        Energy = Math.Min(MaxEnergy, Energy + gives);
         Health += heal;
         Inventory.RemoveFromSlot(Inventory.Selected, 1);
         var gains = new List<string>();
@@ -901,7 +907,8 @@ public sealed class GameState
                 ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
                 return InteractResult.Handled;
             }
-            int berries = Has("keen_eye") && Rng.NextDouble() < 0.35 ? 3 : 2;
+            double more = (Has("keen_eye") ? 0.35 : 0) + Bonus(Boost.ForageYield);
+            int berries = more > 0 && Rng.NextDouble() < more ? 3 : 2;
             obj.Hp = 0;
             Inventory.Add("wild_berries", berries);
             ev.Add(new(Fx.Harvest, x, y, $"+{berries} Wild Berries", "wild_berries", berries));
@@ -950,7 +957,7 @@ public sealed class GameState
         int i = World.Idx(x, y);
         var crop = World.Crops[i]!;
         var def = crop.Def;
-        int qty = def.Yield + (Rng.NextDouble() < 0.1 ? 1 : 0) + (Has("big_harvest") && Rng.NextDouble() < 0.2 ? 1 : 0);
+        int qty = def.Yield + (Rng.NextDouble() < 0.1 ? 1 : 0) + (Has("big_harvest") && Rng.NextDouble() < 0.2 ? 1 : 0) + Lucky(Boost.CropYield);
         if (!Inventory.CanAdd(def.Id, qty))
         {
             ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
@@ -960,7 +967,7 @@ public sealed class GameState
         else World.Crops[i] = null;
         Inventory.Add(def.Id, qty);
         ev.Add(new(Fx.Harvest, x, y, $"+{qty} {def.Name}", def.Id, qty));
-        GainXp(Math.Max(2, ItemDb.Get(def.Id).SellPrice * qty / 25), x, y, ev);
+        GainXp(FarmXp(Math.Max(2, ItemDb.Get(def.Id).SellPrice * qty / 25)), x, y, ev);
     }
 
     void PickForage(int x, int y, List<GameEvent> ev)
@@ -972,7 +979,8 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
             return;
         }
-        int n = Has("keen_eye") && Rng.NextDouble() < 0.3 && Inventory.CanAdd(item, 2) ? 2 : 1;
+        double twos = (Has("keen_eye") ? 0.3 : 0) + Bonus(Boost.ForageYield);
+        int n = twos > 0 && Rng.NextDouble() < twos && Inventory.CanAdd(item, 2) ? 2 : 1;
         obj = default;
         Inventory.Add(item, n);
         ev.Add(new(Fx.Harvest, x, y, $"+{n} {ItemDb.Get(item).Name}", item, n));
@@ -998,11 +1006,11 @@ public sealed class GameState
         else Shipped.Add(new ItemStack(def.Id, stack.Count));
         int count = stack.Count;
         Inventory.Slots[Inventory.Selected] = null;
-        ev.Add(new(Fx.Ship, x, y, $"Shipped {count} {def.Name} ({(int)MathF.Round(count * def.SellPrice * Rules.ShippingPays)}g tonight)", def.Id, count));
+        ev.Add(new(Fx.Ship, x, y, $"Shipped {count} {def.Name} ({(int)MathF.Round(count * def.SellPrice * ShipRate)}g tonight)", def.Id, count));
     }
 
     /// <summary>Total the shipping bin will pay out tonight.</summary>
-    public int ShippedValue => (int)MathF.Round(Shipped.Sum(s => s.Count * s.Def.SellPrice) * Rules.ShippingPays);
+    public int ShippedValue => (int)MathF.Round(Shipped.Sum(s => s.Count * s.Def.SellPrice) * ShipRate);
 
     // ───────────────────────── Crafting and building ─────────────────────────
 
@@ -1051,9 +1059,15 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, 0, 0, "Your backpack is full."));
             return false;
         }
-        foreach (var n in r.Needs) Inventory.Remove(n);
-        Inventory.Add(r.Output, r.Count);
-        ev.Add(new(Fx.Craft, 0, 0, $"Made {(r.Count > 1 ? r.Count + " " : "")}{r.Def.Name}", r.Output, r.Count));
+        // Workshop perks: now and then the ingredients are spared, or one more comes out.
+        bool spared = Lucky(Boost.CraftSave) > 0;
+        if (!spared) foreach (var n in r.Needs) Inventory.Remove(n);
+        int made = r.Count + Lucky(Boost.CraftExtra) + (r.Station == Station.Furnace ? Lucky(Boost.SmeltExtra) : 0);
+        if (made > r.Count && !Inventory.CanAdd(r.Output, made)) made = r.Count;
+        Inventory.Add(r.Output, made);
+        string extra = made > r.Count ? " (one extra!)" : "";
+        if (spared) extra += " and kept the ingredients!";
+        ev.Add(new(Fx.Craft, 0, 0, $"Made {(made > 1 ? made + " " : "")}{r.Def.Name}{extra}", r.Output, made));
         GainXp(2, 0, 0, ev);
         return true;
     }
@@ -1139,7 +1153,12 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, 0, 0, $"You caught a {fish.Name}, but your backpack is full. You let it go."));
             return;
         }
-        ev.Add(new(Fx.Catch, 0, 0, $"Caught a {fish.Name}!", fish.Id, 1));
+        if (Lucky(Boost.FishDouble) > 0 && Inventory.Add(fish.Id, 1) == 0)
+        {
+            FishCaught++;
+            ev.Add(new(Fx.Catch, 0, 0, $"Caught two {fish.Name}s at once!", fish.Id, 2));
+        }
+        else ev.Add(new(Fx.Catch, 0, 0, $"Caught a {fish.Name}!", fish.Id, 1));
         GainXp(5 + fish.Price / 25, 0, 0, ev);
     }
 
@@ -1156,6 +1175,14 @@ public sealed class GameState
         int xp = kind switch { MonsterKind.Golem => 120, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
+        // Fortune perks: sometimes twice the loot, and coins from monsters that don't carry them.
+        _lootTimes = 1 + Lucky(Boost.LootLuck);
+        if (kind != MonsterKind.Gnome && Lucky(Boost.GoldFind) > 0)
+        {
+            int found = 2 + Rng.Next(5) + (kind == MonsterKind.Golem ? 30 : 0);
+            Gold += found;
+            ev.Add(new(Fx.Loot, 0, 0, $"+{found}g", null, found));
+        }
         switch (kind)
         {
             case MonsterKind.Slime:
@@ -1165,7 +1192,7 @@ public sealed class GameState
                 break;
             case MonsterKind.Gnome:
                 Bump(Achievements.Gnomes);
-                int coins = 4 + Rng.Next(9) + (Clock.Year - 1) * 4;
+                int coins = (int)MathF.Round((4 + Rng.Next(9) + (Clock.Year - 1) * 4) * (1 + Bonus(Boost.GoldFind)));
                 Gold += coins;
                 ev.Add(new(Fx.Loot, 0, 0, $"+{coins}g", null, coins));
                 if (Rng.NextDouble() < 0.15) Loot(Rng.NextDouble() < 0.7 ? "copper_ore" : "iron_ore", 1, ev);
@@ -1189,10 +1216,14 @@ public sealed class GameState
                 Loot("coal", 4, ev);
                 break;
         }
+        _lootTimes = 1;
     }
+
+    int _lootTimes = 1;
 
     void Loot(string id, int n, List<GameEvent> ev)
     {
+        n *= _lootTimes;
         int got = n - Inventory.Add(id, n);
         if (got > 0) ev.Add(new(Fx.Loot, 0, 0, $"+{got} {ItemDb.Get(id).Name}", id, got));
     }
@@ -1200,9 +1231,28 @@ public sealed class GameState
     /// <summary>A monster's blow, softer or harder with the world's difficulty. Returns true if the farmer faints.</summary>
     public bool Hurt(int damage)
     {
-        int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage));
+        int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage * (1 - Capped(Boost.Armor, 0.5f))));
         Health = Math.Max(0, Health - felt);
         return Health <= 0;
+    }
+
+    /// <summary>Health back, up to the most there is. Returns how much was given.</summary>
+    public int Heal(int hp)
+    {
+        int got = Math.Clamp(MaxHealth - Health, 0, Math.Max(0, hp));
+        Health += got;
+        return got;
+    }
+
+    /// <summary>The Recovery path: health comes back slowly on its own. Returns the health given.</summary>
+    public int Regen(float seconds)
+    {
+        float rate = Bonus(Boost.HealthRegen);
+        if (rate <= 0 || Health <= 0 || Health >= MaxHealth) return 0;
+        _regenPart += rate * seconds / 60f;
+        int whole = (int)(_regenPart + 1e-4f);
+        _regenPart -= whole;
+        return Heal(whole);
     }
 
     // ───────────────────────── Magic ─────────────────────────
@@ -1213,15 +1263,16 @@ public sealed class GameState
     /// <summary>Mana trickles back over time: all of it in 40 seconds, or 20 with Quick Mind.</summary>
     public void RefillMana(float seconds)
     {
-        float rate = MaxMana / Spells.RefillSeconds * (Has("quick_mind") ? 2 : 1);
+        float rate = MaxMana / Spells.RefillSeconds * (Has("quick_mind") ? 2 : 1) * (1 + Bonus(Boost.ManaRegen));
         Mana = Math.Min(MaxMana, Mana + rate * seconds);
     }
 
     /// <summary>What a spell costs: a third less with Frugal Casting.</summary>
-    public int ManaCost(SpellDef spell) => Has("frugal_casting") ? (int)MathF.Ceiling(spell.Cost * 2 / 3f) : spell.Cost;
+    public int ManaCost(SpellDef spell) =>
+        (int)MathF.Ceiling(spell.Cost * (Has("frugal_casting") ? 2 / 3f : 1) * (1 - Capped(Boost.ManaSaver, 0.5f)) - 0.001f);
 
     /// <summary>How hard a spell hits: Spellcraft adds 2.</summary>
-    public int SpellDamage(SpellDef spell) => spell.Damage + (spell.Damage > 0 && Has("spellcraft") ? 2 : 0);
+    public int SpellDamage(SpellDef spell) => spell.Damage + (spell.Damage > 0 ? (Has("spellcraft") ? 2 : 0) + (int)Bonus(Boost.SpellPower) : 0);
 
     /// <summary>Pays for a spell, if there's mana enough. Counts towards the spellcasting achievement.</summary>
     public bool SpendMana(SpellDef spell)
@@ -1236,7 +1287,7 @@ public sealed class GameState
     /// <summary>A mending spell: two hearts back (three with Spellcraft). Returns the health given.</summary>
     public int MendSpell()
     {
-        int heal = Math.Min(MaxHealth, Health + Spells.MendHp + (Has("spellcraft") ? HeartHp : 0)) - Health;
+        int heal = Math.Min(MaxHealth, Health + Spells.MendHp + (Has("spellcraft") ? HeartHp : 0) + (int)Bonus(Boost.MendPower)) - Health;
         Health += heal;
         return heal;
     }
@@ -1290,7 +1341,8 @@ public sealed class GameState
     {
         ref var pile = ref World.ObjectAt(x, y);
         var where = Inside;
-        int gold = Dungeons.GoldIn(Rng, where?.Kind == BuildingKind.Castle, pile.Variant, where == null ? 0 : Dungeons.Tier(where));
+        int gold = (int)MathF.Round(Dungeons.GoldIn(Rng, where?.Kind == BuildingKind.Castle, pile.Variant, where == null ? 0 : Dungeons.Tier(where))
+            * (1 + Bonus(Boost.TreasureGold)));
         pile = default;
         Gold += gold;
         TotalEarned += gold;
@@ -1352,6 +1404,23 @@ public sealed class GameState
 
     public bool Has(string perk) => Perks.Contains(perk);
 
+    /// <summary>The total of a boost over the perks learned (0 when none give it). Summed afresh each time: it's cheap.</summary>
+    public float Bonus(Boost b)
+    {
+        float sum = 0;
+        foreach (var id in Perks)
+            if (Skills.Get(id) is { } p && p.Boost == b) sum += p.Amount;
+        return sum;
+    }
+
+    /// <summary>1 if a boost's chance comes up, else 0. Rolls nothing without the boost, so luck stays as it was.</summary>
+    int Lucky(Boost b) => Bonus(b) is > 0 and var c && Rng.NextDouble() < c ? 1 : 0;
+
+    /// <summary>A boost's total, held under a cap.</summary>
+    float Capped(Boost b, float most) => Math.Min(most, Bonus(b));
+
+    float _xpPart, _regenPart;
+
     /// <summary>Which way the farmer faces (0 down, 1 up, 2 left, 3 right): set by the scene, for the wide can.</summary>
     public int Facing { get; set; }
 
@@ -1362,13 +1431,21 @@ public sealed class GameState
     public void GainXp(int amount, int x, int y, List<GameEvent> ev)
     {
         if (amount <= 0) return;
+        if (Bonus(Boost.XpGain) > 0)
+        {
+            // Scholarly perks: the extra builds up in fractions until it makes a whole point.
+            _xpPart += amount * Bonus(Boost.XpGain);
+            int more = (int)(_xpPart + 1e-4f);
+            _xpPart -= more;
+            amount += more;
+        }
         Xp += amount;
         ev.Add(new(Fx.Xp, x, y, Amount: amount));
         while (Xp >= Skills.XpToNext(Level))
         {
             Xp -= Skills.XpToNext(Level);
             Level++;
-            SkillPoints++;
+            SkillPoints += Skills.PointsFor(Level);
             ev.Add(new(Fx.LevelUp, 0, 0, $"Level {Level}!", Amount: Level));
         }
     }
@@ -1394,6 +1471,22 @@ public sealed class GameState
             case "tough":
                 MaxHealth += HeartHp;
                 Health += HeartHp;
+                break;
+        }
+        int more = (int)p.Amount;
+        switch (p.Boost)
+        {
+            case Boost.WaterCan:
+                CanCapacity += more;
+                Water += more;
+                break;
+            case Boost.MaxEnergy:
+                MaxEnergy += more;
+                Energy += more;
+                break;
+            case Boost.MaxHealth:
+                MaxHealth += more;
+                Health += more;
                 break;
         }
         return true;
@@ -1530,7 +1623,7 @@ public sealed class GameState
         {
             GainXp(2, 0, 0, ev);
             v.TalkedToday = true;
-            v.Friendship = Math.Min(100, v.Friendship + 3);
+            v.Friendship = Math.Min(100, v.Friendship + 3 + (int)Bonus(Boost.Friendship));
             ev.Add(new(Fx.Talk, 0, 0, ItemId: v.Name, Amount: v.Id));
             if (v.Hearts >= 2 && !v.GiftToday && Rng.NextDouble() < 0.25)
             {
@@ -1557,13 +1650,13 @@ public sealed class GameState
     public bool SellTo(Villager v, string itemId, int qty, List<GameEvent> ev)
     {
         var def = ItemDb.Get(itemId);
-        int offer = VillagerDb.OfferFor(v, def);
+        int offer = OfferFor(v, def);
         qty = Math.Min(qty, Inventory.Count(itemId));
         if (offer <= 0 || qty <= 0) return false;
         Inventory.Remove(itemId, qty);
         Gold += offer * qty;
         TotalEarned += offer * qty;
-        v.Friendship = Math.Min(100, v.Friendship + 1);
+        v.Friendship = Math.Min(100, v.Friendship + 1 + (int)Bonus(Boost.Friendship));
         ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));
         return true;
     }
@@ -1615,11 +1708,20 @@ public sealed class GameState
 
     public static int PriceOf(ItemDef def, bool merchant) => merchant ? MerchantVisit.PriceOf(def) : def.BuyPrice;
 
+    /// <summary>What the farmer pays here, after the Bargains path.</summary>
+    public int Cost(int price) => price <= 0 ? price : Math.Max(1, (int)MathF.Round(price * (1 - Capped(Boost.Discount, 0.5f))));
+
+    /// <summary>What a villager pays for something, after the Selling path; 0 if they don't want it.</summary>
+    public int OfferFor(Villager v, ItemDef def) => (int)MathF.Round(VillagerDb.OfferFor(v, def) * (1 + Bonus(Boost.SellPrice)));
+
+    /// <summary>What the shipping bin pays for each gold of an item's price.</summary>
+    public float ShipRate => Rules.ShippingPays * (1 + Bonus(Boost.SellPrice));
+
     public bool Buy(string itemId, int qty, List<GameEvent> ev, bool merchant = false, int? unitPrice = null)
     {
         var def = ItemDb.Get(itemId);
         if (def.Kind is ItemKind.Clothing or ItemKind.Animal) qty = 1;
-        int price = (unitPrice ?? PriceOf(def, merchant)) * qty;
+        int price = (unitPrice ?? Cost(PriceOf(def, merchant))) * qty;
         if (Gold < price)
         {
             ev.Add(new(Fx.Fail, 0, 0, "Not enough gold."));
@@ -1700,7 +1802,7 @@ public sealed class GameState
             return;
         }
         GoatPettedToday = true;
-        GoatHearts = Math.Min(10, GoatHearts + 1);
+        GoatHearts = Math.Min(10, GoatHearts + 1 + Lucky(Boost.AnimalLove));
         ev.Add(new(Fx.Pet, 0, 0, GoatHearts >= 3 ? "Pebble nuzzles your hand." : "Pebble bleats happily."));
         if (GoatHearts >= 3) Give("goat_milk", 1, 0, 0, ev);
     }
@@ -1713,7 +1815,7 @@ public sealed class GameState
             return;
         }
         a.PettedToday = true;
-        a.Hearts = Math.Min(10, a.Hearts + 1);
+        a.Hearts = Math.Min(10, a.Hearts + 1 + Lucky(Boost.AnimalLove));
         string sound = a.Kind switch { AnimalKind.Chicken => "clucks", AnimalKind.Sheep => "baas", _ => "moos" };
         ev.Add(new(Fx.Pet, 0, 0, $"{a.Name} {sound} happily.", Amount: (int)a.Kind + 1));
     }

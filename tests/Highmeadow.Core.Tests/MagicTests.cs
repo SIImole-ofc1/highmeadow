@@ -174,13 +174,14 @@ public class MagicTests
     }
 
     [Fact]
-    public void The_skill_tree_has_a_magic_branch_with_four_perks()
+    public void The_skill_tree_has_a_magic_branch_that_starts_with_the_four_old_spell_perks()
     {
         int magic = Array.IndexOf(Skills.Branches, "Magic");
         Assert.True(magic >= 0);
         var perks = Skills.All.Where(p => p.Branch == magic).ToList();
-        Assert.Equal(4, perks.Count);
-        Assert.Equal(new[] { 0, 1, 2, 3 }, perks.Select(p => p.Tier).OrderBy(t => t));
+        Assert.Equal(20, perks.Count);
+        var tops = perks.Where(p => p.Tier == 0).Select(p => p.Id).OrderBy(id => id);
+        Assert.Equal(new[] { "deep_well", "frugal_casting", "quick_mind", "spellcraft" }, tops);
     }
 
     // ───────────────────────── Hard mode ─────────────────────────

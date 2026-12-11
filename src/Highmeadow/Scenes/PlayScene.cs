@@ -324,6 +324,22 @@ public sealed partial class PlayScene : IScene
                     scene._levelUp.Start(s.Level, s.SkillPoints);
                 }
                 break;
+            case "skills2":
+                // Further along: a level-23 farmer with a good part of the Combat page learned.
+                s.Level = 23;
+                s.Xp = 120;
+                s.SkillPoints = 40;
+                foreach (var id in new[] { "keen_blade", "precision", "titan_slayer", "second_breath", "swift_can", "rich_soil", "woodcutter",
+                             "tough", "stamina", "deep_well", "padded_coat", "nimble", "fireproof", "haggler", "curious", "bright_torch" })
+                {
+                    var chain = new Stack<Perk>();
+                    for (var q = Skills.Get(id); q != null; q = Skills.Before(q)) chain.Push(q);
+                    while (chain.Count > 0) s.Learn(chain.Pop().Id);
+                }
+                s.SkillPoints = 3;
+                scene.OpenTree(fromPause: false);
+                scene._tree.Show(Array.IndexOf(Skills.Branches, "Combat"), 1, 3);
+                break;
             case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
@@ -706,7 +722,8 @@ public sealed partial class PlayScene : IScene
             return;
         }
         _s.Facing = _player.Dir;
-        _player.SpeedBoost = _s.Has("fleet_foot") ? 1.15f : 1;
+        _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + Math.Min(0.25f, _s.Bonus(Boost.MoveSpeed)));
+        _player.RollRestScale = 1 - Math.Min(0.6f, _s.Bonus(Boost.RollRest));
 
         if (!AdvanceClock(dt)) return;
         // The endless valley: more of it grows ahead whenever the farmer nears an end.

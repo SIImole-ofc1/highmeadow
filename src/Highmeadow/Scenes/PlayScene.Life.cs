@@ -177,7 +177,7 @@ public sealed partial class PlayScene
         {
             float flicker = 1 + 0.06f * MathF.Sin(t * 13) + 0.04f * MathF.Sin(t * 29 + 1);
             var at = _player.TorchShown ? _player.TorchFlame - cam : p + new Vector2(_player.Dir == 2 ? -6 : 6, -4);
-            lights.Add(at, 118 * flicker, new Color(255, 186, 110), 0.75f * Math.Max(dark, 0.3f));
+            lights.Add(at, 118 * flicker * (1 + _s.Bonus(Boost.NightSight)), new Color(255, 186, 110), 0.75f * Math.Max(dark, 0.3f));
         }
         else if (dark > 0.2f)
         {

@@ -280,9 +280,18 @@ public sealed partial class PlayScene
     /// Something at <paramref name="from"/> hurt the farmer (a blow, an arrow, a bomb, flames): hearts lost (more
     /// as the farmer's level goes up, if monsters grow), a push away and a flash, and fainting if that was the last of them.
     /// </summary>
-    void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false)
+    void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false, Boost ward = Boost.None)
     {
-        damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel)));
+        if (_s.Bonus(Boost.Dodge) > 0 && _rng.NextDouble() < Math.Min(0.35f, _s.Bonus(Boost.Dodge)))
+        {
+            // The Evasion path: a step aside at the last moment, and a breath before the next blow can land.
+            _player.HurtFlash = 0.45f;
+            _popups.Add((_player.Pos - new Vector2(0, 30), "Dodged!", Hex(0xBFE8FF), 0));
+            Sfx("swing", 0.4f, 0.2f);
+            return;
+        }
+        float warded = ward == Boost.None ? 1 : 1 - Math.Min(0.6f, _s.Bonus(ward));
+        damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel) * warded));
         bool fainted = _s.Hurt(damage);
         _player.HurtFlash = 1.1f;
         var away = _player.Pos - from;
@@ -322,15 +331,31 @@ public sealed partial class PlayScene
     /// Hits the monsters within reach of a spot (in front of the farmer for the sword, around a tile for the
     /// scythe). Each is pushed back and flashes; beaten ones leave their loot. Returns how many were hit.
     /// </summary>
-    int HitMonsters(int damage, Vector2 center, float reach, float push, Vector2? from = null, Action<Monster>? also = null)
+    int HitMonsters(int damage, Vector2 center, float reach, float push, Vector2? from = null, Action<Monster>? also = null, bool sword = false)
     {
-        int hits = 0, kills = 0;
+        int hits = 0, kills = 0, dealt = damage;
         foreach (var m in _monsters)
         {
             if (!m.Active || Vector2.Distance(m.Center, center) > reach + m.Radius * m.Size) continue;
             hits++;
             var mid = m.Center;
             var over = m.Pos - new Vector2((_rng.Next(5) - 2) * 2, m.Height * m.Size + 17);
+            bool crit = false;
+            damage = dealt;
+            if (sword)
+            {
+                // Combat perks: big foes take more, a lucky blow lands double, and a shield may split clean through.
+                bool big = m.Kind == MonsterKind.Golem || m.Champion || m is Skeleton { Type: SkeletonType.Brute };
+                if (big && _s.Bonus(Boost.BossDamage) > 0) damage = (int)MathF.Round(damage * (1 + _s.Bonus(Boost.BossDamage)));
+                crit = _s.Bonus(Boost.CritChance) > 0 && _rng.NextDouble() < _s.Bonus(Boost.CritChance);
+                if (crit) damage *= 2;
+                if (m is Skeleton { Shielded: true } sk && _s.Bonus(Boost.ShieldBreak) > 0 && _rng.NextDouble() < _s.Bonus(Boost.ShieldBreak))
+                {
+                    sk.SplitShield();
+                    _popups.Add((over - new Vector2(0, 8), "Split!", Hex(0xE8C27A), 0));
+                    Parts.Burst(mid, Hex(0xB07A44), 10, 60, 50, 2);
+                }
+            }
             if (!m.Hit(damage, from ?? _player.Pos, push))
             {
                 // Caught on a shield: it splits apart, and the next blow will get through.
@@ -341,7 +366,8 @@ public sealed partial class PlayScene
                 continue;
             }
             also?.Invoke(m);
-            _popups.Add((over, damage.ToString(), Hex(0xFFF3D6), 0));
+            _popups.Add((over, crit ? damage + "!" : damage.ToString(), crit ? Hex(0xFFD45A) : Hex(0xFFF3D6), 0));
+            if (crit) Parts.Sparkle(mid, Hex(0xFFE27A), 4);
             switch (m.Kind)
             {
                 case MonsterKind.Slime:
@@ -409,6 +435,12 @@ public sealed partial class PlayScene
                 break;
         }
         _eventOrigin = m.Pos - new Vector2(0, 6);
+        if (_s.Bonus(Boost.Lifesteal) > 0 && _s.Heal((int)_s.Bonus(Boost.Lifesteal)) is > 0 and var healed)
+        {
+            // The Warrior path: a win puts a little fight back in the farmer.
+            _popups.Add((_player.Pos - new Vector2(0, 30), "+" + healed, Hex(0x7FE06A), 0));
+            Parts.Sparkle(_player.Pos - new Vector2(0, 14), Hex(0x9BF04A), 3);
+        }
         var type = (m as Skeleton)?.Type ?? SkeletonType.Club;
         _s.MonsterDefeated(m.Kind, _ev, type);
         if (m.Champion)

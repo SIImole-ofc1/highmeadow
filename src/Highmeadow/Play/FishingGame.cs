@@ -54,6 +54,7 @@ public sealed class FishingGame
                     State = Stage.Waiting;
                     _wait = 1.8f + (float)_rng.NextDouble() * (s.Weather == Weather.Rain ? 3.5f : 6f);
                     if (s.Has("quick_bite")) _wait *= 0.5f;   // the Quick Bite perk: bites come twice as soon
+                    _wait *= 1 - Math.Min(0.6f, s.Bonus(Boost.FishBite));
                     _t = 0;
                     sound("plop", 0.6f);
                 }
@@ -81,7 +82,7 @@ public sealed class FishingGame
                     _fishPos = 0.5f;
                     _zonePos = 0.35f;
                     _zoneVel = 0;
-                    _zoneSize = Math.Max(0.16f, 0.34f - _fish!.Difficulty * 0.18f);
+                    _zoneSize = Math.Min(0.6f, Math.Max(0.16f, 0.34f - _fish!.Difficulty * 0.18f) * (1 + s.Bonus(Boost.FishZone)));
                     _t = 0;
                     sound("reel", 0.7f);
                 }

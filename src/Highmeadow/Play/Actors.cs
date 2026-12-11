@@ -290,7 +290,7 @@ public sealed class Player : IActor
             if (k >= 1)
             {
                 _roll = -1;
-                _rollRest = RollRest;
+                _rollRest = RollRest * RollRestScale;
                 onStep(w.GroundAt(Tile.X, Tile.Y));
             }
             return;
@@ -380,6 +380,9 @@ public sealed class Player : IActor
 
     /// <summary>How much faster than usual the farmer walks and runs: the Fleet Foot perk.</summary>
     public float SpeedBoost { get; set; } = 1;
+
+    /// <summary>How long the breather between rolls is, against the usual (the Rolling path shortens it).</summary>
+    public float RollRestScale { get; set; } = 1;
 
     /// <summary>Starts a sword swing: the same arc as a tool, quicker, and back the other way each time.</summary>
     public void StartSlash(string itemId)

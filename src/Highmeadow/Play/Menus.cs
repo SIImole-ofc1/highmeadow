@@ -121,9 +121,9 @@ public sealed class ShopMenu
 
     static Rectangle RowRect(int i) => new(Box.X + 8, RowTop + i * RowH, Box.Width - 16, RowH - 1);
 
-    int Price(ItemDef def) => _villager != null
-        ? (_selling ? VillagerDb.OfferFor(_villager, def) : VillagerDb.PriceOf(def))
-        : GameState.PriceOf(def, _merchant != null);
+    int Price(GameState s, ItemDef def) => _villager != null
+        ? (_selling ? s.OfferFor(_villager, def) : s.Cost(VillagerDb.PriceOf(def)))
+        : s.Cost(GameState.PriceOf(def, _merchant != null));
 
     void KeepInView()
     {
@@ -169,7 +169,7 @@ public sealed class ShopMenu
             var def = stock[_sel];
             int qty = input.Shift && def.Kind is not (ItemKind.Clothing or ItemKind.Animal) ? 5 : 1;
             if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
-            else if (_villager != null) s.Buy(def.Id, qty, ev, unitPrice: Price(def));
+            else if (_villager != null) s.Buy(def.Id, qty, ev, unitPrice: Price(s, def));
             else s.Buy(def.Id, qty, ev, merchant: _merchant != null);
         }
         return true;
@@ -214,7 +214,7 @@ public sealed class ShopMenu
             var def = stock[i];
             var r = RowRect(row);
             bool sel = i == _sel;
-            int priceValue = Price(def);
+            int priceValue = Price(s, def);
             bool owned = def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id);
             bool afford = (_selling || s.Gold >= priceValue) && !owned;
             if (sel)

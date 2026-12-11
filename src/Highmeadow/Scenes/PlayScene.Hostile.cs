@@ -117,7 +117,7 @@ public sealed partial class PlayScene
             {
                 fire.Tick = FireEvery;
                 // Burns whatever stands in it: the farmer, and monsters too.
-                if (FarmerOpen && InFire(fire, _player.Pos)) HurtFrom(fire.Pos, fire.Damage, knock: 90, shake: 0.1f, burnt: true);
+                if (FarmerOpen && InFire(fire, _player.Pos)) HurtFrom(fire.Pos, fire.Damage, knock: 90, shake: 0.1f, burnt: true, ward: Boost.FireWard);
                 HitMonsters(Math.Max(1, fire.Damage / 2), fire.Pos - new Vector2(0, 6), FireRadius - 4, 20, fire.Pos);
             }
             if (fire.Age >= FireLasts) _fires.RemoveAt(i);
@@ -149,7 +149,7 @@ public sealed partial class PlayScene
             {
                 f.Done = true;
                 Sfx("arrowhit", 0.6f, 0.1f);
-                HurtFrom(f.Pos - f.Vel * 0.1f, f.Damage, knock: 110, shake: 0.12f);
+                HurtFrom(f.Pos - f.Vel * 0.1f, f.Damage, knock: 110, shake: 0.12f, ward: Boost.ArrowWard);
                 return;
             }
         }
@@ -195,7 +195,7 @@ public sealed partial class PlayScene
             Parts.Burst(f.Pos - new Vector2(0, 6), Hex(0x6C9C3A), 5, 50, 60, 1);
             Parts.Dust(f.Pos, new Color(150, 140, 120), 0);
             _shake = Math.Max(_shake, Vector2.Distance(_player.Pos, f.Pos) < 100 ? 0.25f : 0.1f);
-            if (FarmerOpen && Vector2.Distance(_player.Pos, f.Pos) < BoulderBlast) HurtFrom(f.Pos, f.Damage, knock: 200, shake: 0.3f);
+            if (FarmerOpen && Vector2.Distance(_player.Pos, f.Pos) < BoulderBlast) HurtFrom(f.Pos, f.Damage, knock: 200, shake: 0.3f, ward: Boost.ArrowWard);
             HitMonsters(f.Damage, f.Pos - new Vector2(0, 6), BoulderBlast - 6, 150, f.Pos);
             return;
         }
@@ -227,7 +227,7 @@ public sealed partial class PlayScene
         _blasts.Add((f.Pos, 0f));
         float near = Vector2.Distance(_player.Pos, f.Pos);
         _shake = Math.Max(_shake, near < 120 ? 0.3f : 0.12f);
-        if (FarmerOpen && near < BombBlast) HurtFrom(f.Pos, f.Damage, knock: 230, shake: 0.35f);
+        if (FarmerOpen && near < BombBlast) HurtFrom(f.Pos, f.Damage, knock: 230, shake: 0.35f, ward: Boost.FireWard);
         HitMonsters(f.Damage, f.Pos - new Vector2(0, 6), BombBlast, 200, f.Pos);
     }
 

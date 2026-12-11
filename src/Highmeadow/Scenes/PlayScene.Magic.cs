@@ -169,6 +169,7 @@ public sealed partial class PlayScene
     void UpdateMagic(float dt)
     {
         _s.RefillMana(dt);
+        _s.Regen(dt);
         _manaFlash = Math.Max(0, _manaFlash - dt);
         _hud.ManaFlash = _manaFlash;
         if (_bolts.Count == 0) return;

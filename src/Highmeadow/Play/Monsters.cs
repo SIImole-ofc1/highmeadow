@@ -700,6 +700,14 @@ public sealed class Skeleton : Monster
 
     public override void Landed(Vector2 farmer) => _swung = true;
 
+    /// <summary>A blow hard enough to split the shield and go on through (the Warrior path).</summary>
+    public void SplitShield()
+    {
+        if (!_shield) return;
+        _shield = false;
+        Say = "shieldbreak";
+    }
+
     protected override bool Block(Vector2 from)
     {
         if (!_shield) return false;

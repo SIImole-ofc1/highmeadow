@@ -8,41 +8,49 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// The level-up tree: four columns of perks (farming, crafting, gathering, vitality), each perk
-/// needing the one above it. Every level gives a skill point to spend here.
+/// The level-up tree: ten branches on tabs along the top, each a page of four paths with five perks
+/// down each, every perk needing the one above it. The chosen perk is described on the right. Every
+/// level gives a skill point to spend here (two every fifth level).
 /// </summary>
 public sealed class SkillTree
 {
-    const int W = 304, H = 240, Tiers = 4, NodeSize = 22, TierH = 31, Top = 42;
-    static readonly Color Gold = Hex(0xE8B83E), GoldDark = Hex(0xB5822A), Green = Hex(0x5AAE4A);
+    const int W = 400, H = 252, NodeSize = 22, TierH = 30, TabH = 22;
+    const int TabsTop = 31, GridTop = 81, GridW = 216, InfoX = 234;
+    static readonly Color Gold = Hex(0xE8B83E), GoldDark = Hex(0xB5822A), Green = Hex(0x5AAE4A), DarkGreen = Hex(0x3E7A2A);
 
-    int _col, _tier;
-    float _t, _flash;
-    int _flashCol = -1, _flashTier = -1;
+    int _branch, _path, _tier;
+    float _t, _flash, _turn;
+    int _flashBranch = -1, _flashPath, _flashTier;
     string? _note;
     float _noteTime;
 
     static Rectangle Box => Ui.Center(W, H);
-    static int ColW => (W - 20) / Skills.Branches.Length;
+    static int Branches => Skills.Branches.Length;
+    static int TabW => (W - 20) / Branches;
+    static int ColW => GridW / Skills.Paths;
 
-    static Rectangle NodeRect(int col, int tier)
+    static Rectangle TabRect(int b) => new(Box.X + 10 + b * TabW, Box.Y + TabsTop, TabW - 2, TabH);
+
+    static Rectangle NodeRect(int path, int tier)
     {
         var b = Box;
-        int cx = b.X + 10 + col * ColW + ColW / 2;
-        return new Rectangle(cx - NodeSize / 2, b.Y + Top + tier * TierH, NodeSize, NodeSize);
+        int cx = b.X + 10 + path * ColW + ColW / 2;
+        return new Rectangle(cx - NodeSize / 2, b.Y + GridTop + tier * TierH, NodeSize, NodeSize);
     }
 
-    static Perk? PerkAt(int col, int tier) => Skills.All.FirstOrDefault(p => p.Branch == col && p.Tier == tier);
+    Perk? Selected => Skills.At(_branch, _path, _tier);
 
-    /// <summary>Opens on the first perk that can be learned now, or the top of the farming column.</summary>
+    /// <summary>Opens on the first perk that can be learned now, or where it was left.</summary>
     public void Open(GameState s)
     {
         _t = 0;
         _flash = 0;
         _note = null;
-        var first = Skills.All.FirstOrDefault(s.CanLearn);
-        (_col, _tier) = first != null ? (first.Branch, first.Tier) : (0, 0);
+        if (Skills.All.FirstOrDefault(s.CanLearn) is { } first) (_branch, _path, _tier) = (first.Branch, first.Path, first.Tier);
     }
+
+    /// <summary>Turns to a page and picks a perk on it (for the dev views).</summary>
+    public void Show(int branch, int path, int tier) => (_branch, _path, _tier) = (branch, path, tier);
 
     /// <summary>Moves about and learns perks. Returns false when the tree is closed.</summary>
     public bool Update(float dt, Input input, GameState s, Action<string> sound)
@@ -50,19 +58,36 @@ public sealed class SkillTree
         _t += dt;
         _flash = Math.Max(0, _flash - dt * 1.6f);
         _noteTime = Math.Max(0, _noteTime - dt);
+        _turn = Math.Max(0, _turn - dt * 6);
         if (_t > 0.1f && (input.Cancel || input.RightPressed || input.Pressed(Keys.K) || input.BackpackPressed)) return false;
 
-        int dc = 0, dt2 = 0;
+        // Turning the page: Q and R, the shoulder buttons, the number keys or the mouse wheel.
+        int page = 0;
+        if (input.PrevSlot) page = -1;
+        if (input.Pressed(Keys.R) || input.NextSlot) page = 1;
+        if (input.Wheel != 0 && input.MouseInView) page = -input.Wheel;
+        if (page != 0) Turn(_branch + page, sound);
+        if (input.SlotKey() is var key and >= 0 && key < Branches && key != _branch) Turn(key, sound);
+
+        int dc = 0, dr = 0;
         if (input.MenuLeft) dc = -1;
         if (input.MenuRight) dc = 1;
-        if (input.MenuUp) dt2 = -1;
-        if (input.MenuDown) dt2 = 1;
-        if (dc != 0 || dt2 != 0)
+        if (input.MenuUp) dr = -1;
+        if (input.MenuDown) dr = 1;
+        if (dc != 0)
         {
-            int c = Math.Clamp(_col + dc, 0, Skills.Branches.Length - 1), t = Math.Clamp(_tier + dt2, 0, Tiers - 1);
-            if (c != _col || t != _tier)
+            // Off either edge of the page goes on to the next branch.
+            int p = _path + dc;
+            if (p < 0) { Turn(_branch - 1, sound); _path = Skills.Paths - 1; }
+            else if (p >= Skills.Paths) { Turn(_branch + 1, sound); _path = 0; }
+            else { _path = p; sound("menu"); }
+        }
+        if (dr != 0)
+        {
+            int t = Math.Clamp(_tier + dr, 0, Skills.Tiers - 1);
+            if (t != _tier)
             {
-                (_col, _tier) = (c, t);
+                _tier = t;
                 sound("menu");
             }
         }
@@ -70,26 +95,28 @@ public sealed class SkillTree
         bool learn = _t > 0.15f && (input.Confirm || input.InteractPressed);
         if ((input.MouseIdle == 0 && input.MouseInView) || input.LeftPressed)
         {
-            for (int c = 0; c < Skills.Branches.Length; c++)
-                for (int t = 0; t < Tiers; t++)
+            for (int b = 0; b < Branches; b++)
+                if (TabRect(b).Contains(input.Mouse) && input.LeftPressed && b != _branch) Turn(b, sound);
+            for (int p = 0; p < Skills.Paths; p++)
+                for (int t = 0; t < Skills.Tiers; t++)
                 {
-                    var r = NodeRect(c, t);
-                    r.Inflate(4, 3);
+                    var r = NodeRect(p, t);
+                    r.Inflate(5, 3);
                     if (!r.Contains(input.Mouse)) continue;
-                    if ((c, t) != (_col, _tier) && !input.LeftPressed) sound("menu");
-                    (_col, _tier) = (c, t);
+                    if ((p, t) != (_path, _tier) && !input.LeftPressed) sound("menu");
+                    (_path, _tier) = (p, t);
                     if (input.LeftPressed) learn = true;
                 }
             if (input.LeftPressed && !Box.Contains(input.Mouse)) return false;
         }
 
-        if (learn && PerkAt(_col, _tier) is { } perk)
+        if (learn && Selected is { } perk)
         {
             if (s.Learn(perk.Id))
             {
                 sound("achieve");
                 _flash = 1;
-                (_flashCol, _flashTier) = (_col, _tier);
+                (_flashBranch, _flashPath, _flashTier) = (_branch, _path, _tier);
                 _note = $"Learned {perk.Name}!";
                 _noteTime = 2.5f;
             }
@@ -101,6 +128,13 @@ public sealed class SkillTree
             }
         }
         return true;
+    }
+
+    void Turn(int branch, Action<string> sound)
+    {
+        _branch = ((branch % Branches) + Branches) % Branches;
+        _turn = 1;
+        sound("page");
     }
 
     static string WhyNot(GameState s, Perk p)
@@ -119,7 +153,7 @@ public sealed class SkillTree
         f.Draw(sb, "Level-up tree", new Vector2(box.X + 14, box.Y + 9), Gfx.TextDark);
         string pts = s.SkillPoints switch { 0 => "No points to spend", 1 => "1 point to spend", var n => $"{n} points to spend" };
         string head = $"Level {s.Level} - {pts}";
-        f.Draw(sb, head, new Vector2(box.Right - 14 - f.Measure(head), box.Y + 9), s.SkillPoints > 0 ? Hex(0x3E7A2A) : Gfx.TextMid);
+        f.Draw(sb, head, new Vector2(box.Right - 14 - f.Measure(head), box.Y + 9), s.SkillPoints > 0 ? DarkGreen : Gfx.TextMid);
         Ui.Rule(sb, box.X + 8, box.Y + 21, box.Width - 16);
 
         // How far to the next level.
@@ -128,25 +162,39 @@ public sealed class SkillTree
         sb.Fill(bar, Hex(0xD8C49A));
         sb.Fill(new Rectangle(bar.X, bar.Y, (int)(bar.Width * Math.Clamp(s.Xp / (float)need, 0, 1)), bar.Height), Hex(0x6CC83A));
 
-        for (int c = 0; c < Skills.Branches.Length; c++)
+        for (int b = 0; b < Branches; b++) DrawTab(sb, s, b, time);
+
+        // The page: the branch's name, how much of it is learned, and its four paths.
+        int learned = Skills.All.Count(p => p.Branch == _branch && s.Has(p.Id));
+        int left = box.X + 12, gridRight = box.X + 10 + GridW;
+        f.Draw(sb, Skills.Branches[_branch], new Vector2(left, box.Y + 59), Gfx.TextDark);
+        string count = $"{learned} of {Skills.Paths * Skills.Tiers} learned";
+        f.Draw(sb, count, new Vector2(gridRight - 2 - f.Measure(count), box.Y + 59), Ui.Muted);
+        int slide = (int)(_turn * _turn * 10);
+        for (int p = 0; p < Skills.Paths; p++)
         {
-            int cx = box.X + 10 + c * ColW + ColW / 2;
-            f.DrawCentered(sb, Skills.Branches[c], new Vector2(cx, box.Y + 31), Ui.Muted);
+            int cx = box.X + 10 + p * ColW + ColW / 2 + slide;
+            f.DrawCentered(sb, Skills.PathNames[_branch][p], new Vector2(cx, box.Y + 70), Ui.Muted);
             // The lines joining each perk to the one below it.
-            for (int t = 0; t < Tiers - 1; t++)
+            for (int t = 0; t < Skills.Tiers - 1; t++)
             {
-                var a = NodeRect(c, t);
-                bool lit = PerkAt(c, t) is { } p && s.Has(p.Id);
+                var a = NodeRect(p, t);
+                bool lit = Skills.At(_branch, p, t) is { } up && s.Has(up.Id);
                 sb.Fill(new Rectangle(cx - 1, a.Bottom, 3, TierH - NodeSize), lit ? Gold : Gfx.ParchmentDark);
             }
-            for (int t = 0; t < Tiers; t++)
-                if (PerkAt(c, t) is { } p) DrawNode(sb, s, p, NodeRect(c, t), (c, t) == (_col, _tier), time);
+            for (int t = 0; t < Skills.Tiers; t++)
+                if (Skills.At(_branch, p, t) is { } perk)
+                {
+                    var r = NodeRect(p, t);
+                    r.X += slide;
+                    DrawNode(sb, s, perk, r, (p, t) == (_path, _tier), time);
+                }
         }
 
-        if (_flash > 0 && _flashCol >= 0)
+        if (_flash > 0 && _flashBranch == _branch)
         {
             // A ring of sparkles bursting from a perk just learned.
-            var r = NodeRect(_flashCol, _flashTier);
+            var r = NodeRect(_flashPath, _flashTier);
             float k = 1 - _flash;
             for (int i = 0; i < 12; i++)
             {
@@ -157,27 +205,97 @@ public sealed class SkillTree
             sb.Draw(Gfx.Glow, new Rectangle(r.X - 10, r.Y - 10, r.Width + 20, r.Height + 20), Hex(0xFFE27A) * (0.6f * _flash));
         }
 
-        // The chosen perk, described along the bottom.
-        var info = new Rectangle(box.X + 10, box.Y + Top + Tiers * TierH - 4, box.Width - 20, 46);
-        Ui.Rule(sb, info.X, info.Y, info.Width);
-        if (PerkAt(_col, _tier) is { } sel)
-        {
-            bool has = s.Has(sel.Id), can = s.CanLearn(sel);
-            f.Draw(sb, sel.Name, new Vector2(info.X + 4, info.Y + 5), Gfx.TextDark);
-            string state = has ? "Learned" : can ? "Ready to learn" : Skills.Before(sel) is { } b && !s.Has(b.Id) ? $"Needs {b.Name}" : "Needs a skill point";
-            var col = has ? GoldDark : can ? Hex(0x3E7A2A) : Ui.Muted;
-            f.Draw(sb, state, new Vector2(info.Right - 4 - f.Measure(state), info.Y + 5), col);
-            var lines = f.Wrap(sel.Description, info.Width - 8);
-            for (int l = 0; l < Math.Min(2, lines.Count); l++)
-                f.Draw(sb, lines[l], new Vector2(info.X + 4, info.Y + 16 + l * 9), Gfx.TextMid);
-        }
+        DrawInfo(sb, s, new Rectangle(box.X + InfoX, box.Y + 56, box.Right - 10 - (box.X + InfoX), 162));
+
         if (_noteTime > 0 && _note is { Length: > 0 })
         {
             float a = Math.Min(1, _noteTime * 3);
-            f.Draw(sb, _note, new Vector2(box.X + 14, box.Bottom - 24), Hex(0xB5452F) * a);
+            f.Draw(sb, _note, new Vector2(box.X + 14, box.Bottom - 20), Hex(0xB5452F) * a);
         }
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 26, ("E", "learn"), ("Esc", "back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 22, ("Q R", "branch"), ("E", "learn"), ("Esc", "back"));
     }
+
+    /// <summary>A branch's tab: its picture, a bar for how much is learned, and a green dot when a perk is ready.</summary>
+    void DrawTab(SpriteBatch sb, GameState s, int b, float time)
+    {
+        var r = TabRect(b);
+        bool on = b == _branch;
+        if (on)
+        {
+            sb.Fill(new Rectangle(r.X, r.Y - 2, r.Width, r.Height + 2), Hex(0xFFF4D8));
+            sb.Border(new Rectangle(r.X, r.Y - 2, r.Width, r.Height + 2), GoldDark);
+        }
+        else
+        {
+            sb.Fill(r, Gfx.ParchmentDark);
+            sb.Border(r, Hex(0xC9B083));
+        }
+        AchievementsPanel.DrawIcon(sb, Skills.BranchIcons[b], new Vector2(r.Center.X, r.Y + 10), on ? Color.White : Color.White * 0.7f);
+        int done = Skills.All.Count(p => p.Branch == b && s.Has(p.Id));
+        var track = new Rectangle(r.X + 3, r.Bottom - 4, r.Width - 6, 2);
+        sb.Fill(track, Hex(0xC9B083));
+        sb.Fill(new Rectangle(track.X, track.Y, track.Width * done / (Skills.Paths * Skills.Tiers), 2), Gold);
+        if (s.SkillPoints > 0 && Skills.All.Any(p => p.Branch == b && s.CanLearn(p)))
+        {
+            float pulse = 0.6f + 0.4f * MathF.Sin(time * 5 + b);
+            sb.Fill(new Rectangle(r.Right - 6, r.Y + 2, 4, 4), Green * pulse);
+        }
+    }
+
+    /// <summary>The chosen perk, described in the panel on the right.</summary>
+    void DrawInfo(SpriteBatch sb, GameState s, Rectangle r)
+    {
+        var f = Ui.Font;
+        sb.Fill(r, Hex(0xEAD7AE));
+        sb.Border(r, Hex(0xC9B083));
+        if (Selected is not { } sel) return;
+        int x = r.X + 6, y = r.Y + 6, w = r.Width - 12;
+        var badge = new Rectangle(x, y, NodeSize, NodeSize);
+        AchievementsPanel.DrawBadge(sb, badge, sel.Icon, s.Has(sel.Id), 0);
+        int tx = badge.Right + 6;
+        foreach (var line in f.Wrap(sel.Name, r.Right - 6 - tx).Take(2))
+        {
+            f.Draw(sb, line, new Vector2(tx, y + 2), Gfx.TextDark);
+            y += 9;
+        }
+        y = Math.Max(y + 2, badge.Bottom + 4);
+        string where = $"{Skills.PathNames[sel.Branch][sel.Path]}, step {sel.Tier + 1} of {Skills.Tiers}";
+        f.Draw(sb, where, new Vector2(x, y), Ui.Muted);
+        y += 10;
+
+        bool has = s.Has(sel.Id), can = s.CanLearn(sel);
+        string state = has ? "Learned" : can ? "Ready to learn" : Skills.Before(sel) is { } b && !s.Has(b.Id) ? $"Needs {b.Name}" : "Needs a skill point";
+        var col = has ? GoldDark : can ? DarkGreen : Hex(0xB5452F);
+        foreach (var line in f.Wrap(state, w))
+        {
+            f.Draw(sb, line, new Vector2(x, y), col);
+            y += 9;
+        }
+        y += 3;
+        Ui.Rule(sb, x, y, w);
+        y += 5;
+        foreach (var line in f.Wrap(sel.Description, w))
+        {
+            if (y > r.Bottom - 20) break;
+            f.Draw(sb, line, new Vector2(x, y), Gfx.TextMid);
+            y += 9;
+        }
+        if (sel.Capstone)
+            f.Draw(sb, "The last and biggest step on its path.", new Vector2(x, r.Bottom - 13), GoldDark);
+        else if (sel.Boost != Boost.None && s.Bonus(sel.Boost) > 0)
+        {
+            // What all the perks of this kind add up to so far.
+            string sum = Total(sel.Boost, s.Bonus(sel.Boost));
+            f.Draw(sb, sum, new Vector2(x, r.Bottom - 13), DarkGreen);
+        }
+    }
+
+    static string Total(Boost b, float a) => b switch
+    {
+        Boost.WaterCan or Boost.MaxHealth or Boost.MaxEnergy or Boost.MaxMana or Boost.SpellPower or Boost.MendPower
+            or Boost.MeleeDamage or Boost.Lifesteal or Boost.Friendship or Boost.HealthRegen => $"So far: +{a:0} in all",
+        _ => $"So far: {MathF.Round(a * 100):0}% in all",
+    };
 
     static void DrawNode(SpriteBatch sb, GameState s, Perk p, Rectangle r, bool selected, float time)
     {
@@ -185,8 +303,17 @@ public sealed class SkillTree
         if (can)
         {
             // Ready to learn: a soft pulsing green ring.
-            float pulse = 0.5f + 0.5f * MathF.Sin(time * 5 + p.Branch);
+            float pulse = 0.5f + 0.5f * MathF.Sin(time * 5 + p.Path);
             sb.Draw(Gfx.Glow, new Rectangle(r.X - 7, r.Y - 7, r.Width + 14, r.Height + 14), Hex(0x9BF04A) * (0.35f + 0.3f * pulse));
+        }
+        if (p.Capstone)
+        {
+            // The last step on a path gets a gold frame of its own.
+            var c = has ? Gold : Hex(0xC9A86A);
+            sb.Fill(new Rectangle(r.X + 4, r.Y - 3, r.Width - 8, 2), c);
+            sb.Fill(new Rectangle(r.X + 4, r.Bottom + 1, r.Width - 8, 2), c);
+            sb.Fill(new Rectangle(r.X - 3, r.Y + 4, 2, r.Height - 8), c);
+            sb.Fill(new Rectangle(r.Right + 1, r.Y + 4, 2, r.Height - 8), c);
         }
         AchievementsPanel.DrawBadge(sb, r, p.Icon, has, time);
         if (can) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Green);

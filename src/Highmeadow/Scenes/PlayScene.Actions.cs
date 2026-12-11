@@ -406,7 +406,7 @@ public sealed partial class PlayScene
         else if (NearestMonster(_player.Pos, 36) is { } m) _player.FaceToward(m.Center);
         _player.StartSlash(sword.Id);
         _slash = 0.08f;
-        _slashDamage = Math.Max(1, sword.Damage) + (_s.Has("swordplay") ? 1 : 0);
+        _slashDamage = Math.Max(1, sword.Damage) + (_s.Has("swordplay") ? 1 : 0) + (int)_s.Bonus(Boost.MeleeDamage);
         Sfx("swing", 0.5f, 0.15f);
     }
 
@@ -415,7 +415,7 @@ public sealed partial class PlayScene
     {
         var d = Player.DirOffset(_player.Dir);
         var center = _player.Pos + new Vector2(d.X * 13, d.Y * 13 - 6);
-        HitMonsters(_slashDamage, center, 13, 130);
+        HitMonsters(_slashDamage, center, 13, 130, sword: true);
     }
 
     Monster? NearestMonster(Vector2 from, float within)

@@ -42,7 +42,7 @@ public static class DayCycle
         var season = s.Clock.Season;
 
         // Sales from the shipping bin.
-        var sales = s.Shipped.Select(st => new SaleLine(st.Id, st.Count, (int)MathF.Round(st.Count * st.Def.SellPrice * s.Rules.ShippingPays))).ToList();
+        var sales = s.Shipped.Select(st => new SaleLine(st.Id, st.Count, (int)MathF.Round(st.Count * st.Def.SellPrice * s.ShipRate))).ToList();
         int earned = sales.Sum(l => l.Total);
         s.Gold += earned;
         s.TotalEarned += earned;
@@ -65,7 +65,8 @@ public static class DayCycle
             {
                 // The world's crop speed: on Slow a night is sometimes lost, on Fast there's often a second step.
                 if (s.Rules.CropGrowth != Growth.Slow || rng.NextDouble() >= 0.3) crop.Grow();
-                if (s.Has("rich_soil") && rng.NextDouble() < 0.15) crop.Grow();
+                double twice = (s.Has("rich_soil") ? 0.15 : 0) + s.Bonus(Boost.CropGrowth);
+                if (twice > 0 && rng.NextDouble() < twice) crop.Grow();
                 if (s.Rules.CropGrowth == Growth.Fast && rng.NextDouble() < 0.4) crop.Grow();
             }
             if (crop == null && w.Ground[i] == Ground.Tilled && !w.Watered[i] && rng.NextDouble() < 0.08)
@@ -146,7 +147,7 @@ public static class DayCycle
             if (!a.Grown || a.Days % a.ProduceEvery != 0) continue;
             var home = s.Outdoors.BuildingById(a.Home);
             if (home == null) continue;
-            int count = a.Hearts >= 6 && loved ? 2 : 1;
+            int count = (a.Hearts >= 6 && loved ? 2 : 1) + (s.Bonus(Boost.AnimalProduce) is > 0 and var more && s.Rng.NextDouble() < more ? 1 : 0);
             var stack = home.Produce.FirstOrDefault(p => p.Id == a.Product);
             if (stack == null) home.Produce.Add(new ItemStack(a.Product, count));
             else stack.Count = Math.Min(Inventory.MaxStack, stack.Count + count);
