@@ -446,6 +446,14 @@ public sealed partial class PlayScene : IScene
                 if (d.Menu == "decortab") s.Inventory.Add("stone", 30);
                 scene.OpenBackpack(d.Menu == "craft" ? Backpack.Tab.Craft : Backpack.Tab.Decor, near);
                 break;
+            case "depthl": // stepped off to one side of the cabin, to see its side wall and the trees' sides
+            case "depthr":
+            {
+                var door = scene._s.Outdoors.Layout.CabinDoorFront;
+                scene._player.PlaceAt(door.X + (d.Menu == "depthl" ? -7 : 7), door.Y + 2, 0);
+                scene.SnapCamera();
+                break;
+            }
             case "cookbook": // the Craft tab sorted to food, with the makings of a few meat dishes
                 near.Add(Station.Campfire);
                 foreach (var (id, n) in new[] { ("venison", 3), ("boar_meat", 2), ("bread", 2), ("tomato", 3), ("flour", 2), ("milk", 4) })

@@ -168,6 +168,7 @@ public sealed class VillagerActor : IActor
         int frame = _moving ? 1 + (int)(_anim * 7) % 2 : 0;
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
         sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 5), Color.Black * 0.3f);
+        Sun.Smudge(sb, feet, 10, 26);
         float bob = _moving ? 0 : MathF.Round(MathF.Sin(_anim * 1.6f + Data.Id) * 0.5f);
         var fx = _dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         sb.Draw(Sprites.FarmerSheet(Look), new Vector2(feet.X - Sprites.FarmerW / 2f, feet.Y - Sprites.FarmerH + 1 + bob),

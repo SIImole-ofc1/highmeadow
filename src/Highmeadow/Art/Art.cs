@@ -79,7 +79,7 @@ public static partial class Sprites
     }
 
     /// <summary>How many steps BuildSteps takes, for a progress bar.</summary>
-    public const int BuildStepCount = 17 + 4 * 5;
+    public const int BuildStepCount = 19 + 4 * 5;
 
     /// <summary>
     /// Paints all the art one part at a time, so a loading screen can keep moving in between.
@@ -108,6 +108,7 @@ public static partial class Sprites
         BuildCrops(); yield return "crops";
         BuildSky(); yield return "sky";
         BuildUi(); yield return "menus";
+        PrepareFaces(); yield return "depth";
         yield return "farmer";
         yield return "ready";
         if (!prewarm) yield break;

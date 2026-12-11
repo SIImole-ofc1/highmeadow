@@ -489,7 +489,10 @@ public sealed class Player : IActor
         float shrink = Math.Clamp(Z / 40f, 0, 0.45f);
         int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
         if (Posing != Pose.Sit)
+        {
             sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
+            Sun.Smudge(sb, feet, 10 * (1 - shrink), 26, 1 - shrink);
+        }
 
         if (Rolling)
         {
@@ -816,6 +819,7 @@ public sealed class Goat : IActor
         int frame = _moving ? (int)(_anim * 6) % 2 : 0;
         var at = new Vector2(MathF.Round(Pos.X - 10 - cam.X), MathF.Round(Pos.Y - 14 - cam.Y));
         sb.Draw(Gfx.Glow, new Rectangle((int)at.X + 3, (int)at.Y + 11, 15, 6), Color.Black * 0.3f);
+        Sun.Smudge(sb, new Vector2(at.X + 10, at.Y + 14), 14, 16);
         sb.Draw(Sprites.Goat, at, new Rectangle(frame * 20, 0, 20, 16), Color.White, 0, Vector2.Zero, 1,
             _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }

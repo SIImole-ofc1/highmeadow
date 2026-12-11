@@ -271,6 +271,7 @@ public abstract class Monster : IActor
             sb.Draw(Gfx.Glow, new Rectangle((int)(Pos.X - cam.X) - gw / 2, (int)(Pos.Y - cam.Y) - 7, gw, 12), new Color(220, 40, 30, 0) * ((0.35f + 0.2f * pulse) * Fade));
         }
         sb.Draw(Gfx.Glow, new Rectangle((int)(Pos.X - cam.X) - width / 2, (int)(Pos.Y - cam.Y) - 3, width, 5), Color.Black * (0.35f * Fade));
+        Sun.Smudge(sb, Pos - cam, width * 0.8f, width * 1.6f * Size, Fade);
     }
 
     /// <summary>Draws one frame of a sheet, standing on <see cref="Pos"/>, flipped when facing left, with the hit flash.</summary>

@@ -634,6 +634,7 @@ public sealed class Critter : IActor
             int sw = Math.Max(4, fw - 4);
             float shade = _flying ? Math.Max(0, 0.25f - _height / 200) : 0.3f;
             sb.Draw(Gfx.Glow, new Rectangle((int)MathF.Round(feet.X - sw / 2f), (int)MathF.Round(feet.Y - 2), sw, 4), Color.Black * (shade * a));
+            if (!_flying) Sun.Smudge(sb, feet, sw, fh, a);
         }
         if (_climbing) a *= Math.Clamp(1 - _height / 24, 0, 1);
         int row = _alt && Kind is CritterKind.Rabbit or CritterKind.Duck ? 1 : 0;

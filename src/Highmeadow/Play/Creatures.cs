@@ -77,6 +77,7 @@ public sealed class FarmAnimal : IActor
         int frame = _moving ? (int)(_anim * 6) % 2 : 0;
         var at = new Vector2(MathF.Round(Pos.X - size.X / 2f - cam.X), MathF.Round(Pos.Y - size.Y + 2 - cam.Y));
         sb.Draw(Gfx.Glow, new Rectangle((int)at.X + 2, (int)at.Y + size.Y - 5, size.X - 4, 6), Color.Black * 0.3f);
+        Sun.Smudge(sb, new Vector2(at.X + size.X / 2f, at.Y + size.Y - 2), size.X - 4, size.Y);
         var tex = Sprites.Animal[(int)Data.Kind][Data.Grown ? 0 : 1];
         sb.Draw(tex, at, new Rectangle(frame * size.X, 0, size.X, size.Y), Color.White, 0, Vector2.Zero, 1,
             _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
@@ -260,6 +261,7 @@ public sealed class MerchantActor : IActor
 
         // Shadow under the wagon and horse.
         sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)ground - 6, Sprites.WagonW + Sprites.HorseW + 6, 9), Color.Black * 0.3f);
+        Sun.Smudge(sb, new Vector2(left + (Sprites.WagonW + Sprites.HorseW) / 2f, ground - 2), Sprites.WagonW + Sprites.HorseW, Sprites.WagonH);
 
         // The keeper behind the wagon is drawn by the stall below; the wagon, then its wheels.
         sb.Draw(Sprites.Wagon, body, Color.White);
@@ -310,6 +312,7 @@ public sealed class MerchantActor : IActor
             // The merchant on foot: walking between the seat and the stall, or keeping shop.
             var feet = new Vector2(MathF.Round(KeeperPos.X - cam.X), MathF.Round(KeeperPos.Y - cam.Y));
             sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 5), Color.Black * 0.3f);
+            Sun.Smudge(sb, feet, 10, 26);
             if (_walking)
             {
                 int step = ((int)(_steps / 5)) % 4;

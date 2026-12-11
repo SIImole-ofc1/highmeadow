@@ -76,6 +76,7 @@ public sealed class MeadowView
         if (!inside) Backdrop.Draw(sb, cam, season, light, hour, s.Weather, horizonY, time);
         Renderer.DrawGround(sb, w, season, cam, time);
         onGround?.Invoke(sb);
+        Sun.Set(hour, light.Night, s.Weather, inside || w.IsDungeon);
         Renderer.DrawStanding(sb, s, cam, time, actors, player, brunoHere);
         if (!inside) Ambient.DrawWorld(sb, cam, time);
         Fx.Draw(sb, cam);

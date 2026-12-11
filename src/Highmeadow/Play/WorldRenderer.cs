@@ -330,6 +330,7 @@ public sealed class WorldRenderer
         _items.Sort((a, b) => a.SortY != b.SortY ? a.SortY.CompareTo(b.SortY) : a.Kind.CompareTo(b.Kind));
 
         var camR = new Vector2(MathF.Round(cam.X), MathF.Round(cam.Y));
+        _eye = player != null ? player.Pos.X - camR.X : HighmeadowGame.ViewW / 2f;
         foreach (var it in _items)
         {
             switch (it.Kind)
@@ -395,31 +396,31 @@ public sealed class WorldRenderer
                     ? Sprites.Pine[Look.PineSnow ? 3 : season][o.Variant % 3]
                     : Look.Trees != TreeLook.Normal ? Sprites.BirchLook[(int)Look.Trees][o.Variant % 3] : Sprites.Birch[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 2, (int)by - 6, 20, 8), Color.Black * 0.3f);
-                sb.Draw(tex, new Vector2(bx - 8 + sh, by - 47), Color.White * CanopyAlpha(player, tx, ty, 36, 38));
+                Stand(sb, tex, new Vector2(bx - 8 + sh, by - 47), 0, Color.White * CanopyAlpha(player, tx, ty, 36, 38), by - 1);
                 break;
             }
             case ObjType.Oak:
             {
                 var tex = Look.Trees != TreeLook.Normal ? Sprites.OakLook[(int)Look.Trees][o.Variant % 3] : Sprites.Oak[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 8, (int)by - 7, 32, 10), Color.Black * 0.32f);
-                sb.Draw(tex, new Vector2(bx - 12 + sh, by - 51), Color.White * CanopyAlpha(player, tx, ty, 44, 44));
+                Stand(sb, tex, new Vector2(bx - 12 + sh, by - 51), 0, Color.White * CanopyAlpha(player, tx, ty, 44, 44), by - 1);
                 break;
             }
             case ObjType.Stump:
-                sb.Draw(Sprites.Stump[o.Variant % 2], new Vector2(bx + sh, by - 16), Color.White);
+                Stand(sb, Sprites.Stump[o.Variant % 2], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Rock:
-                sb.Draw(Sprites.Rock[season][o.Variant % 3], new Vector2(bx + sh, by - 16), Color.White);
+                Stand(sb, Sprites.Rock[season][o.Variant % 3], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Ore:
             {
                 var frames = o.Item != null && Sprites.OreRock.TryGetValue(o.Item, out var f) ? f : Sprites.OreRock["coal"];
-                sb.Draw(frames[o.Variant % frames.Length], new Vector2(bx + sh, by - 16), Color.White);
+                Stand(sb, frames[o.Variant % frames.Length], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
                 break;
             }
             case ObjType.Boulder:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 6, (int)by - 6, 28, 8), Color.Black * 0.3f);
-                sb.Draw(Sprites.Boulder[season], new Vector2(bx - 4 + sh, by - 21), Color.White);
+                Stand(sb, Sprites.Boulder[season], new Vector2(bx - 4 + sh, by - 21), 0, Color.White, by - 2);
                 break;
             case ObjType.Weed:
                 sb.Draw(Sprites.Weed[season][o.Variant % 3], new Vector2(bx, by - 16), Color.White);
@@ -450,11 +451,11 @@ public sealed class WorldRenderer
                 break;
             }
             case ObjType.BerryBush:
-                sb.Draw(Sprites.BerryBush[season][o.Hp > 0 ? 1 : 0], new Vector2(bx + sh, by - 16), Color.White);
+                Stand(sb, Sprites.BerryBush[season][o.Hp > 0 ? 1 : 0], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Log:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 6, (int)by - 5, 28, 7), Color.Black * 0.28f);
-                sb.Draw(Sprites.Log[o.Variant % 2], new Vector2(bx - 4 + sh, by - 14), Color.White);
+                Stand(sb, Sprites.Log[o.Variant % 2], new Vector2(bx - 4 + sh, by - 14), 0, Color.White, by - 2);
                 break;
             case ObjType.Mushroom:
                 sb.Draw(Sprites.Mushroom[o.Variant % 3], new Vector2(bx, by - 16), Color.White);
@@ -463,17 +464,17 @@ public sealed class WorldRenderer
                 sb.Draw(Sprites.Twig[o.Variant % 2], new Vector2(bx, by - 16), Color.White);
                 break;
             case ObjType.Bush:
-                sb.Draw(Sprites.Bush[season][o.Variant % 2], new Vector2(bx + sh, by - 16), Color.White);
+                Stand(sb, Sprites.Bush[season][o.Variant % 2], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Fence:
-                sb.Draw(Sprites.Fence[season], new Vector2(bx, by - 16), Color.White);
+                Stand(sb, Sprites.Fence[season], new Vector2(bx, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Lantern:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx + 2, (int)by - 5, 12, 6), Color.Black * 0.3f);
-                sb.Draw(Sprites.Lantern[season], new Vector2(bx, by - 32), Color.White);
+                Stand(sb, Sprites.Lantern[season], new Vector2(bx, by - 32), 0, Color.White, by - 2);
                 break;
             case ObjType.Bench:
-                sb.Draw(Sprites.Bench[season], new Vector2(bx, by - 16), Color.White);
+                Stand(sb, Sprites.Bench[season], new Vector2(bx, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Forage:
             {
@@ -488,7 +489,7 @@ public sealed class WorldRenderer
                 var frames = Sprites.Placed[o.Item!];
                 int frame = w.JoinMask(tx, ty, o.Item!) + (season == 3 && frames.Length > 16 ? 16 : 0);
                 var tex = frames[frame];
-                sb.Draw(tex, new Vector2(bx + sh, by - tex.Height), Color.White);
+                Stand(sb, tex, new Vector2(bx + sh, by - tex.Height), 0, Color.White, by - 2);
                 break;
             }
             case ObjType.Placed:
@@ -507,12 +508,12 @@ public sealed class WorldRenderer
         return canopy.Intersects(player.Bounds) ? 0.45f : 1f;
     }
 
-    static void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake)
+    void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake)
     {
         string id = o.Item ?? "";
         if (id == "fence")
         {
-            sb.Draw(Sprites.Fence[season], new Vector2(bx, by - 16), Color.White);
+            Stand(sb, Sprites.Fence[season], new Vector2(bx, by - 16), 0, Color.White, by - 2);
             return;
         }
         if (!Sprites.Placed.TryGetValue(id, out var frames))
@@ -552,7 +553,8 @@ public sealed class WorldRenderer
         }
         if (tex.Width > 12)
             sb.Draw(Gfx.Glow, new Rectangle((int)(bx + 8 - tex.Width / 2f), (int)by - 5, tex.Width, 7), Color.Black * 0.25f);
-        sb.Draw(tex, new Vector2(MathF.Round(x), by - tex.Height), Color.White);
+        bool low = ItemDb.Exists(id) && ItemDb.Get(id).Place is { Flat: true } or { Joins: true };
+        Stand(sb, tex, new Vector2(MathF.Round(x), by - tex.Height), 0, Color.White, by - 2, shadow: !low);
         if (id == "winter_tree")
         {
             // The bulbs by day: small and coloured, unlit.
@@ -595,20 +597,20 @@ public sealed class WorldRenderer
         sb.Draw(tex, new Vector2(tx * 16 - cam.X, ty * 16 - 16 - cam.Y), Color.White);
     }
 
-    static void DrawBuilding(SpriteBatch sb, Building b, int season, Vector2 cam, float time, bool brunoHere)
+    void DrawBuilding(SpriteBatch sb, Building b, int season, Vector2 cam, float time, bool brunoHere)
     {
         float left = b.X * 16 - cam.X, bottom = (b.Y + b.H) * 16 - cam.Y;
         switch (b.Kind)
         {
             case BuildingKind.Cabin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, 76, 16), Color.Black * 0.3f);
-                sb.Draw(Sprites.Cabin[season], new Vector2(left, bottom - 64), Color.White);
+                Stand(sb, Sprites.Cabin[season], new Vector2(left, bottom - 64), 10, Color.White, bottom - 2);
                 break;
             case BuildingKind.VillagerHouse:
             {
                 var tex = Sprites.Cottage[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
-                sb.Draw(tex, new Vector2(left, bottom - 64), Color.White);
+                Stand(sb, tex, new Vector2(left, bottom - 64), 10, Color.White, bottom - 2);
                 break;
             }
             case BuildingKind.House:
@@ -617,7 +619,7 @@ public sealed class WorldRenderer
             {
                 var (tex, height) = Sprites.BuildingSprite(b.Kind, season);
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
-                sb.Draw(tex, new Vector2(left, bottom - height), Color.White);
+                Stand(sb, tex, new Vector2(left, bottom - height), 9, Color.White, bottom - 2);
                 break;
             }
             case BuildingKind.Stall:
@@ -632,28 +634,75 @@ public sealed class WorldRenderer
                 break;
             case BuildingKind.ShippingBin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 5, 20, 6), Color.Black * 0.3f);
-                sb.Draw(Sprites.ShippingBin[season], new Vector2(left - 1, bottom - 18), Color.White);
+                Stand(sb, Sprites.ShippingBin[season], new Vector2(left - 1, bottom - 18), 0, Color.White, bottom - 2);
                 break;
             case BuildingKind.Well:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 7, 36, 9), Color.Black * 0.3f);
-                sb.Draw(Sprites.Well[season], new Vector2(left, bottom - 40), Color.White);
+                Stand(sb, Sprites.Well[season], new Vector2(left, bottom - 40), 0, Color.White, bottom - 2);
                 break;
             case BuildingKind.Castle:
             {
                 var tex = Sprites.Castle[Math.Clamp(Dungeons.Look(b), 0, Sprites.CastleLooks - 1)][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 8, (int)bottom - 12, tex.Width + 16, 18), Color.Black * 0.32f);
-                sb.Draw(tex, new Vector2(left, bottom - Sprites.CastleHeight), Color.White);
+                Stand(sb, tex, new Vector2(left, bottom - Sprites.CastleHeight), 14, Color.White, bottom - 2);
                 break;
             }
             case BuildingKind.Crypt:
             {
                 var tex = Sprites.Crypt[Math.Clamp(Dungeons.Look(b), 0, Sprites.CryptLooks - 1)][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
-                sb.Draw(tex, new Vector2(left, bottom - Sprites.CryptHeight), Color.White);
+                Stand(sb, tex, new Vector2(left, bottom - Sprites.CryptHeight), 10, Color.White, bottom - 2);
                 break;
             }
         }
     }
+
+    // ───────────────────────── Depth: shadows and side faces ─────────────────────────
+
+    /// <summary>The screen x the valley is seen from: the farmer, or the middle of the view.</summary>
+    float _eye;
+
+    /// <summary>The widest a side face gets, by the time a thing stands this far to one side of the farmer.</summary>
+    const float FullSide = 110;
+
+    /// <summary>
+    /// Something that stands up: its shadow on the ground, then, for houses, castles and crypts, the
+    /// side of it the farmer can see from where they stand (the left wall of a house to their right,
+    /// the right wall of one to their left; none when it's straight ahead), then the thing itself.
+    /// </summary>
+    void Stand(SpriteBatch sb, Sprite tex, Vector2 at, int depth, Color color, float foot, bool shadow = true)
+    {
+        float fade = color.A / 255f;
+        if (shadow) Sun.Cast(sb, tex, at, foot, fade);
+        if (depth > 0) Side(sb, tex, at, depth, fade);
+        sb.Draw(tex, at, color);
+    }
+
+    void Side(SpriteBatch sb, Sprite tex, Vector2 at, int depth, float fade)
+    {
+        float half = tex.Width / 2f, dx = at.X + half - _eye;
+        float off = MathF.Abs(dx) - half * 0.4f;
+        if (off <= 0) return;
+        int n = (int)MathF.Round(depth * Math.Min(1, off / FullSide));
+        if (n <= 0) return;
+        var (left, right) = Sprites.Faces(tex);
+        bool seeLeft = dx > 0;
+        var face = seeLeft ? left : right;
+        int dir = seeLeft ? -1 : 1;
+        // The side facing the sun is lit, the other in shade.
+        bool sunny = Sun.Alpha > 0.02f && (dir > 0) == (Sun.Skew < 0);
+        float lit = sunny ? 0.86f : 0.66f;
+        // The far edge first, dark, then the face from the back forward.
+        sb.Draw(face, new Vector2(at.X + dir * (n + 1), at.Y - Rise(n + 1)), new Color(0.28f, 0.24f, 0.26f) * fade);
+        for (int i = n; i >= 1; i--)
+        {
+            float k = lit - 0.1f * (i - 1) / n;
+            sb.Draw(face, new Vector2(at.X + dir * i, at.Y - Rise(i)), new Color(k, k, k) * fade);
+        }
+    }
+
+    /// <summary>The side runs back and a little up the screen.</summary>
+    static float Rise(int i) => MathF.Round(i * 0.35f);
 
     // ───────────────────────── Light ─────────────────────────
 
