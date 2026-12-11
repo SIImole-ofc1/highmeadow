@@ -152,6 +152,19 @@ public sealed class WorldRenderer
                     case Ground.Stairs:
                         sb.Draw(Sprites.Stairs[season], pos, Color.White);
                         break;
+                    case Ground.Floor when w.IsDungeon:
+                    {
+                        int theme = Math.Clamp(w.Theme - 1, 0, 1);
+                        if ((tx, ty) == WorldGen.RoomExit(w)) sb.Draw(Sprites.DungeonExit[theme], pos, Color.White);
+                        else sb.Draw(Sprites.DungeonFloor[theme][(int)(Noise.Hash(tx, ty, 17) * 4) & 3], pos, Color.White);
+                        if (w.GroundAt(tx, ty - 1) == Ground.Wall) sb.Fill(pos.X, pos.Y, 16, 5, Color.Black * 0.3f);
+                        if (w.GroundAt(tx - 1, ty) == Ground.Wall) sb.Fill(pos.X, pos.Y, 3, 16, Color.Black * 0.22f);
+                        if (w.GroundAt(tx + 1, ty) == Ground.Wall) sb.Fill(pos.X + 13, pos.Y, 3, 16, Color.Black * 0.22f);
+                        break;
+                    }
+                    case Ground.Wall when w.IsDungeon:
+                        DrawDungeonWall(sb, w, tx, ty, pos);
+                        break;
                     case Ground.Floor:
                         sb.Draw(Sprites.Floor[Mod(tx + ty * 3, 2)], pos, Color.White);
                         if (w.GroundAt(tx, ty - 1) == Ground.Wall) sb.Fill(pos.X, pos.Y, 16, 4, Color.Black * 0.22f);
@@ -228,6 +241,26 @@ public sealed class WorldRenderer
         }
         bool window = tx % 4 == 2 && w.ObjectAt(tx, ty + 1).Type != ObjType.Placed;
         sb.Draw(window ? Sprites.WallWindow : Sprites.WallFace, pos, Color.White);
+    }
+
+    /// <summary>
+    /// Inside a castle or crypt: a wall shows its stone face where floor lies below it, and
+    /// elsewhere the dark top of the masonry, rimmed where it meets the rooms.
+    /// </summary>
+    static void DrawDungeonWall(SpriteBatch sb, World w, int tx, int ty, Vector2 pos)
+    {
+        int theme = Math.Clamp(w.Theme - 1, 0, 1);
+        bool Open(int x, int y) => w.InBounds(x, y) && w.GroundAt(x, y) != Ground.Wall;
+        if (Open(tx, ty + 1))
+        {
+            sb.Draw(Sprites.DungeonWallFace[theme][(int)(Noise.Hash(tx, ty, 19) * 3) % 3], pos, Color.White);
+            return;
+        }
+        sb.Draw(Sprites.DungeonWallTop[theme], pos, Color.White);
+        var rim = theme == 0 ? new Color(120, 116, 132) : new Color(96, 92, 84);
+        if (Open(tx, ty - 1)) sb.Fill(pos.X, pos.Y, 16, 2, rim);
+        if (Open(tx - 1, ty) || Open(tx - 1, ty + 1)) sb.Fill(pos.X, pos.Y, 2, 16, rim);
+        if (Open(tx + 1, ty) || Open(tx + 1, ty + 1)) sb.Fill(pos.X + 14, pos.Y, 2, 16, rim);
     }
 
     /// <summary>The side edges of raised ground, where a plateau meets lower grass.</summary>
@@ -490,6 +523,10 @@ public sealed class WorldRenderer
         int frame = id switch
         {
             "gate" or "snowman" => Math.Min(o.Variant, frames.Length - 1),
+            Dungeons.TreasureChest => Math.Min(o.Variant, frames.Length - 1),
+            Dungeons.GoldPile => (o.Variant > 0 ? 2 : 0) + ((int)(time * 1.3f + bx * 0.05f) % 5 == 0 ? 1 : 0),
+            Dungeons.Cobweb or Dungeons.BonePile => o.Variant % frames.Length,
+            Dungeons.Coffin or Dungeons.Throne or Dungeons.WeaponRack => 0,
             "planter" => Math.Min(season, frames.Length - 1),
             "banner" => (int)(time * 5 + bx * 0.021f) % frames.Length,
             "shadow_lamp" => (int)(time * 3 + bx * 0.017f) % frames.Length,
@@ -503,7 +540,12 @@ public sealed class WorldRenderer
         };
         var tex = frames[frame];
         float x = bx + 8 - tex.Width / 2f + shake;
-        if (id == "painting")
+        if (id == Dungeons.Cobweb)
+        {
+            sb.Draw(tex, new Vector2(bx, by - 16), Color.White);
+            return;
+        }
+        if (id is "painting" or Dungeons.Sconce)
         {
             sb.Draw(tex, new Vector2(MathF.Round(x), by - 15), Color.White);
             return;
@@ -596,6 +638,20 @@ public sealed class WorldRenderer
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 7, 36, 9), Color.Black * 0.3f);
                 sb.Draw(Sprites.Well[season], new Vector2(left, bottom - 40), Color.White);
                 break;
+            case BuildingKind.Castle:
+            {
+                var tex = Sprites.Castle[Math.Clamp(Dungeons.Look(b), 0, Sprites.CastleLooks - 1)][season];
+                sb.Draw(Gfx.Glow, new Rectangle((int)left - 8, (int)bottom - 12, tex.Width + 16, 18), Color.Black * 0.32f);
+                sb.Draw(tex, new Vector2(left, bottom - Sprites.CastleHeight), Color.White);
+                break;
+            }
+            case BuildingKind.Crypt:
+            {
+                var tex = Sprites.Crypt[Math.Clamp(Dungeons.Look(b), 0, Sprites.CryptLooks - 1)][season];
+                sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
+                sb.Draw(tex, new Vector2(left, bottom - Sprites.CryptHeight), Color.White);
+                break;
+            }
         }
     }
 
@@ -625,8 +681,8 @@ public sealed class WorldRenderer
                         break;
                     case ObjType.Placed when o.Item != null && ItemDb.Exists(o.Item) && ItemDb.Get(o.Item).Place is { Light: > 0 } place:
                     {
-                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, _ => 8 };
-                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier";
+                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, Dungeons.Sconce => 13, _ => 8 };
+                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier" or Dungeons.Sconce;
                         float fl = Flicker(time, tx * 31 + ty * 7, fire);
                         float r = place.Light * fl;
                         if (o.Item == "waystone") height = 16;

@@ -677,6 +677,27 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, x, y, "Open the satchel (E) to take your things back."));
             return;
         }
+        if (item is Dungeons.TreasureChest)
+        {
+            ev.Add(new(Fx.Fail, x, y, "It's bolted to the floor. Open it (E) to see what's inside."));
+            return;
+        }
+        if (item is Dungeons.GoldPile)
+        {
+            TakeGold(x, y, ev);
+            return;
+        }
+        if (item is Dungeons.BonePile)
+        {
+            PickBones(x, y, ev);
+            return;
+        }
+        if (item is Dungeons.Cobweb)
+        {
+            obj = default;
+            ev.Add(new(Fx.Cut, x, y));
+            return;
+        }
         if (item == "chest" && World.Chests.TryGetValue(i, out var slots) && slots.Any(s => s != null))
         {
             ev.Add(new(Fx.Fail, x, y, "Empty the chest before you move it."));
@@ -727,6 +748,8 @@ public sealed class GameState
             {
                 case BuildingKind.Cabin:
                 case BuildingKind.House:
+                case BuildingKind.Castle:
+                case BuildingKind.Crypt:
                     return InteractResult.Enter;
                 case BuildingKind.Stall:
                     if (StallOpen) return InteractResult.OpenShop;
@@ -774,7 +797,17 @@ public sealed class GameState
                     AdmireTree(x, y, ev);
                     return InteractResult.Handled;
                 case "chair":
-                case "rocking_chair": return InteractResult.Sit;
+                case "rocking_chair":
+                case Dungeons.Throne: return InteractResult.Sit;
+                case Dungeons.TreasureChest:
+                    OpenTreasure(ref obj, x, y, ev);
+                    return InteractResult.OpenChest;
+                case Dungeons.GoldPile:
+                    TakeGold(x, y, ev);
+                    return InteractResult.Handled;
+                case Dungeons.BonePile:
+                    PickBones(x, y, ev);
+                    return InteractResult.Handled;
                 case "bee_house":
                     CollectHoney(x, y, ev);
                     return InteractResult.Handled;
@@ -843,7 +876,8 @@ public sealed class GameState
         if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
-            or "snowman" or "winter_tree" or "chair" or "rocking_chair" or "bee_house" or "rain_barrel" or Core.Waystones.Id;
+            or "snowman" or "winter_tree" or "chair" or "rocking_chair" or "bee_house" or "rain_barrel" or Core.Waystones.Id
+            or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile or Dungeons.Throne;
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)
@@ -1090,6 +1124,55 @@ public sealed class GameState
         int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage));
         Health = Math.Max(0, Health - felt);
         return Health <= 0;
+    }
+
+    // ───────────────────────── Castles and crypts ─────────────────────────
+
+    /// <summary>The first time a treasure chest is opened: XP, and from a great chest something rare to wear.</summary>
+    void OpenTreasure(ref WorldObject chest, int x, int y, List<GameEvent> ev)
+    {
+        if ((chest.Variant & 1) != 0) return;
+        chest.Variant |= 1;
+        bool great = chest.Variant >= 2;
+        bool castle = Inside?.Kind == BuildingKind.Castle;
+        GainXp(great ? 30 : 10, x, y, ev);
+        if (!great) return;
+        Bump(castle ? Achievements.CastleChests : Achievements.CryptChests);
+        var clothes = castle ? Dungeons.CastleClothes : Dungeons.CryptClothes;
+        var prize = clothes.FirstOrDefault(c => !OwnedClothes.Contains(c) && ItemDb.Exists(c));
+        if (prize != null)
+        {
+            OwnedClothes.Add(prize);
+            ev.Add(new(Fx.Twinkle, x, y, $"The great chest! And under the treasure, the {ItemDb.Get(prize).Name}. Wear it from the Clothes tab.", prize, 1));
+        }
+        else ev.Add(new(Fx.Twinkle, x, y, "The great chest!"));
+    }
+
+    /// <summary>Scoops up a pile of old coins.</summary>
+    void TakeGold(int x, int y, List<GameEvent> ev)
+    {
+        ref var pile = ref World.ObjectAt(x, y);
+        var where = Inside;
+        int gold = Dungeons.GoldIn(Rng, where?.Kind == BuildingKind.Castle, pile.Variant, where == null ? 0 : Dungeons.Tier(where));
+        pile = default;
+        Gold += gold;
+        TotalEarned += gold;
+        ev.Add(new(Fx.Loot, x, y, $"+{gold}g in old coins"));
+        GainXp(3, x, y, ev);
+    }
+
+    /// <summary>A heap of old bones: a bone or two for the backpack.</summary>
+    void PickBones(int x, int y, List<GameEvent> ev)
+    {
+        int n = 1 + Rng.Next(2);
+        if (!Inventory.CanAdd("bone", n))
+        {
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+            return;
+        }
+        World.ObjectAt(x, y) = default;
+        Inventory.Add("bone", n);
+        ev.Add(new(Fx.Pickup, x, y, $"+{n} Bone", "bone", n));
     }
 
     // ───────────────────────── Bee houses ─────────────────────────

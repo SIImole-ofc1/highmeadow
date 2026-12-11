@@ -268,6 +268,15 @@ public sealed partial class PlayScene : IScene
                 }
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
+            case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
+            case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
+            case "castlevault": scene.DevDungeon(BuildingKind.Castle, "vault"); break;
+            case "castlehall": scene.DevDungeon(BuildingKind.Castle, "hall"); break;
+            case "crypt": scene.DevDungeon(BuildingKind.Crypt, ""); break;
+            case "castle0" or "castle1" or "castle2": scene.DevDungeon(BuildingKind.Castle, "", d.Menu[^1] - '0'); break;
+            case "crypt0" or "crypt1": scene.DevDungeon(BuildingKind.Crypt, "", d.Menu[^1] - '0'); break;
+            case "cryptin": scene.DevDungeon(BuildingKind.Crypt, "in"); break;
+            case "cryptvault": scene.DevDungeon(BuildingKind.Crypt, "vault"); break;
             case "decor": scene.DevDecor(); break;
             case "waystones": scene.DevWaystones(); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
@@ -729,8 +738,20 @@ public sealed partial class PlayScene : IScene
             var e = WorldGen.RoomEntry(_s.World);
             _player.PlaceAt(e.X, e.Y, 1);
             SnapCamera();
-        }, b.Kind == BuildingKind.Cabin ? "Your cabin" : "Your house");
+            if (Dungeons.IsDungeon(b.Kind) && _s.Counter(DungeonVisits) == 0)
+                _hud.Notice(b.Kind == BuildingKind.Castle
+                    ? "An old castle. Monsters keep its halls, and its great chest lies in the furthest room. Bring a sword!"
+                    : "A crypt. Monsters lie waiting in the dark, and the great chest is at the very bottom. Bring a sword!", 6f);
+            if (Dungeons.IsDungeon(b.Kind)) _s.Bump(DungeonVisits);
+        }, b.Kind switch
+        {
+            BuildingKind.Cabin => "Your cabin",
+            BuildingKind.Castle or BuildingKind.Crypt => Dungeons.Name(b),
+            _ => "Your house",
+        });
     }
+
+    const string DungeonVisits = "dungeon_visits";
 
     void ExitBuilding()
     {
@@ -889,6 +910,7 @@ public sealed partial class PlayScene : IScene
     void WakeUp()
     {
         _monsters.Clear();
+        _outdoorMonsters = null;
         _popups.Clear();
         _hitStop = 0;
         var home = !_passedOut && _s.Inside != null ? _s.Inside : _s.Outdoors.FindBuilding(BuildingKind.Cabin);
@@ -989,6 +1011,9 @@ public sealed partial class PlayScene : IScene
         float worldW = w.Width * World.Tile, worldH = w.Height * World.Tile;
         var focus = _mode switch { Mode.Building => GhostCenter, Mode.Land => LandCenter, _ => _player.Pos };
 
+        // Down in a castle or crypt the farmer stays in the middle, with the dark beyond the walls.
+        if (w.IsDungeon) return new Vector2(MathF.Round(focus.X - vw / 2f), MathF.Round(focus.Y - CenterFromTop(vh)));
+
         if (w.IsInterior)
         {
             float rx = worldW <= vw ? (worldW - vw) / 2 : Math.Clamp(focus.X - vw / 2f, 0, worldW - vw);
@@ -1073,7 +1098,7 @@ public sealed partial class PlayScene : IScene
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;
         }
-        if (!_s.World.IsInterior && _mode is not (Mode.Summary or Mode.Backpack)) DrawPopups(sb);
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack)) DrawPopups(sb);
         if (_fishing.State == FishingGame.Stage.Reeling)
             _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
         switch (_mode)
@@ -1154,6 +1179,6 @@ public sealed partial class PlayScene : IScene
         }
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
-        if (!_s.World.IsInterior) DrawMonsterBars(sb, cam);
+        if (!_s.World.IsInterior || _s.World.IsDungeon) DrawMonsterBars(sb, cam);
     }
 }

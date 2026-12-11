@@ -149,6 +149,15 @@ public static class ItemDb
         Placeable("cuckoo_clock", "Cuckoo Clock", 80, new PlaceInfo(true, 0, PlaceWhere.Indoors), "A little wooden bird pops out on the hour.");
         Placeable("bee_house", "Bee House", 90, new PlaceInfo(true, 0, PlaceWhere.Outdoors), $"Its bees make a jar of honey every {GameState.HoneyDays} nights, but not in winter. Press E to collect it.");
         Placeable(GameState.SatchelId, "Lost Satchel", 0, new PlaceInfo(true) { Low = true }, "What you carried when you fainted. Open it to take it all back.");
+        // Found in castles and crypts.
+        Placeable(Dungeons.TreasureChest, "Treasure Chest", 0, new PlaceInfo(true) { Low = true }, "An old iron-bound chest. What's inside?");
+        Placeable(Dungeons.GoldPile, "Pile of Gold", 0, new PlaceInfo(false) { Low = true }, "Old coins, a little green. Press E to scoop them up.");
+        Placeable(Dungeons.Sconce, "Wall Torch", 25, new PlaceInfo(false, 72, PlaceWhere.Wall), "An iron bracket with a torch that never quite goes out. Hangs on a wall.");
+        Placeable(Dungeons.Cobweb, "Cobweb", 0, new PlaceInfo(false), "Dusty and long abandoned.");
+        Placeable(Dungeons.BonePile, "Heap of Bones", 0, new PlaceInfo(false) { Low = true }, "Someone has been down here a long time.");
+        Placeable(Dungeons.Coffin, "Coffin", 40, new PlaceInfo(true) { Low = true }, "Its lid is shut tight. Best leave it that way.");
+        Placeable(Dungeons.Throne, "Throne", 300, new PlaceInfo(true), "Carved oak and faded velvet, fit for a forgotten king. Press E to sit.");
+        Placeable(Dungeons.WeaponRack, "Weapon Rack", 60, new PlaceInfo(true), "Old spears and a shield, long past use.");
         Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");
         Placeable("furnace", "Furnace", 50, new PlaceInfo(true, 30), "Smelts ore into bars.");
         Placeable("fence", "Fence", 2, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Low = true }, "Keeps animals in. Joins up with its neighbours.");

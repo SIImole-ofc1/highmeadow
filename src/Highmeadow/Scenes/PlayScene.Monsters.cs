@@ -29,9 +29,70 @@ public sealed partial class PlayScene
 
     bool MonsterTime(int minutes) => _g.Settings.NightCreatures && (minutes >= 21 * 60 || minutes < 5 * 60);
 
+    /// <summary>The map the monsters in the list belong to.</summary>
+    World? _monsterWorld;
+    /// <summary>The night's monsters outside, kept aside while the farmer is down in a castle or crypt.</summary>
+    List<Monster>? _outdoorMonsters;
+
+    /// <summary>How close the farmer comes before a monster lying in wait in a castle or crypt stirs.</summary>
+    const float LairWake = 84;
+
+    /// <summary>
+    /// Through a door into a castle or crypt, the monsters outside stay outside and the ones living down
+    /// there come out of their lairs, fresh every visit. Back out, the night's monsters are where they were.
+    /// </summary>
+    void MonstersFollowWorld()
+    {
+        var w = _s.World;
+        if (w == _monsterWorld) return;
+        var was = _monsterWorld;
+        _monsterWorld = w;
+        if (was is { IsDungeon: true })
+        {
+            _monsters.Clear();
+            _popups.Clear();
+            if (_outdoorMonsters != null) _monsters.AddRange(_outdoorMonsters);
+            _outdoorMonsters = null;
+        }
+        if (!w.IsDungeon) return;
+        _outdoorMonsters = new List<Monster>(_monsters);
+        _monsters.Clear();
+        SpawnLairs(w);
+    }
+
+    void SpawnLairs(World w)
+    {
+        // Gentler games leave some lairs empty; harder ones put a second monster in some.
+        float numbers = _s.Rules.MonsterNumbers;
+        foreach (var l in w.Lairs)
+        {
+            if (!l.Guard && numbers < 1 && _rng.NextDouble() > numbers) continue;
+            AddLurker(l.Kind, new Vector2(l.X * 16 + 8, l.Y * 16 + 10));
+            if (numbers > 1 && _rng.NextDouble() < numbers - 1)
+                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    if (w.CanStand(l.X + dx, l.Y + dy, 0) && w.IsClear(l.X + dx, l.Y + dy))
+                    {
+                        AddLurker(l.Kind, new Vector2((l.X + dx) * 16 + 8, (l.Y + dy) * 16 + 10));
+                        break;
+                    }
+        }
+    }
+
+    void AddLurker(MonsterKind kind, Vector2 at)
+    {
+        var m = MakeMonster(kind, at);
+        m.ShowNow();
+        m.WakeRange = LairWake;
+        _monsters.Add(m);
+    }
+
     void UpdateMonsters(float dt, int minutes, bool inside)
     {
-        var w = _s.Outdoors;
+        MonstersFollowWorld();
+        // Down in a castle or crypt the monsters there are about at any hour, torch or not.
+        bool dungeon = _s.World.IsDungeon;
+        if (dungeon) inside = false;
+        var w = _s.World.IsDungeon ? _s.World : _s.Outdoors;
         _lightScan -= dt;
         if (_lightScan <= 0)
         {
@@ -40,14 +101,15 @@ public sealed partial class PlayScene
         }
         // Lamps, fires and lit windows keep every monster out. The torch in the farmer's hand only scares slimes:
         // gnomes and skeletons are bolder.
-        bool lit(Vector2 p) => _safeLights.Any(l => Vector2.DistanceSquared(p, l.Pos) < l.Radius * l.Radius);
-        bool torch = !inside && (_player.TorchLit || _s.SelectedItem?.Id == "torch");
+        bool lit(Vector2 p) => !dungeon && _safeLights.Any(l => Vector2.DistanceSquared(p, l.Pos) < l.Radius * l.Radius);
+        bool torch = !inside && !dungeon && (_player.TorchLit || _s.SelectedItem?.Id == "torch");
         var torchAt = _player.Pos;
         bool shy(Vector2 p) => lit(p) || (torch && Vector2.DistanceSquared(p, torchAt) < TorchFear * TorchFear);
 
-        if (!MonsterTime(minutes))
+        // Down there, the lairs are all there is: nothing comes or goes with the hour.
+        if (!dungeon && !MonsterTime(minutes))
             foreach (var m in _monsters) m.Leaving = true;
-        else if (!inside && _mode == Mode.Playing)
+        else if (!inside && !dungeon && _mode == Mode.Playing)
         {
             _spawnTimer -= dt;
             int alive = _monsters.Count(m => !m.Dead && !m.Leaving);
@@ -137,7 +199,9 @@ public sealed partial class PlayScene
             return;
         }
         if (_s.Counter(Achievements.Monsters) == 0 && !_hud.Noticing)
-            _hud.Notice("Ouch! Monsters come out at night. Lamps and fires keep them away, a sword sends them packing, and food mends your hearts.", 5f);
+            _hud.Notice(_s.World.IsDungeon
+                ? "Ouch! A sword sends monsters packing, and food mends your hearts. The way out is back the way you came."
+                : "Ouch! Monsters come out at night. Lamps and fires keep them away, a sword sends them packing, and food mends your hearts.", 5f);
         else if (_s.Health <= 2 * GameState.HeartHp && !_warnedHurt)
         {
             _warnedHurt = true;
@@ -220,7 +284,7 @@ public sealed partial class PlayScene
     /// <summary>A faint glow at each monster's eyes, so they can be seen coming in the dark.</summary>
     void AddMonsterLights(Lights lights, Vector2 cam, float dark)
     {
-        if (dark < 0.2f || _s.World.IsInterior) return;
+        if (dark < 0.2f || _s.World.IsInterior && !_s.World.IsDungeon) return;
         foreach (var m in _monsters)
             if (!m.Dead && !m.Leaving && m.Shown > 0) lights.Add(m.Eyes - cam, 7 * m.Shown, m.EyeColor * m.Shown, 0.35f * dark * m.Shown);
     }

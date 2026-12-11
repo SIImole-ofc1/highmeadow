@@ -66,6 +66,8 @@ public sealed class Minimap
                 BuildingKind.Cabin => Hex(0xC4532F),
                 BuildingKind.VillagerHouse or BuildingKind.House => Hex(0x9E5A3A),
                 BuildingKind.Well => Hex(0x8C96A0),
+                BuildingKind.Castle => Hex(0xB8B4C2),
+                BuildingKind.Crypt => Hex(0x6E6A62),
                 _ => Hex(0x8B6A3E),
             };
             for (int y = b.Y; y < b.Y + b.H; y++)

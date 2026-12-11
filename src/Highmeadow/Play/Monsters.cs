@@ -36,6 +36,13 @@ public abstract class Monster : IActor
     /// <summary>A sound to play from where the monster stands, set for one update.</summary>
     public string? Say;
 
+    /// <summary>
+    /// Lying in wait (down in a castle or crypt): it doesn't stir until the farmer comes this close
+    /// or lands a blow. Zero means it's up and about from the start.
+    /// </summary>
+    public float WakeRange;
+    public bool Lurking => WakeRange > 0;
+
     protected Monster(MonsterKind kind, Vector2 pos, int hp, int seed)
     {
         Kind = kind;
@@ -84,6 +91,12 @@ public abstract class Monster : IActor
             return;
         }
         if (Leaving) return;
+        if (Lurking)
+        {
+            if (HurtTimer <= 0 && Vector2.DistanceSquared(Pos, farmer) > WakeRange * WakeRange) return;
+            WakeRange = 0;
+            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", _ => "slime" };
+        }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.
         if (avoid(Pos))

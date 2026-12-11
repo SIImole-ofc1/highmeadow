@@ -1,0 +1,55 @@
+using Highmeadow.Core;
+
+namespace Highmeadow.Scenes;
+
+/// <summary>Castles and crypts, for the screenshots and the bot: finding one and stepping inside.</summary>
+public sealed partial class PlayScene
+{
+    /// <summary>The castle or crypt nearest the farmer, growing the valley east until there is one.</summary>
+    Building? FindDungeon(BuildingKind kind)
+    {
+        for (int i = 0; i < 60; i++)
+        {
+            var b = _s.Outdoors.Buildings.Where(x => x.Kind == kind).MinBy(x => Math.Abs(x.X - _player.Tile.X));
+            if (b != null) return b;
+            if (!_s.GrowValleyNear(_s.Outdoors.Width)) return null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// "castle" or "crypt" stands at its door outside; with "in" just inside the entrance, and with
+    /// "vault" in front of the great chest at the far end. "castle2" or "crypt0" shows that look of it, and "castlehall" the great hall.
+    /// </summary>
+    void DevDungeon(BuildingKind kind, string where, int? look = null)
+    {
+        var b = FindDungeon(kind);
+        if (b == null) return;
+        if (look is { } l) b.Style = Dungeons.Tier(b) * 4 + l; // a look at each kind of ruin; a screenshot never saves
+        if (where == "")
+        {
+            _player.PlaceAt(b.DoorFront.X, b.DoorFront.Y + 2, 1);
+            SnapCamera();
+            _view.Ambient.Reset(_cam);
+            return;
+        }
+        _s.Enter(b);
+        var w = _s.World;
+        var e = WorldGen.RoomEntry(w);
+        _player.PlaceAt(e.X, e.Y, 1);
+        if (where == "vault")
+            for (int y = 0; y < w.Height; y++)
+                for (int x = 0; x < w.Width; x++)
+                    if (w.ObjectAt(x, y) is { Type: ObjType.Placed, Item: Dungeons.TreasureChest, Variant: >= 2 })
+                        foreach (var (dx, dy) in new[] { (0, 2), (0, 1), (1, 1), (-1, 1) })
+                            if (w.CanStand(x + dx, y + dy, 0) && w.IsClear(x + dx, y + dy))
+                            {
+                                _player.PlaceAt(x + dx, y + dy, 1);
+                                goto placed;
+                            }
+        if (where == "hall" && FindPlaced(w, Dungeons.Throne) is { } throne) _player.PlaceAt(throne.X, throne.Y + 4, 1);
+        placed:
+        MonstersFollowWorld();
+        SnapCamera();
+    }
+}

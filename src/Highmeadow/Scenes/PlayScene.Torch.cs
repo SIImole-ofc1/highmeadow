@@ -14,8 +14,8 @@ public sealed partial class PlayScene
     bool _torchDarkWas;
     float _emberT;
 
-    /// <summary>Dark enough outdoors to want a torch.</summary>
-    bool TorchDark => !_s.World.IsInterior && DayLight.At(_s.Clock.SolarHour, _s.Weather).Night > 0.3f;
+    /// <summary>Dark enough to want a torch: night outdoors, or any hour down in a castle or crypt.</summary>
+    bool TorchDark => _s.World.IsDungeon || !_s.World.IsInterior && DayLight.At(_s.Clock.SolarHour, _s.Weather).Night > 0.3f;
 
     void UpdateTorch(float dt)
     {

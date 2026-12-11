@@ -60,6 +60,7 @@ public static partial class Sprites
         BuildIrrigation((id, frames) => Add(id, frames));
         BuildDecor((id, frames) => Add(id, frames));
         BuildWorkshop((id, frames) => Add(id, frames));
+        BuildDungeonThings((id, frames) => Add(id, frames));
 
         // Fences and lamp posts reuse the meadow's own fence and lantern.
         var fence = new Canvas(16, 16);

@@ -24,6 +24,8 @@ public sealed class MapData
     public List<Building> Buildings { get; set; } = new();
     public List<SavedChest> Chests { get; set; } = new();
     public List<OreBed> OreBeds { get; set; } = new();
+    public int Theme { get; set; }
+    public List<Lair> Lairs { get; set; } = new();
 }
 
 public sealed class SaveData
@@ -222,6 +224,8 @@ public static class SaveSystem
             Chests = w.Chests.Where(c => c.Value.Any(st => st != null))
                 .Select(c => new SavedChest(c.Key, c.Value.Select(st => st?.Copy()).ToList())).ToList(),
             OreBeds = w.OreBeds.Select(b => new OreBed { X = b.X, Y = b.Y, Ore = b.Ore, Days = b.Days }).ToList(),
+            Theme = w.Theme,
+            Lairs = w.Lairs.Select(l => new Lair { X = l.X, Y = l.Y, Kind = l.Kind, Guard = l.Guard }).ToList(),
         };
         for (int i = 0; i < w.Objects.Length; i++)
         {
@@ -235,7 +239,8 @@ public static class SaveSystem
 
     static World FromMap(MapData m)
     {
-        var w = new World(m.Width, m.Height, m.Horizon, m.MinX) { Farm = m.Farm, BuildingId = m.BuildingId };
+        var w = new World(m.Width, m.Height, m.Horizon, m.MinX) { Farm = m.Farm, BuildingId = m.BuildingId, Theme = m.Theme };
+        w.Lairs.AddRange(m.Lairs);
         if (m.BuildingId == 0) w.Layout = m.Layout ?? WorldLayout.Legacy(m.Width, m.Farm);
         var ground = Convert.FromBase64String(m.Ground);
         var level = Convert.FromBase64String(m.Level);
@@ -336,6 +341,15 @@ public static class SaveSystem
             var b = d.Location == 0 ? null : s.Outdoors.BuildingById(d.Location);
             if (d.Location == 0) spot = new SavedSpot(0, d.PlayerX, d.PlayerY);
             else if (b != null && b.HasInterior) spot = new SavedSpot(b.Id, d.PlayerX, d.PlayerY);
+        }
+        var outdoors = s.Outdoors;
+        if (!outdoors.Layout.Ruins && GameState.CanGrow(outdoors))
+        {
+            // A world from before castles and crypts: some go up out in the wilds, clear of anything built
+            // and of where the farmer was standing.
+            int? standing = d.Location == 0 && d.PlayerX >= 0 ? (int)MathF.Floor(d.PlayerX / World.Tile) : null;
+            Dungeons.PlaceRuins(outdoors, s.Seed, outdoors.MinX, outdoors.Width, intoOldWorld: true, keepClear: standing);
+            outdoors.Layout.Ruins = true;
         }
         Irrigation.Refresh(s.Outdoors);
         if (d.Waystones == null) Waystones.PlaceHome(s);

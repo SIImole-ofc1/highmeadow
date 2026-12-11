@@ -349,7 +349,7 @@ public sealed partial class PlayScene
                 _player.PlaceAt(stall.X + 1, stall.Y + stall.H, 1);
                 BotInteract(new Point(stall.X + 1, stall.Y + stall.H - 1));
                 yield return 0.5f;
-                BotCheck(_mode == Mode.Shop, "Bruno's shop opened");
+                BotCheck(_mode == Mode.Shop, $"Bruno's shop opened ({_mode} at {_s.Clock.Minutes / 60}:{_s.Clock.Minutes % 60:00}, stall open {_s.StallOpen})");
                 _s.Buy("potato_seeds", 3, _ev);
                 HandleEvents();
                 yield return 0.5f;
@@ -403,7 +403,10 @@ public sealed partial class PlayScene
             }
 
             if (days == 1)
+            {
                 foreach (var x in BotNightFight()) yield return x;
+                foreach (var x in BotCrypt()) yield return x;
+            }
 
             if (days == 2)
             {
@@ -416,7 +419,7 @@ public sealed partial class PlayScene
                 // Down to the last half heart, with a skeleton close by.
                 _s.Clock.Minutes = 23 * 60;
                 BotSelect("wooden_sword");
-                _player.PlaceAt(60, 16, 3);
+                StandAtFightSpot();
                 _s.Health = 5;
                 _monsters.Add(MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(14, 0)));
                 Console.WriteLine("bot: letting a skeleton win");
@@ -460,7 +463,7 @@ public sealed partial class PlayScene
     {
         _s.Clock.Minutes = 22 * 60;
         BotSelect("wooden_sword");
-        _player.PlaceAt(60, 16, 3);
+        StandAtFightSpot();
         yield return 0.2f;
 
         _botMove = new Vector2(-1, 0);
@@ -470,7 +473,7 @@ public sealed partial class PlayScene
         BotCheck(_player.Slashing && Vector2.Distance(from, _player.Pos) > 3, "walks while slashing");
         _botMove = null;
         yield return 0.3f;
-        _player.PlaceAt(60, 16, 3);
+        StandAtFightSpot();
 
         foreach (var kind in new[] { MonsterKind.Slime, MonsterKind.Gnome, MonsterKind.Skeleton })
         {
@@ -501,7 +504,7 @@ public sealed partial class PlayScene
         var g = MakeMonster(MonsterKind.Gnome, _player.Pos + new Vector2(50, 0));
         _monsters.Add(g);
         for (float t = 0; t < 12 && _s.Health == _s.MaxHealth; t += 0.1f) yield return 0.1f;
-        BotCheck(_s.Health == _s.MaxHealth - Monsters.Damage(MonsterKind.Gnome) && _s.Energy == energy, "a gnome's dart took half a heart and no energy");
+        BotCheck(_s.Health == _s.MaxHealth - Monsters.Damage(MonsterKind.Gnome) && _s.Energy == energy, $"a gnome's dart took half a heart and no energy (hearts {_s.Health}/{_s.MaxHealth}, energy {energy} -> {_s.Energy}, {_monsters.Count(m => m.Active)} about)");
         g.Leaving = true;
 
         // Food mends hearts (eaten from the first hotbar slot, borrowed for a moment).
@@ -514,6 +517,93 @@ public sealed partial class PlayScene
         _s.Inventory.Slots[0] = kept;
         BotCheck(_s.Health == Math.Min(_s.MaxHealth, health + 10), "trail mix mended a heart");
         yield return 0.5f;
+    }
+
+    /// <summary>
+    /// Down a crypt and back: in through its door, its monsters waiting in their lairs, the torch
+    /// lighting itself, the great chest at the bottom, a guard waking, and out again to the night.
+    /// </summary>
+    IEnumerable<float> BotCrypt()
+    {
+        var crypt = FindDungeon(BuildingKind.Crypt);
+        BotCheck(crypt != null, "found a crypt out in the valley");
+        if (crypt == null) yield break;
+        _s.Health = _s.MaxHealth;
+        _player.PlaceAt(crypt.DoorFront.X, crypt.DoorFront.Y, 1);
+        SnapCamera();
+        yield return 0.2f;
+        _botMove = new Vector2(0, -1);
+        for (float t = 0; t < 3 && _mode != Mode.Door; t += 0.05f) yield return 0.05f;
+        _botMove = null;
+        foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+        var w = _s.World;
+        BotCheck(w.IsDungeon && w.Theme == Dungeons.CryptTheme, $"walked into {(crypt != null ? Dungeons.Name(crypt) : "")}");
+        yield return 0.3f;
+        BotCheck(_monsters.Count >= w.Lairs.Count / 2 && _monsters.All(m => m.Lurking), $"{_monsters.Count} monsters lie waiting in their lairs");
+        BotCheck(_player.TorchLit || _s.Inventory.Torch == null, "the torch lit itself in the dark");
+
+        // The great chest, at the far end.
+        Point? chest = null;
+        for (int y = 0; y < w.Height && chest == null; y++)
+            for (int x = 0; x < w.Width; x++)
+                if (w.ObjectAt(x, y) is { Type: ObjType.Placed, Item: Dungeons.TreasureChest, Variant: 2 }) { chest = new Point(x, y); break; }
+        BotCheck(chest != null, "the crypt has a great chest");
+        if (chest is { } c)
+        {
+            var (sx, sy) = new[] { (0, 1), (1, 1), (-1, 1), (0, 2) }.FirstOrDefault(d => w.CanStand(c.X + d.Item1, c.Y + d.Item2, 0) && w.IsClear(c.X + d.Item1, c.Y + d.Item2), (0, 1));
+            _player.PlaceAt(c.X + sx, c.Y + sy, 1);
+            BotInteract(c);
+            yield return 0.3f;
+            BotCheck(w.ObjectAt(c.X, c.Y).Variant == 3 && _s.Counter(Achievements.CryptChests) == 1, "opened the great chest");
+            BotCheck(_mode == Mode.Backpack && _s.ChestAt(c.X, c.Y) is { } box && box.Any(st => st != null), "the chest has treasure in it");
+            _backpack.Close(_s);
+            _mode = Mode.Playing;
+            yield return 0.4f;
+            BotCheck(_monsters.Any(m => !m.Lurking), "its guards woke when the farmer came close");
+        }
+
+        // Back out the way in.
+        var e = WorldGen.RoomEntry(w);
+        _player.PlaceAt(e.X, e.Y, 0);
+        _botMove = new Vector2(0, 1);
+        for (float t = 0; t < 3 && _mode != Mode.Door; t += 0.05f) yield return 0.05f;
+        _botMove = null;
+        foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+        yield return 0.3f;
+        BotCheck(!_s.World.IsInterior && _monsters.All(m => !m.Lurking), "came back out, leaving the crypt's monsters down there");
+        _s.Health = _s.MaxHealth;
+    }
+
+    /// <summary>
+    /// Open, unlit grass for a night fight, as near the west end of the first valley as it can be:
+    /// clear for a few tiles all round, with no castle or crypt on it and no lamp to keep monsters off.
+    /// </summary>
+    void StandAtFightSpot()
+    {
+        var p = FightSpot();
+        _player.PlaceAt(p.X, p.Y, 3);
+    }
+
+    Point FightSpot()
+    {
+        var w = _s.Outdoors;
+        bool Open(int x, int y)
+        {
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -5; dx <= 5; dx++)
+                {
+                    int tx = x + dx, ty = y + dy;
+                    if (!w.InBounds(tx, ty) || w.GroundAt(tx, ty) is not (Ground.Grass or Ground.Path) || !w.IsClear(tx, ty)
+                        || w.BuildingAt(tx, ty) != null || w.LevelAt(tx, ty) != w.LevelAt(x, y)) return false;
+                }
+            var at = new Vector2(x * 16 + 8, y * 16 + 8);
+            return !_safeLights.Any(l => Vector2.Distance(at, l.Pos) < l.Radius + 90);
+        }
+        for (int r = 0; r < 60; r++)
+            foreach (int x in new[] { 60 + r, 60 - r })
+                for (int y = 16; y < w.Height - 4; y++)
+                    if (Open(x, y)) return new Point(x, y);
+        return new Point(60, 16);
     }
 
     int DrySoil(TileRect r)

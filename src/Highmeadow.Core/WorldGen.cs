@@ -45,6 +45,8 @@ public static partial class WorldGen
         PlaceWaterPlants(w, rng, 0, Width);
         ScatterFarmDebris(w, rng);
         ScatterWilds(w, rng, 0, Width);
+        Dungeons.PlaceRuins(w, seed, 0, Width);
+        w.Layout.Ruins = true;
         return w;
     }
 
@@ -908,6 +910,7 @@ public static partial class WorldGen
     /// </summary>
     public static World CreateInterior(Building b)
     {
+        if (Dungeons.IsDungeon(b.Kind)) return Dungeons.CreateInterior(b);
         int width = b.Kind == BuildingKind.House ? 14 : 12;
         var room = new World(width, RoomHeight, 0) { BuildingId = b.Id };
         for (int y = 0; y < RoomHeight; y++)

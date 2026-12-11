@@ -30,7 +30,7 @@ public struct WorldObject
     public static WorldObject Placed(string item) => Of(ObjType.Placed, 0, 2, item);
 }
 
-public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse }
+public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt }
 
 /// <summary>What grows along each stretch of the valley.</summary>
 public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield }
@@ -67,6 +67,9 @@ public sealed class WorldLayout
 
     /// <summary>Which ends of the first valley have grown on: 1 east, -1 west.</summary>
     public List<int> Grown { get; set; } = new();
+
+    /// <summary>Whether castles and crypts have been put in this valley (worlds from before them get some when loaded).</summary>
+    public bool Ruins { get; set; }
 
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();
@@ -119,7 +122,7 @@ public sealed class Building
 
     public bool Contains(int x, int y) => x >= X && x < X + W && y >= Y && y < Y + H;
 
-    public bool HasInterior => Kind is BuildingKind.Cabin or BuildingKind.House;
+    public bool HasInterior => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.Castle or BuildingKind.Crypt;
     public bool IsHome => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse;
     public bool HoldsAnimals => Kind is BuildingKind.Coop or BuildingKind.Barn;
 
@@ -194,6 +197,15 @@ public sealed class World
     public int BuildingId { get; init; }
 
     public bool IsInterior => BuildingId != 0;
+
+    /// <summary>How an inside looks: a home (0), a castle (1) or a crypt (2).</summary>
+    public int Theme { get; init; }
+
+    /// <summary>Inside a castle or crypt, which is dark and has monsters lying in wait.</summary>
+    public bool IsDungeon => Theme != Dungeons.HomeTheme;
+
+    /// <summary>Where the monsters of a castle or crypt lie in wait.</summary>
+    public List<Lair> Lairs { get; } = new();
 
     int[] _buildingAt;
 

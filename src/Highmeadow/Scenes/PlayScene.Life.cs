@@ -151,6 +151,7 @@ public sealed partial class PlayScene
     {
         _actors.Clear();
         _actors.Add(_player);
+        if (_s.World.IsDungeon) _actors.AddRange(_monsters);
         if (_s.World.IsInterior) return;
         _actors.Add(_goat);
         if (_animalsOut) _actors.AddRange(_animals);

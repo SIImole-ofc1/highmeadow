@@ -21,6 +21,7 @@ public sealed class MeadowView
     readonly WorldShader _shader = new();
 
     static readonly Color IndoorDay = new(0.97f, 0.93f, 0.87f), IndoorNight = new(0.30f, 0.26f, 0.33f);
+    static readonly Color DungeonGloom = new(0.24f, 0.22f, 0.30f);
 
     public void Update(float dt, GameState s, Vector2 cam, Vector2 farmer)
     {
@@ -47,8 +48,9 @@ public sealed class MeadowView
         int season = (int)s.Clock.Season;
         bool inside = w.IsInterior;
         float horizonY = w.Horizon * World.Tile;
-        var ambient = inside ? Color.Lerp(IndoorDay, IndoorNight, light.Night) : light.Ambient;
-        float dark = inside ? Math.Max(light.Night, 0.25f) : light.Night;
+        // Castles and crypts are dark at any hour: only their wall torches and yours light the way.
+        var ambient = w.IsDungeon ? DungeonGloom : inside ? Color.Lerp(IndoorDay, IndoorNight, light.Night) : light.Ambient;
+        float dark = w.IsDungeon ? 0.85f : inside ? Math.Max(light.Night, 0.25f) : light.Night;
 
         // Collect this frame's lights and paint the light map before the scene.
         bool useMap = ambient != Color.White;

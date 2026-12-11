@@ -25,6 +25,7 @@ public static class Achievements
     public const string Built = "built", Snowmen = "snowmen", Shipped = "shipped", Talks = "talks", Sold = "sold";
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
     public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
+    public const string CastleChests = "castle_chests", CryptChests = "crypt_chests";
 
     /// <summary>The icon is an item id, or "wheel:N" for one of the action wheel's pictures.</summary>
     public static readonly IReadOnlyList<Achievement> All = new Achievement[]
@@ -73,6 +74,8 @@ public static class Achievements
         new("gnome_chaser", "Gnome Chaser", "Send 20 night gnomes packing.", "gold_ore", s => (s.Counter(Gnomes), 20)),
         new("bone_collector", "Bone Collector", "Defeat 15 night skeletons.", "bone", s => (s.Counter(Skeletons), 15)),
         new("night_watch", "Night Watch", "Defeat 100 night monsters.", "iron_sword", s => (s.Counter(Monsters), 100)),
+        new("crypt_delver", "Into the Dark", "Open the great chest at the bottom of a crypt.", "treasure_chest", s => (s.Counter(CryptChests), 1)),
+        new("castle_lord", "Lord of the Castle", "Open the great chest of an old castle.", "throne", s => (s.Counter(CastleChests), 1)),
         new("wanderer", "Wanderer", "Visit 5 places in the valley.", "pine_cone", s => (s.Visited.Count, 5)),
         new("explorer", "Explorer", $"Visit {ExplorerVillages} villages and every kind of land.", "crystal",
             s => (Math.Min(ExplorerVillages, s.Visited.Count(k => k.StartsWith("village:")))

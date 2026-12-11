@@ -79,7 +79,7 @@ public static partial class Sprites
     }
 
     /// <summary>How many steps BuildSteps takes, for a progress bar.</summary>
-    public const int BuildStepCount = 16 + 4 * 5;
+    public const int BuildStepCount = 17 + 4 * 5;
 
     /// <summary>
     /// Paints all the art one part at a time, so a loading screen can keep moving in between.
@@ -96,6 +96,7 @@ public static partial class Sprites
         BuildLand(); yield return "cliffs";
         BuildBuildings(); yield return "houses";
         BuildFarmhouses(); yield return "barns";
+        BuildDungeons(); yield return "castles";
         BuildCharacters(); yield return "people";
         BuildCreatures(); yield return "animals";
         BuildItems(); yield return "tools";
