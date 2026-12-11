@@ -14,8 +14,8 @@ public static partial class Sprites
     public static Sprite[] Coop = null!;  // [season] 48x44
     public static Sprite[] Barn = null!;  // [season] 64x66
     public static Sprite[][] Cottage = null!; // [style][season] 64x64, the villagers' homes
-    public static Sprite CottageGlow = null!;
-    public const int CottageStyles = 4;
+    public static Sprite[] CottageGlow = null!; // [style] their windows lit at night
+    public static int CottageStyles => HouseStyles.Count;
 
     static readonly Color Plaster = Hex(0xEDE2C8), PlasterShade = Hex(0xD6C8A8), Timber = Hex(0x5E3A20);
     static readonly Color Slate = Hex(0x4A5A6E), SlateLight = Hex(0x62748A), SlateDark = Hex(0x34404E);
@@ -34,12 +34,16 @@ public static partial class Sprites
         }
         HouseGlow = Bake(MakeHouse(0, true), "houseglow");
         Cottage = new Sprite[CottageStyles][];
+        CottageGlow = new Sprite[CottageStyles];
+        var oldGlow = Bake(MakeCottage(0, 0, true), "cottageglow");
         for (int st = 0; st < CottageStyles; st++)
         {
             Cottage[st] = new Sprite[4];
-            for (int s = 0; s < 4; s++) Cottage[st][s] = Bake(MakeCottage(st, s, false), $"cottage{st}_{s}");
+            int region = HouseStyles.RegionOf(st), variant = HouseStyles.VariantOf(st);
+            for (int s = 0; s < 4; s++)
+                Cottage[st][s] = Bake(region < 0 ? MakeCottage(st, s, false) : MakeRegionalCottage(region, variant, s, false), $"cottage{st}_{s}");
+            CottageGlow[st] = region < 0 ? oldGlow : Bake(MakeRegionalCottage(region, variant, 0, true), $"cottageglow{st}");
         }
-        CottageGlow = Bake(MakeCottage(0, 0, true), "cottageglow");
     }
 
     // Roof colours (dark, mid, light) and walls for each cottage style.

@@ -14,6 +14,7 @@ public sealed partial class PlayScene
 {
     string? _placeName;
     string? _shownPlace;
+    string? _shownSub;   // "A German village", under the name
     float _placeT, _placeCheck;
 
     /// <summary>The name of the place at a tile outdoors: home, a village, or the kind of land.</summary>
@@ -40,6 +41,10 @@ public sealed partial class PlayScene
 
     string? CurrentPlace() => _s.World.IsInterior ? null : PlaceAt(_player.Tile.X, _player.Tile.Y);
 
+    /// <summary>What kind of village a place is, for the line under its name.</summary>
+    string? SubtitleFor(string place) =>
+        _s.Outdoors.Layout.Villages.FirstOrDefault(v => v.Name == place) is { } v ? HouseStyles.Describe(v) : null;
+
     /// <summary>Checks a few times a second whether the farmer has walked somewhere new.</summary>
     void UpdatePlaceName(float dt)
     {
@@ -60,6 +65,7 @@ public sealed partial class PlayScene
         }
         if (now == _shownPlace && _placeT < 8) return;
         _shownPlace = now;
+        _shownSub = SubtitleFor(now);
         _placeT = 0;
     }
 
@@ -77,6 +83,11 @@ public sealed partial class PlayScene
         // A thin flourish under the name.
         int lw = (int)((tw + 16) * Math.Min(1, _placeT * 2));
         sb.Fill(w / 2 - lw / 2, y + 17, lw, 1, Hex(0xE8B83E) * (0.8f * a));
+        if (_shownSub != null)
+        {
+            f.DrawCentered(sb, _shownSub, new Vector2(w / 2f + 1, y + 21), Hex(0x2A1E22) * (0.7f * a));
+            f.DrawCentered(sb, _shownSub, new Vector2(w / 2f, y + 20), Hex(0xE8DCC0) * a);
+        }
     }
 
     /// <summary>While the screen is dark going through a door: where you're going, and a few dots while it loads.</summary>

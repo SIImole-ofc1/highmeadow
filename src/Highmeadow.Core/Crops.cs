@@ -45,6 +45,16 @@ public static class CropDb
             "Sweet and crunchy."),
         new("frost_kale", "Frost Kale", new[] { Season.Winter }, new[] { 2, 2, 2, 2 }, 0, 140, 60, 1,
             "Grows sweeter after every frost."),
+        new("strawberry", "Strawberry", new[] { Season.Spring }, new[] { 1, 2, 2, 3 }, 3, 70, 90, 2,
+            "Sweet and red. Fruits every 3 days once ripe."),
+        new("tomato", "Tomato", new[] { Season.Summer }, new[] { 2, 2, 3, 3 }, 3, 55, 60, 2,
+            "Sun-warmed and juicy. Fruits every 3 days once ripe."),
+        new("sugar_cane", "Sugar Cane", new[] { Season.Summer, Season.Fall }, new[] { 2, 2, 3, 3 }, 3, 45, 60, 2,
+            "Tall, sweet stalks that grow back every 3 days. Boil them over a fire for sugar."),
+        new("wheat", "Wheat", new[] { Season.Summer, Season.Fall }, new[] { 1, 2, 2, 2 }, 0, 35, 15, 2,
+            "Golden ears that whisper in the wind. Grind them into flour."),
+        new("beet", "Beet", new[] { Season.Fall }, new[] { 1, 2, 2, 1 }, 0, 75, 30, 1,
+            "Deep red and earthy. Makes a fine soup."),
     };
 
     static readonly Dictionary<string, CropDef> ById = All.ToDictionary(c => c.Id);

@@ -614,12 +614,16 @@ public sealed class Backpack
     List<ClothingDef> Owned(GameState s) =>
         ClothingDb.All.Where(c => s.OwnedClothes.Contains(c.Id)).OrderBy(c => c.Slot).ThenBy(c => c.Name).ToList();
 
+    const int ClothCols = 8, ClothRows = 6;
+
+    /// <summary>Where owned piece i sits in the wardrobe grid, which scrolls a row at a time.</summary>
     Rectangle ClothSlot(int i)
     {
         var inside = Inside;
-        int cols = 8;
-        return new Rectangle(inside.X + 78 + (i % cols) * Pitch, inside.Y + 18 + (i / cols) * Pitch, SlotSize, SlotSize);
+        return new Rectangle(inside.X + 78 + (i % ClothCols) * Pitch, inside.Y + 18 + (i / ClothCols - _listScroll) * Pitch, SlotSize, SlotSize);
     }
+
+    bool ClothShown(int i) => i / ClothCols >= _listScroll && i / ClothCols < _listScroll + ClothRows;
 
     void UpdateClothes(GameState s, List<GameEvent> ev)
     {
@@ -627,12 +631,20 @@ public sealed class Backpack
         if (owned.Count == 0) return;
         if (In.MenuLeft) _listSel = Math.Max(0, _listSel - 1);
         if (In.MenuRight) _listSel = Math.Min(owned.Count - 1, _listSel + 1);
-        if (In.MenuUp) _listSel = Math.Max(0, _listSel - 8);
-        if (In.MenuDown) _listSel = Math.Min(owned.Count - 1, _listSel + 8);
+        if (In.MenuUp) _listSel = Math.Max(0, _listSel - ClothCols);
+        if (In.MenuDown) _listSel = Math.Min(owned.Count - 1, _listSel + ClothCols);
+        int rows = (owned.Count + ClothCols - 1) / ClothCols;
+        if (In.Wheel != 0) _listScroll = Math.Clamp(_listScroll - In.Wheel, 0, Math.Max(0, rows - ClothRows));
+        else if (In.MenuUp || In.MenuDown || In.MenuLeft || In.MenuRight)
+        {
+            int row = _listSel / ClothCols;
+            if (row < _listScroll) _listScroll = row;
+            if (row >= _listScroll + ClothRows) _listScroll = row - ClothRows + 1;
+        }
         bool wear = In.Confirm;
         for (int i = 0; i < owned.Count; i++)
         {
-            if (!ClothSlot(i).Contains(In.Mouse)) continue;
+            if (!ClothShown(i) || !ClothSlot(i).Contains(In.Mouse)) continue;
             if (In.MouseIdle < 0.1f) _listSel = i;
             if (In.LeftPressed) { _listSel = i; wear = true; }
         }
@@ -951,7 +963,7 @@ public sealed class Backpack
         {
             int have = s.Inventory.Count(n);
             bool ok = have >= n.Count;
-            string icon = n.IsTag ? "perch" : n.Item;
+            string icon = n.Item switch { "#fish" => "perch", "#milk" => "milk", _ => n.Item };
             sb.Draw(Sprites.Icon(icon), new Vector2(x, y - 4), Color.White);
             f.Draw(sb, n.Name, new Vector2(x + 18, y), Gfx.TextDark);
             string c = $"{Math.Min(have, 999)}/{n.Count}";
@@ -1056,6 +1068,7 @@ public sealed class Backpack
         f.Draw(sb, "Your clothes", new Vector2(inside.X + 78, inside.Y + 6), Gfx.TextMid);
         for (int i = 0; i < owned.Count; i++)
         {
+            if (!ClothShown(i)) continue;
             var c = owned[i];
             bool worn = s.Look.Worn(c.Slot) == c.Id;
             var r = ClothSlot(i);
@@ -1064,8 +1077,15 @@ public sealed class Backpack
             sb.Draw(Sprites.Icon(c.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
         }
         if (owned.Count == 0) f.Draw(sb, "Nothing yet.", new Vector2(inside.X + 78, inside.Y + 20), Ui.Muted);
-        var more = f.Wrap("Travelling merchants sell more clothes. Watch the road for their wagon.", inside.Right - (inside.X + 78) - 8);
-        for (int i = 0; i < more.Count && i < 3; i++)
-            f.Draw(sb, more[i], new Vector2(inside.X + 78, inside.Y + 104 + i * 10), Ui.Muted);
+        int gridX = inside.X + 78 + ClothCols * Pitch / 2, rows = (owned.Count + ClothCols - 1) / ClothCols;
+        if (_listScroll > 0) Arrow(sb, gridX, inside.Y + 13, up: true);
+        if (_listScroll + ClothRows < rows) Arrow(sb, gridX, inside.Y + 18 + ClothRows * Pitch, up: false);
+        // A hint about where more come from, while the wardrobe is still small enough to leave room for it.
+        if (rows <= 4)
+        {
+            var more = f.Wrap("Travelling merchants sell more clothes. Watch the road for their wagon.", inside.Right - (inside.X + 78) - 8);
+            for (int i = 0; i < more.Count && i < 3; i++)
+                f.Draw(sb, more[i], new Vector2(inside.X + 78, inside.Y + 104 + i * 10), Ui.Muted);
+        }
     }
 }

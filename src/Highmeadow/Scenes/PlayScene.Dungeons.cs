@@ -52,4 +52,25 @@ public sealed partial class PlayScene
         MonstersFollowWorld();
         SnapCamera();
     }
+
+    /// <summary>
+    /// For screenshots of the cottages: "houses3" builds the biggest village in the Dutch style and
+    /// stands in front of it ("houses3b" shows the second colouring), and "houses" gives each of its
+    /// houses a different region. A screenshot never saves.
+    /// </summary>
+    void DevHouses(int? region, bool second)
+    {
+        var w = _s.Outdoors;
+        var v = w.Layout.Villages.OrderByDescending(x => x.Houses.Count).ThenBy(x => Math.Abs(x.X - _player.Tile.X)).FirstOrDefault();
+        if (v == null) return;
+        var houses = v.Houses.Select(id => w.BuildingById(id)).OfType<Building>().OrderBy(b => b.Y).ThenBy(b => b.X).ToList();
+        for (int i = 0; i < houses.Count; i++)
+            houses[i].Style = region is { } r ? HouseStyles.Of(r, second ? 1 : i % 2) : HouseStyles.Of(i % HouseStyles.Regions.Length, second ? 1 : 0);
+        if (region is { } rr) v.Region = rr;
+        var front = houses.Where(b => b.Y == houses.Max(h => h.Y)).ToList();
+        int cx = front.Count > 0 ? (front.Min(b => b.X) + front.Max(b => b.X + b.W)) / 2 : v.X;
+        _player.PlaceAt(cx, w.Layout.RoadAt(cx) + 1, 1);
+        SnapCamera();
+        _view.Ambient.Reset(_cam);
+    }
 }

@@ -85,6 +85,8 @@ public static partial class Sprites
             ['m'] = main, ['M'] = main.Mul(0.74f), ['l'] = Color.Lerp(main, Color.White, 0.25f),
             ['n'] = trim, ['N'] = trim.Mul(0.74f),
             ['s'] = skin, ['S'] = skin.Mul(0.86f),
+            // Fixed colours for flowers and lacing.
+            ['w'] = Hex(0xF4F0E6), ['y'] = Hex(0xF2C14E), ['r'] = Hex(0xD9435E), ['b'] = Hex(0x6A8FE0),
         };
     }
 
@@ -642,6 +644,10 @@ public static partial class Sprites
             ClothingDb.HornedHelm => (side ? HornsSide : HornsDown, -1),
             ClothingDb.Circlet => (side ? CircletSide : dir == 1 ? CircletUp : CircletDown, 5),
             ClothingDb.Hood => (side ? HoodSide : dir == 1 ? HoodUp : HoodDown, 1),
+            ClothingDb.Wreath => (side ? WreathSide : WreathDown, 3),
+            ClothingDb.Headscarf => (side ? ScarfSide : dir == 1 ? ScarfUp : ScarfDown, 2),
+            ClothingDb.AlpineHat => (side ? AlpineSide : AlpineDown, -1),
+            ClothingDb.Beret => (side ? BeretSide : dir == 1 ? BeretUp : BeretDown, 1),
             _ => (side ? CapSide : dir == 1 ? CapUp : CapDown, 1),
         };
     }
@@ -841,6 +847,108 @@ public static partial class Sprites
         "....mmm.........",
     };
 
+    static readonly string[] WreathDown =
+    {
+        "....r..y..b.....",
+        "...rmymbmwmrm...",
+        "...MmMmMmMmMm...",
+    };
+
+    static readonly string[] WreathSide =
+    {
+        ".....y..r.......",
+        "....rmymbmwm....",
+        "....MmMmMmMm....",
+    };
+
+    static readonly string[] ScarfDown =
+    {
+        "......mmmm......",
+        "....mmmmmmmm....",
+        "...mmmnmmmmmm...",
+        "...mmmmmmmnmm...",
+        "...mnnnnnnnnm...",
+        "...mM......Mm...",
+        "...m........m...",
+        "....m......m....",
+    };
+
+    static readonly string[] ScarfUp =
+    {
+        "......mmmm......",
+        "....mmmmmmmm....",
+        "...mmmnmmmmmm...",
+        "...mmmmmmmnmm...",
+        "...mmmmmmmmmm...",
+        "...mnmmmmmmnm...",
+        "....mmmmmmmm....",
+        ".....mmMMmm.....",
+        "......mnnm......",
+        ".....mm..mm.....",
+    };
+
+    static readonly string[] ScarfSide =
+    {
+        ".....mmmm.......",
+        "....mmmmmmm.....",
+        "...mmmmmnmmm....",
+        "...mmnmmmmmmm...",
+        "...mmmnnnnnnn...",
+        "...mmmM.........",
+        "...mmm..........",
+        "...mmm..........",
+        "..mm............",
+    };
+
+    static readonly string[] AlpineDown =
+    {
+        "............n...",
+        "...........nn...",
+        ".....mmmmmmnn...",
+        "....mmmmmmmmn...",
+        "....mlmmmmmmm...",
+        "....MMMMMMMMM...",
+        "..mmmmmmmmmmmmm.",
+    };
+
+    static readonly string[] AlpineSide =
+    {
+        "..n.............",
+        "..nn............",
+        "...nnmmmmm......",
+        "....nmmmmmmm....",
+        "....mmmmmmlmm...",
+        "....MMMMMMMMM...",
+        "..mmmmmmmmmmmmm.",
+    };
+
+    static readonly string[] BeretDown =
+    {
+        "......n.........",
+        "...mmmmmmmm.....",
+        "..mmlmmmmmmmm...",
+        "..mmmmmmmmmmmm..",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] BeretUp =
+    {
+        "......n.........",
+        "...mmmmmmmm.....",
+        "..mmmmmmmmmmm...",
+        "..mmmmmmmmmmmm..",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] BeretSide =
+    {
+        ".......n........",
+        "....mmmmmmm.....",
+        "..mmmmmmmmmlm...",
+        "..mmmmmmmmmmm...",
+        "....MMMMMMMMM...",
+    };
+
     // ───────────────────────── Tops ─────────────────────────
 
     static string[] TopRows(int dir, int frame, int style)
@@ -853,15 +961,84 @@ public static partial class Sprites
             ClothingDb.Robe => dir == 1 ? TopRobeBack : TopRobe,
             ClothingDb.Dress => TopDress,
             ClothingDb.Jerkin => TopJerkin,
+            ClothingDb.Embroidered => dir == 1 ? TopEmbroideredBack : TopEmbroidered,
+            ClothingDb.Overalls => dir == 1 ? TopOverallsBack : TopOveralls,
+            ClothingDb.Bodice => dir == 1 ? TopBodiceBack : TopBodice,
             _ => TopTunic,
         };
-        if (dir == 1)
+        if (dir == 1 && style is not (ClothingDb.Embroidered or ClothingDb.Overalls or ClothingDb.Bodice))
         {
             rows = (string[])rows.Clone();
             rows[0] = "....mMMMMMMm....";
         }
         return rows;
     }
+
+    static readonly string[] TopEmbroidered =
+    {
+        "....mnnnnnnm....",
+        "..nMmmmnnmmmMn..",
+        "..mMmmnNNnmmMm..",
+        "..mMmmmnnmmmMm..",
+        "..mMmmnNNnmmMm..",
+        "..nMmmmmmmmmMn..",
+        "..ssmnmnmnmnss..",
+    };
+
+    static readonly string[] TopEmbroideredBack =
+    {
+        "....mnnnnnnm....",
+        "..nMnmnmmnmnMn..",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..mMmmmmmmmmMm..",
+        "..nMmmmmmmmmMn..",
+        "..ssmnmnmnmnss..",
+    };
+
+    static readonly string[] TopOveralls =
+    {
+        "....nnnnnnnn....",
+        "..nNnmnnnnmnNn..",
+        "..nNnmnnnnmnNn..",
+        "..nNnmmmmmmnNn..",
+        "..nNnmmMMmmnNn..",
+        "..nNnmmmmmmnNn..",
+        "..ssmmmmmmmmss..",
+    };
+
+    static readonly string[] TopOverallsBack =
+    {
+        "....nnnnnnnn....",
+        "..nNnnmnnmnnNn..",
+        "..nNnnnmmnnnNn..",
+        "..nNnnmnnmnnNn..",
+        "..nNnmnnnnmnNn..",
+        "..nNnmmmmmmnNn..",
+        "..ssmmmmmmmmss..",
+    };
+
+    static readonly string[] TopBodice =
+    {
+        "....nnnnnnnn....",
+        "..nNnnnnnnnnNn..",
+        "..nNmnnnnnnmNn..",
+        "..sSmmmwwmmmSs..",
+        "..sSmmwmmwmmSs..",
+        "..sSmmmwwmmmSs..",
+        "..ssMMMMMMMMss..",
+    };
+
+    static readonly string[] TopBodiceBack =
+    {
+        "....nnnnnnnn....",
+        "..nNnnnnnnnnNn..",
+        "..nNmmmmmmmmNn..",
+        "..sSmmmmmmmmSs..",
+        "..sSmmmmmmmmSs..",
+        "..sSmmmmmmmmSs..",
+        "..ssMMMMMMMMss..",
+    };
 
     static readonly string[] TopTunic =
     {
@@ -1030,6 +1207,37 @@ public static partial class Sprites
             case ClothingDb.Dress:
                 Recolor(rows[0], 'l', 'm');
                 break;
+            case ClothingDb.Embroidered:
+                Recolor(rows[0], 'l', 'n');
+                Recolor(rows[3], 'n', 'm');
+                foreach (var r in rows.Skip(1).Take(5)) if (r[10] == 'm') r[10] = 'n';
+                for (int x = 0; x < 16; x++) if (rows[6][x] == 'M') rows[6][x] = x % 2 == 0 ? 'n' : 'm';
+                break;
+            case ClothingDb.Overalls:
+                Recolor(rows[0], 'l', 'n');
+                Recolor(rows[0], 'm', 'n');
+                for (int y = 1; y <= 5; y++)
+                    for (int x = 0; x < 16; x++)
+                    {
+                        char ch = rows[y][x];
+                        bool bib = y >= 3 && x is (9 or 10) && ch is ('m' or 'n');
+                        rows[y][x] = bib ? 'm' : ch switch { 'm' or 'n' => 'n', 'M' => 'N', _ => ch };
+                    }
+                if (rows[1][9] == 'n') rows[1][9] = 'm';
+                if (rows[2][9] == 'n') rows[2][9] = 'm';
+                Recolor(rows[6], 'M', 'm');
+                break;
+            case ClothingDb.Bodice:
+                Recolor(rows[0], 'l', 'n');
+                Recolor(rows[0], 'm', 'n');
+                Recolor(rows[1], 'm', 'n');
+                Recolor(rows[1], 'M', 'N');
+                Recolor(rows[2], 'M', 'N');
+                Recolor(rows[3], 'n', 'm');
+                for (int y = 3; y <= 5; y++) Recolor(rows[y], 'M', 'S');
+                if (rows[3][10] == 'm') rows[3][10] = 'w';
+                if (rows[4][10] == 'm') rows[4][10] = 'w';
+                break;
         }
         return rows.Select(r => new string(r)).ToArray();
     }
@@ -1065,6 +1273,12 @@ public static partial class Sprites
             rows[0] = (dir >= 2 ? "....mmmmmmm....." : "....mmmmmmmm....").ToCharArray();
             rows[1] = (dir >= 2 ? "....MmmmmmmM...." : "....MmmmmmmM....").ToCharArray();
         }
+        if (style == ClothingDb.LongSkirt)
+        {
+            rows[0] = (dir >= 2 ? "....mmmmmmm....." : "....mmmmmmmm....").ToCharArray();
+            rows[1] = (dir >= 2 ? "...MmmmmmmmmM..." : "...MmmmmmmmmM...").ToCharArray();
+            rows[2] = (dir >= 2 ? "...nnnnnnnnnn..." : "...nnnnnnnnnn...").ToCharArray();
+        }
         return rows.Select(r => new string(r)).ToArray();
     }
 
@@ -1085,10 +1299,10 @@ public static partial class Sprites
     static string[] Shoes(int dir, int frame, int style)
     {
         var rows = (dir >= 2 ? SideShoes[frame] : FrontShoes[frame]).Select(r => r.ToCharArray()).ToArray();
-        if (style == 1) // fur boots: a pale cuff on top
+        if (style is ClothingDb.FurBoots or ClothingDb.Clogs) // fur boots: a pale cuff on top; clogs: a shiny toe
         {
             int first = Array.FindIndex(rows, r => r.Length > 0);
-            if (first >= 0) Recolor(rows[first], 'm', 'n');
+            if (first >= 0) Recolor(rows[first], 'm', style == ClothingDb.Clogs ? 'l' : 'n');
         }
         return rows.Select(r => new string(r)).ToArray();
     }
@@ -1170,7 +1384,8 @@ public static partial class Sprites
                     break;
                 case ClothingSlot.Shoes:
                     c.Ascii(new[] { "....mmm..mmm....", "....mmm..mmm....", "...mmmm.mmmm....", "...MMMM.MMMM...." }, pal, 0, 6);
-                    if (def.Style == 1) c.Ascii(new[] { "....nnn..nnn...." }, pal, 0, 6);
+                    if (def.Style == ClothingDb.FurBoots) c.Ascii(new[] { "....nnn..nnn...." }, pal, 0, 6);
+                    if (def.Style == ClothingDb.Clogs) c.Ascii(new[] { "...llll.llll...." }, pal, 0, 8);
                     break;
                 default:
                     c.Ascii(CloakBack, pal, 0, 3);

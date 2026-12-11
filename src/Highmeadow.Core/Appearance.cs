@@ -21,11 +21,14 @@ public sealed record ClothingDef(
 public static class ClothingDb
 {
     // Hat styles
-    public const int Cap = 0, Beanie = 1, StrawHat = 2, WizardHat = 3, FeatherCap = 4, HornedHelm = 5, Circlet = 6, Hood = 7;
+    public const int Cap = 0, Beanie = 1, StrawHat = 2, WizardHat = 3, FeatherCap = 4, HornedHelm = 5, Circlet = 6, Hood = 7,
+        Wreath = 8, Headscarf = 9, AlpineHat = 10, Beret = 11;
     // Top styles
-    public const int Tunic = 0, Sweater = 1, Vest = 2, Robe = 3, Dress = 4, Jerkin = 5;
+    public const int Tunic = 0, Sweater = 1, Vest = 2, Robe = 3, Dress = 4, Jerkin = 5, Embroidered = 6, Overalls = 7, Bodice = 8;
     // Bottom styles
-    public const int Trousers = 0, Shorts = 1, Skirt = 2;
+    public const int Trousers = 0, Shorts = 1, Skirt = 2, LongSkirt = 3;
+    // Shoe styles
+    public const int Boots = 0, FurBoots = 1, Clogs = 2;
 
     public static readonly IReadOnlyList<ClothingDef> All = new ClothingDef[]
     {
@@ -38,6 +41,16 @@ public static class ClothingDb
         new("horned_helm", "Horned Helm", ClothingSlot.Hat, HornedHelm, 0x8E959C, 0xEDE3C8, 900, false, "Found in an old barrow. Smells like it."),
         new("silver_circlet", "Silver Circlet", ClothingSlot.Hat, Circlet, 0xC9D3DD, 0x7FD1F2, 1200, false, "A crystal set in old silver."),
         new("hood_shadow", "Shadow Hood", ClothingSlot.Hat, Hood, 0x2B2433, 0x4A3D57, 520, false, "Nobody sees you coming."),
+        new("cap_blue", "Blue Cap", ClothingSlot.Hat, Cap, 0x3F6FB0, 0xE8EEF7, 0, true, "Keeps the sun out of your eyes."),
+        new("headscarf_red", "Red Headscarf", ClothingSlot.Hat, Headscarf, 0xC0392B, 0xF2D04E, 0, true, "Tied at the back, the way grandmother did it."),
+        new("beanie_red", "Striped Beanie", ClothingSlot.Hat, Beanie, 0xB23A32, 0xF0E6D2, 150, false, "Red and white, like a winter candy."),
+        new("straw_hat_blue", "Ribboned Straw Hat", ClothingSlot.Hat, StrawHat, 0xE8C46A, 0x3F6FB0, 240, false, "With a blue ribbon for market day."),
+        new("flower_wreath", "Flower Wreath", ClothingSlot.Hat, Wreath, 0x4E9A3C, 0x2F6A2C, 260, false, "Woven from meadow flowers on a summer evening."),
+        new("headscarf_blue", "Blue Headscarf", ClothingSlot.Hat, Headscarf, 0x3E5A9A, 0xF2ECE2, 200, false, "Deep blue with a white border."),
+        new("alpine_hat", "Alpine Felt Hat", ClothingSlot.Hat, AlpineHat, 0x4A5A3A, 0xF2ECE2, 420, false, "Green felt with a proud white feather."),
+        new("alpine_hat_grey", "Grey Felt Hat", ClothingSlot.Hat, AlpineHat, 0x6E6A66, 0x3E6A2A, 380, false, "A hunter's hat with a sprig of pine."),
+        new("beret_red", "Red Beret", ClothingSlot.Hat, Beret, 0xA8322A, 0x6E1E1A, 280, false, "Tilted just so."),
+        new("beret_navy", "Navy Beret", ClothingSlot.Hat, Beret, 0x2C3566, 0x1C2244, 280, false, "For painting the mountains."),
 
         new("tunic_green", "Green Tunic", ClothingSlot.Top, Tunic, 0x5C8F3E, 0x3E6A2A, 0, true, "Plain and practical."),
         new("tunic_blue", "Blue Tunic", ClothingSlot.Top, Tunic, 0x3F6FB0, 0x2B4E82, 0, true, "The colour of the lake."),
@@ -48,6 +61,18 @@ public static class ClothingDb
         new("robe_night", "Night Robe", ClothingSlot.Top, Robe, 0x2C3566, 0xF2C14E, 700, false, "Embroidered with tiny stars."),
         new("dress_rose", "Rose Dress", ClothingSlot.Top, Dress, 0xC85A7A, 0xF4D7DF, 480, false, "Twirls nicely."),
         new("jerkin", "Ranger Jerkin", ClothingSlot.Top, Jerkin, 0x5A4630, 0x9C7A4A, 560, false, "Studded leather for the wild roads."),
+        new("tunic_ochre", "Ochre Tunic", ClothingSlot.Top, Tunic, 0xC9922E, 0x8A5A22, 0, true, "The colour of fields in late summer."),
+        new("embroidered_shirt", "Embroidered Shirt", ClothingSlot.Top, Embroidered, 0xF4F0E6, 0xC0392B, 520, false, "White linen stitched with red patterns by hand."),
+        new("embroidered_blue", "Blue-Stitched Shirt", ClothingSlot.Top, Embroidered, 0xF4F0E6, 0x2B4E82, 520, false, "White linen with blue and black stitching."),
+        new("sweater_nordic", "Snowflake Sweater", ClothingSlot.Top, Sweater, 0x2B4E82, 0xF2ECE2, 380, false, "Knitted with snowflakes for the long fjord winters."),
+        new("sweater_moss", "Moss Sweater", ClothingSlot.Top, Sweater, 0x5E7A3A, 0xD9C99A, 300, false, "Soft, green and warm as a forest floor."),
+        new("overalls_denim", "Denim Overalls", ClothingSlot.Top, Overalls, 0x3E5A8A, 0xD9C9A6, 340, false, "Bib and braces over a work shirt."),
+        new("overalls_brown", "Canvas Overalls", ClothingSlot.Top, Overalls, 0x8A6A44, 0xC0392B, 340, false, "Brown canvas over a red checked shirt."),
+        new("bodice_green", "Laced Bodice", ClothingSlot.Top, Bodice, 0x2F6B4A, 0xF4F0E6, 560, false, "A green bodice over a puffed white blouse."),
+        new("bodice_red", "Red Laced Bodice", ClothingSlot.Top, Bodice, 0xA8322A, 0xF4F0E6, 560, false, "Bright red, for dancing at the harvest fair."),
+        new("dress_blue", "Cornflower Dress", ClothingSlot.Top, Dress, 0x5A7FC8, 0xE8EEF7, 480, false, "The blue of a summer field's edge."),
+        new("dress_sun", "Sunflower Dress", ClothingSlot.Top, Dress, 0xE8B83A, 0xF4EAD0, 480, false, "Bright as a July morning."),
+        new("vest_black", "Black Vest", ClothingSlot.Top, Vest, 0x2A2730, 0xE8E0CF, 300, false, "Sharp enough for a village wedding."),
 
         new("trousers_brown", "Brown Trousers", ClothingSlot.Bottom, Trousers, 0x6A4A32, 0x4E3423, 0, true, "Patched at the knees."),
         new("trousers_blue", "Blue Trousers", ClothingSlot.Bottom, Trousers, 0x3E5A8A, 0x2C4166, 0, true, "Sturdy work trousers."),
@@ -55,16 +80,28 @@ public static class ClothingDb
         new("shorts_tan", "Tan Shorts", ClothingSlot.Bottom, Shorts, 0xC4A36E, 0x9A7C4E, 180, false, "For the three hot days of summer."),
         new("trousers_black", "Black Trousers", ClothingSlot.Bottom, Trousers, 0x2A2730, 0x1C1A20, 260, false, "Smart enough for the city."),
         new("skirt_plum", "Plum Skirt", ClothingSlot.Bottom, Skirt, 0x6B3A6E, 0x4A2850, 300, false, "Deep purple wool."),
+        new("long_skirt_blue", "Long Blue Skirt", ClothingSlot.Bottom, LongSkirt, 0x2B4E82, 0xF2ECE2, 0, true, "Down to the ankles, with a white hem."),
+        new("trousers_green", "Green Trousers", ClothingSlot.Bottom, Trousers, 0x4E6A3A, 0x36502A, 220, false, "Hard-wearing and the colour of moss."),
+        new("shorts_navy", "Navy Shorts", ClothingSlot.Bottom, Shorts, 0x2C3566, 0x1C2244, 180, false, "For hiking up to the lakes."),
+        new("skirt_red", "Red Skirt", ClothingSlot.Bottom, Skirt, 0xA8322A, 0x6E1E1A, 260, false, "Swishes when you walk."),
+        new("long_skirt_red", "Long Red Skirt", ClothingSlot.Bottom, LongSkirt, 0xA8322A, 0xF2C14E, 360, false, "With a golden band at the hem."),
+        new("long_skirt_black", "Long Black Skirt", ClothingSlot.Bottom, LongSkirt, 0x2A2730, 0xD9435E, 400, false, "Embroidered roses round the hem."),
 
         new("boots_brown", "Brown Boots", ClothingSlot.Shoes, 0, 0x5A3A22, 0x3A2416, 0, true, "Broken in already."),
         new("boots_black", "Black Boots", ClothingSlot.Shoes, 0, 0x2E2A30, 0x1A181C, 0, true, "Polished, mostly."),
         new("boots_red", "Red Boots", ClothingSlot.Shoes, 0, 0xA8322A, 0x6E1E1A, 240, false, "You'll be seen from the peaks."),
         new("boots_fur", "Fur Boots", ClothingSlot.Shoes, 1, 0xD8CBB0, 0x8A6A4A, 340, false, "Toasty in the deepest snow."),
+        new("boots_tan", "Tan Boots", ClothingSlot.Shoes, Boots, 0xA8794A, 0x7A5432, 0, true, "Soft leather, laced to the ankle."),
+        new("clogs", "Wooden Clogs", ClothingSlot.Shoes, Clogs, 0xE0B880, 0xA87A48, 200, false, "Clack, clack, clack along the canal."),
+        new("boots_green", "Green Boots", ClothingSlot.Shoes, Boots, 0x3E6A3A, 0x2A4A28, 240, false, "Made for wet spring meadows."),
 
         new("cloak_red", "Red Cloak", ClothingSlot.Cloak, 0, 0xA8322A, 0x6E1E1A, 600, false, "Flaps dramatically in the wind."),
         new("cloak_forest", "Forest Cloak", ClothingSlot.Cloak, 0, 0x3E5E34, 0x2A4224, 520, false, "Smells of pine needles."),
         new("cloak_shadow", "Shadow Cloak", ClothingSlot.Cloak, 0, 0x2B2433, 0x17131C, 800, false, "Woven from a moonless night."),
         new("cloak_royal", "Royal Cloak", ClothingSlot.Cloak, 0, 0x3B4FA8, 0xF2C14E, 1500, false, "Fit for a mountain queen or king."),
+        new("cloak_plum", "Plum Cloak", ClothingSlot.Cloak, 0, 0x6B3A6E, 0x4A2850, 560, false, "Deep purple wool, lined with grey."),
+        new("cloak_snow", "Snow Cloak", ClothingSlot.Cloak, 0, 0xE8EEF4, 0xA8B8CC, 900, false, "White as the high passes in January."),
+        new("cloak_ochre", "Ochre Cloak", ClothingSlot.Cloak, 0, 0xC9922E, 0x8A5A22, 520, false, "Warm as a harvest evening."),
     };
 
     public static ClothingDef? Get(string? id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(c => c.Id == id);

@@ -83,10 +83,18 @@ public static class ItemDb
         Tool("iron_pickaxe", "Iron Pickaxe", ToolType.Pickaxe, 2, "Cracks gold and crystal.");
         Tool("scythe", "Scythe", ToolType.Scythe, 0, "Cuts weeds, ferns and tall grass. Free to swing.");
         Tool("fishing_rod", "Fishing Rod", ToolType.FishingRod, 0, "Face the water and cast. Reel in when it bites!");
+        Tool("copper_hoe", "Copper Hoe", ToolType.Hoe, 1, "Tills two patches in a row, the way you face.");
+        Tool("iron_hoe", "Iron Hoe", ToolType.Hoe, 2, "Tills three patches in a row, the way you face.");
+        Tool("copper_can", "Copper Watering Can", ToolType.WateringCan, 1, "Waters two patches in a row, the way you face.");
+        Tool("iron_can", "Iron Watering Can", ToolType.WateringCan, 2, "Waters three patches in a row, the way you face.");
+        Tool("iron_scythe", "Iron Scythe", ToolType.Scythe, 2, "Cuts the patch you aim at and everything round it.");
+        Tool("gold_axe", "Gold Axe", ToolType.Axe, 3, "Fells an oak in a couple of swings.");
+        Tool("gold_pickaxe", "Gold Pickaxe", ToolType.Pickaxe, 3, "Splits boulders like bread.");
 
         Weapon("wooden_sword", "Wooden Sword", 0, 2, "Better than a stick. Just.");
         Weapon("copper_sword", "Copper Sword", 1, 4, "A bright blade for dark nights.");
         Weapon("iron_sword", "Iron Sword", 2, 6, "Heavy, honest steel.");
+        Weapon("gold_sword", "Gold Sword", 3, 8, "Gleams even in the dark. Monsters notice.");
         Weapon("crystal_sword", "Crystal Sword", 3, 10, "Hums softly. Shadows fear it.");
 
         foreach (var crop in CropDb.All)
@@ -111,6 +119,8 @@ public static class ItemDb
         Resource("gold_bar", "Gold Bar", 250, "Gleams even at night.");
         Resource("shadow_essence", "Shadow Essence", 45, "Left behind by a night slime. Faintly cold.");
         Resource("bone", "Bone", 15, "Dropped by a night skeleton. Two make a bone lantern.");
+        Resource("sugar", "Sugar", 20, "Boiled down from sugar cane. For sweets and baking.");
+        Resource("flour", "Flour", 25, "Wheat ground fine. For bread, cakes and pastry.");
 
         Forage("wild_leek", "Wild Leek", 60, 10, "Smells like spring. Edible.");
         Forage("morel", "Morel", 110, 15, "A wrinkly spring mushroom. Edible.");
@@ -130,6 +140,29 @@ public static class ItemDb
         Food("berry_tart", "Berry Tart", 180, 0, 55, "Sweet, sticky, perfect.");
         Food("veggie_stew", "Veggie Stew", 200, 0, 70, "A whole garden in a bowl.");
         Food("omelette", "Omelette", 160, 0, 45, "Fluffy and golden.");
+        Food("bread", "Bread", 70, 0, 35, "A crusty loaf, good with everything.");
+        Food("tomato_soup", "Tomato Soup", 160, 0, 50, "Bright red and warming.");
+        Food("beet_soup", "Beet Soup", 220, 0, 65, "Deep red, with potato and a swirl of cream.");
+        Food("dumplings", "Potato Dumplings", 200, 0, 60, "Little half-moons of dough stuffed with potato.");
+        Food("pancakes", "Pancakes", 150, 0, 45, "A tall stack, still steaming.");
+        Food("garden_salad", "Garden Salad", 140, 0, 35, "Crisp and fresh from the field.");
+        Food("porridge", "Porridge", 80, 0, 35, "Warm wheat and milk for a long day.");
+        Food("fisher_pie", "Fisher's Pie", 300, 0, 80, "Fish and potato under a golden crust.");
+
+        // Sweets.
+        Food("sugar_candy", "Sugar Candy", 30, 0, 15, "Little striped sweets that crack between your teeth.");
+        Food("toffee", "Toffee", 70, 0, 25, "Chewy, buttery and gone too soon.");
+        Food("cookies", "Cookies", 60, 0, 25, "Still warm. Crumbs everywhere.");
+        Food("honey_cake", "Honey Cake", 260, 0, 70, "Thin layers of honey sponge and cream.");
+        Food("strawberry_jam", "Strawberry Jam", 180, 0, 35, "A jar of spring to open in winter.");
+        Food("strawberry_cake", "Strawberry Cake", 380, 0, 90, "Cream, sponge and a crown of strawberries.");
+        Food("pumpkin_pie", "Pumpkin Pie", 420, 0, 85, "Spiced and golden. Smells like fall.");
+        Food("candied_hazelnuts", "Candied Hazelnuts", 160, 0, 30, "Glassy, crunchy and very hard to stop eating.");
+        Food("snow_cream", "Snow Cream", 150, 0, 30, "Fresh snow stirred with milk and sugar. A winter treat.");
+        Food("syrup_waffle", "Syrup Waffle", 140, 0, 35, "Two thin waffles with warm syrup in between.");
+        Food("berry_strudel", "Berry Strudel", 240, 0, 60, "Paper-thin pastry rolled round tart berries.");
+        Food("sweet_bun", "Sweet Bun", 90, 0, 30, "A soft twist of dough with a sugar crust.");
+        Food("panna_cotta", "Panna Cotta", 200, 0, 40, "Sweet cream, set just enough to wobble.");
 
         Add(new ItemDef("goat_milk", "Goat Milk", ItemKind.AnimalProduct, 125, 0, ToolType.None, null, 25, "A gift from Pebble. Edible."));
         Add(new ItemDef("egg", "Egg", ItemKind.AnimalProduct, 50, 0, ToolType.None, null, 0, "Still warm from the coop."));

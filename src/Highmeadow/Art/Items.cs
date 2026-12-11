@@ -18,6 +18,8 @@ public static partial class Sprites
         ["radish"] = Hex(0xD9435E), ["potato"] = Hex(0xB98A55), ["edelweiss"] = Hex(0xE9E6DA),
         ["blueberry"] = Hex(0x4A5FB5), ["sunflower"] = Hex(0xF2C14E), ["pumpkin"] = Hex(0xE0782A),
         ["carrot"] = Hex(0xF08A2E), ["frost_kale"] = Hex(0x5F9E8E),
+        ["strawberry"] = Hex(0xE0384A), ["tomato"] = Hex(0xE04A32), ["sugar_cane"] = Hex(0xA8C860),
+        ["wheat"] = Hex(0xE8C46A), ["beet"] = Hex(0x8A2A4E),
     };
 
     static readonly Color LeafG = Hex(0x4E9A3C), LeafGL = Hex(0x78C055), LeafGD = Hex(0x2F6A2C);
@@ -466,6 +468,9 @@ public static partial class Sprites
                 break;
             case "frost_kale":
                 PaintKale(c, 8, Base - (ripe ? 5 : 3), ripe ? 1f : 0.7f);
+                break;
+            default:
+                PaintVarietyCrop(c, id, ripe);
                 break;
         }
     }

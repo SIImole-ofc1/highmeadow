@@ -356,7 +356,8 @@ public sealed partial class PlayScene : IScene
                 scene._wildFor = scene._s.World;
                 scene._wild.Showcase(scene._s.World, scene._player.Pos, s.Clock.Season);
                 break;
-            case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._placeT = 0.8f; break;
+            case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._shownSub = scene.SubtitleFor(scene._shownPlace ?? ""); scene._placeT = 0.8f; break;
+            case { } hm when hm.StartsWith("houses"): scene.DevHouses(hm.Length > 6 ? hm[6] - '0' : null, hm.EndsWith("b")); break;
             case "villager":
             case "land":
                 if (scene._villagerActors.Where(v => d.Menu == "villager" || v.Data.Role == VillagerRole.Elder)
@@ -393,6 +394,14 @@ public sealed partial class PlayScene : IScene
                 break;
             case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;
+            case "wardrobe": // every piece owned, to see the grid full and scrolling
+                foreach (var cl in ClothingDb.All) s.OwnedClothes.Add(cl.Id);
+                s.Look.Hat = "alpine_hat";
+                s.Look.Top = "embroidered_shirt";
+                s.Look.Bottom = "long_skirt_red";
+                s.Look.Shoes = "clogs";
+                scene.OpenBackpack(Backpack.Tab.Clothes, near);
+                break;
             case "chest":
                 var chest = new ItemStack?[Inventory.ChestSize];
                 chest[0] = new ItemStack("wood", 60);
@@ -433,7 +442,8 @@ public sealed partial class PlayScene : IScene
         var w = s.Outdoors;
         var crops = CropDb.All.Where(c => c.GrowsIn(s.Clock.Season)).ToList();
         var f = w.Farm;
-        for (int y = f.Y + 1; y <= f.Y + 4; y++)
+        int rows = Math.Min(crops.Count, 6); // a row of each crop in season, then a bare one
+        for (int y = f.Y + 1; y <= f.Y + rows + 1; y++)
             for (int x = f.X + 2; x <= f.X + 15; x++)
             {
                 if (w.BuildingAt(x, y) != null || w.GroundAt(x, y) is not (Ground.Grass or Ground.Path or Ground.Tilled)) continue;
@@ -441,7 +451,7 @@ public sealed partial class PlayScene : IScene
                 w.SetGround(x, y, Ground.Tilled);
                 int i = w.Idx(x, y);
                 w.Watered[i] = (x + y) % 3 != 0;
-                if (y == f.Y + 4) continue;
+                if (y == f.Y + rows + 1) continue;
                 var def = crops[(y - f.Y - 1) % crops.Count];
                 int stage = Math.Min(def.Stages, (x - f.X - 2) / 2);
                 w.Crops[i] = new Crop(def.Id) { Stage = stage };

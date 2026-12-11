@@ -243,11 +243,11 @@ public sealed class GameState
 
         switch (tool.Tool)
         {
-            case ToolType.Hoe: UseHoe(x, y, ev); break;
-            case ToolType.WateringCan: UseWateringCan(x, y, ev); break;
+            case ToolType.Hoe: UseHoe(tool.Tier, x, y, ev); break;
+            case ToolType.WateringCan: UseWateringCan(tool.Tier, x, y, ev); break;
             case ToolType.Axe: UseAxe(tool.Tier, x, y, ev); break;
             case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev); break;
-            case ToolType.Scythe: UseScythe(x, y, ev); break;
+            case ToolType.Scythe: UseScythe(tool.Tier, x, y, ev); break;
         }
         return true;
     }
@@ -266,22 +266,35 @@ public sealed class GameState
         return true;
     }
 
-    void UseHoe(int x, int y, List<GameEvent> ev)
+    /// <summary>One step the way the farmer faces: down, up, left or right.</summary>
+    (int X, int Y) Ahead => Facing switch { 0 => (0, 1), 1 => (0, -1), 2 => (-1, 0), _ => (1, 0) };
+
+    /// <summary>Tills the patch aimed at; better hoes go on along the row the way the farmer faces.</summary>
+    void UseHoe(int tier, int x, int y, List<GameEvent> ev)
     {
+        var (dx, dy) = Ahead;
+        for (int i = 0; i <= tier; i++)
+            if (!TillOne(x + dx * i, y + dy * i, i == 0, ev)) return;
+    }
+
+    bool TillOne(int x, int y, bool first, List<GameEvent> ev)
+    {
+        if (!World.InBounds(x, y)) return false;
         var g = World.GroundAt(x, y);
-        if (World.IsInterior || !World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return;
+        if (World.IsInterior || !World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return false;
         if (!World.Layout.Owns(x, y))
         {
-            ev.Add(new(Fx.Fail, x, y, "This isn't your land. A village elder can sell you a plot."));
-            return;
+            if (first) ev.Add(new(Fx.Fail, x, y, "This isn't your land. A village elder can sell you a plot."));
+            return false;
         }
         World.SetGround(x, y, Ground.Tilled);
         if (Weather == Weather.Rain) World.Watered[World.Idx(x, y)] = true;
-        Spend(ToolEnergy);
+        Spend(first ? ToolEnergy : ToolEnergy / 2);
         ev.Add(new(Fx.Till, x, y));
+        return true;
     }
 
-    void UseWateringCan(int x, int y, List<GameEvent> ev)
+    void UseWateringCan(int tier, int x, int y, List<GameEvent> ev)
     {
         if (CanRefillAt(x, y))
         {
@@ -304,10 +317,13 @@ public sealed class GameState
         if (!Has("swift_can")) Spend(1);
         World.Watered[World.Idx(x, y)] = true;
         ev.Add(new(Fx.Water, x, y));
-        if (!Has("wide_can")) return;
+        var more = new List<(int, int)>();
         // The wide can waters the soil either side of the target too, across the way the farmer faces.
-        var sides = Facing >= 2 ? new[] { (x, y - 1), (x, y + 1) } : new[] { (x - 1, y), (x + 1, y) };
-        foreach (var (sx, sy) in sides)
+        if (Has("wide_can")) more.AddRange(Facing >= 2 ? new[] { (x, y - 1), (x, y + 1) } : new[] { (x - 1, y), (x + 1, y) });
+        // A bigger can pours on along the row, the way the farmer faces.
+        var (dx, dy) = Ahead;
+        for (int i = 1; i <= tier; i++) more.Add((x + dx * i, y + dy * i));
+        foreach (var (sx, sy) in more)
         {
             if (Water <= 0 || !NeedsWater(sx, sy)) continue;
             Water--;
@@ -499,7 +515,17 @@ public sealed class GameState
         ev.Add(new(Fx.Till, x, y));
     }
 
-    void UseScythe(int x, int y, List<GameEvent> ev)
+    /// <summary>Cuts the patch aimed at; the iron scythe sweeps through everything round it too.</summary>
+    void UseScythe(int tier, int x, int y, List<GameEvent> ev)
+    {
+        CutOne(x, y, ev);
+        if (tier < 2) return;
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if ((dx != 0 || dy != 0) && World.InBounds(x + dx, y + dy)) CutOne(x + dx, y + dy, ev);
+    }
+
+    void CutOne(int x, int y, List<GameEvent> ev)
     {
         ref var obj = ref World.ObjectAt(x, y);
         switch (obj.Type)

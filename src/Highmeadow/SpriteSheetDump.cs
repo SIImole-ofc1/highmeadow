@@ -26,6 +26,27 @@ public static class SpriteSheetDump
             })));
             names = names.Append("farmer2").ToArray();
         }
+        if (names != null && names.Contains("outfits"))
+        {
+            // The newer clothes, one look each, with all their poses.
+            var looks = new (string Hat, string Top, string Bottom, string Shoes)[]
+            {
+                ("flower_wreath", "bodice_green", "long_skirt_red", "boots_tan"),
+                ("headscarf_red", "embroidered_shirt", "long_skirt_black", "boots_red"),
+                ("alpine_hat", "overalls_denim", "trousers_blue", "clogs"),
+                ("beret_red", "embroidered_blue", "shorts_navy", "boots_green"),
+                ("headscarf_blue", "overalls_brown", "long_skirt_blue", "clogs"),
+            };
+            for (int i = 0; i < looks.Length; i++)
+            {
+                var l = looks[i];
+                sprites.Add(($"outfit{i}", Sprites.FarmerSheet(new Core.Appearance
+                {
+                    Skin = i % 6, HairStyle = i % 6, HairColor = (i * 3) % 8, Hat = l.Hat, Top = l.Top, Bottom = l.Bottom, Shoes = l.Shoes,
+                })));
+                names = names.Append($"outfit{i}").ToArray();
+            }
+        }
         foreach (var (name, tex) in sprites)
         {
             if (names != null && !names.Contains(name)) continue;

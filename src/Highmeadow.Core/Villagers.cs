@@ -116,8 +116,8 @@ public static class VillagerDb
     {
         IEnumerable<string> ids = v.Role switch
         {
-            VillagerRole.Baker => new[] { "baked_potato", "berry_tart", "mushroom_soup", "omelette", "hot_cocoa", "trail_mix" },
-            VillagerRole.Smith => new[] { "coal", "copper_bar", "iron_bar", "copper_axe", "copper_pickaxe", "copper_sword", "lamp_post" },
+            VillagerRole.Baker => new[] { "bread", "cookies", "sweet_bun", "flour", "sugar", "berry_tart", "honey_cake", "hot_cocoa" },
+            VillagerRole.Smith => new[] { "coal", "copper_bar", "iron_bar", "copper_axe", "copper_pickaxe", "copper_hoe", "copper_can", "copper_sword", "lamp_post" },
             VillagerRole.Florist => CropDb.All.Where(c => c.GrowsIn(season)).Select(c => c.SeedId)
                 .Concat(new[] { "potted_plant", "rug" }),
             VillagerRole.Fisher => new[] { "fishing_rod", "grilled_fish", "trail_mix", "torch" },

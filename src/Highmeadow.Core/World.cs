@@ -42,6 +42,8 @@ public sealed class VillageSite
     public int X { get; set; }
     public int Y { get; set; }
     public List<int> Houses { get; set; } = new();
+    /// <summary>Which of <see cref="HouseStyles.Regions"/> its cottages are built in; -1 before there were regions.</summary>
+    public int Region { get; set; } = -1;
 }
 
 /// <summary>

@@ -407,6 +407,7 @@ public static partial class WorldGen
             var site = TryVillage(w, rng, x, rng.Next(3, 8), Name());
             if (site != null)
             {
+                HouseStyles.Settle(w, site, used);
                 l.Villages.Add(site);
                 added.Add(site);
                 x += rng.Next(70, 110);
@@ -423,6 +424,7 @@ public static partial class WorldGen
             if (b[cx - x0] is not (Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.Lakeland)) continue;
             var site = TryCottage(w, rng, cx, Name());
             if (site == null) continue;
+            HouseStyles.Settle(w, site, used);
             l.Villages.Add(site);
             added.Add(site);
         }

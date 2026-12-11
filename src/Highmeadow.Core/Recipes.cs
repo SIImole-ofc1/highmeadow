@@ -3,7 +3,7 @@ namespace Highmeadow.Core;
 /// <summary>What has to be nearby to make something. Hand recipes work anywhere.</summary>
 public enum Station { Hand, Workbench, Furnace, Campfire }
 
-/// <summary>An ingredient: an item id, or "#fish" for any fish.</summary>
+/// <summary>An ingredient: an item id, or "#fish" for any fish, "#milk" for cow or goat milk.</summary>
 public readonly record struct Need(string Item, int Count)
 {
     public bool IsTag => Item.StartsWith('#');
@@ -11,12 +11,14 @@ public readonly record struct Need(string Item, int Count)
     public bool Matches(ItemDef def) => Item switch
     {
         "#fish" => def.Kind == ItemKind.Fish,
+        "#milk" => def.Id is "milk" or "goat_milk",
         _ => def.Id == Item,
     };
 
     public string Name => Item switch
     {
         "#fish" => "Any fish",
+        "#milk" => "Milk (any)",
         _ => ItemDb.Get(Item).Name,
     };
 }
@@ -45,6 +47,14 @@ public static class RecipeDb
         R("gold_bar", 1, Station.Furnace, ("gold_ore", 5), ("coal", 1)),
 
         R("fishing_rod", 1, Station.Workbench, ("wood", 10), ("fiber", 10)),
+        R("copper_hoe", 1, Station.Workbench, ("copper_bar", 2), ("wood", 5)),
+        R("iron_hoe", 1, Station.Workbench, ("iron_bar", 2), ("wood", 5)),
+        R("copper_can", 1, Station.Workbench, ("copper_bar", 3)),
+        R("iron_can", 1, Station.Workbench, ("iron_bar", 3)),
+        R("iron_scythe", 1, Station.Workbench, ("iron_bar", 2), ("wood", 5)),
+        R("gold_axe", 1, Station.Workbench, ("gold_bar", 3), ("wood", 5)),
+        R("gold_pickaxe", 1, Station.Workbench, ("gold_bar", 3), ("wood", 5)),
+        R("gold_sword", 1, Station.Workbench, ("gold_bar", 4), ("iron_bar", 1)),
         R("copper_axe", 1, Station.Workbench, ("copper_bar", 3), ("wood", 5)),
         R("copper_pickaxe", 1, Station.Workbench, ("copper_bar", 3), ("wood", 5)),
         R("iron_axe", 1, Station.Workbench, ("iron_bar", 3), ("wood", 5)),
@@ -82,6 +92,29 @@ public static class RecipeDb
         R("berry_tart", 1, Station.Campfire, ("wild_berries", 3)),
         R("veggie_stew", 1, Station.Campfire, ("potato", 1), ("radish", 1)),
         R("omelette", 1, Station.Campfire, ("egg", 2)),
+        R("sugar", 2, Station.Campfire, ("sugar_cane", 1)),
+        R("flour", 1, Station.Hand, ("wheat", 2)),
+        R("bread", 1, Station.Campfire, ("flour", 2)),
+        R("tomato_soup", 1, Station.Campfire, ("tomato", 2)),
+        R("beet_soup", 1, Station.Campfire, ("beet", 2), ("potato", 1)),
+        R("dumplings", 2, Station.Campfire, ("flour", 1), ("potato", 1)),
+        R("pancakes", 1, Station.Campfire, ("flour", 1), ("egg", 1), ("#milk", 1)),
+        R("garden_salad", 2, Station.Campfire, ("tomato", 1), ("carrot", 1)),
+        R("porridge", 1, Station.Campfire, ("wheat", 2), ("#milk", 1)),
+        R("fisher_pie", 1, Station.Campfire, ("#fish", 1), ("potato", 1), ("flour", 1)),
+        R("sugar_candy", 3, Station.Campfire, ("sugar", 2)),
+        R("toffee", 2, Station.Campfire, ("sugar", 1), ("#milk", 1)),
+        R("cookies", 3, Station.Campfire, ("flour", 1), ("sugar", 1), ("egg", 1)),
+        R("honey_cake", 1, Station.Campfire, ("flour", 1), ("honey", 1), ("egg", 1), ("sugar", 1)),
+        R("strawberry_jam", 1, Station.Campfire, ("strawberry", 3), ("sugar", 1)),
+        R("strawberry_cake", 1, Station.Campfire, ("flour", 1), ("sugar", 1), ("egg", 1), ("strawberry", 2)),
+        R("pumpkin_pie", 1, Station.Campfire, ("pumpkin", 1), ("flour", 1), ("sugar", 1), ("egg", 1)),
+        R("candied_hazelnuts", 1, Station.Campfire, ("hazelnut", 3), ("sugar", 1)),
+        R("snow_cream", 1, Station.Campfire, ("snowball", 1), ("#milk", 1), ("sugar", 1)),
+        R("syrup_waffle", 2, Station.Campfire, ("flour", 1), ("sugar", 2)),
+        R("berry_strudel", 1, Station.Campfire, ("flour", 1), ("wild_berries", 2), ("sugar", 1)),
+        R("sweet_bun", 2, Station.Campfire, ("flour", 1), ("sugar", 1), ("#milk", 1)),
+        R("panna_cotta", 1, Station.Campfire, ("#milk", 2), ("sugar", 1)),
 
         // Decorations: walls, floors and ornaments to build with.
         R("stone_wall", 2, Station.Workbench, ("stone", 2)),

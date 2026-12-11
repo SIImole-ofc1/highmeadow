@@ -343,6 +343,8 @@ public static class SaveSystem
             else if (b != null && b.HasInterior) spot = new SavedSpot(b.Id, d.PlayerX, d.PlayerY);
         }
         var outdoors = s.Outdoors;
+        // Villages from before the regional house styles take one each (names stay as they were).
+        HouseStyles.Upgrade(outdoors);
         if (!outdoors.Layout.Ruins && GameState.CanGrow(outdoors))
         {
             // A world from before castles and crypts: some go up out in the wilds, clear of anything built

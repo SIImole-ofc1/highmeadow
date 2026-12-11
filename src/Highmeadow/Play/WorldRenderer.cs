@@ -739,7 +739,7 @@ public sealed class WorldRenderer
             var glow = Color.White * (night * Flicker(time, b.Id * 13 + 5, false));
             if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - 64), glow);
             else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - 72), glow);
-            else if (b.Kind == BuildingKind.VillagerHouse) sb.Draw(Sprites.CottageGlow, new Vector2(left, bottom - 64), glow);
+            else if (b.Kind == BuildingKind.VillagerHouse) sb.Draw(Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)], new Vector2(left, bottom - 64), glow);
         }
         if (w.IsInterior) return;
 
