@@ -18,6 +18,9 @@ public sealed class Input
 
     public bool AnyKeyPressed { get; private set; }
 
+    /// <summary>Seconds since the last key, click, mouse move or gamepad touch: how long the player has been away.</summary>
+    public float Idle { get; private set; }
+
     readonly List<char> _typing = new(), _typed = new();
 
     /// <summary>Characters typed since the last frame, for name fields. Backspace comes through as '\b'.</summary>
@@ -52,6 +55,9 @@ public sealed class Input
         MouseInView = inside;
         Wheel = Math.Sign(_m.ScrollWheelValue - _pm.ScrollWheelValue);
         AnyKeyPressed = _k.GetPressedKeyCount() > 0 && _pk.GetPressedKeyCount() == 0;
+        bool touched = _k.GetPressedKeyCount() > 0 || _m.Position != _pm.Position || _m.LeftButton == ButtonState.Pressed
+            || _m.RightButton == ButtonState.Pressed || Wheel != 0 || (_g.IsConnected && _g != _pg);
+        Idle = touched ? 0 : Idle + dt;
         _typed.Clear();
         lock (_typing)
         {
@@ -111,6 +117,9 @@ public sealed class Input
     public bool UseHeld => Down(Keys.C) || PadDown(Buttons.X);
     public bool UsePressed => Pressed(Keys.C) || PadPressed(Buttons.X);
     public bool JumpPressed => Pressed(Keys.Space) || PadPressed(Buttons.Y);
+    /// <summary>The dodge roll: Ctrl, or Command on a Mac (the right trigger on a gamepad).</summary>
+    public bool RollPressed => Pressed(Keys.LeftControl) || Pressed(Keys.RightControl) || Pressed(Keys.LeftWindows)
+        || Pressed(Keys.RightWindows) || PadPressed(Buttons.RightTrigger);
     public bool RunHeld => Shift || PadDown(Buttons.LeftTrigger) || PadDown(Buttons.LeftStick);
     // The right mouse button isn't here: held, it opens the action wheel instead.
     public bool InteractHeld => Down(Keys.E) || Down(Keys.X) || PadDown(Buttons.A);

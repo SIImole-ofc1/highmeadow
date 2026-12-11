@@ -57,6 +57,17 @@ public sealed class Player : IActor
     bool _slashFlip; // each slash comes back the other way
     public bool InAir => Z > 0 || _vz > 0 || _hopping;
 
+    // A dodge roll (Ctrl or Command): a quick tumble two tiles forward, from the tile the farmer stands on.
+    // Blows pass over a rolling farmer.
+    public const float RollTime = 0.36f, RollDistance = 2 * World.Tile, RollRest = 0.45f;
+    float _roll = -1;      // seconds into the roll; below zero when not rolling
+    float _rollRest;       // a short breather before the next roll
+    Vector2 _rollDir;
+    public bool Rolling => _roll >= 0;
+    /// <summary>How far through the roll, 0 to 1.</summary>
+    public float RollProgress => Rolling ? Math.Min(1, _roll / RollTime) : 0;
+    static float RollEase(float k) => 1 - (1 - k) * (1 - k);
+
     // A hop: once a jump meets something it can clear (a bush, a rock, a fence, a stream, a ledge),
     // the farmer is carried over it in an arc to the first spot past it.
     bool _hopping;
@@ -89,6 +100,7 @@ public sealed class Player : IActor
         Moving = false;
         Z = _vz = 0;
         _hopping = false;
+        _roll = -1;
         _footStale = true;
     }
 
@@ -186,6 +198,24 @@ public sealed class Player : IActor
         IdleTime = 0;
     }
 
+    /// <summary>
+    /// Starts a dodge roll the way the keys point (or the way the farmer faces). Returns false if
+    /// they can't roll just now: in the air, sitting, mid-swing of a tool, or just out of a roll.
+    /// </summary>
+    public bool Roll(Vector2 dir)
+    {
+        if (Rolling || _rollRest > 0 || InAir || (Busy && !Slashing)) return false;
+        if (Sitting) StandUp();
+        Posing = Pose.None;
+        if (dir.LengthSquared() < 0.01f) dir = DirOffset(Dir).ToVector2();
+        else FaceMove(dir);
+        _rollDir = Vector2.Normalize(dir);
+        _roll = 0;
+        SwingTimer = 0;
+        IdleTime = 0;
+        return true;
+    }
+
     /// <summary>Starts a jump. Returns false if the farmer is already in the air or busy.</summary>
     public bool Jump()
     {
@@ -243,6 +273,25 @@ public sealed class Player : IActor
                 Z = _vz = 0;
                 Foot = _hopFoot;
                 onLand?.Invoke();
+            }
+            return;
+        }
+
+        _rollRest = Math.Max(0, _rollRest - dt);
+        if (Rolling)
+        {
+            float before = RollEase(RollProgress);
+            _roll += dt;
+            float k = RollProgress;
+            var step = _rollDir * (RollEase(k) - before) * RollDistance;
+            (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, step.X, step.Y, ref Foot);
+            Moving = true;
+            _anim += dt;
+            if (k >= 1)
+            {
+                _roll = -1;
+                _rollRest = RollRest;
+                onStep(w.GroundAt(Tile.X, Tile.Y));
             }
             return;
         }
@@ -404,6 +453,18 @@ public sealed class Player : IActor
         int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
         if (Posing != Pose.Sit)
             sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
+
+        if (Rolling)
+        {
+            // Tucked into a ball and turning over once: forwards to the right, backwards to the left.
+            float k = RollProgress;
+            float turn = (_rollDir.X < -0.1f || (MathF.Abs(_rollDir.X) <= 0.1f && Dir == 2) ? -1 : 1) * k * MathHelper.TwoPi;
+            var rsrc = Sprites.FarmerFrame(Dir, 1);
+            var rfx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            float squash = 0.82f + 0.1f * MathF.Abs(MathF.Cos(k * MathHelper.TwoPi));
+            sb.Draw(Sprites.FarmerSheet(look), feet - new Vector2(0, 9), rsrc, Color.White, turn, new Vector2(8, 16), new Vector2(0.95f, squash), rfx, 0);
+            return;
+        }
 
         // Sitting on the grass, the seat of the pose is the ground itself.
         float lower = Posing == Pose.SitGround ? 3 : 0;

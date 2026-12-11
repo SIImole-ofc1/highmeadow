@@ -3,6 +3,12 @@ namespace Highmeadow.Core;
 /// <summary>How hard a world is.</summary>
 public enum Difficulty { Relaxed, Normal, Hard }
 
+/// <summary>How quickly watered crops come on.</summary>
+public enum Growth { Slow, Normal, Fast }
+
+/// <summary>How often it rains (or snows).</summary>
+public enum Rainfall { Dry, Normal, Wet }
+
 /// <summary>
 /// The choices made when a world begins: the season it starts in, the gold in the farmer's pocket,
 /// how hard it is, and whether the farmer keeps what they carry when they faint.
@@ -23,6 +29,28 @@ public sealed class WorldRules
     public int StartDay { get; set; } = 1;
 
     public static readonly int[] GoldChoices = { 0, 100, 250, 500, 1000, 2500, 5000 };
+
+    /// <summary>Real minutes from waking at 6 am to 2 am. The clock runs slower or faster to match.</summary>
+    public int DayMinutes { get; set; } = 15;
+    public static readonly int[] DayChoices = { 10, 15, 20, 30 };
+
+    /// <summary>How quickly watered crops grow: on Slow they sometimes skip a night, on Fast they often grow two steps.</summary>
+    public Growth CropGrowth { get; set; } = Growth.Normal;
+
+    /// <summary>What the shipping bin pays, in percent of the usual price (before Hard's cut).</summary>
+    public int PricePercent { get; set; } = 100;
+    public static readonly int[] PriceChoices = { 50, 75, 100, 125, 150 };
+
+    public Rainfall Rain { get; set; } = Rainfall.Normal;
+
+    /// <summary>Begin with copper hoe and watering can, and some wood and stone to build with.</summary>
+    public bool HandyStart { get; set; }
+
+    /// <summary>How much slower the clock runs than usual: 2 for a 30-minute day.</summary>
+    public double ClockPace => Math.Clamp(DayMinutes, 5, 60) / 15.0;
+
+    /// <summary>How likely a rainy (or snowy) day is, next to usual.</summary>
+    public double RainScale => Rain switch { Rainfall.Dry => 0.45, Rainfall.Wet => 1.7, _ => 1 };
 
     /// <summary>How much a monster's blow hurts, next to normal.</summary>
     public float MonsterDamage => Difficulty switch { Difficulty.Relaxed => 0.5f, Difficulty.Hard => 2f, _ => 1 };
@@ -57,7 +85,7 @@ public sealed class WorldRules
     public float SleepMends => Difficulty == Difficulty.Hard ? 0.5f : 1;
 
     /// <summary>What the shipping bin pays, next to normal.</summary>
-    public float ShippingPays => Difficulty == Difficulty.Hard ? 0.8f : 1;
+    public float ShippingPays => (Difficulty == Difficulty.Hard ? 0.8f : 1) * Math.Clamp(PricePercent, 10, 500) / 100f;
 
     /// <summary>How much energy tools and work take, next to normal.</summary>
     public float Tiring => Difficulty switch { Difficulty.Relaxed => 0.75f, Difficulty.Hard => 1.25f, _ => 1 };

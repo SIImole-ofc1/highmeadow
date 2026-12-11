@@ -423,6 +423,7 @@ public static class ControlsPanel
     {
         ("WASD / Arrows", "Walk (hold Shift to run)"),
         ("Space", "Jump (dodges a monster's blow)"),
+        ("Ctrl / Cmd", "Dodge roll two tiles forward"),
         ("Mouse", "Aim at a tile up to 4 away"),
         ("C / Left click", "Use tool or item"),
         ("E / Right click", "Talk, harvest, open, ship"),
@@ -443,7 +444,7 @@ public static class ControlsPanel
     {
         var f = Ui.Font;
         Ui.Dim(sb, 0.5f);
-        var box = Ui.Center(280, 250);
+        var box = Ui.Center(280, 262);
         sb.Panel(box);
         f.DrawCentered(sb, "Controls", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
         Ui.Rule(sb, box.X + 8, box.Y + 22, box.Width - 16);
@@ -488,9 +489,11 @@ public sealed class SummaryPanel
         string passedText = r.Fainted
             ? $"The night monsters wore you out and you fainted. A kind neighbour carried you home and took {r.GoldLost}g for the trouble."
             : $"You fell asleep outside. A kind neighbour carried you home and took {r.GoldLost}g for the trouble.";
-        var passedLines = r.PassedOut ? f.Wrap(passedText, width - 28) : new List<string>();
+        if (r.StayedUp) passedText = "You stayed up all night. Without sleep your hearts haven't mended, and you're running on what energy you have left (at least half).";
+        bool note = r.PassedOut || r.StayedUp;
+        var passedLines = note ? f.Wrap(passedText, width - 28) : new List<string>();
         int salesH = r.Sales.Count == 0 ? 14 : Math.Min(r.Sales.Count, 7) * 16 + (r.Sales.Count > 7 ? 14 : 0);
-        int height = 40 + salesH + 6 + 16 + (r.PassedOut ? passedLines.Count * 10 + 4 : 0) + (r.NewSeason ? 20 : 0) + 12 + 12 + 22;
+        int height = 40 + salesH + 6 + 16 + (note ? passedLines.Count * 10 + 4 : 0) + (r.NewSeason ? 20 : 0) + 12 + 12 + 22;
         var box = Ui.Center(width, height);
         sb.Panel(box);
         int x = box.X + 14, right = box.Right - 14;
@@ -527,7 +530,7 @@ public sealed class SummaryPanel
         f.Draw(sb, total, new Vector2(right - f.Measure(total), y), r.Earned > 0 ? Hex(0x3F8236) : Gfx.TextDark);
         y += 16;
 
-        if (r.PassedOut)
+        if (note)
         {
             foreach (var l in passedLines)
             {

@@ -315,7 +315,7 @@ public static class SaveSystem
         s.Clock.Year = d.Year;
         s.Clock.Season = d.Season;
         s.Clock.Day = d.Day;
-        s.Clock.Minutes = Math.Clamp(d.Minutes, GameClock.DayStart, GameClock.PassOutTime - GameClock.MinutesPerTick);
+        s.Clock.Minutes = Math.Clamp(d.Minutes, GameClock.DayStart, GameClock.NightEnd - GameClock.MinutesPerTick);
         RestoreBag(s, d.Slots, d.Selected);
         if (d.Torch is { Id: Inventory.TorchId, Count: > 0 } torch) s.Inventory.TorchSlot[0] = new ItemStack(torch.Id, Math.Min(torch.Count, torch.Def.MaxStack));
         // Worlds from before the torch slot: torches in the bag move into it.

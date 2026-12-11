@@ -13,7 +13,7 @@ public sealed partial class PlayScene
 {
     IEnumerator<float>? _bot;
     Vector2? _botMove;   // the bot's hands on the keys: a direction to walk, and a jump
-    bool _botJump;
+    bool _botJump, _botRoll;
     float _botWait;
     int _botFailures;
 
@@ -409,11 +409,19 @@ public sealed partial class PlayScene
                 foreach (var x in BotCrypt()) yield return x;
             }
 
+            Vector2 upAt = default;
+            int upHealth = 0;
             if (days == 2)
             {
-                // Stay out far too late.
+                // Stay up all night, out in the field: past 2 am nothing happens, and at 6 the day turns over right here.
                 _s.Clock.Minutes = GameClock.PassOutTime - 10;
-                Console.WriteLine("bot: staying up late");
+                Console.WriteLine("bot: staying up all night");
+                for (float t = 0; t < 25 && _s.Clock.Minutes < GameClock.PassOutTime + 10; t += 0.1f) yield return 0.1f;
+                BotCheck(_mode == Mode.Playing && _s.Clock.Minutes >= GameClock.PassOutTime, "still up and about after 2 am");
+                _s.Health = _s.MaxHealth - 30;
+                upHealth = _s.Health;
+                upAt = _player.Pos;
+                _s.Clock.Minutes = GameClock.NightEnd - 10;
             }
             else if (days == 3)
             {
@@ -446,11 +454,20 @@ public sealed partial class PlayScene
                 StartSleep(passedOut: false);
             }
 
-            foreach (var x in WaitForMode(Mode.Summary)) yield return x;
+            foreach (var x in WaitForMode(Mode.Summary, 30)) yield return x;
             yield return 0.8f;
-            BotCheck(_s.World.IsInterior, "woke up indoors");
-            if (days == 3) BotCheck(_s.Health == _s.MaxHealth / 2 && !_fainted, "woke from fainting with half the hearts");
-            else BotCheck(_s.Health == (days == 2 ? _s.MaxHealth / 2 : _s.MaxHealth), "a night's sleep mended the hearts");
+            if (days == 2)
+            {
+                BotCheck(!_s.World.IsInterior && Vector2.Distance(_player.Pos, upAt) < 1 && _s.Clock.Minutes == GameClock.DayStart,
+                    "dawn turned the day over where the farmer stood");
+                BotCheck(_s.Health <= upHealth && _s.Energy >= _s.MaxEnergy / 2, "no sleep, so no hearts mended (energy back to half)");
+            }
+            else
+            {
+                BotCheck(_s.World.IsInterior, "woke up indoors");
+                if (days == 3) BotCheck(_s.Health == _s.MaxHealth / 2 && !_fainted, "woke from fainting with half the hearts");
+                else BotCheck(_s.Health == _s.MaxHealth, "a night's sleep mended the hearts");
+            }
             StartMorning();
             days++;
         }
@@ -466,6 +483,18 @@ public sealed partial class PlayScene
         BotSelect("wooden_sword");
         StandAtFightSpot();
         yield return 0.2f;
+
+        // A dodge roll: two tiles the way the farmer faces, and blows pass over it.
+        _player.Dir = 3;
+        var rollFrom = _player.Pos;
+        _botRoll = true;
+        yield return 0.1f;
+        BotCheck(_player.Rolling, "Ctrl starts a dodge roll");
+        for (float t = 0; t < 1 && _player.Rolling; t += 0.05f) yield return 0.05f;
+        float rolled = _player.Pos.X - rollFrom.X;
+        BotCheck(rolled > 24 && rolled <= Player.RollDistance + 0.5f, $"the roll carried the farmer {rolled:0} pixels");
+        StandAtFightSpot();
+        yield return 0.6f;
 
         _botMove = new Vector2(-1, 0);
         var from = _player.Pos;

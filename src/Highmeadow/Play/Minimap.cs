@@ -7,7 +7,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// A small map of the valley around the farmer, in the top right corner under the hearts: a pixel
+/// A small map of the valley around the farmer, in whichever corner the settings choose: a pixel
 /// a tile, the whole valley from the foot of the peaks to the bottom and 96 tiles across. The
 /// farmer is a blinking dot and a faint frame shows what's on screen. Hidden indoors.
 /// </summary>
@@ -15,8 +15,44 @@ public sealed class Minimap
 {
     public const int Cols = 96, Rows = WorldGen.Height - WorldGen.Horizon;
 
-    /// <summary>Where the map's panel goes: the top-left corner.</summary>
-    public static Rectangle Box => new(4, 4, Cols + 8, Rows + 8);
+    /// <summary>The corners the map can sit in, as chosen in Settings.</summary>
+    public enum Place { TopLeft, TopRight, BottomLeft, BottomRight }
+
+    /// <summary>Which corner the map sits in: set by the scene from the settings.</summary>
+    public static Place Corner = Place.TopLeft;
+
+    public static readonly string[] PlaceNames = { "Top left", "Top right", "Bottom left", "Bottom right" };
+
+    /// <summary>
+    /// Where the map's panel goes. Top right, it hangs under the hearts. Along the bottom it keeps
+    /// clear of the hotbar and the torch slot (rising above them on a narrow screen), and on the
+    /// right of the energy and mana bars.
+    /// </summary>
+    public static Rectangle Box
+    {
+        get
+        {
+            int w = Cols + 8, h = Rows + 8, vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
+            var hotbar = Hud.Hotbar;
+            var low = new Rectangle(Hud.TorchBox.X, hotbar.Y - 14, hotbar.Right - Hud.TorchBox.X, vh - hotbar.Y + 14);
+            Rectangle r;
+            switch (Corner)
+            {
+                case Place.TopRight:
+                    return new Rectangle(vw - 4 - w, Hud.HeartsBottom + 3, w, h);
+                case Place.BottomLeft:
+                    r = new Rectangle(4, vh - 4 - h, w, h);
+                    break;
+                case Place.BottomRight:
+                    r = new Rectangle(vw - 42 - w, vh - 4 - h, w, h);
+                    break;
+                default:
+                    return new Rectangle(4, 4, w, h);
+            }
+            if (r.Intersects(low)) r.Y = low.Y - 3 - h;
+            return r;
+        }
+    }
 
     readonly Color[] _px = new Color[Cols * Rows];
     Texture2D? _tex;

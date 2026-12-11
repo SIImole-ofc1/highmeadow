@@ -68,13 +68,13 @@ public class ClockTests
     }
 
     [Fact]
-    public void Clock_stops_at_two_am()
+    public void Clock_runs_on_past_two_and_stops_at_six_in_the_morning()
     {
         var c = new GameClock { SecondsPerTick = 1 };
         c.Advance(10_000);
-        Assert.Equal(GameClock.PassOutTime, c.Minutes);
-        Assert.True(c.IsPastPassOut);
-        Assert.Equal("2:00 am", c.TimeText);
+        Assert.Equal(GameClock.NightEnd, c.Minutes);
+        Assert.True(c.NightOver);
+        Assert.Equal("6:00 am", c.TimeText);
     }
 
     [Fact]

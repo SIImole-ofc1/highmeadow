@@ -32,6 +32,8 @@ public sealed class DevOptions
     public int? Health;
     public string? Zoom;
     public int Perf;
+    /// <summary>For a screenshot: put the minimap in this corner (0 top left .. 3 bottom right), without saving it.</summary>
+    public int? MinimapCorner;
     public string? MapPath;
     public int MapSeed = 1;
     public int MapGrow;
@@ -84,6 +86,7 @@ public sealed class DevOptions
                 case "--seed": o.MapSeed = int.Parse(Next()); break;
                 case "--grow": o.MapGrow = int.Parse(Next()); break;
                 case "--perf": o.Perf = int.Parse(Next()); o.Silent = true; break;
+                case "--minimap": o.MinimapCorner = int.Parse(Next()); break;
                 case "--sound": sound = true; break;
             }
         }

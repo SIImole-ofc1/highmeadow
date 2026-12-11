@@ -42,8 +42,9 @@ public static class SeasonExtensions
 }
 
 /// <summary>
-/// In-game calendar and clock. Time moves in 10-minute ticks from 6:00 am until 2:00 am,
-/// when the farmer passes out. Each season lasts 28 days. A whole day takes 15 real minutes,
+/// In-game calendar and clock. Time moves in 10-minute ticks from 6:00 am through the night
+/// until 6:00 the next morning, when a new day begins even for a farmer who never went to bed.
+/// Each season lasts 28 days. A whole day takes 15 real minutes,
 /// but how much of that is daylight changes with the season: summer days are long and its
 /// nights short, winter nights long. In spring the day (6 am to 8 pm) takes 10 minutes and
 /// the night 5; summer is 11 and 4, fall 9 and 6, and winter 6½ and 8½, with night at 5:30 pm.
@@ -53,10 +54,11 @@ public sealed class GameClock
     public const int DaysPerSeason = 28;
     public const int DayStart = 6 * 60;
     public const int NightStart = 20 * 60; // in spring; see NightStartIn
-    public const int PassOutTime = 26 * 60; // 2:00 am the next morning
+    public const int PassOutTime = 26 * 60; // 2:00 am: the pace of the night is set by the hours before this
+    public const int NightEnd = 30 * 60;    // 6:00 am the next morning: the day turns over
     public const int MinutesPerTick = 10;
 
-    /// <summary>Real seconds a whole day lasts, from waking up until passing out.</summary>
+    /// <summary>Real seconds from waking up until 2 am. The small hours after that pass at the night's pace.</summary>
     public const double FullDaySeconds = 900;
 
     /// <summary>When night falls in each season.</summary>
@@ -99,24 +101,29 @@ public sealed class GameClock
     public int Day { get; set; } = 1;
     public int Minutes { get; set; } = DayStart;
 
+    /// <summary>How much slower than usual the clock runs, from the world's chosen day length.</summary>
+    public double Pace { get; set; } = 1;
+
     /// <summary>Real seconds for one 10-minute tick of game time right now. Can be fixed for testing.</summary>
     public double SecondsPerTick
     {
-        get => _fixedTick ?? (Minutes < NightStartIn(Season) ? DayTickIn(Season) : NightTickIn(Season));
+        get => _fixedTick ?? (Minutes < NightStartIn(Season) ? DayTickIn(Season) : NightTickIn(Season)) * Pace;
         set => _fixedTick = value;
     }
 
     public int TotalDays => (Year - 1) * DaysPerSeason * 4 + (int)Season * DaysPerSeason + Day;
     public string WeekDay => WeekDays[(Day - 1) % 7];
     public bool IsPastPassOut => Minutes >= PassOutTime;
+    /// <summary>6 am has come round again: the night is over and the next day begins.</summary>
+    public bool NightOver => Minutes >= NightEnd;
     public bool IsNight => Minutes >= NightStartIn(Season);
 
-    /// <summary>Fractional hour of the day (6.0 .. 26.0), smooth between ticks. Used for lighting.</summary>
+    /// <summary>Fractional hour of the day (6.0 .. 30.0), smooth between ticks. Used for lighting.</summary>
     public float SmoothHour
     {
         get
         {
-            if (Minutes >= PassOutTime) return PassOutTime / 60f;
+            if (Minutes >= NightEnd) return NightEnd / 60f;
             double frac = Math.Clamp(_accumulator / SecondsPerTick, 0, 1);
             return (float)((Minutes + frac * MinutesPerTick) / 60.0);
         }
@@ -134,7 +141,9 @@ public sealed class GameClock
     {
         float dawn = DawnIn(season), dusk = NightStartIn(season) / 60f;
         const float SpringDawn = 6.3f, SpringDusk = 20f, Noon = 13f;
-        float h = hour < 4 ? hour + 24 : hour;
+        // The small hours come either as 0..4 or, after midnight on the same day, as 24..30.
+        float h = hour >= 28 ? hour - 24 : hour;
+        if (h < 4) h += 24;
         float solar;
         if (h < dawn) solar = 4 + (h - 4) / (dawn - 4) * (SpringDawn - 4);
         else if (h < Noon) solar = SpringDawn + (h - dawn) / (Noon - dawn) * (Noon - SpringDawn);
@@ -146,16 +155,16 @@ public sealed class GameClock
     /// <summary>Advances the clock by real seconds. Returns how many 10-minute ticks passed.</summary>
     public int Advance(double seconds)
     {
-        if (Minutes >= PassOutTime) return 0;
+        if (Minutes >= NightEnd) return 0;
         _accumulator += seconds;
         int ticks = 0;
-        while (_accumulator >= SecondsPerTick && Minutes < PassOutTime)
+        while (_accumulator >= SecondsPerTick && Minutes < NightEnd)
         {
             _accumulator -= SecondsPerTick;
             Minutes += MinutesPerTick;
             ticks++;
         }
-        if (Minutes >= PassOutTime) _accumulator = 0;
+        if (Minutes >= NightEnd) _accumulator = 0;
         return ticks;
     }
 

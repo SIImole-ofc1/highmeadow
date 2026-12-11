@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed class NewWorldScene : IScene
 {
-    enum Page { World, Rules, Farmer }
+    enum Page { World, Rules, Valley, Farmer }
 
     const int MaxName = 20, MaxSeed = 12;
 
@@ -43,6 +43,13 @@ public sealed class NewWorldScene : IScene
         _bg = bg;
         _seed = _rng.Next(100000, 999999).ToString();
         if (g.Dev.Menu == "creator") _page = Page.Farmer;
+        if (g.Dev.Menu == "valley")
+        {
+            _page = Page.Valley;
+            _focus = 1;
+            _rules.CropGrowth = Growth.Fast;
+            _rules.HandyStart = true;
+        }
         if (g.Dev.Menu is "rules" or "rules2")
         {
             _page = Page.Rules;
@@ -68,10 +75,17 @@ public sealed class NewWorldScene : IScene
     static Rectangle NextButton => new(Box.Right - 100, Box.Bottom - 30, 76, 16);
     static Rectangle BackButton => new(Box.X + 24, Box.Bottom - 30, 76, 16);
 
-    // ───────────────────────── Page two: how the world plays ─────────────────────────
+    // ───────────── Pages two and three: how the world plays, and the valley itself ─────────────
 
-    const int RuleRows = 4; // then Next, then Back
-    static readonly string[] RuleNames = { "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint" };
+    const int FirstPageRows = 4;
+    static readonly string[] RuleNames =
+    {
+        "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint",
+        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit",
+    };
+    /// <summary>The rows on this page (then Next, then Back), and the first of them in <see cref="RuleNames"/>.</summary>
+    int RuleRows => _page == Page.Valley ? RuleNames.Length - FirstPageRows : FirstPageRows;
+    int RuleBase => _page == Page.Valley ? FirstPageRows : 0;
     static Rectangle RuleRow(int i) => new(Box.X + 16, Box.Y + 32 + i * 17, Box.Width - 32, 15);
 
     void UpdateRulesPage(Input input)
@@ -82,7 +96,7 @@ public sealed class NewWorldScene : IScene
             Back();
             return;
         }
-        const int count = RuleRows + 2;
+        int count = RuleRows + 2;
         if (input.MenuUp) Move(-1, count);
         if (input.MenuDown) Move(1, count);
         int change = _focus < RuleRows ? (input.MenuLeft ? -1 : 0) + (input.MenuRight ? 1 : 0) : 0;
@@ -106,7 +120,7 @@ public sealed class NewWorldScene : IScene
         }
         if (change != 0)
         {
-            ChangeRule(_focus, change);
+            ChangeRule(RuleBase + _focus, change);
             _g.Audio.Play("select", 0.6f);
         }
         bool press = input.Confirm || input.InteractPressed || (input.LeftPressed && (NextButton.Contains(input.Mouse) || BackButton.Contains(input.Mouse)));
@@ -114,7 +128,7 @@ public sealed class NewWorldScene : IScene
         if (_focus < RuleRows) Move(1, count);
         else if (_focus == RuleRows)
         {
-            _page = Page.Farmer;
+            _page = _page == Page.Rules ? Page.Valley : Page.Farmer;
             _focus = 0;
             _g.Audio.Play("menu");
         }
@@ -135,7 +149,19 @@ public sealed class NewWorldScene : IScene
             }
             case 2: _rules.Difficulty = (Difficulty)Math.Clamp((int)_rules.Difficulty + d, 0, 2); break;
             case 3: _rules.KeepItems = !_rules.KeepItems; break;
+            case 4: _rules.DayMinutes = Step(WorldRules.DayChoices, _rules.DayMinutes, d); break;
+            case 5: _rules.CropGrowth = (Growth)Math.Clamp((int)_rules.CropGrowth + d, 0, 2); break;
+            case 6: _rules.PricePercent = Step(WorldRules.PriceChoices, _rules.PricePercent, d); break;
+            case 7: _rules.Rain = (Rainfall)Math.Clamp((int)_rules.Rain + d, 0, 2); break;
+            case 8: _rules.HandyStart = !_rules.HandyStart; break;
         }
+    }
+
+    static int Step(int[] choices, int now, int d)
+    {
+        int at = Array.IndexOf(choices, now);
+        if (at < 0) at = Array.IndexOf(choices, choices[choices.Length / 2]);
+        return choices[Math.Clamp(at + d, 0, choices.Length - 1)];
     }
 
     string RuleValue(int row) => row switch
@@ -143,10 +169,15 @@ public sealed class NewWorldScene : IScene
         0 => _rules.StartSeason.ToString(),
         1 => $"{_rules.StartGold:N0}g",
         2 => _rules.Difficulty.ToString(),
-        _ => _rules.KeepItems ? "On" : "Off",
+        3 => _rules.KeepItems ? "On" : "Off",
+        4 => $"{_rules.DayMinutes} minutes",
+        5 => _rules.CropGrowth.ToString(),
+        6 => $"{_rules.PricePercent}%",
+        7 => _rules.Rain switch { Rainfall.Dry => "Seldom", Rainfall.Wet => "Often", _ => "Normal" },
+        _ => _rules.HandyStart ? "Handy" : "Basic",
     };
 
-    string RuleNote(int row) => row switch
+    string RuleNote(int row) => (row < RuleRows ? RuleBase + row : 99) switch
     {
         0 => _rules.StartSeason switch
         {
@@ -160,7 +191,29 @@ public sealed class NewWorldScene : IScene
         3 => _rules.KeepItems
             ? "Faint, and you wake at home with everything you carried."
             : "Faint, and all you carried stays behind in a satchel where you fell. Go back for it!",
-        _ => _focus == RuleRows ? "On to your farmer." : "Back to the name and seed.",
+        4 => _rules.DayMinutes switch
+        {
+            15 => "Real minutes from waking at 6 am until 2 am. 15 is the usual pace; the small hours after 2 run on at the night's pace.",
+            < 15 => "A brisk day: the clock runs faster, for a quicker game.",
+            _ => "A long, unhurried day: the clock runs slower, with more time for everything.",
+        },
+        5 => _rules.CropGrowth switch
+        {
+            Growth.Slow => "Crops sometimes skip a night's growth, even watered.",
+            Growth.Fast => "Watered crops often grow two steps in a night.",
+            _ => "Watered crops grow a step each night.",
+        },
+        6 => "What the shipping bin pays for what you sell, next to the usual prices. Hard pays a fifth less on top.",
+        7 => _rules.Rain switch
+        {
+            Rainfall.Dry => "Mostly clear skies: more watering, and fewer rainy-day fish.",
+            Rainfall.Wet => "Rain (and snow in winter) comes often, and waters the crops for you.",
+            _ => "Rain now and then, snow in winter.",
+        },
+        8 => _rules.HandyStart
+            ? "Begin with a copper hoe and watering can (they work two patches in a row), and 30 wood and 30 stone."
+            : "Begin with the plain tools, as usual.",
+        _ => _focus == RuleRows ? (_page == Page.Rules ? "On to the valley." : "On to your farmer.") : (_page == Page.Rules ? "Back to the name and seed." : "Back to how the world plays."),
     };
 
     static int RuleValueX => Box.X + 178;
@@ -170,7 +223,7 @@ public sealed class NewWorldScene : IScene
         var f = Gfx.Font;
         var box = Box;
         sb.Panel(box);
-        f.DrawCentered(sb, "How this world plays", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        f.DrawCentered(sb, _page == Page.Valley ? "The valley" : "How this world plays", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
         Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         for (int i = 0; i < RuleRows; i++)
@@ -178,8 +231,8 @@ public sealed class NewWorldScene : IScene
             var r = RuleRow(i);
             bool sel = i == _focus;
             if (sel) sb.Fill(r, Hex(0xFFE7A8));
-            f.Draw(sb, RuleNames[i], new Vector2(r.X + 6, r.Y + 4), Gfx.TextMid);
-            string v = RuleValue(i);
+            f.Draw(sb, RuleNames[RuleBase + i], new Vector2(r.X + 6, r.Y + 4), Gfx.TextMid);
+            string v = RuleValue(RuleBase + i);
             int mid = RuleValueX + 40;
             f.Draw(sb, "◄", new Vector2(RuleValueX - 6, r.Y + 4), sel ? Hex(0xD9502F) : Ui.Muted);
             f.DrawCentered(sb, v, new Vector2(mid, r.Y + 4), Gfx.TextDark);
@@ -220,7 +273,7 @@ public sealed class NewWorldScene : IScene
         }
 
         if (_page == Page.World) UpdateWorldPage(input);
-        else if (_page == Page.Rules) UpdateRulesPage(input);
+        else if (_page is Page.Rules or Page.Valley) UpdateRulesPage(input);
         else UpdateFarmerPage(input);
     }
 
@@ -318,6 +371,12 @@ public sealed class NewWorldScene : IScene
         _g.Typing = false;
         _g.Audio.Play("menu");
         if (_page == Page.Farmer)
+        {
+            _page = Page.Valley;
+            _focus = RuleRows;
+            return;
+        }
+        if (_page == Page.Valley)
         {
             _page = Page.Rules;
             _focus = RuleRows;
@@ -454,7 +513,7 @@ public sealed class NewWorldScene : IScene
         sb.Begin(samplerState: SamplerState.PointClamp);
         Ui.Dim(sb, 0.2f);
         if (_page == Page.World) DrawWorldPage(sb, t);
-        else if (_page == Page.Rules) DrawRulesPage(sb, t);
+        else if (_page is Page.Rules or Page.Valley) DrawRulesPage(sb, t);
         else DrawFarmerPage(sb, t);
         if (_fadeOut > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), Color.Black * Math.Min(1, _fadeOut));
         sb.End();

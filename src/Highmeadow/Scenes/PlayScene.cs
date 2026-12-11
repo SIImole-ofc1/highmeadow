@@ -49,6 +49,10 @@ public sealed partial class PlayScene : IScene
     float _fade;          // black over the screen while going to bed and waking up
     float _enterFade = 1; // fade in from the title screen
     bool _passedOut;
+    bool _stayedUp;      // the night ran out with the farmer still up: the day turns over where they stand
+    bool _dozed;         // left alone at night, the farmer nodded off: walked home to bed
+    /// <summary>Left untouched this long at night, the farmer nods off and sleeps till morning.</summary>
+    const float DozeAfter = 120;
     bool _warnedLate, _warnedVeryLate;
     bool _tipsTouched;
     string? _pauseNote;
@@ -232,6 +236,11 @@ public sealed partial class PlayScene : IScene
                 scene._monsters.Add(scene.MakeMonster(kinds[i], scene._player.Pos + spots[i]));
         }
         if (d.Health is { } hp) s.Health = Math.Clamp(hp, 0, s.MaxHealth);
+        if (d.MinimapCorner is { } mc)
+        {
+            g.Settings.Minimap = true;
+            g.Settings.MinimapCorner = mc;
+        }
 
         if (d.Bot) scene._bot = scene.BotScript();
 
@@ -269,6 +278,7 @@ public sealed partial class PlayScene : IScene
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
             case "magic": scene.DevMagic(); break;
+            case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
             case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
             case "castlevault": scene.DevDungeon(BuildingKind.Castle, "vault"); break;
@@ -713,16 +723,23 @@ public sealed partial class PlayScene : IScene
         if (m >= 24 * 60 && !_warnedLate)
         {
             _warnedLate = true;
-            _hud.Notice("It's midnight. Time to head home to bed.", 4);
+            _hud.Notice("It's midnight. Bed is waiting whenever you're ready (staying up all night won't mend your hearts).", 4);
         }
-        if (m >= 25 * 60 && !_warnedVeryLate)
+        if (m >= 29 * 60 && !_warnedVeryLate)
         {
             _warnedVeryLate = true;
-            _hud.Notice("You can barely keep your eyes open...", 4);
+            _hud.Notice("The sky is paling. Dawn is coming.", 4);
         }
-        if (_s.Clock.IsPastPassOut)
+        if (_s.Clock.NightOver)
         {
-            StartSleep(passedOut: true);
+            StartDawn();
+            return false;
+        }
+        // Away from the game for a couple of minutes at night: the farmer nods off and sleeps till morning.
+        if (In.Idle >= DozeAfter && _s.Clock.IsNight && _bot == null && !_g.Dev.IsShot && _g.Dev.Perf == 0)
+        {
+            _dozed = true;
+            StartSleep(passedOut: false);
             return false;
         }
         return true;
@@ -902,12 +919,33 @@ public sealed partial class PlayScene : IScene
         if (!passedOut) Sfx("sleep");
     }
 
+    /// <summary>6 am, and the farmer never went to bed: a short fade, the day's summary, and on from where they stand.</summary>
+    void StartDawn()
+    {
+        _stayedUp = true;
+        _passedOut = false;
+        _mode = Mode.FadeOut;
+        _fade = 0;
+        _impact = -1;
+        StopFishing();
+    }
+
     void EndDay()
     {
-        var report = DayCycle.EndDay(_s, _passedOut, _fainted);
+        var report = DayCycle.EndDay(_s, _passedOut, _fainted, _stayedUp);
         _fainted = false;
         _warnedHurt = false;
-        WakeUp();
+        if (_stayedUp)
+        {
+            // Morning comes where the farmer stands: the night's monsters are gone, nothing else moves.
+            if (!_s.World.IsDungeon) _monsters.Clear();
+            _outdoorMonsters = null;
+            _popups.Clear();
+            _hitStop = 0;
+            ClearMagic();
+        }
+        else WakeUp();
+        _stayedUp = false;
         string? note = null;
         if (CanSave) note = SaveNow() ?? "Game saved.";
         _summary.Show(report, note);
@@ -924,7 +962,7 @@ public sealed partial class PlayScene : IScene
         _outdoorMonsters = null;
         _popups.Clear();
         _hitStop = 0;
-        var home = !_passedOut && _s.Inside != null ? _s.Inside : _s.Outdoors.FindBuilding(BuildingKind.Cabin);
+        var home = !_passedOut && !_dozed && _s.Inside != null ? _s.Inside : _s.Outdoors.FindBuilding(BuildingKind.Cabin);
         if (home == null)
         {
             _s.GoOutside();
@@ -961,6 +999,8 @@ public sealed partial class PlayScene : IScene
         _fade = 1;
         Sfx("morning", 0.8f);
         MorningNotice();
+        if (_dozed) _hud.Notice("You nodded off out there. A neighbour found you dozing and walked you home to bed.", 5f);
+        _dozed = false;
         SatchelNotice();
     }
 
@@ -1105,6 +1145,7 @@ public sealed partial class PlayScene : IScene
             if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Wheel) _hud.ShowTips = false;
             _hud.SongMovesDown = _achToast.Busy && AchievementBannerShows;
             Hud.MinimapShown = _g.Settings.Minimap && !_s.World.IsInterior;
+            Minimap.Corner = (Minimap.Place)Math.Clamp(_g.Settings.MinimapCorner, 0, 3);
             _hud.Draw(sb, _s, t);
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;

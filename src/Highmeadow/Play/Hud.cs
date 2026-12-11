@@ -111,11 +111,13 @@ public sealed partial class Hud
     /// <summary>Whether the minimap is on screen this frame: set by the scene.</summary>
     public static bool MinimapShown;
 
-    /// <summary>Where banners and the track's name go on the right: just under the hearts.</summary>
-    public static int StackTop => HeartsBox.Bottom + 3;
+    public static int HeartsBottom => HeartsBox.Bottom;
 
-    /// <summary>The top of the free space down the left side: under the minimap when it's showing.</summary>
-    static int LeftTop => MinimapShown ? Minimap.Box.Bottom + 4 : 6;
+    /// <summary>Where banners and the track's name go on the right: just under the hearts, or under the minimap if it hangs there.</summary>
+    public static int StackTop => MinimapShown && Minimap.Corner == Minimap.Place.TopRight ? Minimap.Box.Bottom + 3 : HeartsBox.Bottom + 3;
+
+    /// <summary>The top of the free space down the left side: under the minimap when it's showing there.</summary>
+    static int LeftTop => MinimapShown && Minimap.Corner == Minimap.Place.TopLeft ? Minimap.Box.Bottom + 4 : 6;
 
     public bool Noticing => _noticeTime > 0;
 

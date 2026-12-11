@@ -143,7 +143,12 @@ public sealed class SettingsMenu
             case Row.Minimap:
                 if (step != 0 || click || input.Confirm || input.InteractPressed)
                 {
-                    _g.Settings.Minimap = !_g.Settings.Minimap;
+                    // Off, then each corner in turn.
+                    int n = Minimap.PlaceNames.Length + 1;
+                    int at = _g.Settings.Minimap ? Math.Clamp(_g.Settings.MinimapCorner, 0, n - 2) + 1 : 0;
+                    at = ((at + (step != 0 ? step : 1)) % n + n) % n;
+                    _g.Settings.Minimap = at > 0;
+                    if (at > 0) _g.Settings.MinimapCorner = at - 1;
                     _g.SaveSettings();
                     Sfx("menu");
                 }
@@ -258,7 +263,7 @@ public sealed class SettingsMenu
                     break;
                 case Row.Minimap:
                     f.Draw(sb, "Minimap", label, text);
-                    f.Draw(sb, _g.Settings.Minimap ? "On" : "Off", value, text);
+                    f.Draw(sb, _g.Settings.Minimap ? Minimap.PlaceNames[Math.Clamp(_g.Settings.MinimapCorner, 0, Minimap.PlaceNames.Length - 1)] : "Off", value, text);
                     break;
                 case Row.Update:
                     f.Draw(sb, "Updates", label, text);

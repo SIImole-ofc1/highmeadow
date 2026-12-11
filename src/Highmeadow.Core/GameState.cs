@@ -129,11 +129,16 @@ public sealed class GameState
             if (!string.IsNullOrEmpty(c)) s.OwnedClothes.Add(c);
 
         foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
-            s.Inventory.Add(id, 1);
+            s.Inventory.Add(rules.HandyStart ? id switch { "hoe" => "copper_hoe", "watering_can" => "copper_can", _ => id } : id, 1);
         var (seeds, count) = WorldRules.StarterSeeds(rules.StartSeason);
         s.Inventory.Add(seeds, count);
         s.Inventory.Add("torch", 5);
         s.Inventory.Add("hot_cocoa", 2);
+        if (rules.HandyStart)
+        {
+            s.Inventory.Add("wood", 30);
+            s.Inventory.Add("stone", 30);
+        }
         s.Villagers.AddRange(VillagerDb.Create(s.Outdoors, seed));
         Core.Waystones.PlaceHome(s);
         if (rules.StartSeason != Season.Spring) DayCycle.ApplySeasonDecor(s);
@@ -142,7 +147,16 @@ public sealed class GameState
     }
 
     /// <summary>The choices made when this world began: its season, gold, difficulty and what fainting costs.</summary>
-    public WorldRules Rules { get; set; } = new();
+    public WorldRules Rules
+    {
+        get => _rules;
+        set
+        {
+            _rules = value;
+            Clock.Pace = value.ClockPace;
+        }
+    }
+    WorldRules _rules = new();
 
     /// <summary>How many days this world has run, counting the first as 1, whatever season it began in.</summary>
     public int DaysPlayed => Math.Max(1, Clock.TotalDays - Rules.StartDay + 1);
@@ -981,11 +995,11 @@ public sealed class GameState
         else Shipped.Add(new ItemStack(def.Id, stack.Count));
         int count = stack.Count;
         Inventory.Slots[Inventory.Selected] = null;
-        ev.Add(new(Fx.Ship, x, y, $"Shipped {count} {def.Name} ({count * def.SellPrice}g tonight)", def.Id, count));
+        ev.Add(new(Fx.Ship, x, y, $"Shipped {count} {def.Name} ({(int)MathF.Round(count * def.SellPrice * Rules.ShippingPays)}g tonight)", def.Id, count));
     }
 
     /// <summary>Total the shipping bin will pay out tonight.</summary>
-    public int ShippedValue => Shipped.Sum(s => s.Count * s.Def.SellPrice);
+    public int ShippedValue => (int)MathF.Round(Shipped.Sum(s => s.Count * s.Def.SellPrice) * Rules.ShippingPays);
 
     // ───────────────────────── Crafting and building ─────────────────────────
 

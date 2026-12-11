@@ -84,6 +84,15 @@ public sealed partial class PlayScene
         bool jump = In.JumpPressed || _botJump;
         _botJump = false;
         if (jump && !_fishing.Active && _player.Jump()) Sfx("jump", 0.45f, 0.1f);
+        bool roll = In.RollPressed || _botRoll;
+        _botRoll = false;
+        if (roll && !_fishing.Active && _player.Roll(move))
+        {
+            Sfx("swing", 0.5f, 0.1f);
+            Parts.Dust(_player.Pos, new Color(170, 150, 120), -1);
+            _slash = -1;
+            _cast = -1;
+        }
         _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
         if (_player.HopStarted) Sfx("jump", 0.3f, 0.15f);
         if (_knock.LengthSquared() > 1)

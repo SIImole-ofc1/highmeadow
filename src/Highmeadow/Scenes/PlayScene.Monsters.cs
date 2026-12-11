@@ -140,7 +140,7 @@ public sealed partial class PlayScene
                 if (m.Say != null) SfxAt(m.Say, m.Pos, 0.55f, 0.1f);
                 if (!m.Active || _mode != Mode.Playing) continue;
                 // Jumping over a monster (or its club) is a fine way to dodge it.
-                if (_player.HurtFlash > 0 || _player.Z >= 7) continue;
+                if (_player.HurtFlash > 0 || _player.Z >= 7 || _player.Rolling) continue;
                 int damage = m.Strike(feet);
                 if (damage > 0) HurtBy(m, damage);
             }

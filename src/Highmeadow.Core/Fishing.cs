@@ -25,14 +25,14 @@ public static class FishDb
 
     public static readonly IReadOnlyList<FishDef> All = new FishDef[]
     {
-        new("perch", "Perch", AllYear, 6, 26, 30, 0.25f, 40, "A striped little fighter."),
-        new("carp", "Carp", Warm, 6, 26, 25, 0.15f, 30, "Lazy and round."),
+        new("perch", "Perch", AllYear, 6, 30, 30, 0.25f, 40, "A striped little fighter."),
+        new("carp", "Carp", Warm, 6, 30, 25, 0.15f, 30, "Lazy and round."),
         new("trout", "Mountain Trout", Warm, 6, 20, 20, 0.45f, 55, "Speckled like river stones."),
         new("pike", "Pike", new[] { Season.Summer, Season.Fall, Season.Winter }, 6, 20, 10, 0.65f, 90, "All teeth and bad temper."),
         new("alpine_char", "Alpine Char", new[] { Season.Spring, Season.Summer }, 6, 12, 8, 0.6f, 110, "Only bites in the cold morning."),
-        new("catfish", "Catfish", Warm, 6, 26, 10, 0.55f, 85, "Loves a rainy day.") { RainOnly = true },
-        new("frostfin", "Frostfin", new[] { Season.Winter }, 6, 26, 12, 0.6f, 160, "Swims under the ice all winter."),
-        new("moonfish", "Moonfish", AllYear, 20, 26, 5, 0.8f, 240, "Glows faintly. Only bites at night."),
+        new("catfish", "Catfish", Warm, 6, 30, 10, 0.55f, 85, "Loves a rainy day.") { RainOnly = true },
+        new("frostfin", "Frostfin", new[] { Season.Winter }, 6, 30, 12, 0.6f, 160, "Swims under the ice all winter."),
+        new("moonfish", "Moonfish", AllYear, 20, 30, 5, 0.8f, 240, "Glows faintly. Only bites at night."),
     };
 
     public static FishDef Get(string id) => All.First(f => f.Id == id);

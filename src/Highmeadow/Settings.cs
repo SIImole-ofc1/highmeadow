@@ -25,8 +25,11 @@ public sealed class Settings
     /// <summary>Whether night monsters (slimes, gnomes and skeletons) come out after dark.</summary>
     public bool NightCreatures { get; set; } = true;
 
-    /// <summary>Whether the small map of the valley shows in the top right corner.</summary>
+    /// <summary>Whether the small map of the valley shows.</summary>
     public bool Minimap { get; set; } = true;
+
+    /// <summary>Which corner it sits in: top left, top right, bottom left or bottom right.</summary>
+    public int MinimapCorner { get; set; }
 
     /// <summary>Whether the world is lit and coloured with shaders (glow, colour grading).</summary>
     public bool Shaders { get; set; } = true;

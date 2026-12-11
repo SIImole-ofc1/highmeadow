@@ -21,6 +21,9 @@ public sealed record DayReport(
 
     /// <summary>The farmer passed out because the night monsters wore their hearts down, not from staying up.</summary>
     public bool Fainted { get; init; }
+
+    /// <summary>The farmer never went to bed: the day turned over at 6 am wherever they were.</summary>
+    public bool StayedUp { get; init; }
 }
 
 /// <summary>What happens overnight: sales, crop growth, weather, animals, and the valley slowly growing back.</summary>
@@ -30,7 +33,8 @@ public static class DayCycle
     const int MaxWildWeeds = 90;
 
     /// <param name="fainted">Passed out because their hearts ran out (so <paramref name="passedOut"/> too).</param>
-    public static DayReport EndDay(GameState s, bool passedOut, bool fainted = false)
+    /// <param name="stayedUp">Never slept: hearts don't mend, and energy only comes back to half if it was lower.</param>
+    public static DayReport EndDay(GameState s, bool passedOut, bool fainted = false, bool stayedUp = false)
     {
         passedOut |= fainted;
         var w = s.Outdoors;
@@ -59,8 +63,10 @@ public static class DayCycle
             // In winter only frost kale grows in the cold; everything else needs a fire nearby.
             if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(w.XOf(i), w.YOf(i))))
             {
-                crop.Grow();
+                // The world's crop speed: on Slow a night is sometimes lost, on Fast there's often a second step.
+                if (s.Rules.CropGrowth != Growth.Slow || rng.NextDouble() >= 0.3) crop.Grow();
                 if (s.Has("rich_soil") && rng.NextDouble() < 0.15) crop.Grow();
+                if (s.Rules.CropGrowth == Growth.Fast && rng.NextDouble() < 0.4) crop.Grow();
             }
             if (crop == null && w.Ground[i] == Ground.Tilled && !w.Watered[i] && rng.NextDouble() < 0.08)
             {
@@ -77,7 +83,7 @@ public static class DayCycle
         if (newSeason) WitherOutOfSeasonCrops(s);
         ApplySeasonDecor(s);
 
-        s.Weather = RollWeather(s.Clock.Season, rng, s.Clock.Day);
+        s.Weather = RollWeather(s.Clock.Season, rng, s.Clock.Day, s.Rules.RainScale);
         if (s.Weather == Weather.Rain) WaterAllSoil(w);
         // Sprinklers on a working pump water the soil around them at dawn.
         Irrigation.Refresh(w);
@@ -89,10 +95,15 @@ public static class DayCycle
         s.Merchant = MerchantVisit.Roll(rng, s.DaysSinceMerchant, s.OwnedClothes, s.Clock.Season);
         if (s.Merchant != null) s.DaysSinceMerchant = 0;
 
-        s.Energy = passedOut ? s.MaxEnergy / 2f : s.MaxEnergy;
-        // A night's sleep mends the hearts: all of them, or half as many on Hard.
-        int mended = (int)MathF.Round(s.MaxHealth * s.Rules.SleepMends / GameState.HeartHp) * GameState.HeartHp;
-        s.Health = passedOut ? s.MaxHealth / 2 : Math.Min(s.MaxHealth, s.Health + mended);
+        if (stayedUp)
+            s.Energy = Math.Max(s.Energy, s.MaxEnergy / 2f);
+        else
+        {
+            s.Energy = passedOut ? s.MaxEnergy / 2f : s.MaxEnergy;
+            // A night's sleep mends the hearts: all of them, or half as many on Hard.
+            int mended = (int)MathF.Round(s.MaxHealth * s.Rules.SleepMends / GameState.HeartHp) * GameState.HeartHp;
+            s.Health = passedOut ? s.MaxHealth / 2 : Math.Min(s.MaxHealth, s.Health + mended);
+        }
         s.Mana = s.MaxMana;
         s.BloomedToday.Clear();
         s.GoatPettedToday = false;
@@ -108,6 +119,7 @@ public static class DayCycle
             Produce = produce,
             Merchant = s.Merchant?.Name,
             Fainted = fainted,
+            StayedUp = stayedUp,
         };
     }
 
@@ -143,10 +155,10 @@ public static class DayCycle
         return made;
     }
 
-    public static Weather RollWeather(Season season, Random rng, int day)
+    public static Weather RollWeather(Season season, Random rng, int day, double wet = 1)
     {
         if (day == 1) return Weather.Sunny; // every season starts with a clear sky
-        double r = rng.NextDouble();
+        double r = rng.NextDouble() / wet;
         return season switch
         {
             Season.Spring => r < 0.25 ? Weather.Rain : Weather.Sunny,
