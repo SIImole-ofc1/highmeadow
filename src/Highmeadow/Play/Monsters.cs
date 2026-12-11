@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Highmeadow.Play;
 
 /// <summary>What a monster can let fly: an arrow, a bomb, or a bottle of fire.</summary>
-public enum Missile { Arrow, Bomb, Molotov }
+public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake }
 
 /// <summary>Something a monster has let fly, from where (on the ground below it) and at where, and how much it hurts.</summary>
 public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int Damage);
@@ -134,7 +134,7 @@ public abstract class Monster : IActor
         {
             if (HurtTimer <= 0 && Vector2.DistanceSquared(Pos, farmer) > WakeRange * WakeRange) return;
             WakeRange = 0;
-            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", _ => "slime" };
+            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", _ => "slime" };
         }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.
@@ -742,5 +742,181 @@ public sealed class Skeleton : Monster
         int sheet = Type == SkeletonType.Shield && !_shield ? Sprites.SkeletonShieldless : (int)Type;
         DrawShadow(sb, cam, 14);
         DrawFrame(sb, cam, Sprites.Skeletons[sheet], frame, Sprites.SkeletonW, Sprites.SkeletonH, Sprites.SkeletonFeetX, shake);
+    }
+}
+
+/// <summary>
+/// A stone golem: a great heap of mossy rock grown over with grass and flowers, asleep as a mound at the
+/// heart of a castle or crypt. It rises when the farmer comes close and plods after them. Up close it
+/// rears back and brings both fists down, sending a shockwave out along the floor (jump it or roll
+/// through it); further off it tears a boulder out of the floor and throws it. Half beaten, it roars
+/// and gets quicker. A sword hardly moves it and it never flinches, but it's slow to recover from a slam.
+/// </summary>
+public sealed class Golem : Monster
+{
+    enum State { Asleep, Rising, Walk, Windup, Slam, Recover, Lift, Hurl, Roar }
+    State _state = State.Asleep;
+    float _timer, _steps, _slamCool = 0.5f, _throwCool = 2.5f;
+    bool _moving;
+
+    /// <summary>Its name, shown over its health bar.</summary>
+    public readonly string Title;
+    /// <summary>Half beaten: quicker on its feet and with its fists.</summary>
+    public bool Enraged { get; private set; }
+    /// <summary>Up and about (not still a sleeping mound, or a heap of rubble).</summary>
+    public bool Awake => _state != State.Asleep && !Dead;
+    /// <summary>On its feet: risen, and not yet beaten.</summary>
+    public bool Up => _state is not (State.Asleep or State.Rising) && !Dead;
+    /// <summary>Just roared: the scene shakes the room.</summary>
+    public bool Roared => _state == State.Roar && _timer > RoarTime - 0.05f;
+
+    public const float ShockRadius = 58, RiseTime = 1.6f, RoarTime = 1.4f;
+
+    public Golem(Vector2 pos, int hp, int seed, string title) : base(MonsterKind.Golem, pos, hp, seed) => Title = title;
+
+    /// <summary>For a look at it: straight up and about.</summary>
+    public void WakeNow()
+    {
+        WakeRange = 0;
+        _state = State.Walk;
+    }
+
+    /// <summary>For a look at it: caught with both fists up.</summary>
+    public void RearUp()
+    {
+        WakeNow();
+        Go(State.Windup, 99);
+    }
+
+    public override float Height => 40;
+    public override float Radius => 14;
+    public override bool Melee => false;
+    protected override float Weight => 14;
+    protected override float FadeOutRate => 0.3f; // the rubble lies there a good while
+    public override Vector2 Eyes => Pos + new Vector2(FaceLeft ? -11 : 11, -32);
+    public override Color EyeColor => Enraged ? new(255, 150, 70) : new(200, 255, 130);
+
+    protected override void Think(float dt, World w, Vector2 farmer, Func<Vector2, bool> avoid)
+    {
+        _timer -= dt;
+        _slamCool -= dt;
+        _throwCool -= dt;
+        _moving = false;
+        float dist = Vector2.Distance(Pos, farmer);
+        switch (_state)
+        {
+            case State.Asleep:
+                Go(State.Rising, RiseTime);
+                Say = "golemwake";
+                break;
+
+            case State.Rising:
+                if (_timer <= 0) Go(State.Walk, 0);
+                break;
+
+            case State.Walk:
+                FaceLeft = farmer.X < Pos.X;
+                if (!Enraged && Hp * 2 <= MaxHp)
+                {
+                    Enraged = true;
+                    Go(State.Roar, RoarTime);
+                    Say = "golemroar";
+                    break;
+                }
+                if (dist < 38 && _slamCool <= 0)
+                {
+                    Go(State.Windup, Enraged ? 0.65f : 0.9f);
+                    Say = "rumble";
+                    break;
+                }
+                if (dist is > 70 and < 190 && _throwCool <= 0)
+                {
+                    Go(State.Lift, Enraged ? 0.7f : 0.9f);
+                    Say = "rockbreak";
+                    break;
+                }
+                if (dist > 22)
+                {
+                    var step = Toward(Pos, farmer) * (Enraged ? 24 : 17) * dt;
+                    _steps += step.Length();
+                    Walk(w, step, avoid);
+                    FaceLeft = farmer.X < Pos.X;
+                    _moving = true;
+                }
+                break;
+
+            case State.Windup:
+                if (_timer <= 0)
+                {
+                    // Both fists come down; the floor heaves out in a ring from where they land.
+                    Throw = new Launch(Missile.Quake, Pos + new Vector2(FaceLeft ? -12 : 12, 0), Pos, Monsters.Damage(Kind));
+                    Say = "slam";
+                    Go(State.Slam, 0.3f);
+                    _slamCool = Enraged ? 1.4f : 2.2f;
+                }
+                break;
+
+            case State.Slam:
+                if (_timer <= 0) Go(State.Recover, Enraged ? 0.7f : 1.1f);
+                break;
+
+            case State.Lift:
+                FaceLeft = farmer.X < Pos.X;
+                if (_timer <= 0)
+                {
+                    Throw = new Launch(Missile.Boulder, Pos + new Vector2(FaceLeft ? -6 : 6, 0), farmer, Monsters.BoulderDamage);
+                    Say = "throw";
+                    Go(State.Hurl, 0.35f);
+                    _throwCool = (Enraged ? 3 : 4.5f) + (float)Rng.NextDouble() * 1.5f;
+                }
+                break;
+
+            case State.Hurl:
+                if (_timer <= 0) Go(State.Recover, 0.5f);
+                break;
+
+            case State.Recover:
+            case State.Roar:
+                if (_timer <= 0) Go(State.Walk, 0);
+                break;
+        }
+    }
+
+    void Go(State s, float time)
+    {
+        _state = s;
+        _timer = time;
+    }
+
+    /// <summary>It never lands a blow itself: its slams and boulders do the hurting.</summary>
+    public override int Strike(Vector2 farmer) => 0;
+
+    protected override void Hurt(Vector2 from)
+    {
+        Say = Dead ? "golemdie" : "stonehit";
+        if (Dead) _timer = 0;
+    }
+
+    protected override void Dying(float dt) => _timer += dt;
+
+    public override void Draw(SpriteBatch sb, Vector2 cam)
+    {
+        if (Fade <= 0) return;
+        int frame;
+        if (Dead) frame = Sprites.GolemCrumble + Math.Min(2, (int)(_timer / 0.35f));
+        else frame = _state switch
+        {
+            State.Asleep => Sprites.GolemSleep,
+            State.Rising => _timer > RiseTime * 0.66f ? Sprites.GolemSleep : _timer > RiseTime * 0.33f ? Sprites.GolemRise : Sprites.GolemRise + 1,
+            State.Windup or State.Roar => Sprites.GolemWindup,
+            State.Slam => Sprites.GolemSlam,
+            State.Recover => _timer > 0.4f ? Sprites.GolemSlam : (int)(Anim * 4) % 4,
+            State.Lift => Sprites.GolemLift,
+            State.Hurl => Sprites.GolemHurl,
+            _ => _moving ? Sprites.GolemWalk + (int)(_steps / 6) % 4 : (int)(Anim * 3) % 4,
+        };
+        float shake = !Dead && _state is State.Windup or State.Roar or State.Rising ? MathF.Sin(Anim * 55) * 0.7f : 0;
+        DrawShadow(sb, cam, 34);
+        DrawFrame(sb, cam, Sprites.Golem, frame, Sprites.GolemW, Sprites.GolemH, Sprites.GolemFeetX, shake);
     }
 }

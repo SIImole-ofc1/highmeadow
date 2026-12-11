@@ -57,6 +57,7 @@ public static partial class Sprites
                 : type == Core.SkeletonType.Club ? "skeleton" : "skeleton_" + type.ToString().ToLower());
         }
         Skeleton = Skeletons[0];
+        BuildGolem();
 
         var hearts = new Canvas(HeartW * 3, HeartH);
         string[] shape = { ".xx.xx.", "xxxxxxx", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..." };

@@ -57,6 +57,55 @@ public static class BattleSounds
             var r = new Random(551);
             for (int i = 0; i < 10; i++) Band(b, 0.1f + (float)r.NextDouble() * 0.6f, 0.012f, 0.16f, 1500, 5000, attack: 0.001f, decay: 220, seed: 552 + i);
         });
+        // The stone golem: deep rumbles, grinding rock, a ground-shaking slam.
+        d["golemwake"] = Make(1.6f, b =>
+        {
+            Noise(b, 0, 1.5f, 0.6f, 120, 300, attack: 0.4f, decay: 1.2f, seed: 600);           // the floor groaning
+            Tone(b, 0, 1.4f, 45, 70, 0.4f, Wave.Saw, attack: 0.5f, decay: 1.5f, vibratoHz: 7, vibratoDepth: 6);
+            var r = new Random(601);
+            for (int i = 0; i < 14; i++)                                                         // pebbles tumbling off it
+                Band(b, 0.2f + (float)r.NextDouble() * 1.2f, 0.03f, 0.16f, 900, 3000, attack: 0.001f, decay: 90, seed: 602 + i);
+        });
+        d["golemroar"] = Make(1.4f, b =>
+        {
+            Tone(b, 0, 1.3f, 70, 52, 0.45f, Wave.Saw, attack: 0.08f, decay: 1.8f, vibratoHz: 11, vibratoDepth: 9);
+            Tone(b, 0, 1.2f, 105, 80, 0.25f, Wave.Square, attack: 0.1f, decay: 2, vibratoHz: 13, vibratoDepth: 8);
+            Noise(b, 0, 1.3f, 0.45f, 200, 700, attack: 0.1f, decay: 1.6f, seed: 620);
+            Reverb(b, 0.3f);
+        });
+        d["rumble"] = Make(0.7f, b =>
+        {
+            Noise(b, 0, 0.65f, 0.45f, 90, 220, attack: 0.15f, decay: 3, seed: 630);
+            Tone(b, 0, 0.6f, 50, 62, 0.3f, Wave.Triangle, attack: 0.2f, decay: 3);
+        });
+        d["slam"] = Make(1.1f, b =>
+        {
+            Tone(b, 0, 0.6f, 85, 32, 0.8f, decay: 5);                                           // the thud
+            Noise(b, 0, 0.9f, 0.8f, 900, 90, attack: 0.002f, decay: 4.5f, seed: 640);           // the floor cracking
+            var r = new Random(641);
+            for (int i = 0; i < 10; i++) Band(b, 0.05f + (float)r.NextDouble() * 0.6f, 0.03f, 0.2f, 700, 2600, attack: 0.001f, decay: 80, seed: 642 + i);
+            Reverb(b, 0.25f);
+        });
+        d["stonehit"] = Make(0.25f, b =>
+        {
+            Tone(b, 0, 0.12f, 900, 780, 0.25f, Wave.Triangle, attack: 0.001f, decay: 40);
+            Noise(b, 0, 0.08f, 0.45f, 3500, 1200, decay: 60, seed: 650);
+            Tone(b, 0, 0.15f, 130, 90, 0.35f, decay: 30);
+        });
+        d["golemdie"] = Make(2.2f, b =>
+        {
+            Tone(b, 0, 1.0f, 60, 30, 0.6f, Wave.Saw, attack: 0.02f, decay: 2.5f, vibratoHz: 9, vibratoDepth: 8);
+            var r = new Random(660);
+            for (int i = 0; i < 9; i++)                                                          // great lumps falling off
+            {
+                float t = (float)r.NextDouble() * 1.4f;
+                Tone(b, t, 0.3f, 110 - i * 5, 50, 0.4f, decay: 12);
+                Noise(b, t, 0.25f, 0.35f, 1600, 300, decay: 14, seed: 661 + i);
+            }
+            int[] notes = { 67, 71, 74, 79 };                                                     // and the flowers, a soft chime
+            for (int i = 0; i < notes.Length; i++) Bell(b, (int)((1.3f + i * 0.1f) * Rate), Midi(notes[i]), 0.7f, 0.12f);
+            Reverb(b, 0.35f);
+        });
         d["throw"] = Make(0.3f, b =>
         {
             Noise(b, 0, 0.25f, 0.35f, 500, 2200, attack: 0.05f, decay: 9, seed: 560);

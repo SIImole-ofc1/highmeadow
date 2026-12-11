@@ -95,6 +95,7 @@ public sealed partial class PlayScene
         UpdateMonsters(dt, minutes, inside);
         UpdateMagic(dt);
         UpdateHostile(dt);
+        UpdateBossBar(dt);
         UpdateBlasts(dt);
     }
 

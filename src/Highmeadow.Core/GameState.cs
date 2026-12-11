@@ -203,6 +203,9 @@ public sealed class GameState
     /// <summary>The building whose room the farmer is in, or null outdoors.</summary>
     public Building? Inside => World.IsInterior ? Outdoors.BuildingById(World.BuildingId) : null;
 
+    /// <summary>The castles and crypts whose stone golem has been toppled: it doesn't come back.</summary>
+    public HashSet<int> BossesBeaten { get; } = new();
+
     public World InteriorOf(Building b)
     {
         if (!Interiors.TryGetValue(b.Id, out var room))
@@ -1150,7 +1153,7 @@ public sealed class GameState
     public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev, SkeletonType type = SkeletonType.Club)
     {
         Bump(Achievements.Monsters);
-        int xp = kind switch { MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 };
+        int xp = kind switch { MonsterKind.Golem => 120, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
         switch (kind)
@@ -1175,6 +1178,15 @@ public sealed class GameState
                 // A shield leaves its splintered planks; a cutthroat sometimes a bit of copper.
                 if (type == SkeletonType.Shield) Loot("wood", 2, ev);
                 if (type == SkeletonType.Knife && Rng.NextDouble() < 0.3) Loot("copper_ore", 1, ev);
+                break;
+            case MonsterKind.Golem:
+                // It breaks up into a heap of good stone, with ore and crystal in its heart.
+                Bump(Achievements.Golems);
+                Loot("stone", 15 + Rng.Next(11), ev);
+                Loot("iron_ore", 3 + Rng.Next(3), ev);
+                Loot("gold_ore", 2 + Rng.Next(2), ev);
+                Loot("crystal", 1 + Rng.Next(2), ev);
+                Loot("coal", 4, ev);
                 break;
         }
     }

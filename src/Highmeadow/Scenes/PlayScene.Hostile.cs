@@ -41,11 +41,21 @@ public sealed partial class PlayScene
     const float ArrowSpeed = 170, ArrowRange = 230, ArrowLift = 11;
     const float LobTime = 0.75f, LobHeight = 30, BombFuse = 0.75f, BombBlast = 30;
     const float FireRadius = 20, FireLasts = 4.5f, FireEvery = 0.7f;
+    const float BoulderBlast = 20, QuakeTime = 0.45f;
 
     /// <summary>A monster let something fly: send it on its way. Champions' missiles hurt half as much again.</summary>
     void Launch(Monster m, Launch l)
     {
         int damage = m.Champion ? l.Damage * 3 / 2 : l.Damage;
+        if (l.Kind == Missile.Quake)
+        {
+            // A golem's fists hit the floor: a ring of heaving stone runs out from them.
+            _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From, Pos = l.From, Dur = QuakeTime, Damage = damage });
+            _shake = Math.Max(_shake, 0.35f);
+            Parts.Burst(l.From - new Vector2(0, 2), Hex(0x8E8C80), 12, 70, 30, 2);
+            Parts.Smoke(l.From, 1);
+            return;
+        }
         if (l.Kind == Missile.Arrow)
         {
             var dir = l.To - l.From;
@@ -56,7 +66,8 @@ public sealed partial class PlayScene
         }
         // Lobbed: a little longer in the air the further it has to go.
         float far = Vector2.Distance(l.From, l.To);
-        _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.To, Pos = l.From, Dur = LobTime * (0.7f + far / 300), Lift = 24 * m.Size, Damage = damage });
+        _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.To, Pos = l.From, Dur = LobTime * (0.7f + far / 300),
+            Lift = l.Kind == Missile.Boulder ? 40 : 24 * m.Size, Damage = damage });
     }
 
     /// <summary>Can the farmer be hurt just now? Not while rolling, high in a jump, or still reeling from the last blow.</summary>
@@ -75,7 +86,8 @@ public sealed partial class PlayScene
         {
             if (f.Done) continue;
             f.T += dt;
-            if (f.Kind == Missile.Arrow) FlyArrow(f, w, dt);
+            if (f.Kind == Missile.Quake) Shockwave(f);
+            else if (f.Kind == Missile.Arrow) FlyArrow(f, w, dt);
             else if (f.Fuse >= 0)
             {
                 f.Fuse -= dt;
@@ -144,10 +156,49 @@ public sealed partial class PlayScene
         if (f.T >= f.Dur) f.Done = true;
     }
 
-    /// <summary>A lobbed bomb or bottle comes down.</summary>
+    /// <summary>
+    /// The ring of a golem's slam running out along the floor: it knocks the farmer flat as it passes under
+    /// them, unless they're in the air (a jump clears it) or rolling.
+    /// </summary>
+    void Shockwave(Flying f)
+    {
+        float r = Golem.ShockRadius * Math.Min(1, f.T / f.Dur);
+        if (_rng.NextDouble() < 0.7)
+        {
+            float a = (float)_rng.NextDouble() * MathHelper.TwoPi;
+            Parts.Dust(f.Pos + new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r * 0.6f), new Color(150, 140, 120), 0);
+        }
+        if (f.Fuse < 0 && _mode == Mode.Playing && _player.HurtFlash <= 0 && !_player.Rolling && _player.Z < 3)
+        {
+            var d = _player.Pos - f.Pos;
+            d.Y /= 0.6f;
+            float dist = d.Length();
+            if (dist < r + 4 && dist > r - 12)
+            {
+                f.Fuse = 1; // it has hit: once is enough
+                HurtFrom(f.Pos, f.Damage, knock: 220, shake: 0.3f);
+            }
+        }
+        if (f.T >= f.Dur) f.Done = true;
+    }
+
+    /// <summary>A lobbed bomb, bottle or boulder comes down.</summary>
     void Land(Flying f)
     {
         f.Pos = f.To;
+        if (f.Kind == Missile.Boulder)
+        {
+            // It smashes to pieces where it lands.
+            f.Done = true;
+            SfxAt("rockbreak", f.Pos, 1f, 0.1f);
+            Parts.Burst(f.Pos - new Vector2(0, 4), Hex(0x908E82), 14, 70, 60, 2);
+            Parts.Burst(f.Pos - new Vector2(0, 6), Hex(0x6C9C3A), 5, 50, 60, 1);
+            Parts.Dust(f.Pos, new Color(150, 140, 120), 0);
+            _shake = Math.Max(_shake, Vector2.Distance(_player.Pos, f.Pos) < 100 ? 0.25f : 0.1f);
+            if (FarmerOpen && Vector2.Distance(_player.Pos, f.Pos) < BoulderBlast) HurtFrom(f.Pos, f.Damage, knock: 200, shake: 0.3f);
+            HitMonsters(f.Damage, f.Pos - new Vector2(0, 6), BoulderBlast - 6, 150, f.Pos);
+            return;
+        }
         if (f.Kind == Missile.Bomb)
         {
             f.Fuse = BombFuse;
@@ -273,13 +324,27 @@ public sealed partial class PlayScene
                 Px(sb, air - dir * 4 - side, 1, new Color(236, 232, 220));
                 continue;
             }
+            if (f.Kind == Missile.Quake)
+            {
+                DrawQuake(sb, p, f, time);
+                continue;
+            }
             float k = f.Fuse >= 0 ? 1 : Math.Min(1, f.T / f.Dur);
             // Where it's coming down: a red ring the size of the blast, growing bolder as it falls.
-            if (f.Fuse >= 0 || k > 0.05f) DrawLandingRing(sb, f.To - cam, f.Kind == Missile.Bomb ? BombBlast : FireRadius, 0.25f + 0.5f * k, time);
+            float ring = f.Kind switch { Missile.Bomb => BombBlast, Missile.Boulder => BoulderBlast, _ => FireRadius };
+            if (f.Fuse >= 0 || k > 0.05f) DrawLandingRing(sb, f.To - cam, ring, 0.25f + 0.5f * k, time);
             float lift = f.Fuse >= 0 ? 0 : MathHelper.Lerp(f.Lift, 0, k) + LobHeight * 4 * k * (1 - k);
             sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 2, 8, 4), Color.Black * 0.35f);
             var at = new Vector2(MathF.Round(p.X), MathF.Round(p.Y - 3 - lift));
-            if (f.Kind == Missile.Bomb)
+            if (f.Kind == Missile.Boulder)
+            {
+                // A tumbling lump of mossy rock.
+                Px(sb, at, 9, new Color(144, 142, 130));
+                Px(sb, at + new Vector2(-1, -1), 5, new Color(184, 182, 168));
+                Px(sb, at + new Vector2(2, 2), 4, new Color(104, 102, 93));
+                Px(sb, at + new Vector2((int)(f.T * 12) % 2 == 0 ? -2 : 1, -3), 3, new Color(108, 156, 58));
+            }
+            else if (f.Kind == Missile.Bomb)
             {
                 // A round black bomb, its fuse sparking (faster as it burns down).
                 bool blink = f.Fuse >= 0 && (int)(time * (f.Fuse < 0.3f ? 24 : 12)) % 2 == 0;
@@ -298,6 +363,21 @@ public sealed partial class PlayScene
                 Px(sb, at + neck, 2, new Color(50, 100, 66));
                 Px(sb, at + neck * 1.6f, 2, (int)(time * 20) % 2 == 0 ? new Color(255, 200, 80) : new Color(255, 110, 40));
             }
+        }
+    }
+
+    /// <summary>The slam's ring: a band of heaved-up, cracking stone running outwards, fading as it goes.</summary>
+    static void DrawQuake(SpriteBatch sb, Vector2 at, Flying f, float time)
+    {
+        float k = Math.Min(1, f.T / f.Dur);
+        float r = Golem.ShockRadius * k, fade = 1 - k * 0.7f;
+        sb.Draw(Gfx.Glow, new Rectangle((int)(at.X - r), (int)(at.Y - r * 0.6f), (int)(r * 2), (int)(r * 1.2f)), new Color(60, 50, 40) * (0.25f * fade));
+        for (int i = 0; i < 48; i++)
+        {
+            float a = i / 48f * MathHelper.TwoPi;
+            var q = at + new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r * 0.6f);
+            int lift = (int)(Noise.Hash(i, (int)(time * 20), 5) * 3);
+            Px(sb, q - new Vector2(0, lift), 2, (i % 3 == 0 ? new Color(236, 226, 196) : new Color(170, 156, 130)) * fade);
         }
     }
 
@@ -325,9 +405,16 @@ public sealed partial class PlayScene
             lights.Add(fire.Pos - cam - new Vector2(0, 6), 52 * flick, new Color(255, 130, 50), 0.6f * life);
         }
         foreach (var f in _flying)
-            if (f.Kind != Missile.Arrow)
+        {
+            // The slam's ring throws up a pale dusty light as it runs out, so it can be seen (and jumped) in the dark.
+            if (f.Kind != Missile.Quake) continue;
+            float r = Golem.ShockRadius * Math.Min(1, f.T / f.Dur);
+            lights.Add(f.Pos - cam, r + 30, new Color(230, 210, 170), 0);
+        }
+        foreach (var f in _flying)
+            if (f.Kind is Missile.Bomb or Missile.Molotov or Missile.Boulder)
             {
-                lights.Add(f.Pos - cam - new Vector2(0, 6), 18, new Color(255, 170, 70), 0.45f);
+                if (f.Kind != Missile.Boulder) lights.Add(f.Pos - cam - new Vector2(0, 6), 18, new Color(255, 170, 70), 0.45f);
                 // A dim red glow where it will land, so the ring can be seen at night.
                 lights.Add(f.To - cam, 34, new Color(255, 70, 50), 0);
             }

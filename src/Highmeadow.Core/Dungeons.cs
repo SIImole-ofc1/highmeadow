@@ -186,13 +186,22 @@ public static class Dungeons
             X - gap < o.X + o.W && o.X - gap < X + W && Y - gap < o.Y + o.H && o.Y - gap < Y + H;
     }
 
-    /// <summary>The rooms and passages inside a castle or crypt, with its monsters, gold and chests.</summary>
+    /// <summary>How big the inside of a castle or a crypt is, in tiles.</summary>
+    public static (int W, int H) InteriorSize(bool castle) => castle ? (64, 40) : (56, 36);
+
+    /// <summary>The golem's chamber at the top of every castle and crypt, where the great chest is.</summary>
+    public const int BossRoomW = 17, BossRoomH = 10;
+
+    /// <summary>
+    /// The rooms and passages inside a castle or crypt, with its monsters, gold and chests. At the far end,
+    /// up at the top, is a great chamber where a stone golem sleeps in front of the great chest.
+    /// </summary>
     public static World CreateInterior(Building b)
     {
         bool castle = b.Kind == BuildingKind.Castle;
         int tier = Tier(b);
         var rng = new Random(Seeds.Mix(b.X * 31 + b.Y, b.Id, castle ? 41 : 43));
-        int width = castle ? 46 : 42, height = castle ? 30 : 28;
+        var (width, height) = InteriorSize(castle);
         var w = new World(width, height, 0) { BuildingId = b.Id, Theme = castle ? CastleTheme : CryptTheme };
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
@@ -207,10 +216,13 @@ public static class Dungeons
             // A great hall straight ahead, with the throne at the far end.
             rooms.Add(new Room(width / 2 - 8, height - 16, 17, 9));
         }
-        int want = castle ? 9 : 11;
-        for (int tries = 0; tries < 400 && rooms.Count < want; tries++)
+        // The golem's chamber, as far from the way in as it gets.
+        var boss = new Room(width / 2 - BossRoomW / 2, 2, BossRoomW, BossRoomH);
+        rooms.Add(boss);
+        int want = castle ? 15 : 14;
+        for (int tries = 0; tries < 900 && rooms.Count < want; tries++)
         {
-            int rw = rng.Next(5, castle ? 11 : 10), rh = rng.Next(4, castle ? 8 : 7);
+            int rw = rng.Next(5, castle ? 12 : 11), rh = rng.Next(4, castle ? 9 : 8);
             var r = new Room(rng.Next(2, width - rw - 2), rng.Next(2, height - rh - 4), rw, rh);
             if (rooms.Any(o => o.Overlaps(r, 2))) continue;
             rooms.Add(r);
@@ -233,14 +245,9 @@ public static class Dungeons
         for (int i = 0; i < 2 && rooms.Count > 3; i++)
             Passage(w, rng, rooms[rng.Next(1, rooms.Count)], rooms[rng.Next(1, rooms.Count)]);
 
-        // How far each room is from the way in: the farthest keeps the great chest.
-        var dist = Distances(w, WorldGen.RoomEntry(w));
-        int Far(Room r) => dist[w.Idx(r.Cx, r.Cy)];
+        // The golem's chamber keeps the great chest.
         var hall = castle ? rooms[1] : rooms[0];
-        var vault = rooms.Skip(castle ? 2 : 1).Where(r => Far(r) >= 0).OrderByDescending(Far).FirstOrDefault();
-        if (vault.W == 0) vault = rooms[^1];
-
-        Furnish(w, rng, rooms, entry, hall, vault, castle, tier);
+        Furnish(w, rng, rooms, entry, hall, boss, castle, tier);
         return w;
     }
 
@@ -413,11 +420,16 @@ public static class Dungeons
             i++;
         }
 
-        // Monsters: a few in every room but the first, and guards around the great chest.
+        // Pillars round the golem's chamber, and the golem asleep in the middle of it, a mound of mossy stone.
+        foreach (var (px, py) in new[] { (vault.X + 1, vault.Y + 2), (vault.X + vault.W - 2, vault.Y + 2), (vault.X + 1, vault.Y + vault.H - 2), (vault.X + vault.W - 2, vault.Y + vault.H - 2) })
+            if (Free(w, px, py)) Put(w, px, py, "stone_pillar");
+        w.Lairs.Add(new Lair { X = vault.Cx, Y = vault.Cy + 1, Kind = MonsterKind.Golem, Guard = true });
+
+        // Monsters: a few in every room but the first, and guards around the great chest in grander ruins.
         foreach (var r in rooms)
         {
             if (r == entry) continue;
-            int count = (r == vault ? 2 + (tier + 1) / 2 : 1 + rng.Next(2)) + (r.W * r.H > 50 ? 1 : 0);
+            int count = (r == vault ? tier : 1 + rng.Next(2)) + (r != vault && r.W * r.H > 50 ? 1 : 0);
             for (int i = 0, tries = 0; i < count && tries < 30; tries++)
             {
                 int x = r.X + rng.Next(r.W), y = r.Y + 1 + rng.Next(Math.Max(1, r.H - 1));

@@ -796,6 +796,34 @@ public sealed partial class PlayScene
             BotCheck(_monsters.Any(m => !m.Lurking), "its guards woke when the farmer came close");
         }
 
+        // The golem in the great chamber: up off its mound, it slams or throws; toppled, it stays down.
+        var golem = _monsters.OfType<Golem>().FirstOrDefault();
+        BotCheck(golem != null, "a stone golem sleeps in the crypt's great chamber");
+        if (golem != null)
+        {
+            bool attacked = false;
+            for (float t = 0; t < 10 && !attacked; t += 0.05f)
+            {
+                _s.Health = _s.MaxHealth;
+                attacked = _flying.Any(f => f.Kind is Missile.Quake or Missile.Boulder);
+                yield return 0.05f;
+            }
+            BotCheck(golem.Awake && attacked, $"{golem.Title} rose and attacked ({Vector2.Distance(golem.Pos, _player.Pos):0} px away)");
+            BotCheck(_bossBar > 0.5f, "its name and health bar showed across the top");
+            int beaten = _s.Counter(Achievements.Golems), stone = _s.Inventory.Count("stone");
+            golem.Hp = 1;
+            HitMonsters(5, golem.Center, 4, 0);
+            BotCheck(golem.Dead && _s.BossesBeaten.Contains(w.BuildingId) && _s.Counter(Achievements.Golems) == beaten + 1,
+                $"toppled {golem.Title}, and it stays toppled");
+            BotCheck(_s.Inventory.Count("stone") > stone, $"it left a heap of stone ({stone} -> {_s.Inventory.Count("stone")})");
+            yield return 1.5f;
+            _monsters.Clear();
+            ClearHostile();
+            SpawnLairs(w);
+            BotCheck(!_monsters.OfType<Golem>().Any() && _monsters.Count > 0, "coming back, the other monsters are there again but the golem isn't");
+            _s.Health = _s.MaxHealth;
+        }
+
         // Back out the way in.
         var e = WorldGen.RoomEntry(w);
         _player.PlaceAt(e.X, e.Y, 0);

@@ -279,6 +279,8 @@ public sealed partial class PlayScene : IScene
             case "sprinklers": scene.DevSprinklers(); break;
             case "magic": scene.DevMagic(); break;
             case "foes": scene.DevFoes(); break;
+            case "golem": scene.DevGolem(asleep: false); break;
+            case "golemsleep": scene.DevGolem(asleep: true); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
             case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
@@ -1153,7 +1155,11 @@ public sealed partial class PlayScene : IScene
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack)) DrawPopups(sb);
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack))
+        {
+            DrawPopups(sb);
+            DrawBossBar(sb, t);
+        }
         if (_fishing.State == FishingGame.Stage.Reeling)
             _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
         switch (_mode)

@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
-/// <summary>The things that come out after dark.</summary>
-public enum MonsterKind { Slime, Gnome, Skeleton }
+/// <summary>The things that come out after dark, and the stone golems that sleep at the heart of old ruins.</summary>
+public enum MonsterKind { Slime, Gnome, Skeleton, Golem }
 
 /// <summary>
 /// The kinds of skeleton: the plain one with a bone club; a quick one with a knife; one behind a
@@ -21,11 +21,23 @@ public static class Monsters
     {
         MonsterKind.Slime => 3 + (year - 1) * 2,
         MonsterKind.Gnome => 4 + (year - 1) * 2,
+        MonsterKind.Golem => 90 + (year - 1) * 30,
         _ => 10 + (year - 1) * 4,
     };
 
     /// <summary>Health a hit from it takes: half a heart, or a whole one for a skeleton's club.</summary>
-    public static int Damage(MonsterKind kind) => kind == MonsterKind.Skeleton ? 10 : 5;
+    public static int Damage(MonsterKind kind) => kind switch { MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, _ => 5 };
+
+    /// <summary>A golem's thrown boulder.</summary>
+    public const int BoulderDamage = 12;
+
+    /// <summary>How much tougher a golem is in a grander ruin (tier 0 to 2): half as tough again for each step.</summary>
+    public static float GolemToughness(int tier) => 1 + 0.5f * Math.Clamp(tier, 0, 2);
+
+    static readonly string[] GolemNames = { "Mossback", "Old Bramblestone", "Fernhollow", "Granite Bloom", "Ivyheart", "Thornshoulder", "Lichenjaw", "Cobblepetal" };
+
+    /// <summary>The name of the golem sleeping in a ruin, the same each visit.</summary>
+    public static string GolemName(int buildingId) => GolemNames[(int)((uint)buildingId * 2654435761u % (uint)GolemNames.Length)];
 
     /// <summary>How many may be about at once: a few at first, more as the days go by.</summary>
     public static int MostAtOnce(int totalDays) => Math.Min(8, 3 + totalDays / 8);
@@ -108,6 +120,7 @@ public static class Monsters
     {
         MonsterKind.Slime => "night slime",
         MonsterKind.Gnome => "night gnome",
+        MonsterKind.Golem => "stone golem",
         _ => "night skeleton",
     };
 }

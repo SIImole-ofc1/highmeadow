@@ -87,6 +87,9 @@ public sealed class SaveData
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
     public int Location { get; set; }
+
+    /// <summary>Castles and crypts whose golem has been beaten.</summary>
+    public List<int> BossesBeaten { get; set; } = new();
     public float PlayerX { get; set; } = -1;
     public float PlayerY { get; set; } = -1;
 
@@ -194,6 +197,7 @@ public static class SaveSystem
             Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Select(ToMap).ToList(),
+            BossesBeaten = s.BossesBeaten.ToList(),
         };
         if (spot is { } p)
         {
@@ -310,7 +314,15 @@ public static class SaveSystem
             SnowmanCheerDay = d.SnowmanCheerDay,
             PresentYear = d.PresentYear,
         };
-        foreach (var m in d.Interiors) s.Interiors[m.BuildingId] = FromMap(m);
+        foreach (var m in d.Interiors)
+        {
+            // Castles and crypts from before they grew are built afresh, bigger and with a golem, the next
+            // time they're entered (unless the farmer was saved standing in one).
+            if (m.Theme is Dungeons.CastleTheme or Dungeons.CryptTheme && m.BuildingId != d.Location
+                && m.Width < Dungeons.InteriorSize(m.Theme == Dungeons.CastleTheme).W) continue;
+            s.Interiors[m.BuildingId] = FromMap(m);
+        }
+        s.BossesBeaten.UnionWith(d.BossesBeaten ?? new());
         s.Health = d.Health < 0 ? s.MaxHealth : Math.Min(d.Health, s.MaxHealth);
         s.Clock.Year = d.Year;
         s.Clock.Season = d.Season;

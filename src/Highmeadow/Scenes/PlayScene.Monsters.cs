@@ -74,9 +74,11 @@ public sealed partial class PlayScene
         float numbers = _s.Rules.MonsterNumbers;
         foreach (var l in w.Lairs)
         {
+            // A toppled golem stays toppled.
+            if (l.Kind == MonsterKind.Golem && _s.BossesBeaten.Contains(w.BuildingId)) continue;
             if (!l.Guard && numbers < 1 && _rng.NextDouble() > numbers) continue;
             AddLurker(l.Kind, new Vector2(l.X * 16 + 8, l.Y * 16 + 10));
-            if (numbers > 1 && _rng.NextDouble() < numbers - 1)
+            if (l.Kind != MonsterKind.Golem && numbers > 1 && _rng.NextDouble() < numbers - 1)
                 foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
                     if (w.CanStand(l.X + dx, l.Y + dy, 0) && w.IsClear(l.X + dx, l.Y + dy))
                     {
@@ -90,9 +92,12 @@ public sealed partial class PlayScene
     {
         var m = MakeMonster(kind, at);
         m.ShowNow();
-        m.WakeRange = LairWake;
+        m.WakeRange = kind == MonsterKind.Golem ? GolemWake : LairWake;
         _monsters.Add(m);
     }
+
+    /// <summary>How close the farmer comes before a sleeping golem stirs: it has the whole chamber to itself.</summary>
+    const float GolemWake = 112;
 
     void UpdateMonsters(float dt, int minutes, bool inside)
     {
@@ -150,7 +155,8 @@ public sealed partial class PlayScene
             foreach (var m in _monsters)
             {
                 m.Update(dt, w, feet, m.Kind == MonsterKind.Slime ? shy : lit);
-                if (m.Say != null) SfxAt(m.Say, m.Pos, 0.55f, 0.1f);
+                if (m.Say != null) SfxAt(m.Say, m.Pos, m.Kind == MonsterKind.Golem ? 0.9f : 0.55f, 0.1f);
+                if (m is Golem { Roared: true } golem) GolemRoars(golem);
                 if (m.Throw is { } launch) Launch(m, launch);
                 if (!m.Active || _mode != Mode.Playing) continue;
                 // Jumping over a monster (or its club) is a fine way to dodge it.
@@ -185,15 +191,17 @@ public sealed partial class PlayScene
     {
         var rules = _s.Rules;
         int level = MonsterLevel;
-        bool champion = forceChampion ?? _rng.NextDouble() < rules.ChampionChance + Monsters.ChampionGrowth(level);
+        bool champion = kind != MonsterKind.Golem && (forceChampion ?? _rng.NextDouble() < rules.ChampionChance + Monsters.ChampionGrowth(level));
         var sort = type ?? Monsters.PickSkeleton(_rng, _s.DaysPlayed, level, rules.NoGraceNights);
         float tough = rules.MonsterToughness * (champion ? 2 : 1) * Monsters.HealthGrowth(level)
-            * (kind == MonsterKind.Skeleton ? Monsters.Toughness(sort) : 1);
+            * (kind == MonsterKind.Skeleton ? Monsters.Toughness(sort) : 1)
+            * (kind == MonsterKind.Golem ? Monsters.GolemToughness(_s.Inside is { } ruin ? Dungeons.Tier(ruin) : 0) : 1);
         int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2)) * tough));
         Monster m = kind switch
         {
             MonsterKind.Gnome => new Gnome(at, hp, _rng.Next()),
             MonsterKind.Skeleton => new Skeleton(at, hp, _rng.Next(), sort),
+            MonsterKind.Golem => new Golem(at, hp, _rng.Next(), Monsters.GolemName(_s.World.BuildingId)),
             _ => new Slime(at, hp, _rng.Next()),
         };
         m.Pace = rules.MonsterPace * Monsters.PaceGrowth(level);
@@ -263,7 +271,7 @@ public sealed partial class PlayScene
         if (m.Champion) damage = damage * 3 / 2;
         m.Landed(_player.Pos);
         m.Knock(_player.Pos, 60);
-        bool heavy = m.Kind == MonsterKind.Skeleton;
+        bool heavy = m.Kind is MonsterKind.Skeleton or MonsterKind.Golem;
         HurtFrom(m.Pos, damage, heavy ? 190 : 150, heavy ? 0.22f : 0.15f);
         if (m.Kind == MonsterKind.Slime) Sfx("slime", 0.6f, 0.1f);
     }
@@ -342,6 +350,11 @@ public sealed partial class PlayScene
                 case MonsterKind.Gnome:
                     Parts.Burst(mid, Hex(0xE8E4DA), 5, 40, 40, 1);
                     break;
+                case MonsterKind.Golem:
+                    // Chips of stone and tufts of moss.
+                    Parts.Burst(mid, Hex(0x9A988C), 7, 50, 50, 2);
+                    Parts.Burst(mid - new Vector2(0, 8), Hex(0x6C9C3A), 4, 40, 50, 1);
+                    break;
                 default:
                     Parts.Burst(mid, Hex(0xE8E0C8), 6, 50, 40, 1);
                     break;
@@ -351,7 +364,7 @@ public sealed partial class PlayScene
                 kills++;
                 Defeated(m);
             }
-            else Sfx(m.Kind == MonsterKind.Skeleton ? "bonk" : "hit", 0.8f, 0.1f);
+            else Sfx(m.Kind switch { MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", _ => "hit" }, 0.8f, 0.1f);
         }
         if (hits > 0)
         {
@@ -376,6 +389,19 @@ public sealed partial class PlayScene
                 Parts.Smoke(mid, 1);
                 Parts.Burst(mid, Hex(0x4A50AE), 8, 50, 50, 2);
                 Parts.Sparkle(mid - new Vector2(0, 4), Gfx.Gold, 4);
+                break;
+            case MonsterKind.Golem:
+                // It comes apart in a rumble of falling rock and a burst of petals, and stays down for good.
+                Sfx("golemdie", 1f, 0.05f);
+                Parts.Burst(m.Pos - new Vector2(0, 12), Hex(0x9A988C), 24, 90, 60, 2);
+                Parts.Burst(m.Pos - new Vector2(0, 20), Hex(0x6C9C3A), 12, 70, 60, 2);
+                foreach (var petal in new[] { 0xF48FB4, 0xF6D64A, 0xF6F2E8, 0x86AEF0, 0xB58AE8 })
+                    Parts.Burst(m.Pos - new Vector2(0, 26), Hex((uint)petal), 5, 60, 30, 1);
+                Parts.Smoke(m.Pos - new Vector2(0, 8), 2);
+                _shake = Math.Max(_shake, 0.5f);
+                _hitStop = Math.Max(_hitStop, 0.15f);
+                _s.BossesBeaten.Add(_s.World.BuildingId);
+                _hud.Notice($"{((Golem)m).Title} crumbles! Its heart was full of ore and crystal.", 4f);
                 break;
             default:
                 Sfx("bones", 0.8f, 0.08f);
@@ -410,6 +436,9 @@ public sealed partial class PlayScene
         {
             if (m.Dead || m.Leaving || m.Shown <= 0) continue;
             lights.Add(m.Eyes - cam, (m.Champion ? 12 : 7) * m.Shown, (m.Champion ? new Color(255, 70, 50) : m.EyeColor) * m.Shown, (m.Champion ? 0.5f : 0.35f) * dark * m.Shown);
+            // A golem's chest glows green (orange once it's roused), lighting it up in the dark of its chamber.
+            if (m is Golem { Up: true } golem)
+                lights.Add(golem.Center - cam, 56, golem.Enraged ? new Color(255, 180, 120) : new Color(205, 240, 175), 0.15f * m.Shown);
             // A brute about to throw blazes red, so the warning shows in the dark too.
             if (m is Skeleton { Warning: true })
             {
