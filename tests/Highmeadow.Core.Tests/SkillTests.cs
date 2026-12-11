@@ -69,11 +69,12 @@ public class SkillTests
     }
 
     [Fact]
-    public void The_tree_has_four_columns_of_four_and_every_perk_after_the_first_needs_the_one_above()
+    public void The_tree_has_five_columns_of_four_and_every_perk_after_the_first_needs_the_one_above()
     {
-        Assert.Equal(16, Skills.All.Count);
-        Assert.Equal(16, Skills.All.Select(p => p.Id).Distinct().Count());
-        for (int b = 0; b < 4; b++)
+        Assert.Equal(5, Skills.Branches.Length);
+        Assert.Equal(20, Skills.All.Count);
+        Assert.Equal(20, Skills.All.Select(p => p.Id).Distinct().Count());
+        for (int b = 0; b < 5; b++)
             for (int t = 0; t < 4; t++)
             {
                 var p = Assert.Single(Skills.All, p => p.Branch == b && p.Tier == t);

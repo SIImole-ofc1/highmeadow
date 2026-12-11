@@ -43,6 +43,18 @@ public abstract class Monster : IActor
     public float WakeRange;
     public bool Lurking => WakeRange > 0;
 
+    /// <summary>How quick it is, on its feet and in its wind-ups, next to normal: harder worlds have quicker monsters.</summary>
+    public float Pace = 1;
+
+    /// <summary>A champion: bigger, twice as tough, hits half as hard again, glows red, and leaves twice the loot.</summary>
+    public bool Champion;
+
+    /// <summary>Seconds left of a frost shard's chill: it moves at half speed while it lasts.</summary>
+    public float Chill;
+
+    /// <summary>How big it's drawn and how wide it is to hit: champions are a third bigger.</summary>
+    public float Size => Champion ? 1.3f : 1;
+
     protected Monster(MonsterKind kind, Vector2 pos, int hp, int seed)
     {
         Kind = kind;
@@ -65,7 +77,7 @@ public abstract class Monster : IActor
     protected virtual float Weight => 1;
     protected virtual float FadeOutRate => 3;
 
-    public Vector2 Center => Pos - new Vector2(0, Height / 2);
+    public Vector2 Center => Pos - new Vector2(0, Height * Size / 2);
 
     /// <summary>How much of it can be seen: 0 not yet arrived or gone, 1 fully there.</summary>
     public float Shown => Fade;
@@ -83,6 +95,7 @@ public abstract class Monster : IActor
         Fade = Leaving || Dead ? Math.Max(0, Fade - dt * FadeOutRate) : Math.Min(1, Fade + dt * 1.5f);
         HurtTimer = Math.Max(0, HurtTimer - dt);
         Flash = Math.Max(0, Flash - dt);
+        Chill = Math.Max(0, Chill - dt);
         _bar = Math.Max(0, _bar - dt);
         Anim += dt;
         if (Dead)
@@ -112,7 +125,7 @@ public abstract class Monster : IActor
             if (!avoid(Pos + step)) (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, step.X, step.Y);
             Shove *= MathF.Pow(0.002f, dt);
         }
-        Think(dt, w, farmer, avoid);
+        Think(dt * Pace * (Chill > 0 ? 0.5f : 1), w, farmer, avoid);
     }
 
     /// <summary>Hurries off in whichever direction gets out of the light soonest.</summary>
@@ -151,7 +164,7 @@ public abstract class Monster : IActor
         Hp = Math.Max(0, Hp - damage);
         var d = Pos - from;
         if (d.LengthSquared() > 0.01f) d.Normalize();
-        Shove = d * strength / Weight;
+        Shove = d * strength / (Weight * Size);
         HurtTimer = 0.35f;
         Flash = 0.12f;
         _bar = 2.5f;
@@ -188,6 +201,14 @@ public abstract class Monster : IActor
 
     protected void DrawShadow(SpriteBatch sb, Vector2 cam, int width)
     {
+        width = (int)(width * Size);
+        if (Champion)
+        {
+            // A dull red glow around a champion's feet, pulsing slowly.
+            float pulse = 0.5f + 0.5f * MathF.Sin(Anim * 3);
+            int gw = width + 14;
+            sb.Draw(Gfx.Glow, new Rectangle((int)(Pos.X - cam.X) - gw / 2, (int)(Pos.Y - cam.Y) - 7, gw, 12), new Color(220, 40, 30, 0) * ((0.35f + 0.2f * pulse) * Fade));
+        }
         sb.Draw(Gfx.Glow, new Rectangle((int)(Pos.X - cam.X) - width / 2, (int)(Pos.Y - cam.Y) - 3, width, 5), Color.Black * (0.35f * Fade));
     }
 
@@ -195,13 +216,17 @@ public abstract class Monster : IActor
     protected void DrawFrame(SpriteBatch sb, Vector2 cam, Sprite sheet, int frame, int w, int h, int feetX, float lift = 0)
     {
         int fx = FaceLeft ? w - 1 - feetX : feetX;
-        var at = new Vector2(MathF.Round(Pos.X - fx - cam.X), MathF.Round(Pos.Y - h + 1 - lift - cam.Y));
+        // Anchored at the feet, so a champion grows upwards and outwards from where it stands.
+        var at = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - lift * Size - cam.Y));
+        var origin = new Vector2(fx, h - 1);
         var src = new Rectangle(frame * w, 0, w, h);
         var effects = FaceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        var tint = HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170) : Color.White;
-        sb.Draw(sheet, at, src, tint * Fade, 0, Vector2.Zero, 1, effects, 0);
+        var tint = HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170)
+            : Chill > 0 ? new Color(165, 215, 255)
+            : Champion ? new Color(255, 185, 170) : Color.White;
+        sb.Draw(sheet, at, src, tint * Fade, 0, origin, Size, effects, 0);
         // Added on top with no alpha, the same picture brightens to white for a moment.
-        if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade), 0, Vector2.Zero, 1, effects, 0);
+        if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade), 0, origin, Size, effects, 0);
     }
 
     /// <summary>A little health bar over its head for a while after each hit.</summary>
@@ -209,7 +234,7 @@ public abstract class Monster : IActor
     {
         if (_bar <= 0 || Dead || Fade <= 0) return;
         float a = Math.Min(1, _bar * 3) * Fade;
-        int w = 14, x = (int)MathF.Round(Pos.X - cam.X) - w / 2, y = (int)MathF.Round(Pos.Y - Height - 6 - cam.Y);
+        int w = Champion ? 20 : 14, x = (int)MathF.Round(Pos.X - cam.X) - w / 2, y = (int)MathF.Round(Pos.Y - Height * Size - 6 - cam.Y);
         sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 4), new Color(18, 10, 28) * a);
         int fill = (int)MathF.Ceiling(w * Hp / (float)MaxHp);
         var col = Hp * 3 <= MaxHp ? new Color(230, 90, 70) : new Color(240, 200, 80);

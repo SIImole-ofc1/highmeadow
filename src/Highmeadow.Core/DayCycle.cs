@@ -38,7 +38,7 @@ public static class DayCycle
         var season = s.Clock.Season;
 
         // Sales from the shipping bin.
-        var sales = s.Shipped.Select(st => new SaleLine(st.Id, st.Count, st.Count * st.Def.SellPrice)).ToList();
+        var sales = s.Shipped.Select(st => new SaleLine(st.Id, st.Count, (int)MathF.Round(st.Count * st.Def.SellPrice * s.Rules.ShippingPays))).ToList();
         int earned = sales.Sum(l => l.Total);
         s.Gold += earned;
         s.TotalEarned += earned;
@@ -90,7 +90,11 @@ public static class DayCycle
         if (s.Merchant != null) s.DaysSinceMerchant = 0;
 
         s.Energy = passedOut ? s.MaxEnergy / 2f : s.MaxEnergy;
-        s.Health = passedOut ? s.MaxHealth / 2 : s.MaxHealth;
+        // A night's sleep mends the hearts: all of them, or half as many on Hard.
+        int mended = (int)MathF.Round(s.MaxHealth * s.Rules.SleepMends / GameState.HeartHp) * GameState.HeartHp;
+        s.Health = passedOut ? s.MaxHealth / 2 : Math.Min(s.MaxHealth, s.Health + mended);
+        s.Mana = s.MaxMana;
+        s.BloomedToday.Clear();
         s.GoatPettedToday = false;
         foreach (var v in s.Villagers)
         {

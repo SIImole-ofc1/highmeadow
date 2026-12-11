@@ -48,8 +48,8 @@ public class WorldRulesTests
     [Theory]
     [InlineData(Difficulty.Relaxed, 5, 3)]
     [InlineData(Difficulty.Normal, 5, 5)]
-    [InlineData(Difficulty.Hard, 5, 8)]
-    [InlineData(Difficulty.Hard, 10, 15)]
+    [InlineData(Difficulty.Hard, 5, 10)]
+    [InlineData(Difficulty.Hard, 10, 20)]
     public void Monsters_hit_softer_or_harder_with_the_difficulty(Difficulty d, int blow, int felt)
     {
         var s = GameState.NewGame(77, rules: new WorldRules { Difficulty = d });

@@ -51,7 +51,8 @@ public sealed class Player : IActor
     public bool Busy => SwingTimer > 0;
 
     /// <summary>Swinging the sword: unlike a tool, the farmer can keep walking (slower) and even jump.</summary>
-    public bool Slashing => SwingTimer > 0 && _swingTool == ToolType.Sword;
+    public bool Slashing => SwingTimer > 0 && _swingTool is ToolType.Sword or ToolType.Staff;
+    public const float CastDuration = 0.3f;
     public const float SlashDuration = 0.24f;
     bool _slashFlip; // each slash comes back the other way
     public bool InAir => Z > 0 || _vz > 0 || _hopping;
@@ -262,7 +263,7 @@ public sealed class Player : IActor
         if (SwingTimer > 0)
         {
             SwingTimer = Math.Max(0, SwingTimer - dt);
-            if (_swingTool != ToolType.Sword)
+            if (_swingTool is not (ToolType.Sword or ToolType.Staff))
             {
                 Moving = false;
                 return;
@@ -340,6 +341,16 @@ public sealed class Player : IActor
         _slashFlip = !_slashFlip;
         _swingTotal = SlashDuration;
         SwingTimer = SlashDuration;
+    }
+
+    /// <summary>Raises the wand or staff and points it: a spell going off. The farmer can walk meanwhile.</summary>
+    public void StartCast(string itemId)
+    {
+        if (Sitting) StandUp();
+        _swingItem = itemId;
+        _swingTool = ToolType.Staff;
+        _swingTotal = CastDuration;
+        SwingTimer = CastDuration;
     }
 
     int Frame
@@ -581,6 +592,12 @@ public sealed class Player : IActor
                 break;
         }
         if (tool is ToolType.Scythe or ToolType.Sword) deg *= 1.2f;
+        if (tool == ToolType.Staff)
+        {
+            // Lifted back over the shoulder, then pointed out the way the spell goes.
+            float k = e < 0.35f ? -e / 0.35f : -1 + (e - 0.35f) / 0.65f * 1.6f;
+            deg = Dir switch { 3 => 18 + k * 45, 2 => -18 - k * 45, 0 => 105 + k * 50, _ => -69 + k * 40 };
+        }
         return (hand, deg, fx);
     }
 

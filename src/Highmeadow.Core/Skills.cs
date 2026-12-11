@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>One step on the level-up tree, bought with a skill point.</summary>
-/// <param name="Branch">Which column of the tree it's in: 0 farming, 1 crafting, 2 gathering, 3 vitality.</param>
+/// <param name="Branch">Which column of the tree it's in: 0 farming, 1 crafting, 2 gathering, 3 vitality, 4 magic.</param>
 /// <param name="Tier">Its row: a perk needs the one above it in its column first.</param>
 /// <param name="Icon">The item whose picture stands for it.</param>
 public sealed record Perk(string Id, string Name, int Branch, int Tier, string Icon, string Description);
@@ -13,7 +13,7 @@ public sealed record Perk(string Id, string Name, int Branch, int Tier, string I
 /// </summary>
 public static class Skills
 {
-    public static readonly string[] Branches = { "Farming", "Crafting", "Gathering", "Vitality" };
+    public static readonly string[] Branches = { "Farming", "Crafting", "Gathering", "Vitality", "Magic" };
 
     public static readonly IReadOnlyList<Perk> All = new Perk[]
     {
@@ -36,6 +36,11 @@ public static class Skills
         new("tough", "Tough", 3, 1, "bone", "One more heart."),
         new("swordplay", "Swordplay", 3, 2, "wooden_sword", "Every sword hits a little harder."),
         new("fleet_foot", "Fleet Foot", 3, 3, "feather_cap", "Walk and run a little faster."),
+
+        new("deep_well", "Deep Well", 4, 0, "mana_tonic", "40 more mana."),
+        new("quick_mind", "Quick Mind", 4, 1, "spark_wand", "Mana fills back up twice as fast."),
+        new("spellcraft", "Spellcraft", 4, 2, "fire_staff", "Spells hit 2 harder, and mending gives a heart more."),
+        new("frugal_casting", "Frugal Casting", 4, 3, "frost_staff", "Spells cost a third less mana."),
     };
 
     public static Perk? Get(string id) => All.FirstOrDefault(p => p.Id == id);

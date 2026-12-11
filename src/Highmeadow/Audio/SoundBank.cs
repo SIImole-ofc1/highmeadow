@@ -150,6 +150,7 @@ public static class SoundBank
         });
         AddMore(d, Make);
         NatureSounds.Add(d);
+        MagicSounds.Add(d);
         return d;
     }
 

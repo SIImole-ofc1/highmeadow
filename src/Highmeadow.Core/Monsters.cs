@@ -27,9 +27,11 @@ public static class Monsters
     /// Which monster comes out next. Slimes from the first night; gnomes from the second;
     /// skeletons from the fourth, and only late (after ten).
     /// </summary>
-    public static MonsterKind Pick(Random rng, int totalDays, int minutes)
+    public static MonsterKind Pick(Random rng, int totalDays, int minutes, bool noGrace = false)
     {
         bool late = minutes >= 22 * 60 || minutes < 5 * 60;
+        // On Hard, everything comes from the first night, and skeletons at any hour of it.
+        if (noGrace) (totalDays, late) = (Math.Max(totalDays, 4), true);
         int slime = 5, gnome = totalDays >= 2 ? 3 : 0, skeleton = totalDays >= 4 && late ? 2 : 0;
         int r = rng.Next(slime + gnome + skeleton);
         return r < slime ? MonsterKind.Slime : r < slime + gnome ? MonsterKind.Gnome : MonsterKind.Skeleton;

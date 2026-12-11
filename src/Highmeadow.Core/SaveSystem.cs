@@ -44,6 +44,8 @@ public sealed class SaveData
     public int MaxEnergy { get; set; }
     /// <summary>-1 in worlds saved before hearts, which start with full health.</summary>
     public int Health { get; set; } = -1;
+    /// <summary>-1 in saves from before magic: full.</summary>
+    public float Mana { get; set; } = -1;
     public int MaxHealth { get; set; }
     public int Water { get; set; }
     public int CanCapacity { get; set; }
@@ -157,6 +159,7 @@ public static class SaveSystem
             Energy = s.Energy,
             MaxEnergy = s.MaxEnergy,
             Health = s.Health,
+            Mana = s.Mana,
             MaxHealth = s.MaxHealth,
             Water = s.Water,
             CanCapacity = s.CanCapacity,
@@ -327,6 +330,7 @@ public static class SaveSystem
         s.Xp = Math.Max(0, d.Xp);
         s.SkillPoints = Math.Max(0, d.SkillPoints);
         foreach (var p in d.Perks ?? new()) if (Skills.Get(p) != null) s.Perks.Add(p);
+        s.Mana = d.Mana < 0 ? s.MaxMana : Math.Min(d.Mana, s.MaxMana); // after the perks: Deep Well holds more
         if (d.Rules is { } rules)
         {
             s.Rules = rules.Clone();

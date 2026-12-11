@@ -9,6 +9,8 @@ public enum Fx
     Xp,
     /// <summary>The farmer reached a new level (Amount).</summary>
     LevelUp,
+    /// <summary>A bloom spell grew the crop on this patch.</summary>
+    Bloom,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -44,6 +46,13 @@ public sealed class GameState
     /// <summary>Health, ten points to a heart. Night monsters take it; food and sleep give it back.</summary>
     public int Health { get; set; }
     public int MaxHealth { get; set; } = 100;
+
+    /// <summary>What spells are paid with. It fills back up by itself, and all the way overnight.</summary>
+    public float Mana { get; set; } = Spells.BaseMana;
+    public int MaxMana => Spells.BaseMana + (Has("deep_well") ? 40 : 0);
+
+    /// <summary>Patches a bloom spell has already grown today (each crop only once a day).</summary>
+    public HashSet<int> BloomedToday { get; } = new();
     public int Water { get; set; }
     public int CanCapacity { get; set; } = 40;
     public Weather Weather { get; set; } = Weather.Sunny;
@@ -608,6 +617,19 @@ public sealed class GameState
     /// <summary>Eating gives back energy and health. It is turned down only when both are full.</summary>
     void Eat(ItemDef food, List<GameEvent> ev)
     {
+        if (food.Mana > 0 && food.Energy == 0)
+        {
+            if (Mana >= MaxMana)
+            {
+                ev.Add(new(Fx.Message, 0, 0, "Your mana is already full."));
+                return;
+            }
+            int got = (int)MathF.Ceiling(Math.Min(MaxMana, Mana + food.Mana) - Mana);
+            Mana = Math.Min(MaxMana, Mana + food.Mana);
+            Inventory.RemoveFromSlot(Inventory.Selected, 1);
+            ev.Add(new(Fx.Eat, 0, 0, $"Drank {food.Name}. +{got} mana", food.Id, 0));
+            return;
+        }
         if (Energy >= MaxEnergy && Health >= MaxHealth)
         {
             ev.Add(new(Fx.Message, 0, 0, "You're already full of energy, and not hurt."));
@@ -1150,6 +1172,64 @@ public sealed class GameState
         int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage));
         Health = Math.Max(0, Health - felt);
         return Health <= 0;
+    }
+
+    // ───────────────────────── Magic ─────────────────────────
+
+    /// <summary>Does the farmer carry anything that casts spells? Then the mana bar shows.</summary>
+    public bool KnowsMagic => Inventory.Slots.Any(st => st?.Def.IsStaff == true);
+
+    /// <summary>Mana trickles back over time: all of it in 40 seconds, or 20 with Quick Mind.</summary>
+    public void RefillMana(float seconds)
+    {
+        float rate = MaxMana / Spells.RefillSeconds * (Has("quick_mind") ? 2 : 1);
+        Mana = Math.Min(MaxMana, Mana + rate * seconds);
+    }
+
+    /// <summary>What a spell costs: a third less with Frugal Casting.</summary>
+    public int ManaCost(SpellDef spell) => Has("frugal_casting") ? (int)MathF.Ceiling(spell.Cost * 2 / 3f) : spell.Cost;
+
+    /// <summary>How hard a spell hits: Spellcraft adds 2.</summary>
+    public int SpellDamage(SpellDef spell) => spell.Damage + (spell.Damage > 0 && Has("spellcraft") ? 2 : 0);
+
+    /// <summary>Pays for a spell, if there's mana enough. Counts towards the spellcasting achievement.</summary>
+    public bool SpendMana(SpellDef spell)
+    {
+        int cost = ManaCost(spell);
+        if (Mana < cost) return false;
+        Mana -= cost;
+        Bump(Achievements.Spells);
+        return true;
+    }
+
+    /// <summary>A mending spell: two hearts back (three with Spellcraft). Returns the health given.</summary>
+    public int MendSpell()
+    {
+        int heal = Math.Min(MaxHealth, Health + Spells.MendHp + (Has("spellcraft") ? HeartHp : 0)) - Health;
+        Health += heal;
+        return heal;
+    }
+
+    /// <summary>
+    /// A bloom spell on a patch: the crops on it and the eight around it grow a step, each only once a
+    /// day. Returns how many grew.
+    /// </summary>
+    public int BloomSpell(int x, int y, List<GameEvent> ev)
+    {
+        int grown = 0;
+        if (World.IsInterior) return 0;
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int cx = x + dx, cy = y + dy;
+                if (!World.InBounds(cx, cy) || World.CropAt(cx, cy) is not { Dead: false, IsMature: false } crop) continue;
+                if (!BloomedToday.Add(World.Idx(cx, cy))) continue;
+                crop.Grow();
+                grown++;
+                ev.Add(new(Fx.Bloom, cx, cy));
+            }
+        if (grown > 0) GainXp(grown, x, y, ev);
+        return grown;
     }
 
     // ───────────────────────── Castles and crypts ─────────────────────────

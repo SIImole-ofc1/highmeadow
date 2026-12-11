@@ -26,6 +26,7 @@ public static class Achievements
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
     public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
     public const string CastleChests = "castle_chests", CryptChests = "crypt_chests";
+    public const string Spells = "spells", Champions = "champions";
 
     /// <summary>The icon is an item id, or "wheel:N" for one of the action wheel's pictures.</summary>
     public static readonly IReadOnlyList<Achievement> All = new Achievement[]
@@ -76,6 +77,8 @@ public static class Achievements
         new("night_watch", "Night Watch", "Defeat 100 night monsters.", "iron_sword", s => (s.Counter(Monsters), 100)),
         new("crypt_delver", "Into the Dark", "Open the great chest at the bottom of a crypt.", "treasure_chest", s => (s.Counter(CryptChests), 1)),
         new("castle_lord", "Lord of the Castle", "Open the great chest of an old castle.", "throne", s => (s.Counter(CastleChests), 1)),
+        new("spellbound", "Spellbound", "Cast 100 spells.", "spark_wand", s => (s.Counter(Spells), 100)),
+        new("champion_bane", "Champion's Bane", "Defeat a champion: a bigger, fiercer monster with a red glow.", "gold_sword", s => (s.Counter(Champions), 1)),
         new("wanderer", "Wanderer", "Visit 5 places in the valley.", "pine_cone", s => (s.Visited.Count, 5)),
         new("explorer", "Explorer", $"Visit {ExplorerVillages} villages and every kind of land.", "crystal",
             s => (Math.Min(ExplorerVillages, s.Visited.Count(k => k.StartsWith("village:")))

@@ -257,7 +257,7 @@ public sealed partial class PlayScene : IScene
                 break;
             case "fight":
                 // Mid-slash at a skeleton, already hurt: the trail, the flash, the bar and the number.
-                if (scene._s.Inventory.Slots.FirstOrDefault(st => st?.Def.Kind == ItemKind.Weapon) is { } sword)
+                if (scene._s.Inventory.Slots.FirstOrDefault(st => st?.Def is { Kind: ItemKind.Weapon, IsStaff: false }) is { } sword)
                 {
                     var sk = scene.MakeMonster(MonsterKind.Skeleton, scene._player.Pos + new Vector2(17, 0));
                     sk.ShowNow();
@@ -268,6 +268,7 @@ public sealed partial class PlayScene : IScene
                 }
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
+            case "magic": scene.DevMagic(); break;
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
             case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
             case "castlevault": scene.DevDungeon(BuildingKind.Castle, "vault"); break;
@@ -1189,6 +1190,10 @@ public sealed partial class PlayScene : IScene
         }
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
-        if (!_s.World.IsInterior || _s.World.IsDungeon) DrawMonsterBars(sb, cam);
+        if (!_s.World.IsInterior || _s.World.IsDungeon)
+        {
+            DrawBolts(sb, cam, t);
+            DrawMonsterBars(sb, cam);
+        }
     }
 }

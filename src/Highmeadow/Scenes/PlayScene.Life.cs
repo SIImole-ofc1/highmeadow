@@ -93,6 +93,8 @@ public sealed partial class PlayScene
 
         UpdateVillagers(dt, minutes, inside);
         UpdateMonsters(dt, minutes, inside);
+        UpdateMagic(dt);
+        UpdateBlasts(dt);
     }
 
     float _wagonDust, _wagonSmoke;
@@ -166,6 +168,7 @@ public sealed partial class PlayScene
     {
         AddTeleportLight(lights, cam);
         AddMonsterLights(lights, cam, dark);
+        AddMagicLights(lights, cam);
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
         if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
         {
@@ -358,6 +361,10 @@ public sealed partial class PlayScene
                     _view.Renderer.Shake(_s.World, e.X, e.Y);
                     Parts.Burst(at - new Vector2(0, 14), Sprites.Snow, 6, 25, 30, 1);
                     if (e.Text != null) _hud.Notice(e.Text, 3);
+                    break;
+                case Fx.Bloom:
+                    Parts.Burst(at, new Color(120, 220, 110), 6, 25, 50, 1);
+                    for (int i = 0; i < 4; i++) Parts.Mote(at + new Vector2(_rng.Next(11) - 5, 0), new Color(190, 255, 150), true);
                     break;
                 case Fx.Twinkle:
                     Sfx("coin", 0.4f, 0.2f);

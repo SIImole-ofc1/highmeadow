@@ -405,6 +405,7 @@ public sealed partial class PlayScene
             if (days == 1)
             {
                 foreach (var x in BotNightFight()) yield return x;
+                foreach (var x in BotMagic()) yield return x;
                 foreach (var x in BotCrypt()) yield return x;
             }
 
@@ -517,6 +518,109 @@ public sealed partial class PlayScene
         _s.Inventory.Slots[0] = kept;
         BotCheck(_s.Health == Math.Min(_s.MaxHealth, health + 10), "trail mix mended a heart");
         yield return 0.5f;
+    }
+
+    /// <summary>
+    /// Magic: a spark wand beats a slime from a distance, a fireball bursts on two gnomes at once,
+    /// frost slows a skeleton, mending gives hearts back, and an empty mana bar refuses a spell
+    /// until it trickles back.
+    /// </summary>
+    IEnumerable<float> BotMagic()
+    {
+        _monsters.Clear();
+        _s.Clock.Minutes = 22 * 60;
+        foreach (var id in new[] { "spark_wand", "fire_staff", "frost_staff", "mending_staff" })
+            if (_s.Inventory.Count(id) == 0) _s.Inventory.Add(id, 1);
+        BotCheck(_s.KnowsMagic, "carrying a staff shows the mana bar");
+        // Each staff is held in the last hotbar slot, borrowed for the while.
+        var kept = _s.Inventory.Slots[Inventory.HotbarSize - 1];
+        void Hold(string id)
+        {
+            _s.Inventory.Slots[Inventory.HotbarSize - 1] = new ItemStack(id, 1);
+            _s.Inventory.Selected = Inventory.HotbarSize - 1;
+        }
+        StandAtFightSpot();
+        _s.Mana = _s.MaxMana;
+        _botAim = Vector2.UnitX;
+        yield return 0.2f;
+
+        // Sparks, held down, until the slime is gone.
+        Hold("spark_wand");
+        var slime = MakeMonster(MonsterKind.Slime, _player.Pos + new Vector2(44, 0), forceChampion: false);
+        _monsters.Add(slime);
+        yield return 0.5f;
+        float mana = _s.Mana;
+        int casts = 0;
+        for (float t = 0; t < 6 && !slime.Dead; t += 0.05f)
+        {
+            slime.Pos = _player.Pos + new Vector2(44, 0);
+            if (!_player.Busy && _cast < 0 && _useCooldown <= 0 && _s.Mana >= _s.ManaCost(Spells.Spark))
+            {
+                Cast(_s.SelectedItem!);
+                casts++;
+            }
+            yield return 0.05f;
+        }
+        BotCheck(slime.Dead, $"sparks beat a slime from {44} pixels away in {casts} casts");
+        BotCheck(_s.Mana < mana, $"the sparks cost mana ({mana:0} -> {_s.Mana:0})");
+
+        // One fireball, two gnomes.
+        _monsters.Clear();
+        _s.Mana = _s.MaxMana;
+        Hold("fire_staff");
+        var g1 = MakeMonster(MonsterKind.Gnome, _player.Pos + new Vector2(46, -7), forceChampion: false);
+        var g2 = MakeMonster(MonsterKind.Gnome, _player.Pos + new Vector2(50, 8), forceChampion: false);
+        g1.Hp = g2.Hp = 50;
+        _monsters.Add(g1);
+        _monsters.Add(g2);
+        yield return 0.5f;
+        g1.Pos = _player.Pos + new Vector2(46, -7);
+        g2.Pos = _player.Pos + new Vector2(50, 8);
+        Cast(_s.SelectedItem!);
+        for (float t = 0; t < 1.2f && (g1.Hp == 50 || g2.Hp == 50); t += 0.05f)
+        {
+            g1.Pos = _player.Pos + new Vector2(46, -7);
+            g2.Pos = _player.Pos + new Vector2(50, 8);
+            yield return 0.05f;
+        }
+        BotCheck(g1.Hp < 50 && g2.Hp < 50, $"one fireball burst on both gnomes ({g1.Hp}, {g2.Hp})");
+
+        // Frost slows.
+        _monsters.Clear();
+        Hold("frost_staff");
+        var sk = MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(44, 0), forceChampion: false);
+        sk.Hp = 50;
+        _monsters.Add(sk);
+        yield return 0.5f;
+        sk.Pos = _player.Pos + new Vector2(44, 0);
+        Cast(_s.SelectedItem!);
+        for (float t = 0; t < 1f && sk.Chill <= 0; t += 0.05f)
+        {
+            sk.Pos = _player.Pos + new Vector2(44, 0);
+            yield return 0.05f;
+        }
+        BotCheck(sk.Chill > 0 && sk.Hp < 50, "a frost shard chilled a skeleton");
+        _monsters.Clear();
+
+        // Mending.
+        _s.Health = 50;
+        Hold("mending_staff");
+        Cast(_s.SelectedItem!);
+        yield return 0.4f;
+        BotCheck(_s.Health == 50 + Spells.MendHp, $"mending gave two hearts back ({_s.Health})");
+
+        // Out of mana: refused, then it trickles back.
+        _s.Mana = 0;
+        Hold("fire_staff");
+        _useCooldown = 0;
+        Cast(_s.SelectedItem!);
+        yield return 0.3f;
+        BotCheck(_bolts.Count == 0 && _s.Mana > 0, $"an empty mana bar refused the fireball, and is filling again ({_s.Mana:0.0})");
+        _botAim = null;
+        _s.Inventory.Slots[Inventory.HotbarSize - 1] = kept;
+        _s.Health = _s.MaxHealth;
+        _s.Mana = _s.MaxMana;
+        yield return 0.3f;
     }
 
     /// <summary>

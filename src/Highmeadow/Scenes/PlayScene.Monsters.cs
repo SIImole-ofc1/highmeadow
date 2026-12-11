@@ -27,7 +27,7 @@ public sealed partial class PlayScene
     /// <summary>How far slimes keep from a torch in the farmer's hand.</summary>
     const float TorchFear = 52;
 
-    bool MonsterTime(int minutes) => _g.Settings.NightCreatures && (minutes >= 21 * 60 || minutes < 5 * 60);
+    bool MonsterTime(int minutes) => _g.Settings.NightCreatures && (minutes >= _s.Rules.MonsterHourIn(_s.Clock.Season) || minutes < 5 * 60);
 
     /// <summary>The map the monsters in the list belong to.</summary>
     World? _monsterWorld;
@@ -47,6 +47,7 @@ public sealed partial class PlayScene
         if (w == _monsterWorld) return;
         var was = _monsterWorld;
         _monsterWorld = w;
+        if (was != null) ClearMagic();
         if (was is { IsDungeon: true })
         {
             _monsters.Clear();
@@ -99,10 +100,10 @@ public sealed partial class PlayScene
             _lightScan = 0.5f;
             ScanLights();
         }
-        // Lamps, fires and lit windows keep every monster out. The torch in the farmer's hand only scares slimes:
-        // gnomes and skeletons are bolder.
+        // Lamps, fires and lit windows keep every monster out. The torch in the farmer's hand only scares slimes
+        // (gnomes and skeletons are bolder), and on Hard not even them.
         bool lit(Vector2 p) => !dungeon && _safeLights.Any(l => Vector2.DistanceSquared(p, l.Pos) < l.Radius * l.Radius);
-        bool torch = !inside && !dungeon && (_player.TorchLit || _s.SelectedItem?.Id == "torch");
+        bool torch = !inside && !dungeon && _s.Rules.TorchScares && (_player.TorchLit || _s.SelectedItem?.Id == "torch");
         var torchAt = _player.Pos;
         bool shy(Vector2 p) => lit(p) || (torch && Vector2.DistanceSquared(p, torchAt) < TorchFear * TorchFear);
 
@@ -118,7 +119,7 @@ public sealed partial class PlayScene
             if (_spawnTimer <= 0 && alive < most)
             {
                 _spawnTimer = (5 + (float)_rng.NextDouble() * 8) / numbers;
-                TrySpawnMonster(w, shy, Monsters.Pick(_rng, _s.DaysPlayed, minutes));
+                TrySpawnMonster(w, shy, Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights));
             }
         }
 
@@ -162,20 +163,27 @@ public sealed partial class PlayScene
         }
     }
 
-    Monster MakeMonster(MonsterKind kind, Vector2 at)
+    Monster MakeMonster(MonsterKind kind, Vector2 at, bool? forceChampion = null)
     {
-        int hp = Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2);
-        return kind switch
+        var rules = _s.Rules;
+        bool champion = forceChampion ?? _rng.NextDouble() < rules.ChampionChance;
+        float tough = rules.MonsterToughness * (champion ? 2 : 1);
+        int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2)) * tough));
+        Monster m = kind switch
         {
             MonsterKind.Gnome => new Gnome(at, hp, _rng.Next()),
             MonsterKind.Skeleton => new Skeleton(at, hp, _rng.Next()),
             _ => new Slime(at, hp, _rng.Next()),
         };
+        m.Pace = rules.MonsterPace;
+        m.Champion = champion;
+        return m;
     }
 
     /// <summary>A monster's blow landed: hearts lost, a push and a flash, and fainting if that was the last of them.</summary>
     void HurtBy(Monster m, int damage)
     {
+        if (m.Champion) damage = damage * 3 / 2;
         m.Landed(_player.Pos);
         bool fainted = _s.Hurt(damage);
         _player.HurtFlash = 1.1f;
@@ -213,14 +221,15 @@ public sealed partial class PlayScene
     /// Hits the monsters within reach of a spot (in front of the farmer for the sword, around a tile for the
     /// scythe). Each is pushed back and flashes; beaten ones leave their loot. Returns how many were hit.
     /// </summary>
-    int HitMonsters(int damage, Vector2 center, float reach, float push)
+    int HitMonsters(int damage, Vector2 center, float reach, float push, Vector2? from = null, Action<Monster>? also = null)
     {
         int hits = 0, kills = 0;
         foreach (var m in _monsters)
         {
-            if (!m.Active || Vector2.Distance(m.Center, center) > reach + m.Radius) continue;
+            if (!m.Active || Vector2.Distance(m.Center, center) > reach + m.Radius * m.Size) continue;
             hits++;
-            m.Hit(damage, _player.Pos, push);
+            m.Hit(damage, from ?? _player.Pos, push);
+            also?.Invoke(m);
             _popups.Add((m.Pos - new Vector2((_rng.Next(5) - 2) * 2, m.Height + 17), damage.ToString(), Hex(0xFFF3D6), 0));
             var mid = m.Center;
             switch (m.Kind)
@@ -273,6 +282,15 @@ public sealed partial class PlayScene
         }
         _eventOrigin = m.Pos - new Vector2(0, 6);
         _s.MonsterDefeated(m.Kind, _ev);
+        if (m.Champion)
+        {
+            // A champion leaves twice the loot, and goes out with a flash of red and gold.
+            _s.MonsterDefeated(m.Kind, _ev);
+            _s.Bump(Achievements.Champions);
+            Parts.Burst(mid, Hex(0xE8402E), 14, 70, 60, 2);
+            Parts.Sparkle(mid - new Vector2(0, 6), Gfx.Gold, 8);
+            _shake = Math.Max(_shake, 0.2f);
+        }
     }
 
     /// <summary>Health bars over hurt monsters, drawn in the world after everything else.</summary>
@@ -286,7 +304,8 @@ public sealed partial class PlayScene
     {
         if (dark < 0.2f || _s.World.IsInterior && !_s.World.IsDungeon) return;
         foreach (var m in _monsters)
-            if (!m.Dead && !m.Leaving && m.Shown > 0) lights.Add(m.Eyes - cam, 7 * m.Shown, m.EyeColor * m.Shown, 0.35f * dark * m.Shown);
+            if (!m.Dead && !m.Leaving && m.Shown > 0)
+                lights.Add(m.Eyes - cam, (m.Champion ? 12 : 7) * m.Shown, (m.Champion ? new Color(255, 70, 50) : m.EyeColor) * m.Shown, (m.Champion ? 0.5f : 0.35f) * dark * m.Shown);
     }
 
     /// <summary>The damage numbers, drawn over the lit world so they read in the dark.</summary>

@@ -319,6 +319,7 @@ public sealed partial class Hud
         DrawHearts(sb, s, time);
         DrawSong(sb);
         DrawEnergy(sb, s);
+        if (s.KnowsMagic) DrawMana(sb, s, time);
         DrawXp(sb, s, time);
         DrawHotbar(sb, s);
         DrawTorchSlot(sb, s, time);
@@ -448,6 +449,33 @@ public sealed partial class Hud
         var tab = new Rectangle(r.X + 2, r.Y - 11, 12, 12);
         sb.Panel(tab, parchment: false);
         Font.Draw(sb, "E", new Vector2(tab.X + 4, tab.Y + 3), Hex(0xF2C14E));
+    }
+
+    /// <summary>Blinks the mana bar, when a spell was tried without enough mana for it.</summary>
+    public float ManaFlash;
+
+    /// <summary>The blue mana bar beside the energy bar, once there's a staff to cast with.</summary>
+    void DrawMana(SpriteBatch sb, GameState s, float time)
+    {
+        var r = new Rectangle(ViewW - 38, ViewH - 92, 16, 62);
+        sb.Panel(r, parchment: false);
+        var inner = new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
+        float k = s.MaxMana > 0 ? Math.Clamp(s.Mana / s.MaxMana, 0, 1) : 0;
+        int fill = (int)MathF.Round(inner.Height * k);
+        var col = Color.Lerp(Hex(0x3B5BD9), Hex(0x6FC3FF), k);
+        sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, inner.Width, fill), col);
+        sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, 2, fill), Color.White * 0.3f);
+        // A slow shimmer rising through the liquid.
+        if (fill > 3)
+        {
+            int y = inner.Bottom - 1 - (int)(time * 14 % fill);
+            sb.Fill(new Rectangle(inner.X + 3, y, 2, 1), Color.White * 0.45f);
+        }
+        if (ManaFlash > 0 && ManaFlash * 8 % 2 > 1)
+            sb.Fill(inner, new Color(255, 90, 90) * 0.45f);
+        var tab = new Rectangle(r.X + 2, r.Y - 11, 12, 12);
+        sb.Panel(tab, parchment: false);
+        Font.Draw(sb, "M", new Vector2(tab.X + 3, tab.Y + 3), Hex(0x8FD0FF));
     }
 
     void DrawFlyers(SpriteBatch sb, GameState s)

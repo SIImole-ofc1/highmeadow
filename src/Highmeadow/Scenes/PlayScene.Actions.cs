@@ -155,6 +155,11 @@ public sealed partial class PlayScene
             _slash -= dt;
             if (_slash < 0) SlashLands();
         }
+        if (_cast >= 0)
+        {
+            _cast -= dt;
+            if (_cast < 0) CastLands();
+        }
     }
 
 
@@ -181,7 +186,7 @@ public sealed partial class PlayScene
     void UseHeldItem(bool clickedHud, bool interactPressed)
     {
         var item = _s.SelectedItem;
-        if (item == null || _useLocked || _player.Busy || _impact >= 0 || _slash >= 0 || _useCooldown > 0) return;
+        if (item == null || _useLocked || _player.Busy || _impact >= 0 || _slash >= 0 || _cast >= 0 || _useCooldown > 0) return;
 
         bool click = In.LeftPressed && !MouseOnHud && !clickedHud;
         bool clickHeld = In.LeftDown && !MouseOnHud && !clickedHud;
@@ -198,6 +203,9 @@ public sealed partial class PlayScene
                 return;
             case { Tool: ToolType.FishingRod }:
                 if (pressed && !_player.InAir) StartFishing(item);
+                return;
+            case { IsStaff: true }:
+                if (pressed || held) Cast(item);
                 return;
             case { Kind: ItemKind.Weapon }:
                 if (pressed || held) Slash(item);

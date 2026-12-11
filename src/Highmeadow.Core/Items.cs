@@ -2,7 +2,7 @@ namespace Highmeadow.Core;
 
 public enum ItemKind { Tool, Weapon, Seed, Crop, Resource, Forage, Food, AnimalProduct, Fish, Placeable, Clothing, Animal }
 
-public enum ToolType { None, Hoe, WateringCan, Axe, Pickaxe, Scythe, FishingRod, Sword }
+public enum ToolType { None, Hoe, WateringCan, Axe, Pickaxe, Scythe, FishingRod, Sword, Staff }
 
 /// <summary>Where something can be put down.</summary>
 public enum PlaceWhere { Anywhere, Outdoors, Indoors, Wall }
@@ -43,14 +43,22 @@ public sealed record ItemDef(
     public int Damage { get; init; }
     public PlaceInfo? Place { get; init; }
 
+    /// <summary>For a wand or staff: the id of the spell it casts (see <see cref="Spells"/>).</summary>
+    public string? Spell { get; init; }
+
+    /// <summary>Mana a drink gives back.</summary>
+    public int Mana { get; init; }
+
+    public bool IsStaff => Spell != null;
+
     public bool IsTool => Kind is ItemKind.Tool or ItemKind.Weapon;
     public bool IsPlaceable => Place != null;
     public int MaxStack => IsTool ? 1 : Inventory.MaxStack;
     public bool Sellable => SellPrice > 0 && !IsTool && Kind is not (ItemKind.Clothing or ItemKind.Animal);
-    public bool Edible => Energy > 0;
+    public bool Edible => Energy > 0 || Mana > 0;
 
     /// <summary>Health a bite gives back, in whole hearts' worth: about one heart for every 20 energy.</summary>
-    public int Heal => Edible ? HeartsFor(Energy) * GameState.HeartHp : 0;
+    public int Heal => Energy > 0 ? HeartsFor(Energy) * GameState.HeartHp : 0;
 
     public static int HeartsFor(int energy) => Math.Max(1, (int)MathF.Round(energy / 20f, MidpointRounding.AwayFromZero));
 
@@ -97,6 +105,13 @@ public static class ItemDb
         Weapon("gold_sword", "Gold Sword", 3, 8, "Gleams even in the dark. Monsters notice.");
         Weapon("crystal_sword", "Crystal Sword", 3, 10, "Hums softly. Shadows fear it.");
 
+        // Magic: each wand or staff casts one spell, paid for with mana.
+        Staff("spark_wand", "Spark Wand", Spells.Spark, 1, "Casts a quick crackling bolt where you aim. 4 mana.");
+        Staff("frost_staff", "Frost Staff", Spells.Frost, 2, "Casts an icy shard that slows whatever it hits. 7 mana.");
+        Staff("fire_staff", "Fire Staff", Spells.Fireball, 3, "Casts a fireball that bursts on everything nearby. 10 mana.");
+        Staff("mending_staff", "Staff of Mending", Spells.Mend, 2, "Mends two of your hearts. 18 mana.");
+        Staff("bloom_staff", "Bloom Staff", Spells.Bloom, 3, "Crops on and around the patch you aim at grow a step, each only once a day. 20 mana.");
+
         foreach (var crop in CropDb.All)
         {
             Add(new ItemDef(crop.SeedId, crop.Name + " Seeds", ItemKind.Seed, crop.SeedPrice / 2, crop.SeedPrice,
@@ -132,6 +147,8 @@ public static class ItemDb
         Forage("winter_root", "Winter Root", 80, 18, "Dug from under the snow. Edible.");
 
         Food("hot_cocoa", "Hot Cocoa", 30, 60, 45, "Warms you right up.");
+        Add(new ItemDef("mana_tonic", "Mana Tonic", ItemKind.Food, 40, 0, ToolType.None, null, 0,
+            "Minty, fizzy and faintly glowing. Restores 40 mana.") { Mana = 40 });
         Food("honey", "Honey", 70, 0, 30, "A jar of golden honey from your own bees.");
         Food("trail_mix", "Trail Mix", 15, 30, 20, "Nuts and dried fruit.");
         Food("grilled_fish", "Grilled Fish", 90, 0, 50, "Crispy skin, smoky and warm.");
@@ -244,6 +261,9 @@ public static class ItemDb
 
     static void Tool(string id, string name, ToolType tool, int tier, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Tool, 0, 0, tool, null, 0, desc) { Tier = tier });
+
+    static void Staff(string id, string name, SpellDef spell, int tier, string desc) =>
+        Add(new ItemDef(id, name, ItemKind.Weapon, 0, 0, ToolType.Staff, null, 0, desc) { Tier = tier, Damage = spell.Damage, Spell = spell.Id });
 
     static void Weapon(string id, string name, int tier, int damage, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Weapon, 0, 0, ToolType.Sword, null, 0, desc) { Tier = tier, Damage = damage });

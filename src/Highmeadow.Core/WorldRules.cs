@@ -25,10 +25,39 @@ public sealed class WorldRules
     public static readonly int[] GoldChoices = { 0, 100, 250, 500, 1000, 2500, 5000 };
 
     /// <summary>How much a monster's blow hurts, next to normal.</summary>
-    public float MonsterDamage => Difficulty switch { Difficulty.Relaxed => 0.5f, Difficulty.Hard => 1.5f, _ => 1 };
+    public float MonsterDamage => Difficulty switch { Difficulty.Relaxed => 0.5f, Difficulty.Hard => 2f, _ => 1 };
 
     /// <summary>How many monsters come out at once, next to normal.</summary>
-    public float MonsterNumbers => Difficulty switch { Difficulty.Relaxed => 0.6f, Difficulty.Hard => 1.5f, _ => 1 };
+    public float MonsterNumbers => Difficulty switch { Difficulty.Relaxed => 0.6f, Difficulty.Hard => 2f, _ => 1 };
+
+    /// <summary>How much health monsters have, next to normal.</summary>
+    public float MonsterToughness => Difficulty switch { Difficulty.Relaxed => 0.8f, Difficulty.Hard => 1.6f, _ => 1 };
+
+    /// <summary>How quick monsters are (on their feet and in their wind-ups), next to normal.</summary>
+    public float MonsterPace => Difficulty switch { Difficulty.Relaxed => 0.9f, Difficulty.Hard => 1.25f, _ => 1 };
+
+    /// <summary>The chance a monster is a champion: bigger, twice as tough, hitting half as hard again.</summary>
+    public double ChampionChance => Difficulty switch { Difficulty.Relaxed => 0, Difficulty.Hard => 0.15, _ => 0.04 };
+
+    /// <summary>When the night's monsters come out, in minutes after midnight: at nine, or as soon as night falls on Hard.</summary>
+    public int MonsterHourIn(Season season) => Difficulty switch
+    {
+        Difficulty.Relaxed => 22 * 60,
+        Difficulty.Hard => Math.Min(21 * 60, GameClock.NightStartIn(season)),
+        _ => 21 * 60,
+    };
+
+    /// <summary>Hard monsters come from the first night, without the easy nights to get ready.</summary>
+    public bool NoGraceNights => Difficulty == Difficulty.Hard;
+
+    /// <summary>Does the torch in the farmer's hand scare slimes off? Not on Hard: only lamps and fires do.</summary>
+    public bool TorchScares => Difficulty != Difficulty.Hard;
+
+    /// <summary>How much of the farmer's health a night's sleep gives back: half on Hard, the rest needs food.</summary>
+    public float SleepMends => Difficulty == Difficulty.Hard ? 0.5f : 1;
+
+    /// <summary>What the shipping bin pays, next to normal.</summary>
+    public float ShippingPays => Difficulty == Difficulty.Hard ? 0.8f : 1;
 
     /// <summary>How much energy tools and work take, next to normal.</summary>
     public float Tiring => Difficulty switch { Difficulty.Relaxed => 0.75f, Difficulty.Hard => 1.25f, _ => 1 };
@@ -44,7 +73,7 @@ public sealed class WorldRules
     public static string Describe(Difficulty d) => d switch
     {
         Difficulty.Relaxed => "Monsters hit softly and come out less, work tires you less, and fainting costs no gold.",
-        Difficulty.Hard => "Monsters hit harder and come out more, work tires you more, and fainting costs a fifth of your gold (up to 1,000g).",
+        Difficulty.Hard => "Monsters hit twice as hard, take more beating and come out in packs from dusk, unafraid of your torch. Champions roam. Sleep mends only half your hearts, shipping pays less, work tires you more, and fainting costs a fifth of your gold.",
         _ => "The valley as it's meant to be. Fainting costs a tenth of your gold (up to 250g).",
     };
 

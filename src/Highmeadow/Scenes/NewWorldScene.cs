@@ -187,8 +187,8 @@ public sealed class NewWorldScene : IScene
         }
         int y = RuleRow(RuleRows - 1).Bottom + 6;
         Ui.Rule(sb, box.X + 14, y, box.Width - 28);
-        var lines = f.Wrap(RuleNote(_focus), box.Width - 48);
-        for (int i = 0; i < lines.Count && i < 3; i++)
+        var lines = f.Wrap(RuleNote(_focus), box.Width - 32);
+        for (int i = 0; i < lines.Count && i < 5; i++)
             f.DrawCentered(sb, lines[i], new Vector2(box.Center.X, y + 8 + i * 11), Gfx.TextMid);
 
         DrawButton(sb, BackButton, "Back", _focus == RuleRows + 1);

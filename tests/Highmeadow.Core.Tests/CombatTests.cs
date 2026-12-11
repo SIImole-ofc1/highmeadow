@@ -86,6 +86,13 @@ public class CombatTests
     {
         foreach (var food in ItemDb.All.Where(i => i.Edible))
         {
+            // Mana tonics are drunk for mana alone.
+            if (food.Energy == 0)
+            {
+                Assert.True(food.Mana > 0, food.Id);
+                Assert.Contains("mana", food.Description);
+                continue;
+            }
             Assert.True(food.Heal >= GameState.HeartHp, food.Id);
             Assert.Equal(0, food.Heal % GameState.HeartHp);
             if (food.Kind == ItemKind.Food) Assert.Contains("heart", food.Description);
