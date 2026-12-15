@@ -473,8 +473,9 @@ public static class Dungeons
     static MonsterKind PickKind(Random rng, bool castle, int tier)
     {
         double r = rng.NextDouble();
-        if (castle) return r < 0.45 + tier * 0.05 ? MonsterKind.Skeleton : r < 0.8 ? MonsterKind.Gnome : MonsterKind.Slime;
-        return r < 0.35 + tier * 0.08 ? MonsterKind.Skeleton : MonsterKind.Slime;
+        // Castles keep mages in their halls and bats in their towers; crypts are haunted, and full of bats.
+        if (castle) return r < 0.4 + tier * 0.05 ? MonsterKind.Skeleton : r < 0.6 ? MonsterKind.Mage : r < 0.72 ? MonsterKind.Bat : r < 0.88 ? MonsterKind.Gnome : MonsterKind.Slime;
+        return r < 0.32 + tier * 0.08 ? MonsterKind.Skeleton : r < 0.55 ? MonsterKind.Ghost : r < 0.72 ? MonsterKind.Bat : MonsterKind.Slime;
     }
 
     static void Fill(ItemStack?[] slots, List<ItemStack> loot)

@@ -279,6 +279,17 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "sprinklers": scene.DevSprinklers(); break;
             case "magic": scene.DevMagic(); break;
             case "foes": scene.DevFoes(); break;
+            case "beasts":
+                // The night's newer foes round the farmer, mid-move: a bat swooping, wolves, a ghost and a mage casting.
+                s.Clock.Minutes = 22 * 60;
+                foreach (var (kind, off) in new[] { (MonsterKind.Bat, new Vector2(26, -14)), (MonsterKind.Wolf, new Vector2(-40, 8)),
+                    (MonsterKind.Wolf, new Vector2(-30, 30)), (MonsterKind.Ghost, new Vector2(36, 22)), (MonsterKind.Mage, new Vector2(64, -6)) })
+                {
+                    var foe = scene.MakeMonster(kind, scene._player.Pos + off, forceChampion: false);
+                    foe.ShowNow();
+                    scene._monsters.Add(foe);
+                }
+                break;
             case "golem": scene.DevGolem(asleep: false); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
             case "king" or "kingsleep" or "kingswing" or "bossintro" or "twobosses": scene.DevKing(d.Menu); break;

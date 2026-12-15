@@ -39,6 +39,7 @@ public sealed partial class PlayScene
     readonly List<Fire> _fires = new();
 
     const float ArrowSpeed = 170, ArrowRange = 230, ArrowLift = 11;
+    const float BoltSpeed = 115, BoltRange = 260;
     const float LobTime = 0.75f, LobHeight = 30, BombFuse = 0.75f, BombBlast = 30;
     const float FireRadius = 20, FireLasts = 4.5f, FireEvery = 0.7f;
     const float BoulderBlast = 20, QuakeTime = 0.45f;
@@ -56,12 +57,15 @@ public sealed partial class PlayScene
             Parts.Smoke(l.From, 1);
             return;
         }
-        if (l.Kind == Missile.Arrow)
+        if (l.Kind is Missile.Arrow or Missile.Bolt)
         {
             var dir = l.To - l.From;
             dir = dir.LengthSquared() < 0.01f ? Vector2.UnitX : Vector2.Normalize(dir);
-            _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From + dir * ArrowRange, Pos = l.From, Vel = dir * ArrowSpeed,
-                Dur = ArrowRange / ArrowSpeed, Lift = ArrowLift * m.Size, Damage = damage });
+            bool bolt = l.Kind == Missile.Bolt;
+            float speed = bolt ? BoltSpeed : ArrowSpeed, range = bolt ? BoltRange : ArrowRange;
+            _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From + dir * range, Pos = l.From, Vel = dir * speed,
+                Dur = range / speed, Lift = (bolt ? 18 : ArrowLift) * m.Size, Damage = damage });
+            if (bolt) SfxAt("bolt", l.From, 0.5f, 0.1f);
             return;
         }
         // Lobbed: a little longer in the air the further it has to go.
@@ -87,7 +91,7 @@ public sealed partial class PlayScene
             if (f.Done) continue;
             f.T += dt;
             if (f.Kind == Missile.Quake) Shockwave(f);
-            else if (f.Kind == Missile.Arrow) FlyArrow(f, w, dt);
+            else if (f.Kind is Missile.Arrow or Missile.Bolt) FlyArrow(f, w, dt);
             else if (f.Fuse >= 0)
             {
                 f.Fuse -= dt;
@@ -140,6 +144,18 @@ public sealed partial class PlayScene
 
     void FlyArrow(Flying f, World w, float dt)
     {
+        bool bolt = f.Kind == Missile.Bolt;
+        if (bolt)
+        {
+            // A bolt bends a little toward the farmer as it goes, and trails violet sparks.
+            var want = _player.Pos - f.Pos;
+            if (want.LengthSquared() > 1 && f.T < f.Dur * 0.6f)
+            {
+                var turn = Vector2.Normalize(want) * BoltSpeed;
+                f.Vel = Vector2.Normalize(Vector2.Lerp(f.Vel, turn, Math.Min(1, dt * 1.2f))) * BoltSpeed;
+            }
+            if (_rng.NextDouble() < 0.6) Parts.Burst(f.Pos - new Vector2(0, f.Lift), Hex(0xC89AFF), 1, 12, -10, 1);
+        }
         // Two half steps a frame, so it can't skip past the farmer.
         for (int step = 0; step < 2 && !f.Done; step++)
         {
@@ -148,15 +164,16 @@ public sealed partial class PlayScene
             if (Physics.StopsMissile(w, tx, ty))
             {
                 f.Done = true;
-                SfxAt("arrowhit", f.Pos, 0.4f, 0.1f);
-                Parts.Burst(f.Pos - new Vector2(0, f.Lift), Hex(0xC9A46A), 4, 30, 40, 1);
+                SfxAt(bolt ? "boltpop" : "arrowhit", f.Pos, 0.4f, 0.1f);
+                Parts.Burst(f.Pos - new Vector2(0, f.Lift), bolt ? Hex(0xC89AFF) : Hex(0xC9A46A), bolt ? 8 : 4, bolt ? 50 : 30, 40, 1);
                 return;
             }
             if (FarmerOpen && Vector2.Distance(f.Pos, _player.Pos) < 7)
             {
                 f.Done = true;
-                Sfx("arrowhit", 0.6f, 0.1f);
-                HurtFrom(f.Pos - f.Vel * 0.1f, f.Damage, knock: 110, shake: 0.12f, ward: Boost.ArrowWard);
+                Sfx(bolt ? "boltpop" : "arrowhit", 0.6f, 0.1f);
+                if (bolt) Parts.Burst(_player.Pos - new Vector2(0, 10), Hex(0xC89AFF), 10, 60, 30, 1);
+                HurtFrom(f.Pos - f.Vel * 0.1f, f.Damage, knock: bolt ? 140 : 110, shake: bolt ? 0.18f : 0.12f, ward: bolt ? Boost.FireWard : Boost.ArrowWard);
                 return;
             }
         }
@@ -334,6 +351,19 @@ public sealed partial class PlayScene
             if (f.Kind == Missile.Quake)
             {
                 DrawQuake(sb, p, f, time);
+                continue;
+            }
+            if (f.Kind == Missile.Bolt)
+            {
+                // A ball of violet fire with a white-hot heart, flickering as it flies.
+                var air = new Vector2(MathF.Round(p.X), MathF.Round(p.Y - f.Lift));
+                float flick = 0.85f + 0.15f * MathF.Sin(time * 40);
+                sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 2, 8, 4), Color.Black * 0.3f);
+                sb.Draw(Gfx.Glow, new Rectangle((int)air.X - 10, (int)air.Y - 10, 20, 20), new Color(170, 100, 255, 0) * (0.7f * flick));
+                var back = air - Vector2.Normalize(f.Vel) * 3;
+                Px(sb, back, 3, new Color(110, 60, 170) * 0.8f);
+                Px(sb, air, 4, new Color(170, 110, 240));
+                Px(sb, air + new Vector2(-1, -1), 2, new Color(236, 220, 255));
                 continue;
             }
             float k = f.Fuse >= 0 ? 1 : Math.Min(1, f.T / f.Dur);

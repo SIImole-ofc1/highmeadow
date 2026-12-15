@@ -711,7 +711,7 @@ public sealed partial class PlayScene
         bool shot = false;
         for (float t = 0; t < 8 && _s.Health == _s.MaxHealth; t += 0.05f)
         {
-            shot |= _flying.Any(f => f.Kind == Missile.Arrow);
+            shot |= _flying.Any(f => f.Kind is Missile.Arrow or Missile.Bolt);
             yield return 0.05f;
         }
         BotCheck(shot && _s.Health < _s.MaxHealth, $"an archer shot the farmer from {Vector2.Distance(archer.Pos, _player.Pos):0} pixels (hearts {_s.Health}/{_s.MaxHealth})");
@@ -731,7 +731,7 @@ public sealed partial class PlayScene
                 brute.Pos = _player.Pos + new Vector2(90, 0); // held at a throwing distance until it starts
                 if (brute.Warning) warnAt = _botClock;
             }
-            if (_flying.FirstOrDefault(f => f.Kind != Missile.Arrow) is { } lob)
+            if (_flying.FirstOrDefault(f => f.Kind is not (Missile.Arrow or Missile.Bolt)) is { } lob)
             {
                 thrownAt = _botClock;
                 aimed = lob.To;

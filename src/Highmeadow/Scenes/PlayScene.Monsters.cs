@@ -118,7 +118,11 @@ public sealed partial class PlayScene
         if (m.Kind == MonsterKind.Golem || _screamWait > 0 || _rng.NextDouble() >= _screamChance) return;
         _screamWait = 2.5f;
         _screams++;
-        string cry = m.Kind switch { MonsterKind.Slime => "slimeshriek", MonsterKind.Gnome => "gnomecackle", _ => "bonescream" };
+        string cry = m.Kind switch
+        {
+            MonsterKind.Slime => "slimeshriek", MonsterKind.Gnome => "gnomecackle", MonsterKind.Bat => "batshriek",
+            MonsterKind.Wolf => "howl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magelaugh", _ => "bonescream",
+        };
         SfxAt(cry, m.Pos, 0.6f, m is Skeleton { Type: SkeletonType.Brute } ? 0.02f : 0.12f);
         _popups.Add((m.Pos - new Vector2(0, m.Height * m.Size + 20), "!", Hex(0xFF6A4A), 0));
     }
@@ -207,6 +211,15 @@ public sealed partial class PlayScene
             var p = new Vector2(tx * 16 + 8, ty * 16 + 10);
             if (!w.InBounds(tx, ty) || w.IsSolid(tx, ty) || w.GroundAt(tx, ty) is Ground.Water or Ground.Cliff || avoid(p)) continue;
             _monsters.Add(MakeMonster(kind, p));
+            // Wolves run in packs: one or two more lope in close behind the first.
+            if (kind == MonsterKind.Wolf)
+                for (int k = 1 + _rng.Next(2); k > 0; k--)
+                {
+                    var q = p + new Vector2(_rng.Next(-24, 25), _rng.Next(-20, 21));
+                    int qx = (int)MathF.Floor(q.X / 16), qy = (int)MathF.Floor(q.Y / 16);
+                    if (w.InBounds(qx, qy) && !w.IsSolid(qx, qy) && w.GroundAt(qx, qy) is not (Ground.Water or Ground.Cliff) && !avoid(q))
+                        _monsters.Add(MakeMonster(kind, q));
+                }
             return;
         }
     }
@@ -231,6 +244,10 @@ public sealed partial class PlayScene
             MonsterKind.Skeleton => new Skeleton(at, hp, _rng.Next(), sort),
             MonsterKind.Golem => new Golem(at, hp, _rng.Next(), Monsters.GolemName(_s.World.BuildingId)),
             MonsterKind.King => new King(at, hp, _rng.Next(), "King " + Monsters.KingName(_s.World.BuildingId)),
+            MonsterKind.Bat => new Bat(at, hp, _rng.Next()),
+            MonsterKind.Wolf => new Wolf(at, hp, _rng.Next()),
+            MonsterKind.Ghost => new Ghost(at, hp, _rng.Next()),
+            MonsterKind.Mage => new Mage(at, hp, _rng.Next()),
             _ => new Slime(at, hp, _rng.Next()),
         };
         m.Pace = rules.MonsterPace * Monsters.PaceGrowth(level);
@@ -417,6 +434,21 @@ public sealed partial class PlayScene
                     Parts.Burst(mid, Hex(0xB4C0D4), 6, 60, 40, 1);
                     Parts.Burst(mid, Hex(0xFFD27A), 4, 70, 40, 1);
                     break;
+                case MonsterKind.Bat:
+                    Parts.Burst(mid, Hex(0x4A3A5C), 5, 50, 30, 1);
+                    break;
+                case MonsterKind.Wolf:
+                    // Tufts of grey fur.
+                    Parts.Burst(mid, Hex(0x8C8C94), 6, 45, 40, 1);
+                    Parts.Burst(mid, Hex(0xC8C4BC), 3, 35, 40, 1);
+                    break;
+                case MonsterKind.Ghost:
+                    Parts.Burst(mid, Hex(0xBCD4FF), 6, 40, -20, 1);
+                    break;
+                case MonsterKind.Mage:
+                    Parts.Burst(mid, Hex(0x5A3A8A), 5, 45, 40, 1);
+                    Parts.Sparkle(mid, Hex(0xC89AFF), 3);
+                    break;
                 default:
                     Parts.Burst(mid, Hex(0xE8E0C8), 6, 50, 40, 1);
                     break;
@@ -426,7 +458,7 @@ public sealed partial class PlayScene
                 kills++;
                 Defeated(m);
             }
-            else Sfx(m.Kind switch { MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", MonsterKind.King => "kinghit", _ => "hit" }, 0.8f, 0.1f);
+            else Sfx(m.Kind switch { MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", MonsterKind.King => "kinghit", MonsterKind.Ghost => "ghosthurt", _ => "hit" }, 0.8f, 0.1f);
         }
         if (hits > 0)
         {
@@ -451,6 +483,31 @@ public sealed partial class PlayScene
                 Parts.Smoke(mid, 1);
                 Parts.Burst(mid, Hex(0x4A50AE), 8, 50, 50, 2);
                 Parts.Sparkle(mid - new Vector2(0, 4), Gfx.Gold, 4);
+                break;
+            case MonsterKind.Bat:
+                Sfx("batdie", 0.8f, 0.1f);
+                Parts.Burst(mid, Hex(0x3A2C4A), 9, 55, 60, 1);
+                Parts.Smoke(mid, 1);
+                break;
+            case MonsterKind.Wolf:
+                Sfx("wolfdie", 0.8f, 0.08f);
+                Parts.Burst(mid, Hex(0x8C8C94), 12, 55, 50, 2);
+                Parts.Smoke(mid, 1);
+                break;
+            case MonsterKind.Ghost:
+                // It thins out into a wisp of cold mist that rises and is gone.
+                Sfx("ghostdie", 0.8f, 0.06f);
+                Parts.Burst(mid, Hex(0xBCD4FF), 14, 45, -40, 2);
+                Parts.Sparkle(mid - new Vector2(0, 6), Hex(0xE0ECFF), 6);
+                break;
+            case MonsterKind.Mage:
+                // A crack of violet light, and only the robe left to fall.
+                Sfx("magedie", 0.9f, 0.06f);
+                Parts.Burst(mid, Hex(0x5A3A8A), 12, 60, 50, 2);
+                Parts.Burst(mid, Hex(0xC89AFF), 10, 80, 20, 1);
+                Parts.Sparkle(mid, Hex(0xE8D4FF), 8);
+                Parts.Smoke(mid, 1);
+                _shake = Math.Max(_shake, 0.15f);
                 break;
             case MonsterKind.Golem:
                 // It comes apart in a rumble of falling rock and a burst of petals, and stays down for good.

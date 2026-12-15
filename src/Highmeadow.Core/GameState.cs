@@ -1236,7 +1236,11 @@ public sealed class GameState
     public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev, SkeletonType type = SkeletonType.Club)
     {
         Bump(Achievements.Monsters);
-        int xp = kind switch { MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 };
+        int xp = kind switch
+        {
+            MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6,
+            MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, _ => 4,
+        };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
         // Fortune perks: sometimes twice the loot, and coins from monsters that don't carry them.
@@ -1249,6 +1253,26 @@ public sealed class GameState
         }
         switch (kind)
         {
+            case MonsterKind.Bat:
+                Loot("shadow_essence", 1, ev);
+                break;
+            case MonsterKind.Wolf:
+                Loot("bone", 1, ev);
+                if (Rng.NextDouble() < 0.5) Loot("wool", 1 + Rng.Next(2), ev);
+                break;
+            case MonsterKind.Ghost:
+                Loot("shadow_essence", 2, ev);
+                if (Rng.NextDouble() < 0.2) Loot("crystal", 1, ev);
+                break;
+            case MonsterKind.Mage:
+            {
+                int purse = (int)MathF.Round((10 + Rng.Next(15) + (Clock.Year - 1) * 6) * (1 + Bonus(Boost.GoldFind)));
+                Gold += purse;
+                ev.Add(new(Fx.Loot, 0, 0, $"+{purse}g", null, purse));
+                if (Rng.NextDouble() < 0.4) Loot("crystal", 1, ev);
+                Loot("shadow_essence", 1, ev);
+                break;
+            }
             case MonsterKind.Slime:
                 SlimesDefeated++;
                 Loot("shadow_essence", 1 + (Rng.NextDouble() < 0.3 ? 1 : 0), ev);

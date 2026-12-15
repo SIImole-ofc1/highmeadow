@@ -284,6 +284,107 @@ public static class SoundBank
             }
             Noise(b, 0.3f, 0.35f, 0.15f, 600, 200, decay: 9, seed: 99);
         });
+        // Night bats: a thin squeak, a leathery flap and squeal, a papery flutter when beaten.
+        d["bat"] = make(0.3f, b =>
+        {
+            Tone(b, 0, 0.06f, 3200, 4200, 0.12f, Wave.Triangle, decay: 40);
+            Tone(b, 0.08f, 0.06f, 3600, 4600, 0.1f, Wave.Triangle, decay: 40);
+            for (int i = 0; i < 3; i++) Noise(b, i * 0.07f, 0.04f, 0.18f, 900, 500, decay: 60, seed: 300 + i);
+        });
+        d["batshriek"] = make(0.4f, b =>
+        {
+            Tone(b, 0, 0.3f, 3000, 5200, 0.12f, Wave.Triangle, decay: 8, vibratoHz: 40, vibratoDepth: 300);
+            for (int i = 0; i < 4; i++) Noise(b, i * 0.08f, 0.04f, 0.15f, 900, 500, decay: 60, seed: 304 + i);
+        });
+        d["bathurt"] = make(0.18f, b => Tone(b, 0, 0.14f, 4200, 2400, 0.14f, Wave.Triangle, decay: 20));
+        d["batdie"] = make(0.5f, b =>
+        {
+            Tone(b, 0, 0.25f, 3800, 1600, 0.12f, Wave.Triangle, decay: 10);
+            for (int i = 0; i < 6; i++) Noise(b, i * 0.05f, 0.04f, 0.2f * (1 - i / 7f), 1200, 600, decay: 60, seed: 310 + i);
+        });
+        // Grey wolves: a low growl before they spring, a long howl when they catch the scent, a yelp when hit.
+        d["growl"] = make(0.6f, b =>
+        {
+            Tone(b, 0, 0.55f, 92, 80, 0.3f, Wave.Saw, attack: 0.08f, decay: 4, vibratoHz: 22, vibratoDepth: 10);
+            Noise(b, 0, 0.55f, 0.3f, 500, 300, attack: 0.08f, decay: 4, seed: 320);
+            for (int i = 0; i < b.Length; i++) b[i] = MathF.Tanh(b[i] * 1.8f) * 0.6f;
+        });
+        d["howl"] = make(1.6f, b =>
+        {
+            Tone(b, 0, 1.4f, 380, 560, 0.2f, Wave.Triangle, attack: 0.25f, decay: 1.6f, vibratoHz: 5, vibratoDepth: 8);
+            Tone(b, 0.7f, 0.8f, 560, 420, 0.14f, Wave.Triangle, decay: 2.2f, vibratoHz: 5, vibratoDepth: 10);
+            Tone(b, 0, 1.4f, 760, 1120, 0.05f, Wave.Sine, attack: 0.25f, decay: 1.6f);
+            Reverb(b, 0.45f);
+        });
+        d["wolfhurt"] = make(0.25f, b =>
+        {
+            Tone(b, 0, 0.2f, 900, 500, 0.22f, Wave.Triangle, decay: 14);
+            Noise(b, 0, 0.06f, 0.3f, 2500, 1200, decay: 40, seed: 322);
+        });
+        d["wolfdie"] = make(0.8f, b =>
+        {
+            Tone(b, 0, 0.6f, 700, 260, 0.2f, Wave.Triangle, decay: 4, vibratoHz: 6, vibratoDepth: 12);
+            Noise(b, 0.1f, 0.4f, 0.25f, 800, 200, decay: 8, seed: 323);
+        });
+        // Crypt ghosts: a hollow rising moan, a breathy shiver when struck, a sigh fading upward when banished.
+        d["ghost"] = make(1.1f, b =>
+        {
+            Tone(b, 0, 1f, 260, 420, 0.16f, Wave.Sine, attack: 0.3f, decay: 2, vibratoHz: 6, vibratoDepth: 18);
+            Tone(b, 0, 1f, 392, 630, 0.08f, Wave.Sine, attack: 0.3f, decay: 2, vibratoHz: 6.5f, vibratoDepth: 20);
+            Noise(b, 0, 1f, 0.12f, 1600, 900, attack: 0.3f, decay: 2, seed: 330);
+            Reverb(b, 0.5f);
+        });
+        d["ghosthurt"] = make(0.35f, b =>
+        {
+            Noise(b, 0, 0.3f, 0.3f, 3000, 1400, attack: 0.02f, decay: 9, seed: 331);
+            Tone(b, 0, 0.3f, 620, 480, 0.1f, Wave.Sine, decay: 9, vibratoHz: 18, vibratoDepth: 30);
+        });
+        d["ghostdie"] = make(1.2f, b =>
+        {
+            Tone(b, 0, 1f, 420, 1400, 0.14f, Wave.Sine, decay: 2.5f, vibratoHz: 8, vibratoDepth: 30);
+            Noise(b, 0, 0.9f, 0.18f, 1200, 4000, decay: 3, seed: 332);
+            Reverb(b, 0.55f);
+        });
+        // Dark mages: a low chuckle, a rising hum as the spell gathers, the whoosh of a bolt and its crackle on impact,
+        // a shimmer when they blink away, and a crack of light when beaten.
+        d["magelaugh"] = make(0.7f, b =>
+        {
+            for (int i = 0; i < 4; i++) Tone(b, i * 0.13f, 0.1f, 210 - i * 12, 170 - i * 12, 0.22f, Wave.Saw, decay: 16);
+            Reverb(b, 0.3f);
+        });
+        d["magecast"] = make(0.8f, b =>
+        {
+            Tone(b, 0, 0.75f, 220, 660, 0.14f, Wave.Saw, attack: 0.5f, decay: 1, vibratoHz: 9, vibratoDepth: 12);
+            Tone(b, 0, 0.75f, 440, 1320, 0.06f, Wave.Sine, attack: 0.5f, decay: 1);
+            Reverb(b, 0.3f);
+        });
+        d["bolt"] = make(0.45f, b =>
+        {
+            Noise(b, 0, 0.4f, 0.4f, 700, 2600, attack: 0.02f, decay: 7, seed: 340);
+            Tone(b, 0, 0.35f, 880, 440, 0.12f, Wave.Square, decay: 9);
+        });
+        d["boltpop"] = make(0.4f, b =>
+        {
+            for (int i = 0; i < 6; i++) Noise(b, i * 0.03f, 0.03f, 0.35f * (1 - i / 7f), 5000, 3000, decay: 90, seed: 341 + i);
+            Tone(b, 0, 0.25f, 1200, 300, 0.15f, Wave.Triangle, decay: 14);
+        });
+        d["blink"] = make(0.4f, b =>
+        {
+            for (int i = 0; i < 5; i++) Tone(b, i * 0.05f, 0.12f, 1400 + i * 260, 1600 + i * 260, 0.07f, Wave.Sine, decay: 18);
+            Reverb(b, 0.3f);
+        });
+        d["magehurt"] = make(0.3f, b =>
+        {
+            Tone(b, 0, 0.25f, 300, 180, 0.22f, Wave.Saw, decay: 12);
+            Noise(b, 0, 0.08f, 0.3f, 1800, 800, decay: 40, seed: 350);
+        });
+        d["magedie"] = make(1.1f, b =>
+        {
+            Noise(b, 0, 0.2f, 0.6f, 4000, 800, decay: 12, seed: 351);
+            Tone(b, 0, 0.8f, 330, 90, 0.2f, Wave.Saw, decay: 3);
+            for (int i = 0; i < 4; i++) Tone(b, 0.15f + i * 0.08f, 0.3f, 1760 - i * 220, 1760 - i * 220, 0.05f, Wave.Sine, decay: 8);
+            Reverb(b, 0.4f);
+        });
         // A soft rising chime when food mends a heart.
         d["heal"] = make(0.7f, b =>
         {

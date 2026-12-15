@@ -200,7 +200,12 @@ public class CombatTests
         Assert.Equal(new HashSet<MonsterKind> { MonsterKind.Slime }, first);
 
         var later = Enumerable.Range(0, 400).Select(_ => Monsters.Pick(rng, 10, 23 * 60)).ToHashSet();
-        Assert.Equal(3, later.Count);
+        Assert.Contains(MonsterKind.Slime, later);
+        Assert.Contains(MonsterKind.Gnome, later);
+        Assert.Contains(MonsterKind.Skeleton, later);
+        // Bats, wolves, ghosts and mages join them later in the season.
+        Assert.Contains(MonsterKind.Wolf, later);
+        Assert.Contains(MonsterKind.Mage, later);
 
         // Skeletons wait until it's properly late.
         var early = Enumerable.Range(0, 400).Select(_ => Monsters.Pick(rng, 10, 21 * 60)).ToHashSet();

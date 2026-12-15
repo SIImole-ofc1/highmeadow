@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Highmeadow.Play;
 
 /// <summary>What a monster can let fly: an arrow, a bomb, or a bottle of fire.</summary>
-public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake }
+public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake, Bolt }
 
 /// <summary>Something a monster has let fly, from where (on the ground below it) and at where, and how much it hurts.</summary>
 public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int Damage);
@@ -140,7 +140,7 @@ public abstract class Monster : IActor
         {
             if (HurtTimer <= 0 && Vector2.DistanceSquared(Pos, farmer) > WakeRange * WakeRange) return;
             WakeRange = 0;
-            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", _ => "slime" };
+            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", MonsterKind.Bat => "bat", MonsterKind.Wolf => "growl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magecast", _ => "slime" };
         }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.
@@ -265,6 +265,9 @@ public abstract class Monster : IActor
 
     public abstract void Draw(SpriteBatch sb, Vector2 cam);
 
+    /// <summary>How solid it looks (a ghost is see-through; a mage fades as it blinks away).</summary>
+    protected virtual float Opacity => 1;
+
     protected void DrawShadow(SpriteBatch sb, Vector2 cam, int width)
     {
         width = (int)(width * Size);
@@ -299,11 +302,11 @@ public abstract class Monster : IActor
             : HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170)
             : Chill > 0 ? new Color(165, 215, 255)
             : Champion ? new Color(255, 185, 170) : Color.White;
-        sb.Draw(sheet, at, src, tint * Fade, 0, origin, scale, effects, 0);
+        sb.Draw(sheet, at, src, tint * (Fade * Opacity), 0, origin, scale, effects, 0);
         // Added on top with no alpha, the same picture brightens to white for a moment.
-        if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade), 0, origin, scale, effects, 0);
+        if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade * Opacity), 0, origin, scale, effects, 0);
         // A brute's warning: it blazes red, on and off, before it throws.
-        if (warnOn) sb.Draw(sheet, at, src, new Color(255, 40, 20, 0) * (0.85f * Fade), 0, origin, scale, effects, 0);
+        if (warnOn) sb.Draw(sheet, at, src, new Color(255, 40, 20, 0) * (0.85f * Fade * Opacity), 0, origin, scale, effects, 0);
     }
 
     int _pose = -1;

@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>The things that come out after dark, and the stone golems that sleep at the heart of old ruins.</summary>
-public enum MonsterKind { Slime, Gnome, Skeleton, Golem, King }
+public enum MonsterKind { Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage }
 
 /// <summary>
 /// The kinds of skeleton: the plain one with a bone club; a quick one with a knife; one behind a
@@ -23,11 +23,21 @@ public static class Monsters
         MonsterKind.Gnome => 4 + (year - 1) * 2,
         MonsterKind.Golem => 90 + (year - 1) * 30,
         MonsterKind.King => 150 + (year - 1) * 40,
+        MonsterKind.Bat => 3 + (year - 1) * 2,
+        MonsterKind.Wolf => 9 + (year - 1) * 3,
+        MonsterKind.Ghost => 7 + (year - 1) * 3,
+        MonsterKind.Mage => 12 + (year - 1) * 4,
         _ => 10 + (year - 1) * 4,
     };
 
     /// <summary>Health a hit from it takes: half a heart, or a whole one for a skeleton's club.</summary>
-    public static int Damage(MonsterKind kind) => kind switch { MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, _ => 5 };
+    public static int Damage(MonsterKind kind) => kind switch
+    {
+        MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, _ => 5,
+    };
+
+    /// <summary>A mage's bolt of violet fire.</summary>
+    public const int BoltDamage = 9;
 
     /// <summary>The king's charge: the whole weight of him behind the sword.</summary>
     public const int DashDamage = 26;
@@ -67,8 +77,18 @@ public static class Monsters
         if (level >= 3) totalDays = Math.Max(totalDays, 4);
         if (level >= 6) late = true;
         int slime = 5, gnome = totalDays >= 2 ? 3 : 0, skeleton = totalDays >= 4 && late ? 2 + Math.Min(4, level / 4) : 0;
-        int r = rng.Next(slime + gnome + skeleton);
-        return r < slime ? MonsterKind.Slime : r < slime + gnome ? MonsterKind.Gnome : MonsterKind.Skeleton;
+        // Bats from the third night, wolves (in packs) from the fifth; ghosts and mages only properly late,
+        // ghosts from the sixth night and mages from the seventh (or for a farmer of level 5 or more).
+        int bat = totalDays >= 3 ? 2 : 0, wolf = totalDays >= 5 ? 2 : 0;
+        int ghost = totalDays >= 6 && late ? 1 : 0, mage = (totalDays >= 7 || level >= 5) && late ? 1 + Math.Min(2, level / 8) : 0;
+        int r = rng.Next(slime + gnome + skeleton + bat + wolf + ghost + mage);
+        if ((r -= slime) < 0) return MonsterKind.Slime;
+        if ((r -= gnome) < 0) return MonsterKind.Gnome;
+        if ((r -= skeleton) < 0) return MonsterKind.Skeleton;
+        if ((r -= bat) < 0) return MonsterKind.Bat;
+        if ((r -= wolf) < 0) return MonsterKind.Wolf;
+        if ((r -= ghost) < 0) return MonsterKind.Ghost;
+        return MonsterKind.Mage;
     }
 
     /// <summary>
@@ -134,6 +154,10 @@ public static class Monsters
         MonsterKind.Gnome => "night gnome",
         MonsterKind.Golem => "stone golem",
         MonsterKind.King => "hollow king",
+        MonsterKind.Bat => "night bat",
+        MonsterKind.Wolf => "grey wolf",
+        MonsterKind.Ghost => "crypt ghost",
+        MonsterKind.Mage => "dark mage",
         _ => "night skeleton",
     };
 }

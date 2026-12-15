@@ -145,6 +145,10 @@ Every list in the game (worlds, shops, crafting, waystones, settings) scrolls sm
   - Now and then a monster shrieks when it first catches sight of you (a slime's gurgling squeal, a gnome's cackle, a skeleton's rattling scream), with a red "!" over it. Not every one does: some come on quietly.
   - **Slimes** hop after you and bump into you. They're shy of the torch in your hand too. They drop shadow essence, which goes into the crystal sword.
   - **Gnomes** turn up from the second night. They're quick: they circle you, crouch with a giggle, then dart in with a thorn and scamper off. They drop a few coins, and now and then some ore.
+  - **Bats** flutter in from the third night: they loop round your head, then fold their wings and swoop. Frail, but quick and hard to pin down. They leave shadow essence.
+  - **Grey wolves** hunt in packs of two or three from the fifth night. They lope round you at a distance; one drops into a crouch with a growl, springs in with a bite and wheels away. Wolves drop bones, and sometimes wool.
+  - **Crypt ghosts** drift in late at night from the sixth night, and haunt the crypts. They're see-through and float straight through walls. Up close a ghost opens its mouth in a wail and rushes you. Banished, it leaves shadow essence and now and then a crystal.
+  - **Dark mages** come late at night from the seventh night (or level 5), and lurk in castles. They keep their distance and raise their staff, and an orb of violet light gathers before they loose a bolt that bends toward you. Get close and they blink away in a swirl of sparks. They carry a purse of gold, shadow essence and sometimes a crystal.
   - **Skeletons** climb out of a heap of bones from the fourth night, late at night. They're slow but tough. They raise their weapon with a rattle and bring it down. Hit one while its weapon is up to knock it off balance. Beaten, they fall apart into bones: sell them, or make bone lanterns. They come in five kinds, the harder ones arriving night by night (or sooner at a higher level):
     - **Plain skeletons** (plum scarf) swing a bone club for a whole heart.
     - **Cutthroats** (red bandana) are quick and frail: a short wind-up, then a lunge with a knife for half a heart. They sometimes leave copper ore.
@@ -176,9 +180,9 @@ Every list in the game (worlds, shops, crafting, waystones, settings) scrolls sm
   - **Fall** turns the valley orange, with falling leaves and more rain. Late in the season the trees go bare and leaves pile up on the grass.
   - **Winter** covers everything in snow. Only frost kale grows in the cold: any other crop needs a campfire (3 tiles) or a brazier (4 tiles) nearby to keep it warm, and Bruno sells spring seeds for those warm beds. Scoop snowballs from the drifts around the homestead and make a snowman (3 snowballs, 2 wood and a stone for the eyes); say hello to him for a little cheer. A Christmas tree appears next to the cabin with twinkling lights, and from the 25th there's a present under it. Everything melts in spring.
 - **Pebble the goat** wanders the lower meadow. Pet her once a day. When she trusts you, she gives you milk.
-- **Music.** 56 named tracks in four styles, each a real piece with an intro, a main tune that comes back three times with a fuller band, a contrasting middle and an ending that slows to a final chord:
+- **Music.** 110 named tracks in four styles, each a real piece with an intro, a main tune that comes back three times with a fuller band, a contrasting middle and an ending that slows to a final chord:
   - **Cozy acoustic**: fingerpicked and strummed guitars, fiddle, flute, tin whistle, accordion, clarinet and mandolin, with upright bass, shakers, tambourine and brushes. A few waltzes among them.
-  - **Orchestral fantasy**: string sections, solo cello and violin, woodwinds, horns, harp, choir, celesta and timpani in a big hall.
+  - **Orchestral fantasy**: string sections, solo cello and violin, woodwinds, horns, harp, choir, celesta and timpani in a big hall. Warm cozy-fantasy pieces for days in the fields and walks in the woods, dark-fantasy ones (low strings, horns and choir) for the night, and slow, uneasy ones that play only down in the ruins.
   - **Chiptune**: two pulse channels, a stepped triangle bass and a noise drum channel, with the old echo trick.
   - **Lo-fi**: dusty electric piano and soft jazz chords, a round sub bass, lazy swung beats, tape wobble and vinyl crackle.
 
