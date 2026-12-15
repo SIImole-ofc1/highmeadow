@@ -64,6 +64,7 @@ public sealed class HighmeadowGame : Game
         _dev = dev;
         _fixedView = dev.IsShot || dev.IconPath != null || dev.SheetPath != null;
         Settings = dev.IsShot || dev.Bot || dev.Perf > 0 ? new Settings { Fullscreen = false } : Settings.Load();
+        Settings.Current = Settings;
         _gdm = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = FixedW * 3,
@@ -83,6 +84,7 @@ public sealed class HighmeadowGame : Game
         }
         // A screenshot counts drawn frames: one update for each, never a burst of catch-up updates after loading.
         if (dev.IsShot) IsFixedTimeStep = false;
+        else if (dev.Perf == 0) ApplyVideoSettings(apply: false);
         Window.AllowUserResizing = true;
         Window.Title = "Highmeadow";
         Window.ClientSizeChanged += (_, _) => _resized = true;
@@ -113,6 +115,7 @@ public sealed class HighmeadowGame : Game
             && _dev.SheetPath == null && _dev.Scene == "title";
         if (!loadingScreen) Sprites.Build(GraphicsDevice);
         ApplyAudioSettings();
+        ApplyMiscSettings();
         Audio.Init(_dev.Silent);
         if (Settings.Fullscreen && !_fixedView) SetFullscreen(true);
         UpdateView(force: true);
@@ -171,11 +174,63 @@ public sealed class HighmeadowGame : Game
         }
     }
 
+    /// <summary>Frame rate and vertical sync from the settings (apply: also tell the graphics card now).</summary>
+    public void ApplyVideoSettings(bool apply = true)
+    {
+        _gdm.SynchronizeWithVerticalRetrace = Settings.VSync;
+        IsFixedTimeStep = Settings.FrameCap > 0;
+        if (Settings.FrameCap > 0) TargetElapsedTime = TimeSpan.FromSeconds(1.0 / Settings.FrameCap);
+        if (apply) _gdm.ApplyChanges();
+    }
+
+    /// <summary>The settings the rest of the game reads as it goes: the clock, running, the pointer.</summary>
+    public void ApplyMiscSettings()
+    {
+        Highmeadow.Core.GameClock.Clock24 = Settings.Clock24;
+        Input.AlwaysRun = Settings.AlwaysRun;
+        if (!_dev.IsShot) Pointer.Use(GraphicsDevice, Settings.CustomCursor, Math.Clamp(Scale * 2 / 3, 2, 4));
+    }
+
     public void ApplyAudioSettings()
     {
         Audio.MusicVolume = Settings.MusicVolume;
         Audio.SfxVolume = Settings.SoundVolume;
+        Audio.Master = Settings.MasterVolume;
+        Audio.AmbientVolume = Settings.AmbientVolume;
+        Audio.UiVolume = Settings.UiVolume;
         Audio.Style = (Audio.Music.StylePick)Settings.MusicStyle;
+    }
+
+    /// <summary>Brighter: the picture added over itself; darker: a veil of black.</summary>
+    void DrawBrightness()
+    {
+        int b = Settings.Brightness;
+        if (b == 100 || _dev.IsShot) return;
+        if (b > 100)
+        {
+            Batch.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp);
+            Batch.Draw(_view, _dest, Color.White * ((b - 100) / 100f));
+        }
+        else
+        {
+            Batch.Begin();
+            Batch.Draw(Gfx.Pixel, _dest, Color.Black * ((100 - b) / 100f));
+        }
+        Batch.End();
+    }
+
+    readonly System.Diagnostics.Stopwatch _fpsClock = System.Diagnostics.Stopwatch.StartNew();
+    int _fpsFrames, _fps;
+
+    void DrawFps(GameTime gameTime)
+    {
+        _fpsFrames++;
+        double secs = _fpsClock.Elapsed.TotalSeconds;
+        if (secs >= 0.5) { _fps = (int)Math.Round(_fpsFrames / secs); _fpsFrames = 0; _fpsClock.Restart(); }
+        Batch.Begin(samplerState: SamplerState.PointClamp);
+        string s = $"{_fps} fps";
+        Gfx.Font.DrawShadowed(Batch, s, new Vector2(ViewW - Gfx.Font.Measure(s) - 4, ViewH - 12), Color.White, Color.Black);
+        Batch.End();
     }
 
     public void SaveSettings()
@@ -241,6 +296,7 @@ public sealed class HighmeadowGame : Game
         ViewW = w;
         ViewH = h;
         Scale = scale;
+        if (!_dev.IsShot && Settings.CustomCursor) Pointer.Apply(GraphicsDevice, Math.Clamp(scale * 2 / 3, 2, 4));
         // Centre the scaled image; it is at most one game pixel bigger than the screen.
         _dest = new Rectangle((bw - w * scale) / 2, (bh - h * scale) / 2, w * scale, h * scale);
     }
@@ -274,6 +330,10 @@ public sealed class HighmeadowGame : Game
             return (v, inside);
         }, IsActive && !_dev.IsShot);
         if (_dev.MousePos is { } fake) Input.FakeMouse(new Point(fake.X, fake.Y));
+        Pointer.Update(dt);
+        Audio.Unfocused = !IsActive && Settings.MuteUnfocused && !_dev.IsShot && !_dev.Bot;
+        if (IsActive && !_dev.IsShot && Settings.ClickSparks && (Input.LeftPressed || Input.RightPressed))
+            Pointer.Click(Mouse.GetState().Position.ToVector2(), Math.Clamp(Scale * 2 / 3, 2, 4), Input.RightPressed);
 
         if (Input.Pressed(Keys.F11) || (Input.Pressed(Keys.Enter) && (Input.Down(Keys.LeftAlt) || Input.Down(Keys.RightAlt))))
         {
@@ -296,7 +356,8 @@ public sealed class HighmeadowGame : Game
             Input.ForcedMove = new Vector2(((int)(Time / 3) % 2 == 0) ? 1 : -1, 0);
             _perfWatch.Restart();
         }
-        _scene.Update(dt);
+        // Paused while the window is behind another, if asked (the farm only).
+        if (!(Settings.PauseUnfocused && !IsActive && _scene is PlayScene && !_dev.IsShot && !_dev.Bot)) _scene.Update(dt);
         if (_dev.Perf > 0)
         {
             _perfUpdate = _perfWatch.Elapsed.TotalMilliseconds;
@@ -372,18 +433,21 @@ public sealed class HighmeadowGame : Game
         GraphicsDevice.SetRenderTarget(_view);
         GraphicsDevice.Clear(Color.Black);
         _scene.Draw(Batch);
+        if (Settings.ShowFps) DrawFps(gameTime);
         GraphicsDevice.SetRenderTarget(null);
 
         GraphicsDevice.Clear(new Color(12, 10, 16));
         Batch.Begin(samplerState: SamplerState.PointClamp);
         Batch.Draw(_view, _dest, Color.White);
         Batch.End();
+        DrawBrightness();
         if (_scene is IHiResScene hi)
         {
             Batch.Begin(samplerState: SamplerState.LinearClamp);
             hi.DrawHiRes(Batch, _dest);
             Batch.End();
         }
+        Pointer.Draw(Batch, Math.Clamp(Scale * 2 / 3, 2, 4));
 
         _frame++;
         if (_dev.Perf > 0) PerfRecord(_perfWatch.Elapsed.TotalMilliseconds);

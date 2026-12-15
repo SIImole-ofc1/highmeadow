@@ -537,6 +537,7 @@ public sealed partial class PlayScene
     {
         foreach (var (at, text, color, t) in _popups)
         {
+            if (!Settings.Current.DamageNumbers && text.Length > 0 && char.IsDigit(text[0])) continue;
             float k = t / 0.7f;
             var p = ToScreen(at - new Vector2(0, 8 * (1 - (1 - k) * (1 - k))));
             float a = k < 0.6f ? 1 : 1 - (k - 0.6f) / 0.4f;

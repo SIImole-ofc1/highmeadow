@@ -26,6 +26,8 @@ public sealed class TitleScene : IScene
     List<WorldInfo> _worlds = new();
     bool _inSettings, _inWorlds, _confirmDelete;
     int _sel, _worldSel, _worldScroll;
+    /// <summary>Where the world list is drawn, gliding after _worldScroll.</summary>
+    float _worldScrollF;
     string? _error, _note;
     float _fadeIn = 1;
     float _fadeOut = -1;
@@ -177,6 +179,7 @@ public sealed class TitleScene : IScene
                 _inWorlds = true;
                 _worldSel = 0;
                 _worldScroll = 0;
+                _worldScrollF = 0;
                 break;
             case "New world":
                 _g.SwitchTo(new NewWorldScene(_g, _bg));
@@ -214,6 +217,7 @@ public sealed class TitleScene : IScene
         if (_worldSel < _worldScroll) _worldScroll = _worldSel;
         if (_worldSel >= _worldScroll + ListRows) _worldScroll = _worldSel - ListRows + 1;
         if (_worldSel != before) _g.Audio.Play("select");
+        Scroller.Ease(ref _worldScrollF, _worldScroll, 1 / 60f);
 
         bool delete = input.Pressed(Keys.Delete) || input.Pressed(Keys.Back) || (input.LeftPressed && DeleteButton.Contains(input.Mouse));
         if (delete && _worlds.Count > 0)
@@ -302,11 +306,14 @@ public sealed class TitleScene : IScene
         sb.Panel(box);
         f.DrawCentered(sb, "Your worlds", new Vector2(box.Center.X, box.Y + 9), Gfx.TextDark);
         Ui.Rule(sb, box.X + 12, box.Y + 22, box.Width - 24);
-        for (int i = 0; i < Math.Min(ListRows, _worlds.Count - _worldScroll); i++)
+        // The rows glide as the list scrolls, cut off cleanly at its edges.
+        Scroller.BeginClip(sb, new Rectangle(box.X, WorldRow(0).Y - 1, box.Width, ListRows * 24));
+        int from = Math.Max(0, (int)MathF.Floor(_worldScrollF));
+        for (int idx = from; idx < Math.Min(_worlds.Count, from + ListRows + 1); idx++)
         {
-            int idx = _worldScroll + i;
             var w = _worlds[idx];
-            var r = WorldRow(i);
+            var r = WorldRow(0);
+            r.Y += (int)MathF.Round((idx - _worldScrollF) * 24);
             bool sel = idx == _worldSel;
             if (sel) sb.Fill(r, Hex(0xFFE7A8));
             // A little portrait of the farmer who lives there: head and shoulders.
@@ -317,8 +324,8 @@ public sealed class TitleScene : IScene
             string played = Ago(w.LastPlayed);
             f.Draw(sb, played, new Vector2(r.Right - 4 - f.Measure(played), r.Y + 2), Ui.Muted);
         }
-        if (_worldScroll > 0) f.Draw(sb, "▲", new Vector2(box.Right - 14, box.Y + 26), Gfx.TextMid);
-        if (_worldScroll + ListRows < _worlds.Count) f.Draw(sb, "▼", new Vector2(box.Right - 14, box.Bottom - 38), Gfx.TextMid);
+        Scroller.EndClip(sb);
+        Scroller.Bar(sb, new Rectangle(box.Right - 10, WorldRow(0).Y, 3, ListRows * 24 - 2), _worldScrollF, ListRows, _worlds.Count);
 
         Button(sb, DeleteButton, "Delete", Hex(0xC0392B));
         Button(sb, BackButton, "Back", Gfx.TextDark);

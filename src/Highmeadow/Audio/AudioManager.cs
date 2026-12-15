@@ -74,6 +74,16 @@ public sealed class AudioManager
     public bool Muted { get; private set; }
     public float MusicVolume { get; set; } = 0.55f;
     public float SfxVolume { get; set; } = 0.8f;
+    /// <summary>Everything together.</summary>
+    public float Master { get; set; } = 1f;
+    /// <summary>The air: wind, rain, crickets, the halls of a ruin.</summary>
+    public float AmbientVolume { get; set; } = 0.8f;
+    /// <summary>Menu clicks and ticks.</summary>
+    public float UiVolume { get; set; } = 0.8f;
+    /// <summary>The window isn't in front and the player asked for quiet then.</summary>
+    public bool Unfocused { get; set; }
+
+    static readonly HashSet<string> UiSounds = new() { "menu", "select", "tab", "click", "page", "open", "close" };
 
     /// <summary>Why sound is off, if it is: shown in the settings.</summary>
     public string? Problem { get; private set; }
@@ -202,7 +212,7 @@ public sealed class AudioManager
         float pitch = pitchJitter > 0 ? ((float)_rng.NextDouble() * 2 - 1) * pitchJitter : 0;
         try
         {
-            fx.Play(Math.Clamp(volume * SfxVolume, 0, 1), pitch, 0);
+            fx.Play(Math.Clamp(volume * (UiSounds.Contains(name) ? UiVolume : SfxVolume), 0, 1), pitch, 0);
         }
         catch (InstancePlayLimitException)
         {
@@ -213,7 +223,12 @@ public sealed class AudioManager
     public void ToggleMute()
     {
         Muted = !Muted;
-        if (_ok) SoundEffect.MasterVolume = Muted ? 0 : 1;
+        ApplyMaster();
+    }
+
+    void ApplyMaster()
+    {
+        if (_ok) SoundEffect.MasterVolume = Muted || Unfocused ? 0 : Math.Clamp(Master, 0, 1);
     }
 
     /// <summary>
@@ -236,6 +251,7 @@ public sealed class AudioManager
             _asked.Clear();
             return;
         }
+        ApplyMaster();
         UpdateMusic(dt, music, musicDuck);
 
         if (rain) Loop("rain", 0.35f);
@@ -250,7 +266,7 @@ public sealed class AudioManager
             float cur = _loopVolume[name];
             cur = cur < target ? Math.Min(target, cur + dt * 0.6f) : Math.Max(target, cur - dt * 0.6f);
             _loopVolume[name] = cur;
-            inst.Volume = Math.Clamp(cur, 0, 1);
+            inst.Volume = Math.Clamp(cur * AmbientVolume, 0, 1);
             if (cur > 0.001f && inst.State == SoundState.Paused) inst.Resume();
             else if (cur > 0.001f && inst.State == SoundState.Stopped) inst.Play();
             else if (cur <= 0.001f && inst.State == SoundState.Playing) inst.Pause();

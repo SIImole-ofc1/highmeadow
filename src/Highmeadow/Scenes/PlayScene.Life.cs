@@ -207,7 +207,8 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Till:
                     Sfx("till", 0.9f, 0.08f);
-                    Parts.Burst(at, Hex(0x7A5234), 8, 30, 40, 2);
+                    Parts.Crumbs(at, Hex(0x7A5234), 9);
+                    Parts.Crumbs(at, Hex(0x4E3220), 4);
                     break;
                 case Fx.Water:
                     Sfx("water", 0.7f, 0.1f);
@@ -215,8 +216,9 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Chop:
                     Sfx("chop", 1, 0.08f);
-                    Parts.Burst(at - new Vector2(0, 8), Sprites.WoodHi, 5, 40, 50, 2);
-                    Parts.Puff(at - new Vector2(0, 6), 1, 2, new Color(232, 210, 170), 12);
+                    // Chips of pale fresh wood and dark bark fly from the cut.
+                    Parts.Splinters(at - new Vector2(0, 8), Sprites.WoodHi, Sprites.Wood, 6);
+                    Parts.Pebbles(at - new Vector2(0, 8), Sprites.WoodDark, 2, 35, 50);
                     _view.Renderer.Shake(_s.World, e.X, e.Y);
                     break;
                 case Fx.TreeFall:
@@ -226,47 +228,52 @@ public sealed partial class PlayScene
                         : felled == (int)ObjType.Oak && kindOf >= WorldGen.WillowVariant ? new Color(141, 184, 74)
                         : felled == (int)ObjType.Oak && kindOf >= WorldGen.MapleVariant ? new Color(200, 70, 58) : pal.Pine;
                     Parts.Leaves(at - new Vector2(0, 26), pal.Snow ? Sprites.Snow : leaf, 20);
-                    Parts.Burst(at, Sprites.WoodLight, 8, 45, 55, 2);
+                    Parts.Splinters(at, Sprites.WoodHi, Sprites.WoodDark, 12, 55, 70);
                     StartTreeFall(e);
                     _shake = 0.3f;
                     break;
                 case Fx.StumpBreak:
                     Sfx("rockbreak", 0.6f, 0.1f);
-                    Parts.Burst(at, Sprites.Wood, 10, 50, 55, 2);
+                    Parts.Splinters(at, Sprites.WoodLight, Sprites.WoodDark, 12, 50, 65);
+                    Parts.Crumbs(at, Hex(0x5A3A22), 6);
                     break;
                 case Fx.Mine:
                     Sfx("mine", 1, 0.08f);
-                    Parts.Burst(at - new Vector2(0, 4), Sprites.StoneLight, 5, 45, 50, 2);
-                    Parts.Puff(at - new Vector2(0, 4), 1, 3, new Color(215, 210, 200), 14);
+                    // Little chips of stone fly off with each strike.
+                    Parts.Pebbles(at - new Vector2(0, 4), Sprites.StoneLight, 6, 45, 60);
                     _view.Renderer.Shake(_s.World, e.X, e.Y);
                     break;
                 case Fx.RockBreak:
                     Sfx("rockbreak", 1, 0.08f);
-                    Parts.Burst(at, Sprites.Stone, e.Amount == 1 ? 16 : 9, 55, 60, 2);
-                    Parts.Puff(at - new Vector2(0, 4), e.Amount == 1 ? 6 : 4, 6, new Color(215, 210, 200), 24);
+                    // The rock bursts into pebbles of its own stone, with a little dust.
+                    Parts.Pebbles(at - new Vector2(0, 2), Sprites.Stone, e.Amount == 1 ? 20 : 12, 60, 80);
+                    Parts.Pebbles(at - new Vector2(0, 2), Sprites.StoneDark, e.Amount == 1 ? 8 : 4, 50, 70);
+                    Parts.Puff(at - new Vector2(0, 4), e.Amount == 1 ? 3 : 2, 6, new Color(215, 210, 200), 20, vary: true);
                     if (e.Amount == 1) _shake = 0.2f;
                     break;
                 case Fx.Ore:
                     Sfx("rockbreak", 1, 0.08f);
                     Sfx("coin", 0.35f, 0.2f);
-                    Parts.Burst(at, Sprites.Stone, 12, 55, 60, 2);
-                    Parts.Puff(at - new Vector2(0, 4), 4, 6, new Color(215, 210, 200), 24);
+                    Parts.Pebbles(at - new Vector2(0, 2), Sprites.Stone, 12, 60, 80);
+                    Parts.Pebbles(at - new Vector2(0, 2), new Color(230, 180, 90), 5, 50, 80);
+                    Parts.Puff(at - new Vector2(0, 4), 2, 6, new Color(215, 210, 200), 20, vary: true);
                     Parts.Sparkle(at - new Vector2(0, 8), new Color(255, 240, 200), 4);
                     break;
                 case Fx.Cut:
                     Sfx("cut", 0.8f, 0.12f);
-                    Parts.Burst(at - new Vector2(0, 2), pal.GrassLight, 7, 35, 35, 1);
+                    // Cut blades of grass tumble away.
+                    Parts.Splinters(at - new Vector2(0, 2), pal.GrassLight, pal.Grass, 8, 35, 45);
                     break;
                 case Fx.Plant:
                     CrouchFor(e);
                     Sfx("plant", 0.8f, 0.1f);
-                    Parts.Burst(at, Hex(0x7A5234), 3, 15, 20, 1);
+                    Parts.Crumbs(at, Hex(0x7A5234), 4);
                     break;
                 case Fx.Harvest:
                     CrouchFor(e, 0.42f);
                     // Pulled up out of the earth: a puff of soil and a few bits of leaf.
-                    Parts.Puff(at + new Vector2(0, 4), 3, 4, new Color(205, 170, 130), 16);
-                    Parts.Burst(at, Hex(0x6FA64A), 4, 30, 40, 1);
+                    Parts.Crumbs(at + new Vector2(0, 2), Hex(0x7A5234), 7);
+                    Parts.Splinters(at - new Vector2(0, 2), Hex(0x86C25A), Hex(0x4E8A34), 3, 30, 45);
                     Sfx("harvest");
                     Pop(e, at);
                     break;

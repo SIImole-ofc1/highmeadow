@@ -46,12 +46,23 @@ public sealed class LoadingScene : IScene, IHiResScene
     static Texture2D? _lastTex;
 
     /// <summary>The shortest time the screen stays up, so it never just flashes by.</summary>
-    const float MinTime = 2.6f;
+    static float MinTime => Settings.Current.ShortLoading ? 0.8f : 2.6f;
     /// <summary>How long each tip stays before the next comes in.</summary>
     const float TipTime = 9f;
-    /// <summary>Where the painting sits on the 480 by 270 screen.</summary>
-    static readonly Rectangle Frame = new(204, 22, 260, 195);
-    const int BarX = 16, BarY = 254, BarW = 448;
+    /// <summary>Where the painting sits: right of the tips, as big as the screen allows at 4:3.</summary>
+    static Rectangle Frame
+    {
+        get
+        {
+            int w = HighmeadowGame.ViewW, h = HighmeadowGame.ViewH;
+            int fw = Math.Min(w - 204 - 16, (int)((h - 75) * 4f / 3)), fh = fw * 3 / 4;
+            int fx = 204 + (w - 204 - 16 - fw) / 2, fy = 22 + Math.Max(0, (h - 75 - fh) / 2);
+            return new Rectangle(fx, fy, fw, fh);
+        }
+    }
+    const int BarX = 16;
+    static int BarY => HighmeadowGame.ViewH - 16;
+    static int BarW => HighmeadowGame.ViewW - 32;
 
     public LoadingScene(HighmeadowGame g, IEnumerable<string> steps, int total, Func<IScene> next, int? art = null)
     {
@@ -106,7 +117,7 @@ public sealed class LoadingScene : IScene, IHiResScene
         _shown += (target - _shown) * Math.Min(1, dt * 6);
         bool done = _finished && _t >= MinTime && _shown > 0.985f && Painted;
         UpdateFigure(dt, done);
-        if (done && _fadeOut < 0 && _t >= MinTime + 0.9f) _fadeOut = 0;
+        if (done && _fadeOut < 0 && _t >= MinTime + (Settings.Current.ShortLoading ? 0.3f : 0.9f)) _fadeOut = 0;
         // Once everything is ready, any key skips the wait.
         if (_finished && Painted && _fadeOut < 0 && (_g.Input.AnyKeyPressed || _g.Input.LeftPressed)) _fadeOut = 0;
         _tipT += dt;

@@ -32,6 +32,8 @@ public sealed class Backpack
     ItemStack? _held;
     int _cursor;        // keyboard slot cursor: chest slots first, then the bag
     int _listSel, _listScroll;
+    /// <summary>Where the crafting list is drawn, gliding after _listScroll.</summary>
+    float _listScrollF;
 
     /// <summary>The Craft tab's filter: all recipes, or only food, tools, magic, home things or materials.</summary>
     CraftCat _cat = CraftCat.All;
@@ -105,7 +107,7 @@ public sealed class Backpack
         _canBuild = canBuild;
         _held = null;
         _cursor = chest != null ? 0 : Inventory.ChestSize;
-        _listSel = _listScroll = 0;
+        _listSel = _listScroll = 0; _listScrollF = 0;
         ChosenBlueprint = null;
         _openT = 0;
         _sinceOpen = 0;
@@ -181,6 +183,7 @@ public sealed class Backpack
     public bool Update(float dt, GameState s, List<GameEvent> ev)
     {
         _time += dt;
+        Scroller.Ease(ref _listScrollF, _listScroll, dt);
         _openT = Math.Min(1, _openT + dt / OpenTime);
         _sinceOpen += dt;
         _tabT = Math.Min(1, _tabT + dt / TabTime);
@@ -246,7 +249,7 @@ public sealed class Backpack
         _tabDir = t > _tab ? 1 : -1;
         _tabT = 0;
         _tab = t;
-        _listSel = _listScroll = 0;
+        _listSel = _listScroll = 0; _listScrollF = 0;
         Sfx("select", 0.6f);
     }
 
@@ -597,7 +600,7 @@ public sealed class Backpack
         }
         if (now == was) return;
         _cat = (CraftCat)now;
-        _listSel = _listScroll = 0;
+        _listSel = _listScroll = 0; _listScrollF = 0;
         Sfx("page", 0.5f);
     }
 
@@ -977,9 +980,10 @@ public sealed class Backpack
         }
     }
 
-    void DrawListRow(SpriteBatch sb, int row, string icon, string name, bool ok, bool selected, float time)
+    void DrawListRow(SpriteBatch sb, int row, string icon, string name, bool ok, bool selected, float time, int shift = 0)
     {
         var r = ListRow(row);
+        r.Y += shift;
         if (selected)
         {
             sb.Fill(r, Ui.Highlight);
@@ -987,13 +991,6 @@ public sealed class Backpack
         }
         sb.Draw(Sprites.Icon(icon), new Vector2(r.X + 1, r.Y), Color.White * (ok ? 1 : 0.45f));
         Ui.Font.Draw(sb, name, new Vector2(r.X + 19, r.Y + 5), ok ? Gfx.TextDark : Ui.Muted);
-    }
-
-    void DrawScrollMarks(SpriteBatch sb, int count)
-    {
-        var top = ListRow(0);
-        if (_listScroll > 0) Arrow(sb, top.Center.X, top.Y - 5, up: true);
-        if (_listScroll + ListRows < count) Arrow(sb, top.Center.X, ListRow(ListRows).Y + 1, up: false);
     }
 
     /// <summary>A small triangle (the font has no arrows).</summary>
@@ -1042,14 +1039,19 @@ public sealed class Backpack
             f.Draw(sb, "Nothing here yet.", new Vector2(inside.X + 6, inside.Y + 22), Ui.Muted);
             return;
         }
-        for (int row = 0; row < ListRows && _listScroll + row < list.Count; row++)
+        // The rows glide as the list scrolls, cut off cleanly at its edges.
+        var top = ListRow(0);
+        Scroller.BeginClip(sb, new Rectangle(top.X - 1, top.Y - 1, top.Width + 2, ListRows * 18 + 1));
+        int from = Math.Max(0, (int)MathF.Floor(_listScrollF));
+        for (int i = from; i < Math.Min(list.Count, from + ListRows + 1); i++)
         {
-            int i = _listScroll + row;
             var r = list[i];
             bool ok = s.HasIngredients(r) && _near.Contains(r.Station);
-            DrawListRow(sb, row, r.Output, r.Def.Name + (r.Count > 1 ? $" x{r.Count}" : ""), ok, i == _listSel, time);
+            DrawListRow(sb, 0, r.Output, r.Def.Name + (r.Count > 1 ? $" x{r.Count}" : ""), ok, i == _listSel, time,
+                (int)MathF.Round((i - _listScrollF) * 18));
         }
-        DrawScrollMarks(sb, list.Count);
+        Scroller.EndClip(sb);
+        Scroller.Bar(sb, new Rectangle(top.Right + 1, top.Y, 3, ListRows * 18 - 1), _listScrollF, ListRows, list.Count);
 
         var cur = list[Math.Clamp(_listSel, 0, list.Count - 1)];
         int x = inside.X + 132, y = inside.Y + 6;

@@ -122,7 +122,9 @@ public sealed class Input
         || Pressed(Keys.RightWindows) || PadPressed(Buttons.RightTrigger);
     /// <summary>The super swing: F (pressing the right stick on a gamepad).</summary>
     public bool SpinPressed => Pressed(Keys.F) || PadPressed(Buttons.RightStick);
-    public bool RunHeld => Shift || PadDown(Buttons.LeftTrigger) || PadDown(Buttons.LeftStick);
+    /// <summary>Run unless Shift is held (from Settings).</summary>
+    public static bool AlwaysRun { get; set; }
+    public bool RunHeld => (Shift || PadDown(Buttons.LeftTrigger) || PadDown(Buttons.LeftStick)) != AlwaysRun;
     // The right mouse button isn't here: held, it opens the action wheel instead.
     public bool InteractHeld => Down(Keys.E) || Down(Keys.X) || PadDown(Buttons.A);
     public bool InteractPressed => Pressed(Keys.E) || Pressed(Keys.X) || Pressed(Keys.Enter) || PadPressed(Buttons.A);

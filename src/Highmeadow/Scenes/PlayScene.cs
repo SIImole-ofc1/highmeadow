@@ -15,7 +15,7 @@ namespace Highmeadow.Scenes;
 /// the animals and night creatures, menus, saving, and going to bed.
 /// The work is split over several files: this one runs the modes, the day and the camera.
 /// </summary>
-public sealed partial class PlayScene : IScene
+public sealed partial class PlayScene : IScene, IHiResScene
 {
     enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro }
 
@@ -575,6 +575,7 @@ public sealed partial class PlayScene : IScene
                 break;
             case "fainted":
                 s.Shipped.Add(new ItemStack("radish", 4));
+                scene._summary.Prepare(now: true);
                 scene._summary.Show(DayCycle.EndDay(s, passedOut: true, fainted: true), "Game saved.");
                 scene._mode = Mode.Summary;
                 scene._fade = 1;
@@ -585,6 +586,7 @@ public sealed partial class PlayScene : IScene
                 s.Shipped.Add(new ItemStack("wild_leek", 3));
                 s.Shipped.Add(new ItemStack("wood", 20));
                 var report = DayCycle.EndDay(s, passedOut: false);
+                scene._summary.Prepare(now: true);
                 scene._summary.Show(report, "Game saved.");
                 scene._mode = Mode.Summary;
                 scene._fade = 1;
@@ -663,6 +665,9 @@ public sealed partial class PlayScene : IScene
     {
         Prof.Start();
         _enterFade = Math.Max(0, _enterFade - dt * 2);
+        // The morning's fade always finishes, even if the farmer walks out of the door or opens the
+        // backpack before it has (left behind, it kept the whole screen dim for the rest of the session).
+        if (_fade > 0 && _mode is not (Mode.FadeOut or Mode.Summary or Mode.FadeIn)) _fade = Math.Max(0, _fade - dt / 1.2f);
         UpdateBot(dt);
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
         bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills);
@@ -692,6 +697,7 @@ public sealed partial class PlayScene : IScene
         switch (_mode)
         {
             case Mode.Playing:
+                if (!Settings.Current.HitPause) _hitStop = 0;
                 if (_hitStop > 0)
                 {
                     // A blow just landed: everything holds still for a beat.
@@ -819,7 +825,7 @@ public sealed partial class PlayScene : IScene
         }
 
         var target = CamTarget();
-        _cam = Vector2.Lerp(_cam, target, 1 - MathF.Exp(-dt * 7));
+        _cam = Vector2.Lerp(_cam, target, 1 - MathF.Exp(-dt * Settings.Current.Camera switch { 0 => 16f, 2 => 3.5f, _ => 7f }));
         if (Vector2.DistanceSquared(_cam, target) < 0.01f) _cam = target;
         _shake = Math.Max(0, _shake - dt);
     }
@@ -1079,8 +1085,15 @@ public sealed partial class PlayScene : IScene
         // Mended: the picture is already dark, so straight on to the night's end.
         _dead = null;
         _passedOut = true;
+        _summary.Prepare();
         _mode = Mode.FadeOut;
         _fade = 1;
+    }
+
+    /// <summary>The morning page's painting, at full resolution.</summary>
+    public void DrawHiRes(SpriteBatch sb, Rectangle view)
+    {
+        if (_mode == Mode.Summary) _summary.DrawHiRes(sb, view);
     }
 
     void StartSleep(bool passedOut)
@@ -1092,6 +1105,7 @@ public sealed partial class PlayScene : IScene
         StopFishing();
         Sfx(passedOut ? "fail" : "door", 0.6f);
         if (!passedOut) Sfx("sleep");
+        _summary.Prepare();
     }
 
     /// <summary>6 am, and the farmer never went to bed: a short fade, the day's summary, and on from where they stand.</summary>
@@ -1099,6 +1113,7 @@ public sealed partial class PlayScene : IScene
     {
         _stayedUp = true;
         _passedOut = false;
+        _summary.Prepare();
         _mode = Mode.FadeOut;
         _fade = 0;
         _impact = -1;
@@ -1275,7 +1290,7 @@ public sealed partial class PlayScene : IScene
             var c = BaseCam;
             if (_shake > 0)
             {
-                float k = 2 * _shake / 0.3f;
+                float k = 2 * _shake / 0.3f * Settings.Current.Shake / 2f;
                 c += new Vector2(MathF.Round(((float)_rng.NextDouble() * 2 - 1) * k), MathF.Round(((float)_rng.NextDouble() * 2 - 1) * k));
             }
             return c;

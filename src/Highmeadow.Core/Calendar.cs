@@ -191,10 +191,14 @@ public sealed class GameClock
 
     public string TimeText => FormatTime(Minutes);
 
+    /// <summary>Show times on the 24-hour clock (from Settings).</summary>
+    public static bool Clock24 { get; set; }
+
     public static string FormatTime(int minutes)
     {
         int h = minutes / 60 % 24;
         int m = minutes % 60;
+        if (Clock24) return $"{h}:{m:00}";
         string suffix = h < 12 ? "am" : "pm";
         int h12 = h % 12;
         if (h12 == 0) h12 = 12;

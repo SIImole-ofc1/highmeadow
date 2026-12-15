@@ -6,34 +6,201 @@ using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Play;
 
-/// <summary>Volume, fullscreen, zoom, lighting, night creatures, the minimap, and checking for a new version of the game.</summary>
+/// <summary>
+/// Settings, in five tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
+/// brightness, night light, lighting, frame rate, shake, particles), Game (night monsters, boss entrances,
+/// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers) and
+/// Updates. Rows scroll smoothly with a bar down the side. Left and right change a row, Q and R (or a click)
+/// change tab.
+/// </summary>
 public sealed class SettingsMenu
 {
-    enum Row { Music, Style, Track, Sound, Fullscreen, Zoom, Lighting, Creatures, Minimap, Update, Back }
+    /// <summary>One row: its name, what it shows, and what left, right and a click do.</summary>
+    sealed class Opt
+    {
+        public string Label = "";
+        public Func<string>? Value;
+        public Func<int>? Level;
+        public Action<int>? SetLevel;
+        public Action<int>? Step;
+        public Action? Act;
+        public string Help = "";
+        public Func<bool>? Enabled;
+    }
 
-    static Rectangle Box => Ui.Center(280, 262);
-    const int RowCount = 11;
-
-    /// <summary>The row with the button that checks for and installs a new version.</summary>
-    public const int UpdateRow = (int)Row.Update;
-
+    static readonly string[] TabNames = { "Sound", "Screen", "Game", "Interface", "Updates" };
     static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi" };
+
+    /// <summary>Open on the Updates tab (with the update button picked).</summary>
+    public const int UpdateRow = -2;
+
+    static Rectangle Box => Ui.Center(320, Math.Min(HighmeadowGame.ViewH - 12, 252));
+    static Rectangle TabRect(int i) => new(Box.X + 8 + i * 61, Box.Y + 22, 59, 14);
+    const int RowH = 15;
+    static int ListTop => Box.Y + 42;
+    static int Visible => Math.Max(3, (Box.Bottom - 52 - ListTop) / RowH);
+    static Rectangle RowRect(int slot) => new(Box.X + 8, ListTop + slot * RowH, Box.Width - 24, RowH - 1);
+    static Rectangle Track => new(Box.Right - 12, ListTop, 4, Visible * RowH - 1);
+    static Rectangle BarCell(int y, int cell) => new(Box.X + 150 + cell * 8, y + 3, 6, 7);
 
     readonly HighmeadowGame _g;
     readonly bool _inGame;
-    int _sel;
+    readonly List<Opt>[] _tabs;
+    readonly Scroller _scroll = new();
+    int _tab, _sel;
+    float _tabT = 1, _tabFrom;
 
     public SettingsMenu(HighmeadowGame g, bool inGame)
     {
         _g = g;
         _inGame = inGame;
+        _tabs = Build();
     }
 
-    public void Open(int selected = 0) => _sel = selected;
+    Settings S => _g.Settings;
 
-    static Rectangle RowRect(int i) => new(Box.X + 8, Box.Y + 25 + i * 15, Box.Width - 16, 14);
+    void Saved() { _g.SaveSettings(); }
+    void Audio() { _g.ApplyAudioSettings(); Saved(); }
+    void Misc() { _g.ApplyMiscSettings(); Saved(); }
+    static string OnOff(bool b) => b ? "On" : "Off";
+    static int Wrap(int v, int n) => ((v % n) + n) % n;
 
-    static Rectangle BarCell(int row, int cell) => new(Box.X + 128 + cell * 8, RowRect(row).Y + 3, 6, 7);
+    Opt Volume(string label, Func<int> get, Action<int> set, string help) => new()
+    {
+        Label = label, Level = get, Help = help,
+        SetLevel = v => { set(Math.Clamp(v, 0, Settings.MaxLevel)); Audio(); },
+        Step = d => { set(Math.Clamp(get() + d, 0, Settings.MaxLevel)); Audio(); },
+    };
+
+    Opt Toggle(string label, Func<bool> get, Action<bool> set, Action after, string help) => new()
+    {
+        Label = label, Value = () => OnOff(get()), Help = help,
+        Step = _ => { set(!get()); after(); },
+    };
+
+    Opt Choice(string label, string[] names, Func<int> get, Action<int> set, Action after, string help) => new()
+    {
+        Label = label, Value = () => "◄ " + names[Math.Clamp(get(), 0, names.Length - 1)] + " ►", Help = help,
+        Step = d => { set(Wrap(get() + (d == 0 ? 1 : d), names.Length)); after(); },
+    };
+
+    List<Opt>[] Build()
+    {
+        var sound = new List<Opt>
+        {
+            Volume("Master volume", () => S.MasterLevel, v => S.MasterLevel = v, "Everything the game plays, all together."),
+            Volume("Music", () => S.MusicLevel, v => S.MusicLevel = v, "The songs of the valley."),
+            Choice("Music style", StyleNames, () => S.MusicStyle, v => S.MusicStyle = v, Audio, "Which kind of music plays: a mix, or just one style."),
+            new Opt
+            {
+                Label = "Now playing", Help = "Click or press Enter to skip to the next song.",
+                Value = () => _g.Audio.NowPlaying is { } now ? "♪ " + now.Name : "(quiet for a moment)",
+                Act = () => _g.Audio.Skip(),
+            },
+            Volume("Sound effects", () => S.SoundLevel, v => S.SoundLevel = v, "Tools, footsteps, animals, monsters and more."),
+            Volume("Ambient sounds", () => S.AmbientLevel, v => S.AmbientLevel = v, "Wind, rain, crickets and the air of the ruins."),
+            Volume("Menu sounds", () => S.UiLevel, v => S.UiLevel = v, "The clicks and ticks of menus."),
+            Toggle("Quiet in background", () => S.MuteUnfocused, v => S.MuteUnfocused = v, Saved, "Silence the game while another window is in front."),
+        };
+        var screen = new List<Opt>
+        {
+            new Opt { Label = "Fullscreen", Value = () => OnOff(_g.Fullscreen), Help = "Fill the whole screen, or play in a window (F11).",
+                Step = _ => { _g.SetFullscreen(!_g.Fullscreen); S.Fullscreen = _g.Fullscreen; Saved(); } },
+            new Opt
+            {
+                Label = "Zoom", Help = "How big each pixel is. Auto suits your screen.",
+                Value = () => { var (_, _, auto) = _g.ZoomRange(); return "◄ " + (S.Zoom == 0 ? $"Auto ({auto}x)" : $"{S.Zoom}x") + " ►"; },
+                Step = d =>
+                {
+                    var (min, max, _) = _g.ZoomRange();
+                    var options = new List<int> { 0 };
+                    for (int z = min; z <= max; z++) options.Add(z);
+                    int at = Math.Max(0, options.IndexOf(S.Zoom));
+                    S.Zoom = options[Wrap(at + (d == 0 ? 1 : d), options.Count)];
+                    _g.ApplyZoom();
+                    Saved();
+                },
+            },
+            new Opt
+            {
+                Label = "Brightness", Help = "Brighten or darken the whole picture.",
+                Value = () => $"◄ {S.Brightness}% ►",
+                Step = d => { S.Brightness = d == 0 ? 100 : Math.Clamp(S.Brightness + d * 10, 70, 150); Saved(); },
+            },
+            Choice("Night light", new[] { "As painted", "Brighter", "Brightest" }, () => S.NightLight, v => S.NightLight = v, Saved, "How dark nights, rooms and ruins get."),
+            new Opt
+            {
+                Label = "Lighting", Help = "Glowing lamps, soft light and colour for the time of day.",
+                Value = () => !WorldShader.Available ? "Simple (no shaders here)" : S.Shaders ? "Shaders" : "Simple",
+                Enabled = () => WorldShader.Available,
+                Step = _ => { S.Shaders = !S.Shaders; WorldShader.Enabled = S.Shaders; Saved(); },
+            },
+            Toggle("Vertical sync", () => S.VSync, v => S.VSync = v, () => { _g.ApplyVideoSettings(); Saved(); }, "Wait for the screen between frames: no tearing."),
+            Choice("Frame rate", new[] { "30", "60", "120", "Unlimited" }, () => S.FrameCap switch { 30 => 0, 120 => 2, 0 => 3, _ => 1 },
+                v => S.FrameCap = v switch { 0 => 30, 2 => 120, 3 => 0, _ => 60 }, () => { _g.ApplyVideoSettings(); Saved(); }, "Frames a second. More is smoother; fewer saves battery."),
+            Toggle("Show frame rate", () => S.ShowFps, v => S.ShowFps = v, Saved, "A little counter in the corner."),
+            Choice("Screen shake", new[] { "Off", "Gentle", "Full" }, () => S.Shake, v => S.Shake = v, Saved, "How much the screen shakes at big blows and falling trees."),
+            Choice("Particles", new[] { "Fewer", "Normal" }, () => S.Particles, v => S.Particles = v, Saved, "Dust, chips, sparks and leaves."),
+        };
+        var game = new List<Opt>
+        {
+            Toggle("Night monsters", () => S.NightCreatures, v => S.NightCreatures = v, Saved, "Slimes, gnomes and skeletons come out after dark."),
+            Toggle("Boss entrances", () => S.BossIntros, v => S.BossIntros = v, Saved, "The VS card and FIGHT! when a boss wakes."),
+            Toggle("Hit pause", () => S.HitPause, v => S.HitPause = v, Saved, "A split-second freeze when a big blow lands."),
+            Toggle("Always run", () => S.AlwaysRun, v => S.AlwaysRun = v, Misc, "Run without holding Shift (hold it to walk)."),
+            Choice("Camera", new[] { "Snappy", "Smooth", "Floaty" }, () => S.Camera, v => S.Camera = v, Saved, "How the camera follows the farmer."),
+            Toggle("Pause in background", () => S.PauseUnfocused, v => S.PauseUnfocused = v, Saved, "Stop the clock while another window is in front."),
+            Toggle("Short loading screens", () => S.ShortLoading, v => S.ShortLoading = v, Saved, "Move on as soon as loading is done."),
+        };
+        var ui = new List<Opt>
+        {
+            new Opt
+            {
+                Label = "Minimap", Help = "The small map of the valley, and which corner it sits in.",
+                Value = () => "◄ " + (S.Minimap ? Minimap.PlaceNames[Math.Clamp(S.MinimapCorner, 0, Minimap.PlaceNames.Length - 1)] : "Off") + " ►",
+                Step = d =>
+                {
+                    int n = Minimap.PlaceNames.Length + 1;
+                    int at = S.Minimap ? Math.Clamp(S.MinimapCorner, 0, n - 2) + 1 : 0;
+                    at = Wrap(at + (d == 0 ? 1 : d), n);
+                    S.Minimap = at > 0;
+                    if (at > 0) S.MinimapCorner = at - 1;
+                    Saved();
+                },
+            },
+            Toggle("24-hour clock", () => S.Clock24, v => S.Clock24 = v, Misc, "18:30 instead of 6:30 pm."),
+            Toggle("Game pointer", () => S.CustomCursor, v => S.CustomCursor = v, Misc, "The white mitten pointer, or your computer's own."),
+            Toggle("Click sparks", () => S.ClickSparks, v => S.ClickSparks = v, Saved, "A little burst of sparks where you click."),
+            Toggle("Damage numbers", () => S.DamageNumbers, v => S.DamageNumbers = v, Saved, "Numbers that pop up when you hit something."),
+        };
+        var updates = new List<Opt>
+        {
+            new Opt { Label = "Updates", Value = () => UpdateLabel(_g.Updater), Act = UpdateAction, Help = "Look for a new version, and install it." },
+        };
+        return new[] { sound, screen, game, ui, updates };
+    }
+
+    List<Opt> Rows => _tabs[_tab];
+
+    public void Open(int selected = 0)
+    {
+        _tab = selected == UpdateRow ? 4 : 0;
+        _sel = 0;
+        _scroll.Reset();
+        _tabT = 1;
+    }
+
+    void SwitchTab(int t)
+    {
+        t = Wrap(t, _tabs.Length);
+        if (t == _tab) return;
+        _tabFrom = t > _tab ? 1 : -1;
+        _tab = t;
+        _sel = 0;
+        _scroll.Reset();
+        _tabT = 0;
+        Sfx("select");
+    }
 
     void Sfx(string name) => _g.Audio.Play(name);
 
@@ -41,128 +208,61 @@ public sealed class SettingsMenu
     public bool Update(float dt)
     {
         var input = _g.Input;
+        _tabT = Math.Min(1, _tabT + dt * 6);
         if (input.Cancel || input.RightPressed)
         {
             Sfx("menu");
             return false;
         }
-        if (input.MenuUp) { _sel = (_sel + RowCount - 1) % RowCount; Sfx("select"); }
-        if (input.MenuDown) { _sel = (_sel + 1) % RowCount; Sfx("select"); }
+        if (input.Pressed(Microsoft.Xna.Framework.Input.Keys.Q) || input.Pressed(Microsoft.Xna.Framework.Input.Keys.PageUp)) SwitchTab(_tab - 1);
+        if (input.Pressed(Microsoft.Xna.Framework.Input.Keys.R) || input.Pressed(Microsoft.Xna.Framework.Input.Keys.Tab) || input.Pressed(Microsoft.Xna.Framework.Input.Keys.PageDown)) SwitchTab(_tab + 1);
+        for (int i = 0; i < _tabs.Length; i++)
+            if (input.LeftPressed && input.MouseInView && TabRect(i).Contains(input.Mouse)) SwitchTab(i);
+
+        int count = Rows.Count;
+        if (input.MenuUp) { _sel = Wrap(_sel - 1, count); Sfx("select"); _scroll.Show(_sel, Visible, count); }
+        if (input.MenuDown) { _sel = Wrap(_sel + 1, count); Sfx("select"); _scroll.Show(_sel, Visible, count); }
+        if (input.Wheel != 0 && input.MouseInView && Box.Contains(input.Mouse)) _scroll.First -= input.Wheel;
+        _scroll.Update(dt, input, Track, Visible, count);
 
         bool click = false;
-        for (int i = 0; i < RowCount; i++)
-        {
-            if (!RowRect(i).Contains(input.Mouse)) continue;
-            if (input.MouseIdle < 0.1f && _sel != i) { _sel = i; Sfx("select"); }
-            if (input.LeftPressed) click = true;
-        }
-
-        var row = (Row)_sel;
-        int step = (input.MenuRight ? 1 : 0) - (input.MenuLeft ? 1 : 0);
-        switch (row)
-        {
-            case Row.Music:
-            case Row.Sound:
-                int level = row == Row.Music ? _g.Settings.MusicLevel : _g.Settings.SoundLevel;
-                int next = Math.Clamp(level + step, 0, Settings.MaxLevel);
-                if (click)
-                {
-                    for (int c = 0; c < Settings.MaxLevel; c++)
-                        if (BarCell(_sel, c).Contains(input.Mouse) || new Rectangle(BarCell(_sel, c).X - 1, RowRect(_sel).Y, 8, 14).Contains(input.Mouse))
-                            next = level == c + 1 && c == 0 ? 0 : c + 1;
-                }
-                if (next != level)
-                {
-                    if (row == Row.Music) _g.Settings.MusicLevel = next;
-                    else _g.Settings.SoundLevel = next;
-                    _g.ApplyAudioSettings();
-                    _g.SaveSettings();
-                    Sfx("select");
-                }
-                break;
-            case Row.Style:
-                if (click || input.Confirm) step = 1;
-                if (step != 0)
-                {
-                    _g.Settings.MusicStyle = (_g.Settings.MusicStyle + step + StyleNames.Length) % StyleNames.Length;
-                    _g.ApplyAudioSettings();
-                    _g.SaveSettings();
-                    Sfx("select");
-                }
-                break;
-            case Row.Track:
-                if (click || input.Confirm || input.InteractPressed || step > 0)
-                {
-                    _g.Audio.Skip();
-                    Sfx("menu");
-                }
-                break;
-            case Row.Fullscreen:
-                if (step != 0 || click || input.Confirm || input.InteractPressed)
-                {
-                    _g.SetFullscreen(!_g.Fullscreen);
-                    _g.Settings.Fullscreen = _g.Fullscreen;
-                    _g.SaveSettings();
-                    Sfx("menu");
-                }
-                break;
-            case Row.Zoom:
+        if (!_scroll.Dragging)
+            for (int i = 0; i < count; i++)
             {
-                var (min, max, _) = _g.ZoomRange();
-                var options = new List<int> { 0 };
-                for (int z = min; z <= max; z++) options.Add(z);
-                int at = Math.Max(0, options.IndexOf(_g.Settings.Zoom));
-                if (click || input.Confirm) step = 1;
-                if (step != 0)
-                {
-                    at = (at + step + options.Count) % options.Count;
-                    _g.Settings.Zoom = options[at];
-                    _g.ApplyZoom();
-                    _g.SaveSettings();
-                    Sfx("select");
-                }
-                break;
+                if (_scroll.Fade(i, Visible) < 0.6f) continue;
+                var r = RowRect((int)MathF.Round(_scroll.Slot(i)));
+                if (!input.MouseInView || !r.Contains(input.Mouse)) continue;
+                if (input.MouseIdle < 0.1f && _sel != i) { _sel = i; Sfx("select"); }
+                if (input.LeftPressed) click = true;
             }
-            case Row.Lighting:
-                if (WorldShader.Available && (step != 0 || click || input.Confirm || input.InteractPressed))
-                {
-                    _g.Settings.Shaders = !_g.Settings.Shaders;
-                    WorldShader.Enabled = _g.Settings.Shaders;
-                    _g.SaveSettings();
-                    Sfx("menu");
-                }
-                break;
-            case Row.Creatures:
-                if (step != 0 || click || input.Confirm || input.InteractPressed)
-                {
-                    _g.Settings.NightCreatures = !_g.Settings.NightCreatures;
-                    _g.SaveSettings();
-                    Sfx("menu");
-                }
-                break;
-            case Row.Minimap:
-                if (step != 0 || click || input.Confirm || input.InteractPressed)
-                {
-                    // Off, then each corner in turn.
-                    int n = Minimap.PlaceNames.Length + 1;
-                    int at = _g.Settings.Minimap ? Math.Clamp(_g.Settings.MinimapCorner, 0, n - 2) + 1 : 0;
-                    at = ((at + (step != 0 ? step : 1)) % n + n) % n;
-                    _g.Settings.Minimap = at > 0;
-                    if (at > 0) _g.Settings.MinimapCorner = at - 1;
-                    _g.SaveSettings();
-                    Sfx("menu");
-                }
-                break;
-            case Row.Update:
-                if (click || input.Confirm || input.InteractPressed) UpdateAction();
-                break;
-            case Row.Back:
-                if (click || input.Confirm || input.InteractPressed)
-                {
-                    Sfx("menu");
-                    return false;
-                }
-                break;
+
+        _sel = Math.Clamp(_sel, 0, count - 1);
+        var o = Rows[_sel];
+        if (o.Enabled != null && !o.Enabled()) return true;
+        int step = (input.MenuRight ? 1 : 0) - (input.MenuLeft ? 1 : 0);
+        if (o.Level != null)
+        {
+            if (step != 0) { o.Step!(step); Sfx("select"); }
+            if (click)
+            {
+                int y = RowRect((int)MathF.Round(_scroll.Slot(_sel))).Y;
+                int level = o.Level();
+                for (int c = 0; c < Settings.MaxLevel; c++)
+                    if (new Rectangle(BarCell(y, c).X - 1, y, 8, 14).Contains(input.Mouse))
+                    {
+                        o.SetLevel!(level == c + 1 && c == 0 ? 0 : c + 1);
+                        Sfx("select");
+                    }
+            }
+        }
+        else if (o.Act != null)
+        {
+            if (click || input.Confirm || input.InteractPressed || step > 0) { Sfx("menu"); o.Act(); }
+        }
+        else if (o.Step != null)
+        {
+            if (step != 0) { o.Step(step); Sfx("select"); }
+            else if (click || input.Confirm || input.InteractPressed) { o.Step(0); Sfx("menu"); }
         }
         return true;
     }
@@ -200,89 +300,71 @@ public sealed class SettingsMenu
     {
         var f = Gfx.Font;
         var u = _g.Updater;
+        var box = Box;
         Ui.Dim(sb, 0.5f);
-        sb.Panel(Box);
-        f.DrawCentered(sb, "Settings", new Vector2(Box.Center.X, Box.Y + 9), Gfx.TextDark);
-        Ui.Rule(sb, Box.X + 8, Box.Y + 21, Box.Width - 16);
+        sb.Panel(box);
+        f.DrawCentered(sb, "Settings", new Vector2(box.Center.X, box.Y + 9), Gfx.TextDark);
 
-        for (int i = 0; i < RowCount; i++)
+        // The tabs.
+        for (int i = 0; i < _tabs.Length; i++)
         {
-            var r = RowRect(i);
-            bool sel = i == _sel;
-            if (sel)
-            {
-                sb.Fill(r, Ui.Highlight);
-                f.Draw(sb, "►", new Vector2(r.X + 3 + MathF.Round(MathF.Sin(time * 8)), r.Y + 3), Hex(0xD9502F));
-            }
-            var text = sel ? Gfx.TextDark : Gfx.TextMid;
-            var label = new Vector2(r.X + 14, r.Y + 3);
-            var value = new Vector2(Box.X + 128, r.Y + 3);
-            switch ((Row)i)
-            {
-                case Row.Music:
-                    f.Draw(sb, "Music", label, text);
-                    DrawBar(sb, i, _g.Settings.MusicLevel);
-                    break;
-                case Row.Style:
-                    f.Draw(sb, "Music style", label, text);
-                    f.Draw(sb, "◄ " + StyleNames[_g.Settings.MusicStyle] + " ►", value, text);
-                    break;
-                case Row.Track:
-                {
-                    f.Draw(sb, "Now playing", label, text);
-                    var now = _g.Audio.NowPlaying;
-                    string full = now == null ? "(quiet for a moment)" : "♪ " + now.Name, name = full, skip = sel ? "  ►►" : "";
-                    for (int cut = full.Length; cut > 4 && f.Measure(name + skip) > Box.Right - 10 - value.X; cut--) name = full[..cut] + "..";
-                    f.Draw(sb, name + skip, value, now == null ? Ui.Muted : text);
-                    break;
-                }
-                case Row.Sound:
-                    f.Draw(sb, "Sound effects", label, text);
-                    DrawBar(sb, i, _g.Settings.SoundLevel);
-                    break;
-                case Row.Fullscreen:
-                    f.Draw(sb, "Fullscreen", label, text);
-                    f.Draw(sb, _g.Fullscreen ? "On" : "Off", value, text);
-                    break;
-                case Row.Zoom:
-                {
-                    f.Draw(sb, "Zoom", label, text);
-                    var (_, _, auto) = _g.ZoomRange();
-                    string z = _g.Settings.Zoom == 0 ? $"Auto ({auto}x)" : $"{_g.Settings.Zoom}x";
-                    f.Draw(sb, "◄ " + z + " ►", value, text);
-                    break;
-                }
-                case Row.Lighting:
-                    f.Draw(sb, "Lighting", label, text);
-                    f.Draw(sb, !WorldShader.Available ? "Simple (no shaders here)" : _g.Settings.Shaders ? "Shaders" : "Simple", value,
-                        WorldShader.Available ? text : Ui.Muted);
-                    break;
-                case Row.Creatures:
-                    f.Draw(sb, "Night monsters", label, text);
-                    f.Draw(sb, _g.Settings.NightCreatures ? "On" : "Off", value, text);
-                    break;
-                case Row.Minimap:
-                    f.Draw(sb, "Minimap", label, text);
-                    f.Draw(sb, _g.Settings.Minimap ? Minimap.PlaceNames[Math.Clamp(_g.Settings.MinimapCorner, 0, Minimap.PlaceNames.Length - 1)] : "Off", value, text);
-                    break;
-                case Row.Update:
-                    f.Draw(sb, "Updates", label, text);
-                    f.Draw(sb, UpdateLabel(u), value, u.Stage == UpdateStage.Available ? Hex(0x3F8236) : text);
-                    break;
-                case Row.Back:
-                    f.Draw(sb, "Back", label, text);
-                    break;
-            }
+            var r = TabRect(i);
+            bool on = i == _tab;
+            bool hover = _g.Input.MouseInView && r.Contains(_g.Input.Mouse);
+            sb.Fill(r, on ? Hex(0xD9A441) : hover ? Ui.Highlight : Hex(0xD8C39A));
+            if (on) sb.Fill(new Rectangle(r.X, r.Bottom - 1, r.Width, 1), Hex(0xA8723F));
+            f.Draw(sb, TabNames[i], new Vector2(r.Center.X - f.Measure(TabNames[i]) / 2, r.Y + 3), on ? Gfx.TextDark : Gfx.TextMid);
         }
 
-        // What the updater has to say.
-        int y = RowRect(RowCount - 1).Bottom + 6;
-        Ui.Rule(sb, Box.X + 8, y, Box.Width - 16);
-        y += 6;
-        int x = Box.X + 14, width = Box.Width - 28;
+        // The rows, gliding as they scroll, sliding in from the side when the tab changes.
+        float slide = (1 - _tabT) * (1 - _tabT) * 30 * _tabFrom;
+        var rows = Rows;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            float a = _scroll.Fade(i, Visible) * (0.3f + 0.7f * _tabT);
+            if (a <= 0) continue;
+            var o = rows[i];
+            var r = RowRect(0);
+            r.Y = ListTop + (int)MathF.Round(_scroll.Slot(i) * RowH);
+            r.X += (int)slide;
+            bool sel = i == _sel;
+            bool enabled = o.Enabled?.Invoke() ?? true;
+            if (sel)
+            {
+                sb.Fill(r, Ui.Highlight * a);
+                f.Draw(sb, "►", new Vector2(r.X + 3 + MathF.Round(MathF.Sin(time * 8)), r.Y + 3), Hex(0xD9502F) * a);
+            }
+            var text = (sel ? Gfx.TextDark : Gfx.TextMid) * a;
+            f.Draw(sb, o.Label, new Vector2(r.X + 14, r.Y + 3), text);
+            var value = new Vector2(box.X + 150 + (int)slide, r.Y + 3);
+            if (o.Level != null) DrawBar(sb, r.Y, o.Level(), a, (int)slide);
+            else if (o.Value != null)
+            {
+                string full = o.Value(), shown = full;
+                for (int cut = full.Length; cut > 4 && f.Measure(shown) > r.Right - 4 - value.X; cut--) shown = full[..cut] + "..";
+                var col = !enabled ? Ui.Muted * a : o.Act != null && u.Stage == UpdateStage.Available ? Hex(0x3F8236) * a : text;
+                f.Draw(sb, shown, value, col);
+            }
+        }
+        _scroll.DrawBar(sb, Track, Visible, rows.Count);
+
+        // What the picked row does.
+        int y = ListTop + Visible * RowH + 2;
+        Ui.Rule(sb, box.X + 8, y, box.Width - 16);
+        y += 5;
+        int x = box.X + 14, width = box.Width - 28;
+        var help = f.Wrap(rows[Math.Clamp(_sel, 0, rows.Count - 1)].Help, width);
+        for (int i = 0; i < help.Count && i < 2; i++) f.Draw(sb, help[i], new Vector2(x, y + i * 10), Gfx.TextMid);
+
+        if (_tab == 4) DrawUpdates(sb, u, x, ListTop + 2 * RowH + 2, width);
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 17, ("Q/R", "tab"), ("◄►", "change"), ("Esc", "back"));
+    }
+
+    void DrawUpdates(SpriteBatch sb, Updater u, int x, int y, int width)
+    {
+        var f = Gfx.Font;
         f.Draw(sb, $"Highmeadow {Updater.VersionText(Updater.CurrentVersion)}", new Vector2(x, y), Ui.Muted);
         y += 13;
-
         if (u.Stage is UpdateStage.Downloading or UpdateStage.Installing)
         {
             var bar = new Rectangle(x, y + 1, width, 6);
@@ -290,48 +372,40 @@ public sealed class SettingsMenu
             sb.Fill(new Rectangle(bar.X, bar.Y, (int)(bar.Width * u.Progress), bar.Height), Hex(0x6DBE4A));
             y += 12;
         }
-
         var lines = new List<(string Text, Color Color)>();
         if (u.Message.Length > 0)
-        {
-            var color = u.Stage == UpdateStage.Failed ? Hex(0xB5452F) : Gfx.TextDark;
-            foreach (var l in f.Wrap(u.Message, width)) lines.Add((l, color));
-        }
+            lines.Add((u.Message, u.Stage == UpdateStage.Failed ? Hex(0xB5452F) : Gfx.TextDark));
         if (u.Stage == UpdateStage.Available && u.Latest is { } latest)
         {
-            var notes = ReleaseFeed.NoteLines(latest.Notes, 3);
+            var notes = ReleaseFeed.NoteLines(latest.Notes, 4);
             if (notes.Count > 0)
             {
                 lines.Add(("What's new:", Gfx.TextMid));
-                foreach (var n in notes)
-                    foreach (var l in f.Wrap("· " + n, width)) lines.Add((l, Gfx.TextMid));
+                foreach (var n in notes) lines.Add(("· " + n, Gfx.TextMid));
             }
             if (_inGame) lines.Add(("Installing restarts the game. Today isn't saved until you sleep.", Hex(0xB5452F)));
         }
-        else if (u.Stage == UpdateStage.Idle)
-        {
-            lines.Add(("New versions are published on GitHub.", Gfx.TextMid));
-        }
-
-        var wrapped = new List<(string, Color)>();
+        else if (u.Stage == UpdateStage.Idle) lines.Add(("New versions are published on GitHub.", Gfx.TextMid));
+        int maxY = ListTop + Visible * RowH - 10;
         foreach (var (t, c) in lines)
-            foreach (var l in f.Wrap(t, width)) wrapped.Add((l, c));
-        int maxLines = (Box.Bottom - 22 - y) / 10;
-        for (int i = 0; i < wrapped.Count && i < maxLines; i++)
-            f.Draw(sb, wrapped[i].Item1, new Vector2(x, y + i * 10), wrapped[i].Item2);
-
-        Ui.Hints(sb, Box.Right - 10, Box.Bottom - 19, ("◄►", "change"), ("Esc", "back"));
+            foreach (var l in f.Wrap(t, width))
+            {
+                if (y > maxY) return;
+                f.Draw(sb, l, new Vector2(x, y), c);
+                y += 10;
+            }
     }
 
-    void DrawBar(SpriteBatch sb, int row, int level)
+    void DrawBar(SpriteBatch sb, int y, int level, float a, int dx)
     {
         for (int c = 0; c < Settings.MaxLevel; c++)
         {
-            var cell = BarCell(row, c);
+            var cell = BarCell(y, c);
+            cell.X += dx;
             bool on = c < level;
-            sb.Fill(cell, on ? Hex(0xD9A441) : Hex(0xD8C39A));
-            sb.Fill(new Rectangle(cell.X, cell.Bottom - 1, cell.Width, 1), on ? Hex(0xA8723F) : Hex(0xC9AE7C));
+            sb.Fill(cell, (on ? Hex(0xD9A441) : Hex(0xD8C39A)) * a);
+            sb.Fill(new Rectangle(cell.X, cell.Bottom - 1, cell.Width, 1), (on ? Hex(0xA8723F) : Hex(0xC9AE7C)) * a);
         }
-        Gfx.Font.Draw(sb, level == 0 ? "off" : (level * 10) + "%", new Vector2(BarCell(row, 9).Right + 6, RowRect(row).Y + 3), Ui.Muted);
+        Gfx.Font.Draw(sb, level == 0 ? "off" : (level * 10) + "%", new Vector2(BarCell(y, 9).Right + 6 + dx, y + 3), Ui.Muted * a);
     }
 }

@@ -35,6 +35,7 @@ public sealed partial class PlayScene
     void CheckBossIntro(Monster m)
     {
         if (m is not IBoss { Awake: true } || _mode != Mode.Playing || !_introduced.Add(m)) return;
+        if (!Settings.Current.BossIntros) return; // straight into the fight
         _introBoss = m;
         _introT = 0;
         _mode = Mode.BossIntro;

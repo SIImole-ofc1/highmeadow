@@ -51,6 +51,7 @@ public sealed class ShopMenu
     static int RowTop => Box.Y + 74;
 
     int _sel, _scroll;
+    float _scrollF;
     float _blink;
     string _greeting = "";
     MerchantActor? _merchant;
@@ -76,6 +77,7 @@ public sealed class ShopMenu
     {
         _sel = 0;
         _scroll = 0;
+        _scrollF = 0;
         _merchant = null;
         _villager = v;
         _selling = selling;
@@ -96,6 +98,7 @@ public sealed class ShopMenu
     {
         _sel = 0;
         _scroll = 0;
+        _scrollF = 0;
         _villager = null;
         _selling = false;
         _merchant = merchant;
@@ -147,6 +150,7 @@ public sealed class ShopMenu
         if (input.MenuDown) { _sel = (_sel + 1) % stock.Count; sound("select"); }
         if (input.Wheel != 0) _scroll = Math.Clamp(_scroll - input.Wheel, 0, Math.Max(0, stock.Count - Rows));
         KeepInViewUnlessScrolled(input);
+        Scroller.Ease(ref _scrollF, _scroll, dt);
 
         bool buy = input.Confirm;
         if (input.MouseIdle < 0.1f || input.LeftPressed)
@@ -208,11 +212,14 @@ public sealed class ShopMenu
 
         var stock = Stock(s);
         if (stock.Count == 0) return;
-        for (int row = 0; row < Rows && _scroll + row < stock.Count; row++)
+        // The rows glide as the list scrolls, cut off cleanly at its edges.
+        Scroller.BeginClip(sb, new Rectangle(Box.X, RowTop - 1, Box.Width, Rows * RowH + 1));
+        int from = Math.Max(0, (int)MathF.Floor(_scrollF));
+        for (int i = from; i < Math.Min(stock.Count, from + Rows + 1); i++)
         {
-            int i = _scroll + row;
             var def = stock[i];
-            var r = RowRect(row);
+            var r = RowRect(0);
+            r.Y = RowTop + (int)MathF.Round((i - _scrollF) * RowH);
             bool sel = i == _sel;
             int priceValue = Price(s, def);
             bool owned = def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id);
@@ -239,9 +246,9 @@ public sealed class ShopMenu
             }
         }
 
-        // Scroll marks.
-        if (_scroll > 0) f.DrawCentered(sb, "▲", new Vector2(Box.Center.X, RowTop - 9), Ui.Muted);
-        if (_scroll + Rows < stock.Count) f.DrawCentered(sb, "▼", new Vector2(Box.Center.X, RowTop + Rows * RowH - 2), Ui.Muted);
+        Scroller.EndClip(sb);
+        // The scroll bar down the side.
+        Scroller.Bar(sb, new Rectangle(Box.Right - 11, RowTop, 3, Rows * RowH - 1), _scrollF, Rows, stock.Count);
 
         // Details of the selected item.
         int dy = RowTop + Rows * RowH + 4;
@@ -461,108 +468,171 @@ public static class ControlsPanel
     }
 }
 
-/// <summary>The end-of-day page: what sold, and what tomorrow brings.</summary>
+/// <summary>
+/// The morning page: one of the valley's paintings on the right, and on the left the day that ended, what
+/// sold (the gold counting up), any news (a faint, a new season, the merchant on the road), tomorrow's
+/// weather, and a Next day button (Enter, E, Space, or a click on it).
+/// </summary>
 public sealed class SummaryPanel
 {
     DayReport? _r;
     string? _saveNote;
     float _t;
+    readonly PaintingFrame _art = new();
+    bool _hover;
+
+    /// <summary>Starts the painting as the farmer drifts off, so it's ready by morning.</summary>
+    public void Prepare(bool now = false)
+    {
+        if (_art.Art < 0 || _r != null) _art.Start(now: now);
+        _r = null;
+    }
 
     public void Show(DayReport r, string? saveNote)
     {
+        if (_art.Art < 0) _art.Start();
         _r = r;
         _saveNote = saveNote;
         _t = 0;
     }
 
+    Rectangle Button => new(16, HighmeadowGame.ViewH - 30, 96, 18);
+
     public bool Update(float dt, Input input)
     {
         _t += dt;
-        return !(_t > 0.6f && (input.Confirm || input.InteractPressed || input.LeftPressed));
+        _art.Update(dt, Gfx.Device);
+        _hover = input.MouseInView && Button.Contains(input.Mouse);
+        if (_t < 0.6f) return true;
+        bool go = input.Confirm || input.InteractPressed || input.LeftPressed && _hover;
+        return !go;
     }
+
+    float Alpha => Math.Min(1, _t * 3);
 
     public void Draw(SpriteBatch sb, float time)
     {
         if (_r == null) return;
         var f = Ui.Font;
         var r = _r;
-        const int width = 240;
-        string passedText = r.Fainted
-            ? $"The night monsters wore you out and you fainted. A kind neighbour carried you home and took {r.GoldLost}g for the trouble."
-            : $"You fell asleep outside. A kind neighbour carried you home and took {r.GoldLost}g for the trouble.";
-        if (r.StayedUp) passedText = "You stayed up all night. Without sleep your hearts haven't mended, and you're running on what energy you have left (at least half).";
-        bool note = r.PassedOut || r.StayedUp;
-        var passedLines = note ? f.Wrap(passedText, width - 28) : new List<string>();
-        int salesH = r.Sales.Count == 0 ? 14 : Math.Min(r.Sales.Count, 7) * 16 + (r.Sales.Count > 7 ? 14 : 0);
-        int height = 40 + salesH + 6 + 16 + (note ? passedLines.Count * 10 + 4 : 0) + (r.NewSeason ? 20 : 0) + 12 + 12 + 22;
-        var box = Ui.Center(width, height);
-        sb.Panel(box);
-        int x = box.X + 14, right = box.Right - 14;
-        f.DrawCentered(sb, $"End of {r.Season} {r.Day}", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark, 1);
-        f.DrawCentered(sb, $"Year {r.Year}", new Vector2(box.Center.X, box.Y + 21), Ui.Muted);
-        Ui.Rule(sb, box.X + 8, box.Y + 33, box.Width - 16);
+        int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
+        float a = Alpha;
+        var light = Hex(0xE8DCC0) * a; var muted = Hex(0x8A7A66) * a; var gold = Hex(0xE8B83E) * a;
+        sb.Fill(new Rectangle(0, 0, vw, vh), Hex(0x14100E) * a);
+        sb.Draw(Gfx.FadeDown, new Rectangle(0, 0, vw, vh / 2), Hex(0x2A1E18) * (0.8f * a));
+        var fr = PaintingFrame.RightOfColumn(60);
+        sb.Draw(Gfx.Glow, new Rectangle(fr.X - 60, fr.Y - 50, fr.Width + 120, fr.Height + 100), Hex(0xFFD8A0) * (0.08f * a));
+        _art.DrawFrame(sb, fr, a);
 
-        int y = box.Y + 40;
+        // The day that ended, sliding in from the left.
+        float slide = (1 - Math.Min(1, _t * 2.5f)) * -20;
+        int x = 16 + (int)slide, right = fr.X - 22;
+        f.Draw(sb, $"End of {r.Season} {r.Day}", new Vector2(x + 1, 21), Hex(0x0A0806) * (0.6f * a), 2);
+        f.Draw(sb, $"End of {r.Season} {r.Day}", new Vector2(x, 20), Hex(0xFFF3D6) * a, 2);
+        f.Draw(sb, $"Year {r.Year}", new Vector2(x, 40), muted);
+        sb.Fill(new Rectangle(x, 52, right - x, 1), Hex(0xC89A40) * (0.7f * a));
+
+        int y = 58;
         if (r.Sales.Count == 0)
         {
-            f.Draw(sb, "Nothing shipped today.", new Vector2(x, y + 2), Gfx.TextMid);
+            f.Draw(sb, "Nothing shipped today.", new Vector2(x, y + 2), light);
             y += 14;
         }
-        int shown = 0;
+        int room = Math.Max(2, (vh - 150) / 16), shown = 0;
         foreach (var line in r.Sales)
         {
-            if (shown++ >= 7)
+            if (shown >= room)
             {
-                f.Draw(sb, $"...and {r.Sales.Count - 7} more", new Vector2(x, y + 2), Ui.Muted);
-                y += 14;
+                f.Draw(sb, $"...and {r.Sales.Count - room} more", new Vector2(x, y + 2), muted);
+                y += 13;
                 break;
             }
-            sb.Draw(Sprites.Icon(line.ItemId), new Vector2(x, y - 2), Color.White);
-            f.Draw(sb, $"{ItemDb.Get(line.ItemId).Name} × {line.Count}", new Vector2(x + 20, y + 2), Gfx.TextDark);
-            string t = $"{line.Total}g";
-            f.Draw(sb, t, new Vector2(right - f.Measure(t), y + 2), Gfx.TextDark);
+            // Each line pops in after the one before.
+            float la = Math.Clamp((_t - 0.25f - shown * 0.08f) * 5, 0, 1) * a;
+            shown++;
+            sb.Draw(Sprites.Icon(line.ItemId), new Vector2(x - (1 - la) * 6, y - 2), Color.White * la);
+            f.Draw(sb, $"{ItemDb.Get(line.ItemId).Name} × {line.Count}", new Vector2(x + 20, y + 2), Hex(0xE8DCC0) * la);
+            string tt = $"{line.Total}g";
+            f.Draw(sb, tt, new Vector2(right - f.Measure(tt), y + 2), Hex(0xE8DCC0) * la);
             y += 16;
         }
-        Ui.Rule(sb, x, y + 1, right - x);
+        sb.Fill(new Rectangle(x, y + 1, right - x, 1), Hex(0x5A4A3A) * a);
         y += 6;
-        f.Draw(sb, "Earned", new Vector2(x, y), Gfx.TextDark);
-        string total = $"{r.Earned}g";
-        sb.Draw(Sprites.Coin, new Vector2(right - f.Measure(total) - 10, y), Color.White);
-        f.Draw(sb, total, new Vector2(right - f.Measure(total), y), r.Earned > 0 ? Hex(0x3F8236) : Gfx.TextDark);
-        y += 16;
-
-        if (note)
+        f.Draw(sb, "Earned", new Vector2(x, y), light);
+        // The gold counts up.
+        int count = (int)MathF.Round(r.Earned * Math.Clamp((_t - 0.4f) / 1.1f, 0, 1));
+        string total = $"{count}g";
+        sb.Draw(Sprites.Coin, new Vector2(right - f.Measure(total) - 10, y), Color.White * a);
+        f.Draw(sb, total, new Vector2(right - f.Measure(total), y), r.Earned > 0 ? Hex(0x9AD86A) * a : light);
+        y += 15;
+        if (r.Produce > 0)
         {
-            foreach (var l in passedLines)
+            f.Draw(sb, $"{r.Produce} eggs, wool and milk waiting in the barns.", new Vector2(x, y), muted);
+            y += 11;
+        }
+
+        if (r.PassedOut || r.StayedUp)
+        {
+            string passed = r.StayedUp
+                ? "You stayed up all night. Your hearts haven't mended, and you're running on what energy is left (at least half)."
+                : r.Fainted
+                    ? $"The night monsters wore you out and you fainted. A kind neighbour carried you home and took {r.GoldLost}g for the trouble."
+                    : $"You fell asleep outside. A kind neighbour carried you home and took {r.GoldLost}g for the trouble.";
+            foreach (var l in f.Wrap(passed, right - x))
             {
-                f.Draw(sb, l, new Vector2(x, y), Hex(0xB5452F));
+                f.Draw(sb, l, new Vector2(x, y), Hex(0xF08A6A) * a);
                 y += 10;
             }
-            y += 4;
+            y += 3;
         }
 
         var season = r.NewSeason ? r.Season.Next() : r.Season;
         if (r.NewSeason)
         {
             var banner = new Rectangle(x, y, right - x, 16);
-            sb.Fill(banner, Ui.Highlight);
-            sb.Draw(Sprites.SeasonIcon[(int)season], new Vector2(banner.X + 4, banner.Y + 3), Color.White);
-            f.Draw(sb, $"{season} has come to Highmeadow!", new Vector2(banner.X + 18, banner.Y + 4), Gfx.TextDark);
+            float pulse = 0.85f + 0.15f * MathF.Sin(_t * 4);
+            sb.Fill(banner, Hex(0xC89A40) * (0.35f * a * pulse));
+            sb.Draw(Sprites.SeasonIcon[(int)season], new Vector2(banner.X + 4, banner.Y + 3), Color.White * a);
+            f.Draw(sb, $"{season} has come to Highmeadow!", new Vector2(banner.X + 18, banner.Y + 4), Hex(0xFFF3D6) * a);
             y += 20;
+        }
+        if (r.Merchant != null)
+        {
+            foreach (var l in f.Wrap($"{r.Merchant} is on the road today.", right - x))
+            {
+                f.Draw(sb, l, new Vector2(x, y), gold);
+                y += 10;
+            }
+            y += 2;
         }
 
         string weather = r.Tomorrow switch
         {
-            Weather.Rain => "Rain tomorrow. No watering needed!",
-            Weather.Snow => "Snow tomorrow. Bundle up.",
-            _ => "Clear skies tomorrow.",
+            Weather.Rain => "Rain today. No watering needed!",
+            Weather.Snow => "Snow today. Bundle up.",
+            _ => "Clear skies today.",
         };
-        sb.Draw(Sprites.WeatherIcon[(int)r.Tomorrow], new Vector2(x, y - 1), Color.White);
-        f.Draw(sb, weather, new Vector2(x + 16, y + 2), Gfx.TextMid);
+        sb.Draw(Sprites.WeatherIcon[(int)r.Tomorrow], new Vector2(x, y - 1), Color.White * a);
+        f.Draw(sb, weather, new Vector2(x + 16, y + 2), light);
 
-        int fy = box.Bottom - 20;
-        if (_saveNote != null) f.Draw(sb, _saveNote, new Vector2(x, fy + 2), Ui.Muted);
+        // The button on, and the save note beside it.
         if (_t > 0.6f)
-            Ui.Hints(sb, right, fy, ("Enter", "next day"));
+        {
+            float ba = Math.Min(1, (_t - 0.6f) * 4) * a;
+            var b = Button;
+            sb.Fill(new Rectangle(b.X, b.Y + 2, b.Width, b.Height), Color.Black * (0.4f * ba));
+            sb.Fill(b, (_hover ? Hex(0xF0C860) : Hex(0xC89A40)) * ba);
+            sb.Fill(new Rectangle(b.X + 1, b.Y + 1, b.Width - 2, 1), Hex(0xFFE8A0) * ba);
+            string label = "Next day  >";
+            f.Draw(sb, label, new Vector2(b.Center.X - f.Measure(label) / 2, b.Y + 5 + (_hover ? -1 : 0)), Hex(0x3A2410) * ba);
+            f.Draw(sb, "Enter", new Vector2(b.Right + 8, b.Y + 5), muted * ba);
+        }
+        if (_saveNote != null) f.Draw(sb, _saveNote, new Vector2(16, HighmeadowGame.ViewH - 9), muted * 0.8f);
+    }
+
+    public void DrawHiRes(SpriteBatch sb, Rectangle view)
+    {
+        if (_r == null) return;
+        _art.DrawHiRes(sb, view, PaintingFrame.RightOfColumn(60), Alpha);
     }
 }

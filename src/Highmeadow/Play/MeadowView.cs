@@ -60,6 +60,13 @@ public sealed class MeadowView
         // Castles and crypts are dark at any hour: only their wall torches and yours light the way.
         var ambient = w.IsDungeon ? DungeonGloom : inside ? Color.Lerp(IndoorDay, IndoorNight, light.Night) : light.Ambient;
         float dark = w.IsDungeon ? 0.85f : inside ? Math.Max(light.Night, 0.25f) : light.Night;
+        // Brighter nights and rooms, if asked in Settings.
+        float lift = Settings.Current.NightLight switch { 1 => 0.22f, 2 => 0.42f, _ => 0f };
+        if (lift > 0)
+        {
+            ambient = Color.Lerp(ambient, Color.White, lift);
+            dark *= 1 - lift;
+        }
 
         // Collect this frame's lights and paint the light map before the scene.
         bool useMap = ambient != Color.White;

@@ -5,7 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember, Puff }
+public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember, Puff, Pebble, Splinter }
 
 public struct Particle
 {
@@ -27,12 +27,19 @@ public sealed class Particles
 
     float R(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
 
+    /// <summary>Adds one, unless Settings asks for fewer (picked-up items and hearts always show).</summary>
+    void Add(Particle p)
+    {
+        if (Settings.Current.Particles == 0 && p.Kind is not (PKind.ItemPop or PKind.Heart) && _rng.Next(2) == 0) return;
+        _list.Add(p);
+    }
+
     public void Burst(Vector2 at, Color color, int count, float speed = 40, float lift = 50, float size = 2)
     {
         for (int i = 0; i < count; i++)
         {
             float a = R(0, MathF.Tau);
-            _list.Add(new Particle
+            Add(new Particle
             {
                 Kind = PKind.Chunk, Pos = at + new Vector2(R(-4, 4), R(-3, 3)),
                 Vel = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.5f) * R(speed * 0.3f, speed),
@@ -46,7 +53,7 @@ public sealed class Particles
     {
         for (int i = 0; i < count; i++)
         {
-            _list.Add(new Particle
+            Add(new Particle
             {
                 Kind = PKind.Splash, Pos = at + new Vector2(R(-5, 5), R(-3, 3)), Vel = new Vector2(R(-15, 15), R(-6, 6)),
                 Z = R(6, 14), VZ = R(-10, 30), Life = R(0.3f, 0.55f), MaxLife = 0.55f,
@@ -59,7 +66,7 @@ public sealed class Particles
     public void Spray(Vector2 from, float height, Vector2 to, float flight, float size = 1)
     {
         float vz = (0.5f * 220 * flight * flight - height) / flight;
-        _list.Add(new Particle
+        Add(new Particle
         {
             Kind = PKind.Splash, Pos = from, Vel = (to - from) / flight, Z = height, VZ = vz,
             Life = flight + 0.1f, MaxLife = flight + 0.1f,
@@ -70,7 +77,7 @@ public sealed class Particles
     /// <summary>A spark drifting up from a flame, cooling from yellow to red as it goes.</summary>
     public void Ember(Vector2 at)
     {
-        _list.Add(new Particle
+        Add(new Particle
         {
             Kind = PKind.Ember, Pos = at + new Vector2(R(-1.5f, 1.5f), 0), Vel = new Vector2(R(-6, 6), R(-26, -14)),
             Life = R(0.5f, 0.9f), MaxLife = 0.9f, Color = new Color(255, 220, 120), Size = 1,
@@ -80,7 +87,7 @@ public sealed class Particles
     public void Sparkle(Vector2 at, Color color, int count = 1)
     {
         for (int i = 0; i < count; i++)
-            _list.Add(new Particle
+            Add(new Particle
             {
                 Kind = PKind.Sparkle, Pos = at + new Vector2(R(-6, 6), R(-6, 2)), Vel = new Vector2(0, -6),
                 Life = 0.6f, MaxLife = 0.6f, Color = color, Size = 1,
@@ -90,7 +97,7 @@ public sealed class Particles
     /// <summary>A mote of light around a waystone traveller: rising as they go, settling as they arrive.</summary>
     public void Mote(Vector2 at, Color color, bool rising)
     {
-        _list.Add(new Particle
+        Add(new Particle
         {
             Kind = PKind.Sparkle, Pos = at - new Vector2(0, rising ? R(0, 10) : R(30, 60)),
             Vel = new Vector2(R(-5, 5), rising ? R(-60, -30) : R(14, 30)),
@@ -101,7 +108,7 @@ public sealed class Particles
     public void Hearts(Vector2 at, int count)
     {
         for (int i = 0; i < count; i++)
-            _list.Add(new Particle
+            Add(new Particle
             {
                 Kind = PKind.Heart, Pos = at + new Vector2(R(-6, 6), R(-2, 2)), Vel = new Vector2(R(-6, 6), R(-22, -14)),
                 Life = R(0.9f, 1.3f), MaxLife = 1.3f, Color = Color.White,
@@ -110,7 +117,7 @@ public sealed class Particles
 
     public void Smoke(Vector2 at, float strength)
     {
-        _list.Add(new Particle
+        Add(new Particle
         {
             Kind = PKind.Smoke, Pos = at, Vel = new Vector2(R(2, 7), R(-12, -8)), Life = 3f, MaxLife = 3f,
             Color = new Color(220, 220, 228) * strength, Size = R(3, 4),
@@ -121,24 +128,67 @@ public sealed class Particles
     /// Cartoon dust: round outlined puffs that pop out, swell and shrink away, tinted (white, earthy, grey).
     /// For landing a jump, a felled tree, a broken rock, the super swing.
     /// </summary>
-    public void Puff(Vector2 at, int count, float spread, Color tint, float speed = 18)
+    public void Puff(Vector2 at, int count, float spread, Color tint, float speed = 18, bool vary = false)
     {
         for (int i = 0; i < count; i++)
         {
             float a = R(0, MathF.Tau);
             var dir = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.5f);
-            _list.Add(new Particle
+            // Varied dust (from the feet): some puffs darker, some lighter, mostly small.
+            var c = !vary ? tint : _rng.Next(3) switch
+            {
+                0 => Color.Lerp(tint, new Color(120, 100, 80), R(0.25f, 0.5f)),
+                1 => Color.Lerp(tint, Color.White, R(0.2f, 0.5f)),
+                _ => tint,
+            };
+            Add(new Particle
             {
                 Kind = PKind.Puff, Pos = at + dir * R(0, spread), Vel = dir * R(speed * 0.5f, speed) + new Vector2(0, R(-6, -2)),
-                Life = R(0.35f, 0.6f), MaxLife = 0.6f, Color = tint, Size = R(1, 3.5f),
+                Life = R(0.35f, 0.6f), MaxLife = 0.6f, Color = c, Size = vary ? R(0.4f, 1) * R(0.6f, 2.8f) : R(1, 3.5f),
             });
         }
     }
 
+    /// <summary>Rock chips: little two-tone stones of the rock's colour that fly out, bounce and settle.</summary>
+    public void Pebbles(Vector2 at, Color stone, int count, float speed = 55, float lift = 70)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float a = R(0, MathF.Tau);
+            Add(new Particle
+            {
+                Kind = PKind.Pebble, Pos = at + new Vector2(R(-4, 4), R(-2, 2)),
+                Vel = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.5f) * R(speed * 0.3f, speed),
+                Z = R(2, 8), VZ = R(lift * 0.5f, lift), Life = R(0.7f, 1.1f), MaxLife = 1.1f,
+                Color = Color.Lerp(stone, _rng.Next(2) == 0 ? Color.Black : Color.White, R(0, 0.3f)), Size = _rng.Next(5) switch { 0 => 3, 1 or 2 => 2, _ => 1 },
+            });
+        }
+    }
+
+    /// <summary>Wood chips (or cut blades of grass): thin slivers that tumble out, bounce and lie.</summary>
+    public void Splinters(Vector2 at, Color light, Color dark, int count, float speed = 45, float lift = 60)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float a = R(0, MathF.Tau);
+            Add(new Particle
+            {
+                Kind = PKind.Splinter, Pos = at + new Vector2(R(-4, 4), R(-3, 3)),
+                Vel = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.5f) * R(speed * 0.3f, speed),
+                Z = R(2, 10), VZ = R(lift * 0.5f, lift), Life = R(0.7f, 1.2f), MaxLife = 1.2f,
+                Color = Color.Lerp(light, dark, R(0, 1)), Size = _rng.Next(2) + 2,
+                Target = new Vector2(R(0, 4), R(-14, 14)), // angle (in eighths of a turn) and how fast it tumbles
+            });
+        }
+    }
+
+    /// <summary>Crumbs of soil: tiny dark bits that hop out of the ground.</summary>
+    public void Crumbs(Vector2 at, Color soil, int count) => Pebbles(at, soil, count, 30, 45);
+
     /// <summary>A low puff kicked up by a wheel or hoof, drifting back the way it came.</summary>
     public void Dust(Vector2 at, Color color, float back)
     {
-        _list.Add(new Particle
+        Add(new Particle
         {
             Kind = PKind.Smoke, Pos = at + new Vector2(R(-2, 2), R(-1, 1)), Vel = new Vector2(back * R(4, 10) + R(-2, 2), R(-7, -3)),
             Life = R(0.6f, 1f), MaxLife = 1f, Color = color * R(0.55f, 0.8f), Size = R(1.5f, 2.5f),
@@ -148,7 +198,7 @@ public sealed class Particles
     public void Leaves(Vector2 at, Color color, int count)
     {
         for (int i = 0; i < count; i++)
-            _list.Add(new Particle
+            Add(new Particle
             {
                 Kind = PKind.Leaf, Pos = at + new Vector2(R(-12, 12), R(-30, -8)), Vel = new Vector2(R(-14, 14), R(4, 14)),
                 Life = R(1.2f, 2.2f), MaxLife = 2.2f, Color = Color.Lerp(color, Color.White, R(0, 0.2f)), Size = 2,
@@ -158,7 +208,7 @@ public sealed class Particles
     /// <summary>An item hops out of the ground and flies to the farmer.</summary>
     public void ItemPop(Vector2 from, string item)
     {
-        _list.Add(new Particle
+        Add(new Particle
         {
             Kind = PKind.ItemPop, Pos = from, Vel = new Vector2(R(-10, 10), 0), Z = 4, VZ = 70,
             Life = 0.75f, MaxLife = 0.75f, Item = item, Color = Color.White,
@@ -178,6 +228,20 @@ public sealed class Particles
             }
             switch (p.Kind)
             {
+                case PKind.Pebble:
+                case PKind.Splinter:
+                    p.Pos += p.Vel * dt;
+                    p.VZ -= 260 * dt;
+                    p.Z += p.VZ * dt;
+                    if (p.Kind == PKind.Splinter && p.Z > 0) p.Target.X += p.Target.Y * dt;
+                    if (p.Z <= 0)
+                    {
+                        p.Z = 0;
+                        // A bounce or two, then it lies where it fell.
+                        if (p.VZ < -40) { p.VZ = -p.VZ * 0.35f; p.Vel *= 0.6f; }
+                        else { p.VZ = 0; p.Vel *= 0.7f; }
+                    }
+                    break;
                 case PKind.Chunk:
                 case PKind.Splash:
                     p.Pos += p.Vel * dt;
@@ -239,6 +303,24 @@ public sealed class Particles
                 case PKind.Ember:
                     sb.Fill(MathF.Round(at.X), MathF.Round(at.Y), p.Size, p.Size, p.Color * Math.Min(1, k * 2.5f));
                     break;
+                case PKind.Pebble:
+                {
+                    var c = p.Color * Math.Min(1, k * 3);
+                    int x = (int)MathF.Round(at.X), y = (int)MathF.Round(at.Y), n = (int)p.Size;
+                    sb.Fill(x, y, n, n, c);
+                    if (n >= 2) sb.Fill(x, y, n - 1, 1, Color.Lerp(p.Color, Color.White, 0.35f) * Math.Min(1, k * 3));
+                    if (n == 3) sb.Fill(x + 2, y + 1, 1, 2, Color.Lerp(p.Color, Color.Black, 0.3f) * Math.Min(1, k * 3));
+                    break;
+                }
+                case PKind.Splinter:
+                {
+                    var c = p.Color * Math.Min(1, k * 3);
+                    int x = (int)MathF.Round(at.X), y = (int)MathF.Round(at.Y), n = (int)p.Size;
+                    int step = ((int)MathF.Floor(p.Target.X) % 4 + 4) % 4;
+                    var (dx, dy) = step switch { 0 => (1, 0), 1 => (1, 1), 2 => (0, 1), _ => (1, -1) };
+                    for (int d = 0; d < n; d++) sb.Fill(x + dx * d, y + dy * d, 1, 1, d == 0 ? Color.Lerp(p.Color, Color.White, 0.25f) * Math.Min(1, k * 3) : c);
+                    break;
+                }
                 case PKind.Sparkle:
                 {
                     var c = p.Color * Math.Min(1, k * 2);

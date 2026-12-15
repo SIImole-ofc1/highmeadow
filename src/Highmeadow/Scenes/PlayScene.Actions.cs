@@ -52,7 +52,7 @@ public sealed partial class PlayScene
             return;
         }
         Sfx("land", 0.4f, 0.1f);
-        if (!_player.Wading) Parts.Puff(_player.Pos, 3, 6, new Color(235, 228, 212), 22);
+        if (!_player.Wading) Parts.Puff(_player.Pos, 5, 7, new Color(225, 215, 195), 22, vary: true);
         if (_player.HighLanding)
         {
             // Down from a double jump: a thump and a ring of dust.
@@ -110,7 +110,7 @@ public sealed partial class PlayScene
             else
             {
                 Sfx("jump", 0.45f, 0.1f);
-                if (!_player.Wading) Parts.Puff(_player.Pos, 2, 4, new Color(235, 228, 212), 14);
+                if (!_player.Wading) Parts.Puff(_player.Pos, 4, 5, new Color(225, 215, 195), 14, vary: true);
             }
         }
         bool roll = In.RollPressed || _botRoll;

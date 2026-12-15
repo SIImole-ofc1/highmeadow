@@ -23,6 +23,8 @@ public sealed class WaystoneMenu
     Waystone? _here;
     List<Waystone> _list = new();
     int _sel, _scroll;
+    /// <summary>Where the list is drawn, gliding after _scroll.</summary>
+    float _scrollF;
     bool _renaming, _confirm, _justOpened;
     string _text = "";
     float _t, _caret;
@@ -59,7 +61,7 @@ public sealed class WaystoneMenu
         return 1 - (1 - x) * (1 - x) * (1 - x);
     }
 
-    Rectangle RowRect(int i) => new(Box.X + 8, Box.Y + 40 + (i - _scroll) * RowH, Box.Width - 16, RowH - 1);
+    Rectangle RowRect(int i) => new(Box.X + 8, Box.Y + 40 + (int)MathF.Round((i - _scrollF) * RowH), Box.Width - 16, RowH - 1);
 
     Rectangle StarCell(int i)
     {
@@ -75,6 +77,7 @@ public sealed class WaystoneMenu
         // Start on the first stone that isn't this one.
         _sel = Math.Max(0, _list.FindIndex(w => w != here));
         _scroll = 0;
+        _scrollF = 0;
         Scroll();
         _renaming = _confirm = false;
         _t = 0;
@@ -175,6 +178,7 @@ public sealed class WaystoneMenu
             _sel = Math.Clamp(_sel, _scroll, Math.Min(_list.Count - 1, _scroll + Rows - 1));
         }
 
+        Scroller.Ease(ref _scrollF, _scroll, dt);
         bool travel = input.InteractPressed || input.Pressed(Keys.Space);
         for (int i = _scroll; i < Math.Min(_list.Count, _scroll + Rows); i++)
         {
@@ -259,7 +263,10 @@ public sealed class WaystoneMenu
         if (_list.Count == 0)
             f.DrawCentered(sb, "There are no waystones yet.", new Vector2(box.Center.X, box.Y + 80), Gfx.TextMid);
 
-        for (int i = _scroll; i < Math.Min(_list.Count, _scroll + Rows); i++)
+        // The rows glide as the list scrolls, cut off cleanly at its edges.
+        Scroller.BeginClip(sb, new Rectangle(box.X, box.Y + 40, box.Width, Rows * RowH));
+        int from = Math.Max(0, (int)MathF.Floor(_scrollF));
+        for (int i = from; i < Math.Min(_list.Count, from + Rows + 1); i++)
         {
             var w = _list[i];
             var r = RowRect(i);
@@ -297,15 +304,9 @@ public sealed class WaystoneMenu
                 f.Draw(sb, "Enter: yes", new Vector2(r.Right - 4 - f.Measure("Enter: yes"), r.Y + 4), Hex(0x7A2A22));
         }
 
+        Scroller.EndClip(sb);
         // A scroll bar when there are more stones than rows.
-        if (_list.Count > Rows)
-        {
-            int top = RowRect(_scroll).Y, hgt = Rows * RowH - 1;
-            int bar = Math.Max(8, hgt * Rows / _list.Count);
-            int y = top + (hgt - bar) * _scroll / Math.Max(1, _list.Count - Rows);
-            sb.Fill(new Rectangle(box.Right - 6, top, 2, hgt), Gfx.ParchmentDark * 0.5f);
-            sb.Fill(new Rectangle(box.Right - 6, y, 2, bar), Gfx.ParchmentDark);
-        }
+        Scroller.Bar(sb, new Rectangle(box.Right - 7, box.Y + 40, 3, Rows * RowH - 1), _scrollF, Rows, _list.Count);
 
         int hy = box.Bottom - 19;
         if (_renaming) Ui.Hints(sb, box.Right - 14, hy, ("Enter", "save"), ("Esc", "cancel"));

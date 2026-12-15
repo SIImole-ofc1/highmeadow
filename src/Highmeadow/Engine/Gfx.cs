@@ -39,8 +39,12 @@ public static class Gfx
         AlphaDestinationBlend = Blend.One,
     };
 
+    /// <summary>The graphics device, for things made on the fly.</summary>
+    public static GraphicsDevice Device { get; private set; } = null!;
+
     public static void Init(GraphicsDevice gd)
     {
+        Device = gd;
         // A small white square: Fill stretches its middle pixel, which never touches a neighbour.
         var white = new Canvas(3, 3);
         white.ForEach((_, _, _) => Color.White);

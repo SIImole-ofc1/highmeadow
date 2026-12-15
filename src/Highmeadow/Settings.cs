@@ -34,6 +34,51 @@ public sealed class Settings
     /// <summary>Whether the world is lit and coloured with shaders (glow, colour grading).</summary>
     public bool Shaders { get; set; } = true;
 
+    /// <summary>The settings in use, for the corners of the game that need one or two of them.</summary>
+    public static Settings Current { get; set; } = new();
+
+    // Sound.
+    public int MasterLevel { get; set; } = MaxLevel;
+    public int AmbientLevel { get; set; } = 8;
+    public int UiLevel { get; set; } = 8;
+    /// <summary>Silence while the game window isn't the one in front.</summary>
+    public bool MuteUnfocused { get; set; } = true;
+
+    // Screen.
+    /// <summary>Picture brightness, 70 to 150 (percent).</summary>
+    public int Brightness { get; set; } = 100;
+    /// <summary>How bright the nights and dark rooms are: 0 as painted, 1 brighter, 2 brightest.</summary>
+    public int NightLight { get; set; }
+    public bool VSync { get; set; } = true;
+    /// <summary>Frames a second: 30, 60, 120, or 0 for as many as the screen takes.</summary>
+    public int FrameCap { get; set; } = 60;
+    public bool ShowFps { get; set; }
+    /// <summary>Screen shake: 0 off, 1 gentle, 2 full.</summary>
+    public int Shake { get; set; } = 2;
+    /// <summary>Particles: 0 fewer, 1 normal.</summary>
+    public int Particles { get; set; } = 1;
+
+    // Game.
+    public bool BossIntros { get; set; } = true;
+    /// <summary>The split-second freeze when a big blow lands.</summary>
+    public bool HitPause { get; set; } = true;
+    /// <summary>Run without holding Shift (hold it to walk).</summary>
+    public bool AlwaysRun { get; set; }
+    /// <summary>How the camera follows: 0 snappy, 1 smooth, 2 floaty.</summary>
+    public int Camera { get; set; } = 1;
+    /// <summary>Pause the farm while the game window isn't the one in front.</summary>
+    public bool PauseUnfocused { get; set; }
+    public bool ShortLoading { get; set; }
+
+    // Interface.
+    public bool Clock24 { get; set; }
+    public bool CustomCursor { get; set; } = true;
+    public bool ClickSparks { get; set; } = true;
+    public bool DamageNumbers { get; set; } = true;
+
+    public float MasterVolume => MasterLevel / (float)MaxLevel;
+    public float AmbientVolume => AmbientLevel / (float)MaxLevel;
+    public float UiVolume => UiLevel / (float)MaxLevel;
     public float MusicVolume => MusicLevel / (float)MaxLevel * 0.8f;
     public float SoundVolume => SoundLevel / (float)MaxLevel;
 
@@ -52,6 +97,15 @@ public sealed class Settings
                     s.SoundLevel = Math.Clamp(s.SoundLevel, 0, MaxLevel);
                     s.Zoom = Math.Clamp(s.Zoom, 0, 12);
                     s.MusicStyle = Math.Clamp(s.MusicStyle, 0, 4);
+                    s.MasterLevel = Math.Clamp(s.MasterLevel, 0, MaxLevel);
+                    s.AmbientLevel = Math.Clamp(s.AmbientLevel, 0, MaxLevel);
+                    s.UiLevel = Math.Clamp(s.UiLevel, 0, MaxLevel);
+                    s.Brightness = Math.Clamp(s.Brightness, 70, 150);
+                    s.NightLight = Math.Clamp(s.NightLight, 0, 2);
+                    if (s.FrameCap is not (0 or 30 or 60 or 120)) s.FrameCap = 60;
+                    s.Shake = Math.Clamp(s.Shake, 0, 2);
+                    s.Particles = Math.Clamp(s.Particles, 0, 1);
+                    s.Camera = Math.Clamp(s.Camera, 0, 2);
                     if (s.Version < 2)
                     {
                         // Older versions opened in a small window; the game now fills the screen.
