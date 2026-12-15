@@ -148,7 +148,11 @@ public sealed partial class Hud
     static Rectangle GoldBox => new(ViewW - 108, ClockBox.Bottom + 1, 104, 17);
 
     /// <summary>The hearts, under the gold.</summary>
-    static Rectangle HeartsBox => new(ViewW - 108, GoldBox.Bottom + 1, 104, 14);
+    /// <summary>Hearts per row; more than that stack into further rows, so they always fit their box.</summary>
+    const int HeartsPerRow = 10;
+    /// <summary>How many rows of hearts the farmer has (kept from the last draw, for the layout).</summary>
+    static int _heartRows = 1;
+    static Rectangle HeartsBox => new(ViewW - 108, GoldBox.Bottom + 1, 104, 14 + (_heartRows - 1) * (Sprites.HeartH + 2));
 
     /// <summary>Whether the minimap is on screen this frame: set by the scene.</summary>
     public static bool MinimapShown;
@@ -457,11 +461,13 @@ public sealed partial class Hud
     /// </summary>
     void DrawHearts(SpriteBatch sb, GameState s, float time)
     {
+        int n = Math.Max(1, s.MaxHealth / GameState.HeartHp);
+        _heartRows = (n + HeartsPerRow - 1) / HeartsPerRow;
         var r = HeartsBox;
         sb.Panel(r);
-        int n = Math.Max(1, s.MaxHealth / GameState.HeartHp);
-        int gap = n > 10 ? 1 : 2;   // a heart more than ten still fits the box
-        int total = n * Sprites.HeartW + (n - 1) * gap;
+        const int gap = 2;
+        int perRow = Math.Min(n, HeartsPerRow);
+        int total = perRow * Sprites.HeartW + (perRow - 1) * gap;
         int x0 = r.Center.X - total / 2, y0 = r.Y + 4;
         bool low = s.Health > 0 && s.Health <= 2 * GameState.HeartHp;
         int last = (s.Health - 1) / GameState.HeartHp;
@@ -471,7 +477,7 @@ public sealed partial class Hud
             int frame = left >= GameState.HeartHp ? 0 : left >= GameState.HeartHp / 2 ? 1 : 2;
             int lo = i * GameState.HeartHp, hi = lo + GameState.HeartHp;
             bool changed = _changed.To > lo && _changed.From < hi;
-            var at = new Vector2(x0 + i * (Sprites.HeartW + gap), y0);
+            var at = new Vector2(x0 + i % HeartsPerRow * (Sprites.HeartW + gap), y0 + i / HeartsPerRow * (Sprites.HeartH + 2));
             if (changed && _lostT > 0) at.X += MathF.Round(MathF.Sin(_lostT * 70 + i) * 1.2f * (_lostT / 0.6f));
             if (changed && _gainT > 0) at.Y -= MathF.Round(MathF.Sin((1 - _gainT / 0.6f) * MathF.PI) * 2);
             if (low && i == last && (time * 2.2f) % 1 < 0.18f) at.Y -= 1;

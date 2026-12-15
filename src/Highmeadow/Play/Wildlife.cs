@@ -20,6 +20,8 @@ public delegate void SoundAt(string name, Vector2 at, float volume);
 /// </summary>
 public sealed class Critter : IActor
 {
+    /// <summary>Squash and stretch: breathing, steps, hops and hits.</summary>
+    readonly Bounce _bounce = new(Random.Shared.Next(100));
     public readonly CritterKind Kind;
     public Vector2 Pos;
     public float SortY => Pos.Y;
@@ -134,6 +136,7 @@ public sealed class Critter : IActor
         if (!Hittable) return false;
         Hp -= damage;
         _flash = 0.22f;
+        _bounce.Kick(-2.2f);
         var away = Pos - from;
         away = away.LengthSquared() > 0.01f ? Vector2.Normalize(away) : new Vector2(_left ? 1 : -1, 0);
         _knock = away * (Kind is CritterKind.Deer or CritterKind.Boar ? 70 : 120);
@@ -644,8 +647,9 @@ public sealed class Critter : IActor
         // Hit: a red flash. An angry boar pawing the ground glows red too, as a warning.
         var tint = _flash > 0 ? new Color(255, 120, 110)
             : Pawing && (int)(_anim * 10) % 2 == 0 ? new Color(255, 150, 140) : Color.White;
-        sb.Draw(tex, at, new Rectangle(_frame * fw, row * fh, fw, fh), tint * a, 0, Vector2.Zero, 1,
-            _left ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        _bounce.Step(Pos);
+        _bounce.Draw(sb, tex, at + new Vector2(fw / 2, fh - 1), new Rectangle(_frame * fw, row * fh, fw, fh), new Vector2(fw / 2, fh - 1), tint * a,
+            _left ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
         if (_daze > 0)
         {
             // Little stars going round its head.

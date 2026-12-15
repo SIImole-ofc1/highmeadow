@@ -9,6 +9,8 @@ namespace Highmeadow.Play;
 /// <summary>A chicken, sheep or cow pottering around outside its coop or barn during the day.</summary>
 public sealed class FarmAnimal : IActor
 {
+    /// <summary>Squash and stretch: breathing, steps, hops and hits.</summary>
+    readonly Bounce _bounce = new(Random.Shared.Next(100));
     public readonly Animal Data;
     public Vector2 Pos;
     Vector2 _target;
@@ -81,8 +83,10 @@ public sealed class FarmAnimal : IActor
         // Each animal keeps its own coat: plain, or one of two others, from its id.
         int coat = (int)((uint)(Data.Id * 2654435761u) >> 16) % Sprites.Coats;
         var tex = Sprites.AnimalCoats[(int)Data.Kind][coat][Data.Grown ? 0 : 1];
-        sb.Draw(tex, at, new Rectangle(frame * size.X, 0, size.X, size.Y), Color.White, 0, Vector2.Zero, 1,
-            _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        _bounce.Step(Pos);
+        var foot = new Vector2(size.X / 2, size.Y);
+        _bounce.Draw(sb, tex, at + foot, new Rectangle(frame * size.X, 0, size.X, size.Y), foot, Color.White,
+            _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
     }
 }
 

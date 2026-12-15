@@ -369,6 +369,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "sleep": scene.AskSleep(); break;
             case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
             case "sit": scene._player.SitDown(); break;
+            case "inbed": // the farmer tucked into a bed set down beside them
+            {
+                var t = scene._player.Tile;
+                scene._s.World.ObjectAt(t.X + 1, t.Y) = new WorldObject { Type = ObjType.Placed, Item = "bed" };
+                scene._player.LieDown(t.X + 1, t.Y);
+                break;
+            }
+            case "cook": scene._player.Cook(99); break;
             case "satchel":
             {
                 // A satchel just right of the farmer, as if they had fainted there.
@@ -664,6 +672,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     public void Update(float dt)
     {
         Prof.Start();
+        if (_mode == Mode.Playing) Bounce.Clock += dt;
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         // The morning's fade always finishes, even if the farmer walks out of the door or opens the
         // backpack before it has (left behind, it kept the whole screen dim for the rest of the session).
@@ -1096,9 +1105,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
         if (_mode == Mode.Summary) _summary.DrawHiRes(sb, view);
     }
 
+    /// <summary>The bed the farmer last asked to sleep in, to climb into when they say yes.</summary>
+    Point? _bedTile;
+
     void StartSleep(bool passedOut)
     {
         _passedOut = passedOut;
+        if (!passedOut && !_dozed && _bedTile is { } bed) _player.LieDown(bed.X, bed.Y);
+        _bedTile = null;
         _mode = Mode.FadeOut;
         _fade = 0;
         _impact = -1;

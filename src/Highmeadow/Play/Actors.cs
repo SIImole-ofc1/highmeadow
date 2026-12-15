@@ -34,6 +34,8 @@ public sealed class Player : IActor
 
     /// <summary>Height above the ground while jumping, in pixels.</summary>
     public float Z { get; private set; }
+    /// <summary>Squash and stretch: breathing, steps, jumps, landings and hits.</summary>
+    public readonly Bounce Bounce = new(3);
     float _vz;
 
     /// <summary>The height level the farmer stands on, and the stairs they are on.</summary>
@@ -46,7 +48,7 @@ public sealed class Player : IActor
     float _stepTimer;
 
     /// <summary>A pose the farmer holds until they walk off: sitting, waving, or crouching to pick something up.</summary>
-    public enum Pose { None, Sit, SitGround, Wave, Crouch }
+    public enum Pose { None, Sit, SitGround, Wave, Crouch, Reach, Cook, Lie }
     public Pose Posing { get; private set; }
     float _poseT;          // seconds left of a wave or a crouch
     float _blink = 3;      // counts down to the next blink; below zero the eyes are shut
@@ -235,6 +237,44 @@ public sealed class Player : IActor
         IdleTime = 0;
     }
 
+    /// <summary>Up on tiptoe with an arm up, reaching for something high (honey from a hive).</summary>
+    public void Reach(float seconds = 0.6f)
+    {
+        if (InAir || Sitting) return;
+        Posing = Pose.Reach;
+        _poseT = seconds;
+        IdleTime = 0;
+        Bounce.Kick(2.4f);
+    }
+
+    /// <summary>Crouched by the fire holding a skewer over it, turning it now and then.</summary>
+    public void Cook(float seconds = 1.6f)
+    {
+        if (InAir) return;
+        if (Sitting) StandUp();
+        Posing = Pose.Cook;
+        _poseT = seconds;
+        IdleTime = 0;
+        Bounce.Kick(-1.2f);
+    }
+
+    /// <summary>Climbs into the bed on tile (tx, ty): head on the pillow, the quilt pulled up.</summary>
+    public void LieDown(int tx, int ty)
+    {
+        Posing = Pose.Lie;
+        _bed = new Point(tx, ty);
+        Pos = new Vector2(tx * World.Tile + 8, ty * World.Tile + 15);
+        Moving = false;
+        IdleTime = 0;
+        Bounce.Kick(-1.6f);
+    }
+
+    Point _bed;
+    /// <summary>Taking an item out of the bag: counts down while it rises from the hip to the hand.</summary>
+    float _drawT;
+    string? _lastCarried;
+    const float DrawTime = 0.28f;
+
     /// <summary>Crouches for a moment, to pick something up or scoop water.</summary>
     public void Crouch(float seconds = 0.32f)
     {
@@ -312,7 +352,14 @@ public sealed class Player : IActor
             if (Sitting) StandUp();
             Posing = Pose.None;
         }
-        if (Posing is Pose.Wave or Pose.Crouch)
+        // A new item in hand comes up out of the bag.
+        if (Carrying != _lastCarried)
+        {
+            _lastCarried = Carrying;
+            if (Carrying != null) { _drawT = DrawTime; Bounce.Kick(-0.7f); }
+        }
+        _drawT = Math.Max(0, _drawT - dt);
+        if (Posing is Pose.Wave or Pose.Crouch or Pose.Reach or Pose.Cook)
         {
             _poseT -= dt;
             if (_poseT <= 0) Posing = Pose.None;
@@ -481,7 +528,10 @@ public sealed class Player : IActor
                 case Pose.Sit:
                 case Pose.SitGround: return Sprites.PoseSit;
                 case Pose.Wave: return (int)(_poseT * 6) % 2 == 0 ? Sprites.PoseWaveA : Sprites.PoseWaveB;
-                case Pose.Crouch: return Sprites.PoseCrouch;
+                case Pose.Crouch:
+                case Pose.Cook: return Sprites.PoseCrouch;
+                case Pose.Reach: return Sprites.PoseWaveA;
+                case Pose.Lie: return Sprites.PoseBlink;
             }
             int f = InAir ? 1
                 : !Moving ? (_blink < 0 && SwingTimer <= 0 ? Sprites.PoseBlink : 0)
@@ -500,7 +550,7 @@ public sealed class Player : IActor
     /// <summary>How the farmer looks: set from the save.</summary>
     public Appearance Look = new();
 
-    public float SortY => Posing == Pose.Sit ? _seatSort : Pos.Y + (_hopping || Soaring ? 14 : 0); // over the bush (or the treetop), not behind it
+    public float SortY => Posing == Pose.Lie ? _bed.Y * World.Tile + 17 : Posing == Pose.Sit ? _seatSort : Pos.Y + (_hopping || Soaring ? 14 : 0); // over the bush (or the treetop), not behind it
 
     public void Draw(SpriteBatch sb, Vector2 cam) => Draw(sb, cam, Look);
 
@@ -522,12 +572,17 @@ public sealed class Player : IActor
         float shrink = Math.Clamp(Z / 40f, 0, 0.45f);
         int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
         bool wade = Wading && !Rolling && Vanish <= 0;
-        if (Posing != Pose.Sit && !wade)
+        if (Posing is not (Pose.Sit or Pose.Lie) && !wade)
         {
             sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
             Sun.Smudge(sb, feet, 10 * (1 - shrink), 26, 1 - shrink);
         }
 
+        if (Posing == Pose.Lie)
+        {
+            DrawInBed(sb, cam, look);
+            return;
+        }
         if (Rolling)
         {
             // Tucked into a ball and turning over once: forwards to the right, backwards to the left.
@@ -563,11 +618,47 @@ public sealed class Player : IActor
             sb.Draw(Sprites.FarmerSheet(look), at + new Vector2(0, 2), src, tint, 0, Vector2.Zero, 1, fx, 0);
             DrawWaterline(sb, new Vector2(feet.X, at.Y + 2 + src.Height));
         }
-        else sb.Draw(Sprites.FarmerSheet(look), at, src, tint, 0, Vector2.Zero, 1, fx, 0);
+        else
+        {
+            // Anchored at the feet, so a squash flattens toward the ground and a stretch reaches up.
+            Bounce.Step(Pos);
+            Bounce.Draw(sb, Sprites.FarmerSheet(look), at + new Vector2(8, 25), src, new Vector2(8, 25), tint, fx);
+        }
         if (carried != null && !CarryHand.Behind) DrawCarried(sb, cam, carried);
         if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
         if (TorchShown && !TorchHand.Behind) DrawHandTorch(sb, cam);
         if (swinging && _swingTool == ToolType.WateringCan) DrawPour(sb, cam, e);
+        if (Posing == Pose.Cook) DrawSkewer(sb, cam);
+    }
+
+    /// <summary>In bed, seen from above: the face on the pillow, eyes shut, and the quilt over the rest, rising as they breathe.</summary>
+    void DrawInBed(SpriteBatch sb, Vector2 cam, Appearance look)
+    {
+        var bed = Sprites.Placed["bed"][0];
+        float top = _bed.Y * World.Tile + World.Tile - 28 - cam.Y, left = _bed.X * World.Tile - cam.X;
+        var at = new Vector2(MathF.Round(left), MathF.Round(top));
+        sb.Draw(Sprites.FarmerSheet(look), at + new Vector2(0, -2), Sprites.FarmerFrame(0, Sprites.PoseBlink), Color.White);
+        int breathe = MathF.Sin(_clock * 1.7f) > 0.3f ? 1 : 0;
+        sb.Draw(bed, at + new Vector2(0, 13 - breathe), new Rectangle(0, 13, 16, 13 + breathe), Color.White);
+    }
+
+    /// <summary>The skewer held over the fire while cooking, the meat browning, turned now and then.</summary>
+    void DrawSkewer(SpriteBatch sb, Vector2 cam)
+    {
+        var d = DirOffset(Dir).ToVector2();
+        var hand = Pos - cam + new Vector2(d.X * 4, -7 + d.Y * 2);
+        var tip = hand + new Vector2(d.X * 11, d.Y * 7 - 2 + (Dir == 0 ? 2 : 0));
+        int n = (int)Vector2.Distance(hand, tip);
+        for (int i = 0; i <= n; i++)
+        {
+            var p = Vector2.Lerp(hand, tip, i / (float)Math.Max(1, n));
+            sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 1, 1, new Color(120, 84, 50));
+        }
+        float done = 1 - Math.Clamp(_poseT / 1.6f, 0, 1);
+        var meat = Color.Lerp(new Color(200, 90, 80), new Color(120, 60, 30), done);
+        int turn = (int)(_clock * 3) % 2;
+        sb.Fill(MathF.Round(tip.X - 2), MathF.Round(tip.Y - 2 + turn), 4, 3, meat);
+        sb.Fill(MathF.Round(tip.X - 1), MathF.Round(tip.Y - 2 + turn), 2, 1, Color.Lerp(meat, Color.White, 0.3f));
     }
 
     /// <summary>Thinner, taller, paler and fainter as <see cref="Vanish"/> rises.</summary>
@@ -660,8 +751,13 @@ public sealed class Player : IActor
         var (hand, _, lean) = CarryHand;
         float bob = Dir < 2 && Moving && Posing == Pose.None ? (int)(_anim * 7.5f + 1) % 2 : 0;
         var grip = Pos - cam + hand + new Vector2(0, -MathF.Round(Z) + HandDrop + bob);
-        sb.Draw(icon, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, Color.White, MathHelper.ToRadians(lean), origin,
-            CarryScale, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        // Just taken out of the bag: it comes up from the hip, small and tilted, into the hand.
+        float k = _drawT / DrawTime;
+        k = k * k * (3 - 2 * k);
+        grip += new Vector2((flip ? 2 : -2) * k, 8 * k);
+        float scale = CarryScale * (1 - 0.45f * k);
+        sb.Draw(icon, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, Color.White, MathHelper.ToRadians(lean) + k * (flip ? -1.4f : 1.4f), origin,
+            scale, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 
     /// <summary>How far the hands drop in the sitting poses.</summary>
@@ -787,6 +883,8 @@ public sealed class Player : IActor
 /// <summary>Pebble, a friendly mountain goat who wanders the meadow.</summary>
 public sealed class Goat : IActor
 {
+    /// <summary>Squash and stretch: breathing, steps, hops and hits.</summary>
+    readonly Bounce _bounce = new(Random.Shared.Next(100));
     public float SortY => Pos.Y;
 
     public Vector2 Pos;
@@ -861,7 +959,8 @@ public sealed class Goat : IActor
         var at = new Vector2(MathF.Round(Pos.X - 10 - cam.X), MathF.Round(Pos.Y - 14 - cam.Y));
         sb.Draw(Gfx.Glow, new Rectangle((int)at.X + 3, (int)at.Y + 11, 15, 6), Color.Black * 0.3f);
         Sun.Smudge(sb, new Vector2(at.X + 10, at.Y + 14), 14, 16);
-        sb.Draw(Sprites.Goat, at, new Rectangle(frame * 20, 0, 20, 16), Color.White, 0, Vector2.Zero, 1,
-            _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        _bounce.Step(Pos);
+        _bounce.Draw(sb, Sprites.Goat, at + new Vector2(10, 16), new Rectangle(frame * 20, 0, 20, 16), new Vector2(10, 16), Color.White,
+            _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
     }
 }

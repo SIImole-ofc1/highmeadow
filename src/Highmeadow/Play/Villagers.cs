@@ -13,6 +13,8 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class VillagerActor : IActor
 {
+    /// <summary>Squash and stretch: breathing, steps, hops and hits.</summary>
+    readonly Bounce _bounce = new(Random.Shared.Next(100));
     public readonly Villager Data;
     public readonly Building Home;
     public readonly Appearance Look;
@@ -169,10 +171,10 @@ public sealed class VillagerActor : IActor
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
         sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 5), Color.Black * 0.3f);
         Sun.Smudge(sb, feet, 10, 26);
-        float bob = _moving ? 0 : MathF.Round(MathF.Sin(_anim * 1.6f + Data.Id) * 0.5f);
         var fx = _dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        sb.Draw(Sprites.FarmerSheet(Look), new Vector2(feet.X - Sprites.FarmerW / 2f, feet.Y - Sprites.FarmerH + 1 + bob),
-            Sprites.FarmerFrame(_dir, frame), Color.White, 0, Vector2.Zero, 1, fx, 0);
+        _bounce.Step(Pos);
+        _bounce.Draw(sb, Sprites.FarmerSheet(Look), new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y) + 1), Sprites.FarmerFrame(_dir, frame),
+            new Vector2(Sprites.FarmerW / 2f, Sprites.FarmerH), Color.White, fx);
         if (_emote != null)
         {
             float rise = MathF.Min(1, (2.2f - _emoteT) * 4);

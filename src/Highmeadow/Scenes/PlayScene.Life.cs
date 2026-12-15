@@ -279,7 +279,8 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Pickup:
                 case Fx.Collect:
-                    if (e.Kind == Fx.Pickup) CrouchFor(e);
+                    if (e.ItemId == "honey") _player.Reach(); // up on tiptoe into the hive
+                    else if (e.Kind == Fx.Pickup) CrouchFor(e);
                     Sfx("pickup", 0.8f, 0.1f);
                     Pop(e, at);
                     break;
@@ -363,6 +364,14 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Craft:
                     Sfx("craft");
+                    // Cooked over a campfire: the farmer crouches by it with the food on a skewer, smoke rising.
+                    if (e.ItemId != null && RecipeDb.All.FirstOrDefault(r => r.Output == e.ItemId)?.Station == Station.Campfire)
+                    {
+                        _player.Cook();
+                        var over = _player.Pos + Player.DirOffset(_player.Dir).ToVector2() * 15 - new Vector2(0, 8);
+                        Parts.Puff(over, 4, 4, new Color(170, 160, 150), 12, vary: true);
+                        Parts.Sparkle(over, new Color(255, 190, 90), 4);
+                    }
                     if (e.ItemId != null) _hud.Pickup(e.ItemId, e.Amount);
                     break;
                 case Fx.Build:

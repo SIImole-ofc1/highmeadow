@@ -45,6 +45,7 @@ public sealed partial class PlayScene
     /// <summary>The farmer's feet came down from a jump: a thump, and bare tilled soil trodden back to grass.</summary>
     void OnLand()
     {
+        _player.Bounce.Kick(-2.8f);
         if (SplashLanding())
         {
             var at = _player.Tile;
@@ -110,6 +111,7 @@ public sealed partial class PlayScene
             else
             {
                 Sfx("jump", 0.45f, 0.1f);
+                _player.Bounce.Kick(2.2f);
                 if (!_player.Wading) Parts.Puff(_player.Pos, 4, 5, new Color(225, 215, 195), 14, vary: true);
             }
         }
@@ -517,6 +519,7 @@ public sealed partial class PlayScene
                 OpenShop(null);
                 break;
             case InteractResult.AskSleep:
+                _bedTile = _target;
                 AskSleep();
                 break;
             case InteractResult.Enter:

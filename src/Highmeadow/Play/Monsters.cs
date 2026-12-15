@@ -28,6 +28,9 @@ public abstract class Monster : IActor
 
     /// <summary>Counts down after a hit: the red flicker and the stagger.</summary>
     public float HurtTimer;
+    /// <summary>Its squash and stretch: breathing, steps, hops and hits.</summary>
+    public readonly Bounce Bounce = new(Random.Shared.Next(100));
+    float _lastLift;
     /// <summary>Counts down after a hit: the white flash.</summary>
     protected float Flash;
     /// <summary>How long the health bar stays up after a hit.</summary>
@@ -202,11 +205,13 @@ public abstract class Monster : IActor
             // Rocked back on its heels behind the shield.
             Shove = d * strength * 1.3f / (Weight * Size);
             HurtTimer = 0.2f;
+            Bounce.Kick(-1.2f);
             return false;
         }
         Hp = Math.Max(0, Hp - damage);
         Shove = d * strength / (Weight * Size);
         HurtTimer = 0.35f;
+        Bounce.Kick(-2.2f);
         _bar = 2.5f;
         Hurt(from);
         return true;
@@ -282,17 +287,33 @@ public abstract class Monster : IActor
         var at = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - lift * Size - cam.Y));
         var origin = new Vector2(fx, h - 1);
         var src = new Rectangle(frame * w, 0, w, h);
+        // Squash and stretch: a stretch leaving the ground, a squash landing, breathing at rest.
+        Bounce.Step(Pos);
+        if (lift > 1.5f && _lastLift <= 1.5f) Bounce.Kick(1.6f);
+        if (lift <= 1.5f && _lastLift > 1.5f) Bounce.Kick(-2.6f);
+        _lastLift = lift;
+        var scale = Bounce.Scale(w, h, Size);
         var effects = FaceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         bool warnOn = Warn && (int)(Anim * 8) % 2 == 0;
         var tint = warnOn ? new Color(255, 120, 110)
             : HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170)
             : Chill > 0 ? new Color(165, 215, 255)
             : Champion ? new Color(255, 185, 170) : Color.White;
-        sb.Draw(sheet, at, src, tint * Fade, 0, origin, Size, effects, 0);
+        sb.Draw(sheet, at, src, tint * Fade, 0, origin, scale, effects, 0);
         // Added on top with no alpha, the same picture brightens to white for a moment.
-        if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade), 0, origin, Size, effects, 0);
+        if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade), 0, origin, scale, effects, 0);
         // A brute's warning: it blazes red, on and off, before it throws.
-        if (warnOn) sb.Draw(sheet, at, src, new Color(255, 40, 20, 0) * (0.85f * Fade), 0, origin, Size, effects, 0);
+        if (warnOn) sb.Draw(sheet, at, src, new Color(255, 40, 20, 0) * (0.85f * Fade), 0, origin, scale, effects, 0);
+    }
+
+    int _pose = -1;
+
+    /// <summary>Kicks the squash and stretch once when it changes pose: rearing up stretches, a blow squashes.</summary>
+    protected void Pose(int pose, float kick)
+    {
+        if (pose == _pose) return;
+        _pose = pose;
+        if (kick != 0) Bounce.Kick(kick);
     }
 
     /// <summary>A little health bar over its head for a while after each hit.</summary>
@@ -475,6 +496,7 @@ public sealed class Gnome : Monster
             : (int)(_steps / 4) % 4;
         // A shiver in the wind-up gives the dash away.
         float shake = _state == State.Windup ? MathF.Sin(Anim * 60) * 0.6f : 0;
+        Pose((int)_state, _state switch { State.Windup => -1.2f, State.Dash => 1.8f, _ => 0 });
         DrawShadow(sb, cam, 11);
         DrawFrame(sb, cam, Sprites.Gnome, frame, Sprites.GnomeW, Sprites.GnomeH, Sprites.GnomeFeetX, shake);
     }
@@ -765,6 +787,7 @@ public sealed class Skeleton : Monster
         };
         float shake = (_state is State.Windup or State.Warn) && !Dead ? MathF.Sin(Anim * 50) * 0.5f : 0;
         int sheet = Type == SkeletonType.Shield && !_shield ? Sprites.SkeletonShieldless : (int)Type;
+        Pose((int)_state, _state switch { State.Windup or State.Warn => 1.2f, State.Swing => -2f, _ => 0 });
         DrawShadow(sb, cam, 14);
         DrawFrame(sb, cam, Sprites.Skeletons[sheet], frame, Sprites.SkeletonW, Sprites.SkeletonH, Sprites.SkeletonFeetX, shake);
     }
@@ -942,6 +965,7 @@ public sealed class Golem : Monster, IBoss
             _ => _moving ? Sprites.GolemWalk + (int)(_steps / 6) % 4 : (int)(Anim * 3) % 4,
         };
         float shake = !Dead && _state is State.Windup or State.Roar or State.Rising ? MathF.Sin(Anim * 55) * 0.7f : 0;
+        Pose((int)_state, _state switch { State.Windup or State.Roar or State.Lift or State.Rising => 1.4f, State.Slam or State.Hurl => -2.6f, _ => 0 });
         DrawShadow(sb, cam, 34);
         DrawFrame(sb, cam, Sprites.Golem, frame, Sprites.GolemW, Sprites.GolemH, Sprites.GolemFeetX, shake);
     }
@@ -1169,6 +1193,7 @@ public sealed class King : Monster, IBoss
             _ => _moving ? Sprites.KingWalk + (int)(_steps / 7) % 4 : (int)(Anim * 2) % 2,
         };
         float shake = !Dead && _state is State.Brace or State.Roar or State.Rising ? MathF.Sin(Anim * 60) * 0.8f : 0;
+        Pose((int)_state, _state switch { State.Windup or State.Roar or State.Brace => 1.4f, State.Swing or State.Dash => -2.2f, State.Stagger => -1.5f, _ => 0 });
         DrawShadow(sb, cam, 36);
         DrawFrame(sb, cam, Sprites.King, frame, Sprites.KingW, Sprites.KingH, Sprites.KingFeetX, shake);
     }

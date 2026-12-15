@@ -324,6 +324,7 @@ public sealed partial class PlayScene
         damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel) * warded));
         bool fainted = _s.Hurt(damage);
         _player.HurtFlash = 1.1f;
+        _player.Bounce.Kick(-2.4f);
         var away = _player.Pos - from;
         if (away.LengthSquared() < 0.01f) away = new Vector2(0, 1);
         away.Normalize();
