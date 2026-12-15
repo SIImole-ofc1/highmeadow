@@ -158,7 +158,7 @@ public static partial class Sprites
         return c;
     }
 
-    /// <summary>Round cobbles set in staggered rows, with dark joints and worn light tops.</summary>
+    /// <summary>Rounded cobbles of uneven sizes set in staggered rows, with dark joints, worn light tops and shaded feet.</summary>
     static Canvas MakeCobbles(int s, int v)
     {
         var c = new Canvas(16, 16);
@@ -167,20 +167,31 @@ public static partial class Sprites
         c.Rect(0, 0, 16, 16, joint);
         for (int row = 0; row < 4; row++)
         {
-            int off = (row + v) % 2 == 0 ? 0 : 2;
-            for (int col = -1; col < 5; col++)
+            int y0 = row * 4;
+            // Stones 3 to 5 wide across the row, wrapping round so the tile repeats seamlessly.
+            int x = (int)(H(row, v, 925 + s) * 4);
+            int start = x;
+            int i = 0;
+            while (x < start + 16)
             {
-                int x0 = col * 4 + off, y0 = row * 4;
-                float n = H(col + v * 7, row, 920 + s);
-                Color stone = snow ? (n < 0.5f ? Hex(0xD8DEE6) : Hex(0xE8EDF3)) : n < 0.33f ? Hex(0x9C968A) : n < 0.66f ? Hex(0xACA698) : Hex(0x8E887C);
-                for (int y = y0; y < y0 + 3; y++)
-                    for (int x = x0; x < x0 + 3; x++)
-                    {
-                        if (x < 0 || x > 15) continue;
-                        bool corner = (x == x0 || x == x0 + 2) && (y == y0 || y == y0 + 2);
-                        if (corner) continue;
-                        c.Set(x, y, y == y0 ? stone.Mul(1.12f) : y == y0 + 2 ? stone.Mul(0.86f) : stone);
-                    }
+                int w = 3 + (int)(H(row * 8 + i, v, 926) * 3);
+                if (x + w > start + 16) w = start + 16 - x;
+                if (w >= 2)
+                {
+                    float n = H(row * 8 + i, v, 920 + s);
+                    Color stone = snow ? (n < 0.5f ? Hex(0xD8DEE6) : Hex(0xE8EDF3)) : n < 0.33f ? Hex(0x9C968A) : n < 0.66f ? Hex(0xACA698) : Hex(0x8E887C);
+                    for (int yy = 0; yy < 3; yy++)
+                        for (int xx = 0; xx < w - 1; xx++)
+                        {
+                            bool corner = (xx == 0 || xx == w - 2) && (yy == 0 || yy == 2) && w > 3;
+                            if (corner) continue;
+                            var col = yy == 0 ? stone.Mul(1.12f) : yy == 2 ? stone.Mul(0.84f) : stone;
+                            if (xx == 0 && yy == 1) col = stone.Mul(1.05f);
+                            c.Set((x + xx) % 16, y0 + yy, col);
+                        }
+                }
+                x += w;
+                i++;
             }
         }
         return c;

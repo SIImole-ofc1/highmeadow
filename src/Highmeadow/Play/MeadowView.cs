@@ -37,6 +37,9 @@ public sealed class MeadowView
         if (!s.World.IsInterior)
         {
             Ambient.Land = s.World.Layout.BiomeAt((int)(farmer.X / World.Tile));
+            Ambient.Stormy = Skies.Stormy(s);
+            Ambient.Foggy = Skies.Foggy(s);
+            Ambient.Windy = Skies.Windy(s);
             Ambient.Update(dt, cam, s.Clock.Season, s.Weather, hour, s.World.Horizon * World.Tile);
         }
     }

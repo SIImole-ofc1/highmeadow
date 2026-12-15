@@ -35,6 +35,24 @@ public sealed class Ambient
     readonly Drop[] _drift = new Drop[16]; // petals or leaves
     readonly List<(Vector2 Pos, float Life)> _splashes = new();
     float _butterflyAmount, _fireflyAmount, _rainAmount, _snowAmount, _driftAmount, _beamAmount;
+
+    /// <summary>Today's sky, from <see cref="Core.Skies"/>: set before each update.</summary>
+    public bool Stormy, Foggy, Windy;
+    float _stormAmount, _mistAmount, _windAmount;
+    /// <summary>Lightning: time since the last strike, the bolt's jagged path in screen space, and when the next comes.</summary>
+    float _boltAge = 99, _boltT = 4;
+    readonly List<Vector2> _bolt = new();
+    float? _strike;
+    float _boltFar;
+    /// <summary>Dev shots: strike this many seconds from now, storm or not.</summary>
+    public float DevBoltIn = -2;
+    /// <summary>A strike just now, and how far off it was (0 close, 1 far): for the thunder that follows. Reading it clears it.</summary>
+    public float? TakeStrike()
+    {
+        var s = _strike;
+        _strike = null;
+        return s;
+    }
     float _hour;
     int _season;
 
@@ -80,9 +98,37 @@ public sealed class Ambient
         _butterflyAmount = Approach(_butterflyAmount, day && weather == Weather.Sunny && season is Season.Spring or Season.Summer);
         _fireflyAmount = Approach(_fireflyAmount, night && weather == Weather.Sunny && season is Season.Summer or Season.Spring);
         _rainAmount = Approach(_rainAmount, weather == Weather.Rain);
+        _stormAmount = Approach(_stormAmount, Stormy && weather == Weather.Rain);
+        _windAmount = Approach(_windAmount, Windy || Stormy);
+        float mist = Foggy && weather != Weather.Rain ? Core.Skies.MistAt(hour) : 0;
+        _mistAmount += Math.Clamp(mist - _mistAmount, -dt * 0.3f, dt * 0.3f);
+        // Lightning, every few seconds to half a minute while the storm is on.
+        _boltAge += dt;
+        if (DevBoltIn > 0 && (DevBoltIn -= dt) <= 0) _boltT = 0;
+        if (_stormAmount > 0.6f && _rainAmount > 0.6f || _boltT <= 0 && DevBoltIn > -1)
+        {
+            _boltT -= dt;
+            if (_boltT <= 0)
+            {
+                _boltT = R(5, 22);
+                _boltAge = 0;
+                float far = R(0, 1);
+                _strike = far;
+                _boltFar = far;
+                _bolt.Clear();
+                var p = new Vector2(R(30, ViewW - 30), -4);
+                float end = R(ViewH * 0.2f, ViewH * (0.65f - far * 0.35f));
+                while (p.Y < end)
+                {
+                    _bolt.Add(p);
+                    p += new Vector2(R(-9, 9), R(5, 13));
+                }
+                _bolt.Add(p);
+            }
+        }
         _snowAmount = Approach(_snowAmount, weather == Weather.Snow);
         bool trees = Land is Core.Biome.BlossomGrove or Core.Biome.MapleWood && season != Season.Winter;
-        _driftAmount = Approach(_driftAmount, weather != Weather.Rain && (trees || season is Season.Spring or Season.Fall) && hour is > 6 and < 20);
+        _driftAmount = Approach(_driftAmount, weather != Weather.Rain && (trees || Windy || season is Season.Spring or Season.Fall) && hour is > 6 and < 20);
         // Shafts of sunlight on clear days: strongest in summer, golden in fall, none in winter.
         float beams = weather != Weather.Sunny || hour is < 7.2f or > 18.6f ? 0 : season switch
         {
@@ -122,7 +168,7 @@ public sealed class Ambient
         for (int i = 0; i < _rain.Length; i++)
         {
             ref var d = ref _rain[i];
-            d.Pos += new Vector2(-60, d.Speed) * dt;
+            d.Pos += new Vector2(-60 - 130 * _stormAmount - 70 * _windAmount, d.Speed * (1 + 0.35f * _stormAmount)) * dt;
             if (d.Pos.Y > ViewH + 10)
             {
                 if (_rainAmount > 0.3f && i < Share(_rain.Length) && _rng.NextDouble() < 0.35) _splashes.Add((d.Pos - new Vector2(0, R(10, 40)), 0.25f));
@@ -140,14 +186,15 @@ public sealed class Ambient
         {
             ref var d = ref _snow[i];
             d.Phase += dt;
-            d.Pos += new Vector2(MathF.Sin(d.Phase) * 10 - 4, d.Speed) * dt;
+            d.Pos += new Vector2(MathF.Sin(d.Phase) * 10 - 4 - 50 * _windAmount, d.Speed * (1 + 0.3f * _windAmount)) * dt;
             if (d.Pos.Y > ViewH + 5) d.Pos = new Vector2(R(0, ViewW + 20), R(-20, -2));
         }
         for (int i = 0; i < _drift.Length; i++)
         {
             ref var d = ref _drift[i];
             d.Phase += dt;
-            d.Pos += new Vector2(-d.Speed + MathF.Sin(d.Phase * 2) * 8, d.Speed * 0.7f) * dt;
+            float gust = 1 + 2.2f * _windAmount * (0.7f + 0.3f * MathF.Sin(_fogDrift * 0.7f));
+            d.Pos += new Vector2(-d.Speed * gust + MathF.Sin(d.Phase * 2) * 8, d.Speed * 0.7f) * dt;
             if (d.Pos.Y > ViewH + 5 || d.Pos.X < -10) d.Pos = new Vector2(R(100, ViewW + 40), R(-20, 100));
         }
 
@@ -183,10 +230,11 @@ public sealed class Ambient
     /// <summary>The night mist: soft bands drifting across the meadow. Lit up by lamps and fires.</summary>
     public void DrawFog(SpriteBatch sb, Vector2 cam, float night, Weather weather, float horizonY)
     {
-        float amount = night * 0.62f + (weather == Weather.Rain ? 0.12f : 0);
+        float amount = night * 0.62f + (weather == Weather.Rain ? 0.12f + 0.1f * _stormAmount : 0) + _mistAmount * 0.95f;
         if (amount < 0.02f) return;
         var tex = Sprites.Fog;
-        var col = new Color(196, 206, 228);
+        // Morning mist is pale and milky; night haze is a cool blue.
+        var col = Color.Lerp(new Color(196, 206, 228), new Color(226, 228, 232), Math.Min(1, _mistAmount * 1.5f));
         float top = Math.Max(0, horizonY - cam.Y - 30);
         // A thin haze over everything below the peaks, so the dark feels deep; lamps glow through it.
         sb.Draw(Gfx.FadeDown, new Rectangle(0, (int)top - 40, ViewW, 80), null, col * (amount * 0.22f), 0, Vector2.Zero,
@@ -237,7 +285,7 @@ public sealed class Ambient
     {
         if (_rainAmount > 0.01f)
         {
-            sb.Fill(new Rectangle(0, 0, ViewW, ViewH), new Color(60, 80, 110) * (0.16f * _rainAmount));
+            sb.Fill(new Rectangle(0, 0, ViewW, ViewH), new Color(50, 66, 96) * ((0.16f + 0.14f * _stormAmount) * _rainAmount));
             var col = new Color(200, 222, 245) * (0.8f * _rainAmount);
             for (int i = 0; i < Share(_rain.Length); i++)
             {
@@ -246,6 +294,7 @@ public sealed class Ambient
                 // A slanted streak: the drops fall with a little wind.
                 sb.Fill(x + 1, y, 1, 3, col * 0.55f);
                 sb.Fill(x, y + 3, 1, 4, col);
+                if (_stormAmount > 0.3f) sb.Fill(x + 2, y - 3, 1, 3, col * (0.35f * _stormAmount)); // blown slantwise in a storm
             }
             foreach (var (pos, life) in _splashes)
             {
@@ -271,7 +320,9 @@ public sealed class Ambient
             Color[] spring = { new(248, 200, 220), new(255, 240, 245), new(240, 170, 200) };
             Color[] fall = { new(217, 130, 46), new(240, 176, 74), new(176, 88, 42) };
             Color[] maple = { new(200, 70, 58), new(232, 120, 90), new(224, 122, 30) };
-            var cols = Land == Core.Biome.BlossomGrove && _season != 2 ? spring : Land == Core.Biome.MapleWood && _season != 2 ? maple : _season == 0 ? spring : fall;
+            Color[] green = { new(110, 160, 70), new(150, 190, 90), new(86, 130, 60) };
+            var cols = Land == Core.Biome.BlossomGrove && _season != 2 ? spring : Land == Core.Biome.MapleWood && _season != 2 ? maple
+                : _season == 0 ? spring : _season == 1 ? green : fall;
             for (int i = 0; i < _drift.Length; i++)
             {
                 var p = _drift[i].Pos;
@@ -331,6 +382,27 @@ public sealed class Ambient
 
     public void DrawGlowing(SpriteBatch sb, Vector2 cam, float time, float night)
     {
+        // Lightning: the jagged bolt for a blink, and the whole valley lit white, twice, as it flickers.
+        if (_boltAge < 0.6f)
+        {
+            float t = _boltAge;
+            float flash = t < 0.07f ? 1 : t < 0.13f ? 0.25f : t < 0.2f ? 0.8f : Math.Max(0, 1 - (t - 0.2f) * 2.5f) * 0.55f;
+            float far = _boltFar;
+            sb.Fill(new Rectangle(0, 0, ViewW, ViewH), new Color(200, 210, 255) * (flash * (0.22f + 0.4f * night) * (1 - far * 0.5f)));
+            if (t < 0.24f && flash > 0.5f)
+                for (int i = 0; i + 1 < _bolt.Count; i++)
+                {
+                    var a = _bolt[i];
+                    var b = _bolt[i + 1];
+                    int steps = (int)Vector2.Distance(a, b) + 1;
+                    for (int k = 0; k < steps; k++)
+                    {
+                        var p = Vector2.Lerp(a, b, k / (float)steps);
+                        sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 1, 1, Color.White);
+                        sb.Fill(MathF.Round(p.X) - 1, MathF.Round(p.Y), 3, 1, new Color(160, 180, 255) * 0.5f);
+                    }
+                }
+        }
         if (_fireflyAmount < 0.01f) return;
         foreach (var f in _fireflies)
         {

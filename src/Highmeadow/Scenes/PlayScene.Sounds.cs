@@ -15,6 +15,7 @@ public sealed partial class PlayScene
     World? _wildFor;
     SoundAt? _wildSound;
     float _birdT = 2, _owlT = 8, _frogT = 3, _thunderT = 30, _probeT, _herdT;
+    readonly List<(float Wait, float Far)> _thunderQueue = new();
     float _waterNear, _leavesNear;
     bool _stepLeft;
     (string Name, float At, float Volume, float Pitch, float Pan)? _answer;
@@ -190,8 +191,27 @@ public sealed partial class PlayScene
         if (_thunderT <= 0)
         {
             _thunderT = Rand(45, 110);
-            bool stormy = weather == Weather.Rain && (_s.Clock.Day * 7 + (int)season * 3) % 5 < 2;
-            if (stormy) _g.Audio.PlayAt("thunder", inside ? 0.2f : 0.3f, Rand(-0.3f, 0), Rand(-0.5f, 0.5f));
+            // On a storm day the far-off rumbles come between the strikes too.
+            if (Skies.Stormy(_s)) _g.Audio.PlayAt("thunder", inside ? 0.15f : 0.22f, Rand(-0.3f, 0), Rand(-0.5f, 0.5f));
+        }
+        // Each lightning strike is followed by its thunder: a sharp crack right after a close one,
+        // a long low roll a few seconds after a far one.
+        if (_view.Ambient.TakeStrike() is float far)
+            _thunderQueue.Add((0.25f + far * 2.6f, far));
+        for (int i = _thunderQueue.Count - 1; i >= 0; i--)
+        {
+            var (wait, dist) = _thunderQueue[i];
+            wait -= dt;
+            if (wait > 0)
+            {
+                _thunderQueue[i] = (wait, dist);
+                continue;
+            }
+            _thunderQueue.RemoveAt(i);
+            float loud = (inside ? 0.5f : 1) * (0.75f - dist * 0.4f);
+            if (dist < 0.4f) _g.Audio.PlayAt("thunderclap", loud, Rand(-0.1f, 0.05f), Rand(-0.6f, 0.6f));
+            _g.Audio.PlayAt("thunder", loud * 0.9f, Rand(-0.15f, 0.05f), Rand(-0.5f, 0.5f));
+            if (dist < 0.35f) _shake = Math.Max(_shake, 0.12f);
         }
 
         // Hooves and feet: farm animals and villagers walking past.

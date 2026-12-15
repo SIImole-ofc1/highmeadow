@@ -406,25 +406,80 @@ public sealed class WorldRenderer
         };
     }
 
+    /// <summary>Surfaces that look alike underfoot: a farm track and the dirt road are the same earth.</summary>
+    static int Plain(RoadLook l) => l is RoadLook.Track or RoadLook.Dirt ? 0 : (int)l;
+    /// <summary>Which side of a seam draws the blend: the harder surface lets the softer one creep over it.</summary>
+    static int Rank(RoadLook l) => l switch { RoadLook.Cobble => 3, RoadLook.Flags => 2, RoadLook.Mud => 1, _ => 0 };
+
     /// <summary>
     /// A path tile: the trodden dirt of farm tracks, and along the valley road cobbles through the villages,
     /// flagstones over the high ground, churned mud in the marsh and cart ruts everywhere else.
     /// </summary>
+    static (Sprite Tex, Color Tint) Surface(RoadLook look, int season, int v) => look switch
+    {
+        RoadLook.Cobble => (Sprites.RoadCobble[season][v], Color.White),
+        RoadLook.Flags => (Sprites.RoadFlags[season][v], Color.White),
+        RoadLook.Mud when season != 3 => (Sprites.PathTile[season][v], new Color(196, 178, 160)),
+        _ => (Sprites.PathTile[season][v], Color.White),
+    };
+
     void DrawRoad(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, int season)
     {
         var look = LookOf(w, tx, ty);
         int v = Mod(tx * 7 + ty * 3, 2);
-        switch (look)
+        var (tex, tint) = Surface(look, season, v);
+        sb.Draw(tex, pos, tint);
+        // Where the surface changes, the next one creeps in over this tile's edge in a ragged, uneven line
+        // (and a few loose stones or clods stray further), so one road melts into the other.
+        for (int side = -1; side <= 1; side += 2)
         {
-            case RoadLook.Cobble:
-                sb.Draw(Sprites.RoadCobble[season][v], pos, Color.White);
-                return;
-            case RoadLook.Flags:
-                sb.Draw(Sprites.RoadFlags[season][v], pos, Color.White);
-                return;
+            int nx = tx + side;
+            if (w.GroundAt(nx, ty) != Ground.Path) continue;
+            var other = LookOf(w, nx, ty);
+            if (other == look || Plain(other) == Plain(look)) continue;
+            var (otex, otint) = Surface(other, season, Mod(nx * 7 + ty * 3, 2));
+            if (Rank(look) < Rank(other))
+            {
+                // The softer side gets only a few strays of the harder one, scattered just past the seam.
+                for (int k = 0; k < 5; k++)
+                {
+                    if (Noise.Hash(tx * 5 + k, ty, 986 + side) < 0.4f) continue;
+                    int depth = (int)(Noise.Hash(tx, ty * 5 + k, 987) * Noise.Hash(tx, ty * 5 + k, 988) * 9);
+                    int px = side > 0 ? 13 - depth : depth, py = (int)(Noise.Hash(ty, tx * 5 + k, 989) * 14);
+                    sb.Draw(otex, new Rectangle((int)pos.X + px, (int)pos.Y + py, 3, 2), new Rectangle(px, py, 3, 2), otint);
+                }
+                continue;
+            }
+            for (int y = 0; y < 16; y += 2)
+            {
+                int reach = 2 + (int)(Noise.Hash(tx * 3 + side, ty * 16 + y, 981) * 7);
+                int sx = side > 0 ? 16 - reach : 0;
+                sb.Draw(otex, new Rectangle((int)pos.X + sx, (int)pos.Y + y, reach, 2), new Rectangle(sx, y, reach, 2), otint);
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                if (Noise.Hash(tx, ty * 4 + k, 982 + side) < 0.45f) continue;
+                int px = side > 0 ? 6 + (int)(Noise.Hash(tx, k, 983) * 4) : 6 - (int)(Noise.Hash(tx, k, 983) * 4);
+                int py = 1 + (int)(Noise.Hash(ty, k, 984) * 12);
+                sb.Draw(otex, new Rectangle((int)pos.X + px, (int)pos.Y + py, 3, 2), new Rectangle(px, py, 3, 2), otint);
+            }
         }
-        sb.Draw(Sprites.PathTile[season][v], pos, look == RoadLook.Mud && season != 3 ? new Color(196, 178, 160) : Color.White);
-        if (look == RoadLook.Track) return;
+        // And the same where a path comes up to the road from above or below.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            int ny = ty + side;
+            if (w.GroundAt(tx, ny) != Ground.Path) continue;
+            var other = LookOf(w, tx, ny);
+            if (other == look || Plain(other) == Plain(look) || Rank(look) < Rank(other)) continue;
+            var (otex, otint) = Surface(other, season, Mod(tx * 7 + ny * 3, 2));
+            for (int x = 0; x < 16; x += 2)
+            {
+                int reach = 2 + (int)(Noise.Hash(tx * 16 + x, ty * 3 + side, 985) * 6);
+                int sy = side > 0 ? 16 - reach : 0;
+                sb.Draw(otex, new Rectangle((int)pos.X + x, (int)pos.Y + sy, 2, reach), new Rectangle(x, sy, 2, reach), otint);
+            }
+        }
+        if (look is RoadLook.Track or RoadLook.Cobble or RoadLook.Flags) return;
         // Two cart ruts worn along the road, broken here and there.
         bool top = ty == w.Layout.RoadAt(tx);
         var rut = season == 3 ? new Color(150, 156, 170) * 0.7f : look == RoadLook.Mud ? new Color(70, 50, 34) * 0.8f : new Color(110, 82, 54) * 0.75f;

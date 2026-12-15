@@ -170,6 +170,13 @@ public static class NatureSounds
             }
             Noise(b, 0.05f, 0.6f, 0.35f, 600, 120, attack: 0.02f, decay: 5, seed: 281);
         });
+        d["thunderclap"] = Make(2.4f, b =>
+        {
+            // A tearing crack right overhead, then the boom underneath it.
+            for (int i = 0; i < 5; i++) Noise(b, i * 0.025f, 0.08f, 0.7f, 4500, 1200, attack: 0.002f, decay: 30, seed: 285 + i);
+            Noise(b, 0.04f, 2.2f, 1f, 300, 50, attack: 0.01f, decay: 1.6f, seed: 290);
+            for (int i = 0; i < b.Length; i++) b[i] = MathF.Tanh(b[i] * 1.5f) * 0.8f;
+        });
         d["drip"] = Make(0.2f, b => Tone(b, 0, 0.12f, 900, 1700, 0.16f, attack: 0.002f, decay: 40));
         d["splash"] = Make(0.4f, b =>
         {

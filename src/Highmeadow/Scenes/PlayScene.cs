@@ -432,6 +432,17 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._shownSub = scene.SubtitleFor(scene._shownPlace ?? ""); scene._placeT = 0.8f; break;
             case { } hm when hm.StartsWith("houses"): scene.DevHouses(hm.Length > 6 ? hm[6] - '0' : null, hm.EndsWith("b")); break;
+            case "storm": // a thunderstorm, caught as the lightning strikes
+                s.Weather = Weather.Rain;
+                s.Clock.Minutes = 15 * 60;
+                Skies.Force = "storm";
+                scene._view.Ambient.DevBoltIn = d.Frames / 60f - 0.02f;
+                break;
+            case "fog": // a misty morning
+                s.Weather = Weather.Sunny;
+                s.Clock.Minutes = 7 * 60;
+                Skies.Force = "fog";
+                break;
             case "village" or "villagesnow": // the farmer on the road through the nearest village: cobbles, yards and chimney smoke
             {
                 var w = scene._s.Outdoors;
