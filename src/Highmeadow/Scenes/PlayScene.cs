@@ -432,6 +432,18 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._shownSub = scene.SubtitleFor(scene._shownPlace ?? ""); scene._placeT = 0.8f; break;
             case { } hm when hm.StartsWith("houses"): scene.DevHouses(hm.Length > 6 ? hm[6] - '0' : null, hm.EndsWith("b")); break;
+            case "village" or "villagesnow": // the farmer on the road through the nearest village: cobbles, yards and chimney smoke
+            {
+                var w = scene._s.Outdoors;
+                if (d.Menu == "villagesnow") s.Clock.Season = Season.Winter;
+                s.Clock.Minutes = 8 * 60;
+                if (w.Layout.Villages.Where(v => v.Houses.Count > 1).OrderBy(v => Math.Abs(v.X - scene._player.Pos.X / 16)).FirstOrDefault() is { } vil)
+                {
+                    int vx = vil.Houses.Select(id => w.BuildingById(id)).Where(b => b != null).Select(b => b!.X + b.W / 2).DefaultIfEmpty(vil.X).First() + 2;
+                    scene._player.Pos = new Vector2(vx * 16 + 8, (w.Layout.RoadAt(vx) - 1) * 16 + 10);
+                }
+                break;
+            }
             case "villager":
             case "land":
                 if (scene._villagerActors.Where(v => d.Menu == "villager" || v.Data.Role == VillagerRole.Elder)

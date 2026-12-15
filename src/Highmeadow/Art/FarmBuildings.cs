@@ -14,6 +14,11 @@ public static partial class Sprites
     public static Sprite[] Coop = null!;  // [season] 48x44
     public static Sprite[] Barn = null!;  // [season] 64x66
     public static Sprite[][] Cottage = null!; // [style][season] 64x64, the villagers' homes
+    /// <summary>Where smoke leaves each cottage's chimney (on its 64x64 picture), or -1 for none.</summary>
+    public static Point[] CottageChimney = null!;
+    /// <summary>The chimney tops of the farmer's cabin and their bigger house.</summary>
+    public static readonly Point CabinChimney = new(48, 5), HouseChimney = new(46, 4);
+    static Point _chimney = new(-1, -1);
     public static Sprite[] CottageGlow = null!; // [style] their windows lit at night
     public static int CottageStyles => HouseStyles.Count;
 
@@ -36,12 +41,15 @@ public static partial class Sprites
         Cottage = new Sprite[CottageStyles][];
         CottageGlow = new Sprite[CottageStyles];
         var oldGlow = Bake(MakeCottage(0, 0, true), "cottageglow");
+        CottageChimney = new Point[CottageStyles];
         for (int st = 0; st < CottageStyles; st++)
         {
+            _chimney = new Point(-1, -1);
             Cottage[st] = new Sprite[4];
             int region = HouseStyles.RegionOf(st), variant = HouseStyles.VariantOf(st);
             for (int s = 0; s < 4; s++)
                 Cottage[st][s] = Bake(region < 0 ? MakeCottage(st, s, false) : MakeRegionalCottage(region, variant, s, false), $"cottage{st}_{s}");
+            CottageChimney[st] = _chimney;
             CottageGlow[st] = region < 0 ? oldGlow : Bake(MakeRegionalCottage(region, variant, 0, true), $"cottageglow{st}");
         }
     }
@@ -163,6 +171,7 @@ public static partial class Sprites
     /// </summary>
     static void Chimney(Canvas c, int left, int top, int width, Color roofShadow, bool snow)
     {
+        _chimney = new Point(left + width / 2, top);
         int right = left + width - 1;
         for (int x = left; x <= right; x++)
         {

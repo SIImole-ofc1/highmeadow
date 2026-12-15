@@ -107,7 +107,7 @@ public sealed class WorldRenderer
                         break;
                     }
                     case Ground.Path:
-                        sb.Draw(Sprites.PathTile[season][Mod(tx * 7 + ty * 3, 2)], pos, Color.White);
+                        DrawRoad(sb, w, tx, ty, pos, season);
                         DrawFringes(sb, w, tx, ty, pos, season);
                         break;
                     case Ground.Sand:
@@ -370,6 +370,81 @@ public sealed class WorldRenderer
             sb.Fill(pos.X + 12, pos.Y, 4, 16, Color.Black * 0.16f);
     }
 
+    // ───────────────────────── Roads: a surface that suits the place ─────────────────────────
+
+    World? _roadWorld;
+    int _roadVillages = -1;
+    /// <summary>Columns of the valley where the road runs through a village, and is cobbled.</summary>
+    bool[] _cobbled = Array.Empty<bool>();
+
+    enum RoadLook { Track, Dirt, Cobble, Flags, Mud }
+
+    RoadLook LookOf(World w, int tx, int ty)
+    {
+        if (w.IsInterior || w.IsDungeon) return RoadLook.Track;
+        int r = w.Layout.RoadAt(tx);
+        if (ty != r && ty != r + 1) return RoadLook.Track;
+        if (_roadWorld != w || _roadVillages != w.Layout.Villages.Count)
+        {
+            _roadWorld = w;
+            _roadVillages = w.Layout.Villages.Count;
+            _cobbled = new bool[w.Width];
+            foreach (var v in w.Layout.Villages)
+            {
+                if (v.Houses.Count < 2) continue;
+                foreach (int id in v.Houses)
+                    if (w.BuildingById(id) is { } b)
+                        for (int x = Math.Max(0, b.X - 3); x < Math.Min(w.Width, b.X + b.W + 3); x++) _cobbled[x] = true;
+            }
+        }
+        if (tx >= 0 && tx < _cobbled.Length && _cobbled[tx]) return RoadLook.Cobble;
+        return w.Layout.BiomeAt(tx) switch
+        {
+            Biome.Highlands or Biome.Quarry => RoadLook.Flags,
+            Biome.Marsh => RoadLook.Mud,
+            _ => RoadLook.Dirt,
+        };
+    }
+
+    /// <summary>
+    /// A path tile: the trodden dirt of farm tracks, and along the valley road cobbles through the villages,
+    /// flagstones over the high ground, churned mud in the marsh and cart ruts everywhere else.
+    /// </summary>
+    void DrawRoad(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, int season)
+    {
+        var look = LookOf(w, tx, ty);
+        int v = Mod(tx * 7 + ty * 3, 2);
+        switch (look)
+        {
+            case RoadLook.Cobble:
+                sb.Draw(Sprites.RoadCobble[season][v], pos, Color.White);
+                return;
+            case RoadLook.Flags:
+                sb.Draw(Sprites.RoadFlags[season][v], pos, Color.White);
+                return;
+        }
+        sb.Draw(Sprites.PathTile[season][v], pos, look == RoadLook.Mud && season != 3 ? new Color(196, 178, 160) : Color.White);
+        if (look == RoadLook.Track) return;
+        // Two cart ruts worn along the road, broken here and there.
+        bool top = ty == w.Layout.RoadAt(tx);
+        var rut = season == 3 ? new Color(150, 156, 170) * 0.7f : look == RoadLook.Mud ? new Color(70, 50, 34) * 0.8f : new Color(110, 82, 54) * 0.75f;
+        int ry = top ? 11 : 4;
+        for (int x = 0; x < 16; x += 4)
+        {
+            if (Noise.Hash(tx * 4 + x / 4, ty, 961) < 0.18f) continue;
+            sb.Fill(pos.X + x, pos.Y + ry, 4, 1, rut);
+            if (Noise.Hash(tx * 4 + x / 4, ty, 962) < 0.4f) sb.Fill(pos.X + x, pos.Y + ry + (top ? 1 : -1), 4, 1, rut * 0.45f);
+        }
+        // Now and then a puddle lies in the mud.
+        if (look == RoadLook.Mud && season != 3 && Noise.Hash(tx, ty, 963) < 0.18f)
+        {
+            int px = 3 + (int)(Noise.Hash(tx, ty, 964) * 6);
+            sb.Fill(pos.X + px, pos.Y + 6, 7, 3, new Color(70, 84, 92));
+            sb.Fill(pos.X + px + 1, pos.Y + 5, 5, 1, new Color(70, 84, 92));
+            sb.Fill(pos.X + px + 1, pos.Y + 6, 2, 1, new Color(150, 170, 180));
+        }
+    }
+
     static void DrawFringes(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, int season)
     {
         if (w.GroundAt(tx, ty - 1) == Ground.Grass) sb.Draw(Sprites.Fringe[season][0], pos, Color.White);
@@ -386,6 +461,10 @@ public sealed class WorldRenderer
         int season = (int)s.Clock.Season;
         var (x0, y0, x1, y1) = Range(w, cam, 4);
         _items.Clear();
+        _yardWorld = w;
+        // Fires are lit mornings and evenings, and all day once the weather turns cold.
+        float hour = s.Clock.Minutes / 60f % 24;
+        _smoky = !w.IsInterior && (hour < 10 || hour >= 17 || season >= 2 || s.Weather == Weather.Rain);
 
         for (int ty = y0; ty <= y1; ty++)
             for (int tx = x0; tx <= x1; tx++)
@@ -700,12 +779,18 @@ public sealed class WorldRenderer
             case BuildingKind.Cabin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, 76, 16), Color.Black * 0.3f);
                 Stand(sb, Sprites.Cabin[season], new Vector2(left, bottom - 64), 10, Color.White, bottom - 2);
+                if (_smoky) DrawSmoke(sb, new Vector2(left, bottom - 64) + Sprites.CabinChimney.ToVector2(), b.Id, time);
                 break;
             case BuildingKind.VillagerHouse:
             {
-                var tex = Sprites.Cottage[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)][season];
+                int style = Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1);
+                var tex = Sprites.Cottage[style][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - 64), 10, Color.White, bottom - 2);
+                DrawYard(sb, b, left, bottom, season, time);
+                var chim = Sprites.CottageChimney[style];
+                if (_smoky && chim.X >= 0 && Noise.Hash(b.Id, (int)(time / 90), 971) < 0.8f)
+                    DrawSmoke(sb, new Vector2(left, bottom - 64) + chim.ToVector2(), b.Id, time);
                 break;
             }
             case BuildingKind.House:
@@ -715,6 +800,7 @@ public sealed class WorldRenderer
                 var (tex, height) = Sprites.BuildingSprite(b.Kind, season);
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - height), 9, Color.White, bottom - 2);
+                if (b.Kind == BuildingKind.House && _smoky) DrawSmoke(sb, new Vector2(left, bottom - height) + Sprites.HouseChimney.ToVector2(), b.Id, time);
                 break;
             }
             case BuildingKind.Stall:
@@ -750,6 +836,75 @@ public sealed class WorldRenderer
                 break;
             }
         }
+    }
+
+    // ───────────────────────── Homes: chimney smoke and the yard ─────────────────────────
+
+    bool _smoky;
+    World? _yardWorld;
+
+    /// <summary>Soft grey puffs curling up from a chimney and drifting off with the breeze.</summary>
+    static void DrawSmoke(SpriteBatch sb, Vector2 top, int seed, float time)
+    {
+        const int Puffs = 7;
+        float phase = Noise.Hash(seed, 3, 972);
+        for (int i = 0; i < Puffs; i++)
+        {
+            float a = (time * 0.2f + phase + i / (float)Puffs) % 1f;
+            var p = top + new Vector2(MathF.Sin(a * 5 + seed) * 1.5f + a * a * 16, -a * 30);
+            int r = (int)(1.5f + a * 3.5f);
+            float alpha = (1 - a) * Math.Min(1, a * 8) * 0.95f;
+            var col = Color.Lerp(new Color(110, 106, 104), new Color(190, 190, 198), a) * alpha;
+            // A chunky pixel puff: a square with its corners cut, and a soft halo round it.
+            int px = (int)MathF.Round(p.X), py = (int)MathF.Round(p.Y);
+            sb.Draw(Gfx.Glow, new Rectangle(px - r * 2, py - r * 2, r * 4, r * 4), col * 0.5f);
+            sb.Fill(px - r + 1, py - r, r * 2 - 2, r * 2, col);
+            sb.Fill(px - r, py - r + 1, r * 2, r * 2 - 2, col);
+        }
+    }
+
+    /// <summary>
+    /// The odds and ends a household keeps by its front wall, either side of the door: a woodpile, barrels and
+    /// crates, a planter, a water butt and bucket, sacks or a bench; and now and then a washing line beside it.
+    /// Each cottage keeps its own, picked by where it stands.
+    /// </summary>
+    void DrawYard(SpriteBatch sb, Building b, float left, float bottom, int season, float time)
+    {
+        void Put(Sprite tex, float cx, float lift = 0)
+        {
+            var at = new Vector2(MathF.Round(cx - tex.Width / 2f), bottom - tex.Height - lift);
+            sb.Draw(Gfx.Glow, new Rectangle((int)at.X - 1, (int)bottom - 3, tex.Width + 2, 4), Color.Black * 0.3f);
+            sb.Draw(tex, at, Color.White);
+        }
+        void Slot(int pick, float cx)
+        {
+            switch (pick)
+            {
+                case 0: Put(Sprites.WoodPile, cx); break;
+                case 1: Put(Sprites.Placed["barrel"][0], cx - 4); Put(Sprites.Placed["crate"][0], cx + 6); break;
+                case 2: Put(Sprites.Placed["planter"][season % Sprites.Placed["planter"].Length], cx); break;
+                case 3: Put(Sprites.WaterButt, cx - 3); Put(Sprites.Bucket, cx + 7); break;
+                case 4: Put(Sprites.Sacks, cx); break;
+                case 5: Put(Sprites.ChopBlock, cx - 4); Put(Sprites.Bucket, cx + 6); break;
+                case 6: Put(Sprites.Placed["barrel"][0], cx - 5); Put(Sprites.Placed["barrel"][0], cx + 6); break;
+            }
+        }
+        const int Picks = 8; // the last is nothing at all
+        int a = (int)(Noise.Hash(b.X, b.Y, 973) * Picks), c = (int)(Noise.Hash(b.X, b.Y, 974) * Picks);
+        if (c == a) c = (c + 3) % Picks;
+        if (a == Picks - 1 && c == Picks - 1) a = 0;
+        Slot(a, left + 12);
+        Slot(c, left + b.W * 16 - 12);
+        // A washing line out to one side, on fine days, if the ground there is open.
+        var w = _yardWorld;
+        if (w == null || Noise.Hash(b.X, b.Y, 975) > 0.4f || season == 3) return;
+        int ty = b.Y + b.H - 1, tx = b.X + b.W;
+        for (int x = tx; x < tx + 2; x++)
+            if (!w.InBounds(x, ty) || w.BuildingAt(x, ty) != null || !w.Objects[w.Idx(x, ty)].IsEmpty || w.GroundAt(x, ty) != Ground.Grass) return;
+        var line = Sprites.WashLine[(int)(Noise.Hash(b.X, b.Y, 976) * 3) % 3][(int)(time * 2 + b.Id) % 2];
+        var lat = new Vector2(left + b.W * 16 + 1, bottom - line.Height);
+        sb.Draw(Gfx.Glow, new Rectangle((int)lat.X, (int)bottom - 3, line.Width, 4), Color.Black * 0.25f);
+        sb.Draw(line, lat, Color.White);
     }
 
     // ───────────────────────── Depth: shadows and side faces ─────────────────────────

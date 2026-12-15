@@ -136,6 +136,7 @@ public static partial class Sprites
     /// <summary>A small chimney of the given colours, standing behind the roof.</summary>
     static void ClayChimney(Canvas c, int left, int top, int width, Color light, Color dark, bool snow)
     {
+        _chimney = new Point(left + width / 2, top);
         for (int x = left; x < left + width; x++)
             for (int y = top + 1; y < c.H && !c.Has(x, y); y++)
                 c.Set(x, y, x == left ? light : x == left + width - 1 ? dark : Color.Lerp(light, dark, 0.35f));
