@@ -6,36 +6,32 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Highmeadow;
 
 /// <summary>
-/// Paints the app icon with the game's own renderer: the cabin under the peaks, as a rounded
-/// 1024x1024 image in the shape macOS uses. Run with --icon path.png.
+/// Makes the app icon from the game's logo (Assets/logo.png): the logo in the rounded square macOS
+/// uses, 1024x1024 with a soft shadow. Run with --icon path.png.
 /// </summary>
 public static class IconMaker
 {
     const int Size = 1024;
-    const int Crop = 160;          // pixels of the game view in the icon
-    const int Scale = 5;           // each game pixel becomes 5x5
-    const int Body = Crop * Scale; // 800, close to Apple's 824 grid
+    const int Body = 824;          // Apple's icon grid
     const float Radius = Body * 0.2237f;
-
-    // Where the crop sits in the 480x270 view, with the camera at the meadow's top-left.
-    static readonly Point CropAt = new(32, 58);
-    static readonly Vector2 Cam = new(0, 0);
 
     public static void Write(GraphicsDevice gd, SpriteBatch sb, string path)
     {
-        var s = GameState.NewGame(77);
-        s.Clock.Minutes = 10 * 60;
-        var view = new MeadowView();
-        view.Update(0.016f, s, Cam, Vector2.Zero);
-
-        using var rt = new RenderTarget2D(gd, HighmeadowGame.ViewW, HighmeadowGame.ViewH);
-        gd.SetRenderTarget(rt);
-        gd.Clear(Color.Black);
-        view.Draw(sb, s, Cam, 0, Array.Empty<IActor>(), null, brunoHere: false);
-        gd.SetRenderTarget(null);
-
-        var scene = new Color[rt.Width * rt.Height];
-        rt.GetData(scene);
+        using var stream = typeof(IconMaker).Assembly.GetManifestResourceStream("Highmeadow.logo.png")!;
+        using var logo = Texture2D.FromStream(gd, stream);
+        int lw = logo.Width, lh = logo.Height;
+        var px = new Color[lw * lh];
+        logo.GetData(px);
+        // Bilinear sample of the logo at (u, v) in 0..1.
+        Color Sample(float u, float v)
+        {
+            float fx = Math.Clamp(u * lw - 0.5f, 0, lw - 1), fy = Math.Clamp(v * lh - 0.5f, 0, lh - 1);
+            int x0 = (int)fx, y0 = (int)fy, x1 = Math.Min(lw - 1, x0 + 1), y1 = Math.Min(lh - 1, y0 + 1);
+            float tx = fx - x0, ty = fy - y0;
+            var top = Vector4.Lerp(px[y0 * lw + x0].ToVector4(), px[y0 * lw + x1].ToVector4(), tx);
+            var bot = Vector4.Lerp(px[y1 * lw + x0].ToVector4(), px[y1 * lw + x1].ToVector4(), tx);
+            return new Color(Vector4.Lerp(top, bot, ty));
+        }
 
         var output = new Color[Size * Size];
         int offset = (Size - Body) / 2;
@@ -51,9 +47,7 @@ public static class IconMaker
                 float cover = Math.Clamp(0.5f - d, 0, 1);
                 if (cover > 0)
                 {
-                    int sx = CropAt.X + Math.Clamp((x - offset) / Scale, 0, Crop - 1);
-                    int sy = CropAt.Y + Math.Clamp((y - offset) / Scale, 0, Crop - 1);
-                    var p = scene[sy * rt.Width + sx];
+                    var p = Sample((x + 0.5f - offset) / Body, (y + 0.5f - offset) / Body);
                     // Over the shadow, with the edge pixels partly covered.
                     c = new Color(
                         (byte)(p.R * cover + c.R * (1 - cover)),

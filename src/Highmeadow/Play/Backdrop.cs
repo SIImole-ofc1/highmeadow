@@ -338,8 +338,14 @@ public sealed class Backdrop
         int frame = (int)(_dragonFlap * 5) % 4;
         var fx = _dragonDir < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var tint = Color.Lerp(Color.White, light.SkyHorizon, 0.3f);
-        sb.Draw(Sprites.Dragon, new Vector2(MathF.Round(p.X), MathF.Round(p.Y)),
-            new Rectangle(frame * Sprites.DragonW, 0, Sprites.DragonW, Sprites.DragonH), tint, 0, Vector2.Zero, 1, fx, 0);
+        // Squash and stretch with the wingbeat: it rises and stretches on the downstroke, bunches up on the
+        // upstroke, and lunges long when it breathes fire.
+        float beat = _dragonFlap * 5 / 4 * MathHelper.TwoPi;
+        float lunge = _breath > 0 ? MathF.Sin(_breath / 1.2f * MathF.PI) : 0;
+        var scale = new Vector2(1 + 0.05f * MathF.Cos(beat) + 0.1f * lunge, 1 - 0.06f * MathF.Cos(beat) - 0.05f * lunge);
+        var mid = new Vector2(Sprites.DragonW / 2f, Sprites.DragonH / 2f);
+        sb.Draw(Sprites.Dragon, new Vector2(MathF.Round(p.X), MathF.Round(p.Y - 1.5f * MathF.Sin(beat))) + mid,
+            new Rectangle(frame * Sprites.DragonW, 0, Sprites.DragonW, Sprites.DragonH), tint, 0, mid, scale, fx, 0);
         if (_breath > 0)
         {
             // A plume of fire from the jaws.

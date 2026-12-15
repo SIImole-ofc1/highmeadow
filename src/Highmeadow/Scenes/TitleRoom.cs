@@ -41,10 +41,12 @@ public static class TitleRoom
     static readonly uint[] SpineCols = { 0x8A3A2A, 0x2E4E6A, 0x4A6A34, 0x9A7A3A, 0x5A2E4A, 0x3A3A44, 0x7A5A2A, 0x2E5A54 };
 
     /// <summary>The wall, the window and its sill, and the bookshelf with the menu's books (pull: how far each is drawn out).</summary>
-    public static void Draw(SpriteBatch sb, float t, IReadOnlyList<string> labels, int sel, float[] pull, bool active)
+    public static void Draw(SpriteBatch sb, float t, IReadOnlyList<string> labels, int sel, float[] pull, bool active, int sky = 0)
     {
         var f = Gfx.Font;
         var win = Window;
+        if (sky == 1) Rain(sb, win, t);
+        if (sky == 2) Frost(sb, win, t);
         // Plank wall all round the window.
         for (int x = 0, n = 0; x < W; x += 14, n++)
         {
@@ -112,6 +114,95 @@ public static class TitleRoom
 
         // A little darkness in the far corners, and candle warmth.
         sb.Draw(Gfx.FadeDown, new Rectangle(0, H - 40, W, 40), null, Color.Black * 0.35f, 0, Vector2.Zero, SpriteEffects.FlipVertically, 0);
+    }
+
+    /// <summary>Rain on the glass: a grey wash, beads of water that gather and now and then run down, leaving a trail.</summary>
+    static void Rain(SpriteBatch sb, Rectangle win, float t)
+    {
+        sb.Fill(win, new Color(40, 50, 70) * 0.22f);
+        var bead = new Color(215, 230, 245); var dark = new Color(60, 75, 95);
+        // Beads that come and go, each living a few seconds where it landed.
+        for (int i = 0; i < 110; i++)
+        {
+            float life = 4 + Hash(i, 3) * 5, age = (t + Hash(i, 7) * life) % life;
+            int gen = (int)((t + Hash(i, 7) * life) / life);
+            int x = win.X + 2 + (int)(Hash(i, gen * 13 + 1) * (win.Width - 4));
+            int y = win.Y + 2 + (int)(Hash(i, gen * 13 + 2) * (win.Height - 6));
+            float a = Math.Min(1, age * 3) * Math.Min(1, (life - age) * 2);
+            int big = Hash(i, 11) > 0.7f ? 2 : 1;
+            sb.Fill(new Rectangle(x, y, big, big), bead * (0.7f * a));
+            sb.Fill(new Rectangle(x, y + big, big, 1), dark * (0.35f * a));
+        }
+        // Drops running down, quick then slow, each dragging a thin wet trail.
+        for (int i = 0; i < 14; i++)
+        {
+            float speed = 18 + Hash(i, 21) * 30, span = win.Height + 40;
+            float run = (t * speed + Hash(i, 22) * span) % span;
+            int x = win.X + 4 + (int)(Hash(i, (int)((t * speed + Hash(i, 22) * span) / span) + 23) * (win.Width - 8));
+            int y = win.Y - 10 + (int)run;
+            int trail = 10 + (int)(Hash(i, 24) * 14);
+            for (int k = 0; k < trail; k++)
+            {
+                int ty = y - k;
+                if (ty < win.Y || ty >= win.Bottom) continue;
+                int wob = (int)(MathF.Sin((ty + i * 7) * 0.3f) * 0.6f);
+                sb.Fill(new Rectangle(x + wob, ty, 1, 1), bead * (0.28f * (1 - k / (float)trail)));
+            }
+            if (y >= win.Y && y < win.Bottom - 2)
+            {
+                sb.Fill(new Rectangle(x, y, 2, 2), bead * 0.8f);
+                sb.Fill(new Rectangle(x, y + 2, 2, 1), dark * 0.5f);
+            }
+        }
+    }
+
+    static Texture2D? _frost;
+    static Point _frostSize;
+
+    /// <summary>Frost on the glass when it snows: feathery white creeping in from the edges of each pane, a cold mist over the rest.</summary>
+    static void Frost(SpriteBatch sb, Rectangle win, float t)
+    {
+        if (_frost == null || _frostSize != win.Size)
+        {
+            _frost?.Dispose();
+            _frostSize = win.Size;
+            int w = win.Width, h = win.Height, midX = w / 2 - 2, midY = (int)(h * 0.42f);
+            var data = new Color[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    // Distance to the nearest edge of this pane (the bars split the glass in four).
+                    int left = x < midX ? x : x - (midX + 4), right = x < midX ? midX - x : w - x;
+                    int top = y < midY ? y : y - (midY + 4), bottom = y < midY ? midY - y : h - y;
+                    float d = Math.Min(Math.Min(left, right), Math.Min(top, bottom));
+                    if (d < 0) continue;
+                    // Corners and the bottom gather the most; the edge wanders in feathery fronds.
+                    float reach = 10 + 14 * Hash(x / 3, y / 3) * Hash(x / 7 + 40, y / 7) + (bottom < top ? 8 : 0)
+                                + (Math.Min(left, right) < 14 && Math.Min(top, bottom) < 14 ? 10 : 0);
+                    float k = Math.Clamp(1 - d / reach, 0, 1);
+                    float sparkle = Hash(x, y) > 0.93f ? 0.25f : 0;
+                    float a = Math.Clamp(k * k * (0.55f + 0.4f * Hash(x / 2, y / 2)) + sparkle * k, 0, 0.85f);
+                    data[y * w + x] = new Color(230, 240, 255) * a;
+                }
+            _frost = new Texture2D(sb.GraphicsDevice, w, h);
+            _frost.SetData(data);
+        }
+        sb.Fill(win, new Color(220, 230, 245) * 0.1f);
+        sb.Draw(_frost, win, Color.White * (0.92f + 0.08f * MathF.Sin(t * 0.7f)));
+        // A little snow banked against the bottom of each pane outside.
+        int mid = win.Y + (int)(win.Height * 0.42f);
+        sb.Fill(new Rectangle(win.X, mid - 3, win.Width, 3), new Color(240, 245, 255) * 0.9f);
+        sb.Fill(new Rectangle(win.X, win.Bottom - 4, win.Width, 4), new Color(240, 245, 255) * 0.95f);
+    }
+
+    static float Hash(int a, int b)
+    {
+        unchecked
+        {
+            uint h = (uint)(a * 374761393 + b * 668265263);
+            h = (h ^ (h >> 13)) * 1274126177;
+            return ((h ^ (h >> 16)) & 0xFFFFFF) / (float)0xFFFFFF;
+        }
     }
 
     /// <summary>Fills the part of r that isn't the window.</summary>

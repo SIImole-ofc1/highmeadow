@@ -255,7 +255,7 @@ public sealed class TitleScene : IScene, IHiResScene
         _bg.Draw(sb);
 
         sb.Begin(samplerState: SamplerState.PointClamp);
-        TitleRoom.Draw(sb, t, _options, _sel, _pull, !_inWorlds && !_inSettings && !_confirmDelete);
+        TitleRoom.Draw(sb, t, _options, _sel, _pull, !_inWorlds && !_inSettings && !_confirmDelete, _bg.Sky);
         int vw = HighmeadowGame.ViewW;
 
         if (_inWorlds) DrawWorlds(sb);
@@ -372,6 +372,8 @@ public sealed class TitleBackdrop
     readonly GameState _s;
     readonly MeadowView _view = new();
     public float Time { get; private set; }
+    /// <summary>The weather outside: 1 rain, 2 snow, 0 neither.</summary>
+    public int Sky => _s.Weather == Weather.Rain ? 1 : _s.Weather == Weather.Snow ? 2 : 0;
     /// <summary>How high the view sits over the horizon (the title room lifts it, so its window shows more peaks and sky).</summary>
     public float Lift { get; set; } = 0.45f;
 
@@ -381,6 +383,14 @@ public sealed class TitleBackdrop
         _s = GameState.NewGame(77);
         var d = g.Dev;
         _s.Clock.Minutes = d.Hour is { } h ? (int)(h * 6) * 10 : 8 * 60;
+        // Outside the title room's window it's sometimes raining, sometimes snowing (in winter).
+        if (!d.IsShot)
+        {
+            int roll = Random.Shared.Next(8);
+            if (roll < 2) { _s.Weather = Weather.Rain; _s.Clock.Season = (Season)Random.Shared.Next(3); }
+            else if (roll < 4) { _s.Weather = Weather.Snow; _s.Clock.Season = Season.Winter; }
+            else _s.Clock.Season = (Season)Random.Shared.Next(3);
+        }
         if (d.Season is { } season) _s.Clock.Season = season;
         if (d.Weather is { } weather) _s.Weather = weather;
         _view.Ambient.Reset(Cam(0));
