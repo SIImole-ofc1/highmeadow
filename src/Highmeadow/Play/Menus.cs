@@ -518,11 +518,9 @@ public sealed class SummaryPanel
         int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
         float a = Alpha;
         var light = Hex(0xE8DCC0) * a; var muted = Hex(0x8A7A66) * a; var gold = Hex(0xE8B83E) * a;
-        sb.Fill(new Rectangle(0, 0, vw, vh), Hex(0x14100E) * a);
-        sb.Draw(Gfx.FadeDown, new Rectangle(0, 0, vw, vh / 2), Hex(0x2A1E18) * (0.8f * a));
-        var fr = PaintingFrame.RightOfColumn(60);
-        sb.Draw(Gfx.Glow, new Rectangle(fr.X - 60, fr.Y - 50, fr.Width + 120, fr.Height + 100), Hex(0xFFD8A0) * (0.08f * a));
-        _art.DrawFrame(sb, fr, a);
+        sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * a);
+        var fr = PaintingFrame.Region;
+        _art.DrawBack(sb, a);
 
         // The day that ended, sliding in from the left.
         float slide = (1 - Math.Min(1, _t * 2.5f)) * -20;
@@ -633,6 +631,6 @@ public sealed class SummaryPanel
     public void DrawHiRes(SpriteBatch sb, Rectangle view)
     {
         if (_r == null) return;
-        _art.DrawHiRes(sb, view, PaintingFrame.RightOfColumn(60), Alpha);
+        _art.DrawHiRes(sb, view, Alpha, Color.Black);
     }
 }

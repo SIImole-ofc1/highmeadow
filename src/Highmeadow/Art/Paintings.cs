@@ -78,7 +78,14 @@ public static partial class Paintings
     public static Color[] Paint(int which, int w, int h)
     {
         var p = new Painting(w, h);
-        All[(which % Count + Count) % Count].Paint(p);
+        _mood = null; _indoors = false; _season = Season.Summer;
+        int n = (which % Count + Count) % Count;
+        All[n].Paint(p);
+        // Outdoors, the scene is seen from under the trees; and everywhere, specks of light hang in the air.
+        if (_mood != null && !_indoors) Framing(p, _mood, _season, n + 3);
+        if (_indoors || _mood == null) p.Motes(50, n, C(0xFFB060), false);
+        else if (_mood.Night) p.Motes(55, n, C(0xE4F07A), true);
+        else p.Motes(70, n, Mix(_mood.Sun, Vector3.One, 0.5f), false);
         return p.Finish();
     }
 

@@ -357,11 +357,12 @@ public sealed class Painting
     /// so colours settle into strokes), bloom on the brightest light, contrast and saturation, warm
     /// highlights and cool shadows, grain and a vignette. Returns the pixels.
     /// </summary>
-    public Color[] Finish(float bloom = 0.55f, float vignette = 0.5f, float contrast = 1.08f, float saturation = 1.1f,
+    public Color[] Finish(float bloom = 0.62f, float vignette = 0.62f, float contrast = 1.14f, float saturation = 1.18f,
         Vector3? shadowTint = null, Vector3? lightTint = null, int brush = -1)
     {
         int r = brush >= 0 ? brush : Math.Max(2, (int)MathF.Round(2.4f * _k));
         var src = Kuwahara(r);
+        Dabs(src, Math.Max(2, W / 240));
         Bloom(src, bloom);
         var sh = shadowTint ?? C(0x1A2440);
         var hi = lightTint ?? C(0xFFE8C8);
@@ -374,7 +375,7 @@ public sealed class Painting
                 float lum = c.X * 0.299f + c.Y * 0.587f + c.Z * 0.114f;
                 c = new Vector3(lum) + (c - new Vector3(lum)) * saturation;
                 c = (c - new Vector3(0.5f)) * contrast + new Vector3(0.5f);
-                c = Mix(c, c * (sh * 2.2f), Sat(1 - lum * 2.2f) * 0.25f);
+                c = Mix(c, c * (sh * 2.2f), Sat(1 - lum * 2.2f) * 0.35f);
                 c = Mix(c, c * hi * 1.12f, Sat(lum * 1.4f - 0.5f) * 0.4f);
                 float dx = (x / (float)W - 0.5f) * 2, dy = (y / (float)H - 0.5f) * 2;
                 float v = 1 - vignette * Sat((dx * dx + dy * dy) * 0.42f);
@@ -383,6 +384,39 @@ public sealed class Painting
                 outPx[i] = new Color(Sat(c.X), Sat(c.Y), Sat(c.Z));
             }
         return outPx;
+    }
+
+    /// <summary>Lays the colour on in small square dabs, each a shade lighter or darker than the next, for a hand-placed pixel look.</summary>
+    void Dabs(Vector3[] px, int c)
+    {
+        for (int by = 0; by < H; by += c)
+            for (int bx = 0; bx < W; bx += c)
+            {
+                int x1 = Math.Min(W, bx + c), y1 = Math.Min(H, by + c);
+                Vector3 sum = Vector3.Zero;
+                for (int y = by; y < y1; y++)
+                    for (int x = bx; x < x1; x++) sum += px[y * W + x];
+                var avg = sum / ((x1 - bx) * (y1 - by)) * (1 + (Hash(bx, by, 41) - 0.5f) * 0.05f);
+                for (int y = by; y < y1; y++)
+                    for (int x = bx; x < x1; x++) px[y * W + x] = avg;
+            }
+    }
+
+    /// <summary>Specks of light hanging in the air: dust where the light is bright, or, for fireflies, anywhere in the dark lower half.</summary>
+    public void Motes(int count, int seed, Vector3 col, bool fireflies)
+    {
+        var rng = new Random(seed * 13 + 5);
+        for (int i = 0, tries = 0; i < count && tries < count * 30; tries++)
+        {
+            float x = rng.NextSingle() * SW, y = fireflies ? SH * (0.35f + 0.65f * rng.NextSingle()) : rng.NextSingle() * SH;
+            var c = _px[Math.Clamp((int)(y * _k), 0, H - 1) * W + Math.Clamp((int)(x * _k), 0, W - 1)];
+            float lum = c.X * 0.299f + c.Y * 0.587f + c.Z * 0.114f;
+            if (!fireflies && lum < 0.42f + rng.NextSingle() * 0.35f) continue;
+            i++;
+            float r = (fireflies ? 1.0f : 0.5f) + rng.NextSingle() * rng.NextSingle() * 1.6f;
+            Glow(x, y, r * 9, col, fireflies ? 0.6f : 0.35f);
+            Ellipse(x, y, r, r, Vector3.Min(Vector3.One, col * 1.15f + new Vector3(0.25f)), 0.95f);
+        }
     }
 
     Vector3[] Kuwahara(int r)

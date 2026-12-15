@@ -1123,20 +1123,24 @@ public sealed class Backpack
 
         var owned = Owned(s);
         f.Draw(sb, "Your clothes", new Vector2(inside.X + 78, inside.Y + 6), Gfx.TextMid);
-        for (int i = 0; i < owned.Count; i++)
+        int rows = (owned.Count + ClothCols - 1) / ClothCols;
+        // The grid glides a row at a time, cut off cleanly at its edges.
+        var grid = new Rectangle(inside.X + 77, inside.Y + 17, ClothCols * Pitch + 1, ClothRows * Pitch + 1);
+        Scroller.BeginClip(sb, grid);
+        int firstRow = Math.Max(0, (int)MathF.Floor(_listScrollF));
+        for (int i = firstRow * ClothCols; i < Math.Min(owned.Count, (firstRow + ClothRows + 1) * ClothCols); i++)
         {
-            if (!ClothShown(i)) continue;
             var c = owned[i];
             bool worn = s.Look.Worn(c.Slot) == c.Id;
             var r = ClothSlot(i);
+            r.Y += (int)MathF.Round((_listScroll - _listScrollF) * Pitch);
             sb.Slot(r, i == _listSel);
             if (worn) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0x5AAE4A));
             sb.Draw(Sprites.Icon(c.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
         }
         if (owned.Count == 0) f.Draw(sb, "Nothing yet.", new Vector2(inside.X + 78, inside.Y + 20), Ui.Muted);
-        int gridX = inside.X + 78 + ClothCols * Pitch / 2, rows = (owned.Count + ClothCols - 1) / ClothCols;
-        if (_listScroll > 0) Arrow(sb, gridX, inside.Y + 13, up: true);
-        if (_listScroll + ClothRows < rows) Arrow(sb, gridX, inside.Y + 18 + ClothRows * Pitch, up: false);
+        Scroller.EndClip(sb);
+        Scroller.Bar(sb, new Rectangle(grid.Right + 2, grid.Y + 1, 3, ClothRows * Pitch - 2), _listScrollF, ClothRows, rows);
         // A hint about where more come from, while the wardrobe is still small enough to leave room for it.
         if (rows <= 4)
         {

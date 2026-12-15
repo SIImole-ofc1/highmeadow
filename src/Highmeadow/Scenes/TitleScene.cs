@@ -14,7 +14,7 @@ namespace Highmeadow.Scenes;
 /// The title screen: the valley drifting by under the peaks, a small menu, and the list of
 /// saved worlds to continue, load or delete.
 /// </summary>
-public sealed class TitleScene : IScene
+public sealed class TitleScene : IScene, IHiResScene
 {
     const int ListRows = 6;
 
@@ -31,12 +31,16 @@ public sealed class TitleScene : IScene
     string? _error, _note;
     float _fadeIn = 1;
     float _fadeOut = -1;
+    /// <summary>How far each menu book is drawn out of the shelf, and how clearly the logo shows.</summary>
+    readonly float[] _pull = new float[8];
+    float _logoA = 1;
     Func<IScene>? _next;
 
     public TitleScene(HighmeadowGame g, TitleBackdrop? bg = null)
     {
         _g = g;
         _bg = bg ?? new TitleBackdrop(g);
+        _bg.Lift = 0.62f;
         if (g.Dev.IsShot || bg != null) _fadeIn = 0;
 
         // Bring a farm from before worlds existed into the list, once.
@@ -87,9 +91,8 @@ public sealed class TitleScene : IScene
 
     static int Cx => HighmeadowGame.ViewW / 2;
 
-    Rectangle MenuBox => new(Cx - 60, (int)(HighmeadowGame.ViewH * 0.5f), 120, 14 + _options.Count * 15);
-
-    Rectangle Row(int i) => new(MenuBox.X + 8, MenuBox.Y + 9 + i * 15, MenuBox.Width - 16, 14);
+    /// <summary>Menu book i on the shelf.</summary>
+    Rectangle Row(int i) => TitleRoom.Book(i, _options.Count);
 
     static Rectangle WorldsBox => Ui.Center(300, 196);
 
@@ -101,6 +104,10 @@ public sealed class TitleScene : IScene
     public void Update(float dt)
     {
         _fadeIn = Math.Max(0, _fadeIn - dt * 1.2f);
+        bool onShelf = !_inWorlds && !_inSettings && !_confirmDelete;
+        for (int i = 0; i < _pull.Length; i++)
+            _pull[i] += ((i == _sel && onShelf ? 1 : 0) - _pull[i]) * Math.Min(1, dt * 14);
+        _logoA += ((onShelf ? 1 : 0) - _logoA) * Math.Min(1, dt * 10);
         _bg.Update(dt, _fadeOut >= 0 ? 1 - _fadeOut : 1);
         _g.Typing = false;
 
@@ -248,36 +255,27 @@ public sealed class TitleScene : IScene
         _bg.Draw(sb);
 
         sb.Begin(samplerState: SamplerState.PointClamp);
-        TitleBackdrop.DrawTitle(sb, t);
+        TitleRoom.Draw(sb, t, _options, _sel, _pull, !_inWorlds && !_inSettings && !_confirmDelete);
+        int vw = HighmeadowGame.ViewW;
 
         if (_inWorlds) DrawWorlds(sb);
         else
         {
-            var box = MenuBox;
-            sb.Panel(box);
-            for (int i = 0; i < _options.Count; i++)
-            {
-                var r = Row(i);
-                bool sel = i == _sel;
-                if (sel)
-                {
-                    sb.Fill(r, Hex(0xFFE7A8));
-                    f.Draw(sb, "►", new Vector2(r.X + 3 + MathF.Round(MathF.Sin(t * 8)), r.Y + 3), Hex(0xD9502F));
-                }
-                f.DrawCentered(sb, _options[i], new Vector2(r.Center.X + 4, r.Y + 3), sel ? Gfx.TextDark : Gfx.TextMid);
-            }
+            // Notes and news down in the bottom right, under the window.
             string? line = _error ?? _note;
+            int noteY = HighmeadowGame.ViewH - 40;
             if (line != null)
             {
                 var color = _error != null ? Hex(0xFFB3A0) : Hex(0xFFF3D6);
-                foreach (var (l, i) in f.Wrap(line, 320).Select((l, i) => (l, i)))
-                    f.DrawOutlined(sb, l, new Vector2(Cx - f.Measure(l) / 2, box.Bottom + 8 + i * 10), color, Hex(0x3A1A1A));
+                var ls = f.Wrap(line, 240);
+                for (int i = 0; i < ls.Count; i++)
+                    f.DrawOutlined(sb, ls[i], new Vector2(vw - 8 - f.Measure(ls[i]), noteY - (ls.Count - 1 - i) * 10), color, Hex(0x3A1A1A));
             }
             else if (_g.Updater.Stage == UpdateStage.Available && !_inSettings)
             {
                 string news = $"Version {Updater.VersionText(_g.Updater.Latest!.Version)} is out! Open Settings to update.";
                 int nw = f.Measure(news) + 16;
-                var banner = new Rectangle(Cx - nw / 2, box.Bottom + 7, nw, 15);
+                var banner = new Rectangle(vw - 8 - nw, noteY - 4, nw, 15);
                 sb.Fill(new Rectangle(banner.X + 1, banner.Y, banner.Width - 2, banner.Height), Hex(0x2A1E22));
                 sb.Fill(new Rectangle(banner.X, banner.Y + 1, banner.Width, banner.Height - 2), Hex(0x2A1E22));
                 sb.Fill(new Rectangle(banner.X + 1, banner.Y + 1, banner.Width - 2, banner.Height - 2), Hex(0x3F8236));
@@ -287,8 +285,9 @@ public sealed class TitleScene : IScene
 
         int vh = HighmeadowGame.ViewH;
         string hint = "M mute  ·  F11 fullscreen";
-        f.DrawOutlined(sb, hint, new Vector2(Cx - f.Measure(hint) / 2, vh - 14), Hex(0xFFF3D6) * 0.85f, Hex(0x2A1E22) * 0.85f);
-        f.DrawOutlined(sb, "v" + Updater.VersionText(Updater.CurrentVersion), new Vector2(5, vh - 14), Hex(0xFFF3D6) * 0.7f, Hex(0x2A1E22) * 0.7f);
+        string ver = "Highmeadow v" + Updater.VersionText(Updater.CurrentVersion);
+        f.Draw(sb, hint, new Vector2(vw - 8 - f.Measure(hint), vh - 24), Color.White * 0.75f);
+        f.Draw(sb, ver, new Vector2(vw - 8 - f.Measure(ver), vh - 13), Color.White * 0.9f);
 
         if (_inSettings) _settings.Draw(sb, t);
         if (_confirmDelete) _confirm.Draw(sb, t, 0.5f);
@@ -334,6 +333,19 @@ public sealed class TitleScene : IScene
 
     static Rectangle CropHead(Rectangle frame) => new(frame.X, frame.Y, frame.Width, Math.Min(frame.Height, 20));
 
+    /// <summary>The logo at full resolution, standing on the top shelf (faded while a panel is open over it).</summary>
+    public void DrawHiRes(SpriteBatch sb, Rectangle view)
+    {
+        float a = _logoA * (1 - Math.Min(1, Math.Max(_fadeIn, Math.Max(0, _fadeOut))));
+        if (a <= 0.01f) return;
+        var r = TitleRoom.Logo(_options.Count);
+        float sx = view.Width / (float)HighmeadowGame.ViewW, sy = view.Height / (float)HighmeadowGame.ViewH;
+        float bob = MathF.Sin(_bg.Time * 1.2f) * 0.6f;
+        var dest = new Rectangle(view.X + (int)MathF.Round(r.X * sx), view.Y + (int)MathF.Round((r.Y + bob) * sy),
+            (int)MathF.Round(r.Width * sx), (int)MathF.Round(r.Height * sy));
+        sb.Draw(TitleRoom.LogoTexture(sb.GraphicsDevice), dest, Color.White * a);
+    }
+
     void Button(SpriteBatch sb, Rectangle r, string text, Color color)
     {
         bool hover = r.Contains(_g.Input.Mouse);
@@ -360,6 +372,8 @@ public sealed class TitleBackdrop
     readonly GameState _s;
     readonly MeadowView _view = new();
     public float Time { get; private set; }
+    /// <summary>How high the view sits over the horizon (the title room lifts it, so its window shows more peaks and sky).</summary>
+    public float Lift { get; set; } = 0.45f;
 
     public TitleBackdrop(HighmeadowGame g)
     {
@@ -379,7 +393,7 @@ public sealed class TitleBackdrop
         float span = WorldGen.Width * World.Tile - vw;
         float x = span * (0.5f - 0.5f * MathF.Cos(t * 0.018f));
         float horizon = _s.World.Horizon * World.Tile;
-        float y = Math.Min(WorldGen.Height * World.Tile - vh, horizon - vh * 0.45f);
+        float y = Math.Min(WorldGen.Height * World.Tile - vh, horizon - vh * Lift);
         return new Vector2(MathF.Round(x * 0.75f), MathF.Round(y));
     }
 

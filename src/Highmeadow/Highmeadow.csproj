@@ -23,4 +23,8 @@
     <ProjectReference Include="..\Highmeadow.Core\Highmeadow.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The game's logo, drawn on the title screen. -->
+    <EmbeddedResource Include="Assets/logo.png" LogicalName="Highmeadow.logo.png" />
+  </ItemGroup>
 </Project>

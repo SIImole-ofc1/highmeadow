@@ -428,10 +428,24 @@ public sealed partial class PlayScene
     void Pop(GameEvent e, Vector2 at)
     {
         if (e.ItemId == null) return;
+        if (e.Kind == Fx.Pickup) Bits(e.ItemId, at);
         for (int i = 0; i < Math.Min(e.Amount, 4); i++) Parts.ItemPop(at - new Vector2(0, 6), e.ItemId);
         _hud.Pickup(e.ItemId, e.Amount);
         // Once it reaches the farmer, the item flies on down into its slot.
         _hud.FlyIn(e.ItemId, ToScreen(_player.Pos - new Vector2(0, 14)), 0.55f);
+    }
+
+    /// <summary>A few bits of whatever was picked up: chips of stone, splinters of wood, leaves off forage.</summary>
+    void Bits(string id, Vector2 at)
+    {
+        var from = at - new Vector2(0, 3);
+        if (id.Contains("stone") || id.Contains("ore") || id.Contains("coal") || id.Contains("crystal") || id.Contains("flint"))
+            Parts.Pebbles(from, Sprites.Stone, 4, 28, 40);
+        else if (id.Contains("wood") || id.Contains("branch") || id.Contains("stick") || id.Contains("log") || id.Contains("acorn") || id.Contains("cone"))
+            Parts.Splinters(from, Hex(0xA9784A), Hex(0x6B4426), 4, 26, 38);
+        else if (id.Contains("fiber") || id.Contains("leek") || id.Contains("herb") || id.Contains("grass") || id.Contains("weed") || id.Contains("mushroom") || id.Contains("berry") || id.Contains("flower"))
+            Parts.Splinters(from, Hex(0x86C25A), Hex(0x4E8A34), 4, 24, 36);
+        else Parts.Crumbs(from, Hex(0x8A6A48), 3);
     }
 
     /// <summary>Where a spot in the world is on the screen.</summary>

@@ -51,8 +51,14 @@ public static partial class Paintings
     static void LightFrom(Painting p, Mood m, Vector2 at) => p.Light = Vector2.Normalize(at - new Vector2(320, 330));
 
     /// <summary>The sky, the sun or moon, clouds, and far mountains down to the horizon.</summary>
+    // What the painting under way is like, for the touches added after its scene: set by Backdrop, Tree, Meadow and Hall.
+    [ThreadStatic] static Mood? _mood;
+    [ThreadStatic] static bool _indoors;
+    [ThreadStatic] static Season _season;
+
     static void Backdrop(Painting p, Mood m, int seed, float horizon, int mountains = 2, bool snowPeaks = true, float cloud = 0.45f)
     {
+        _mood = m;
         LightFrom(p, m, m.SunAt);
         p.Sky((0, m.Top), (horizon * 0.6f, m.Mid), (horizon, m.Horizon), (SH, m.Horizon));
         if (m.Night)
@@ -91,12 +97,13 @@ public static partial class Paintings
     /// <summary>A rolling meadow from y down to the bottom, with blades of grass and flowers. Returns its height at any x.</summary>
     static Func<float, float> Meadow(Painting p, Mood m, Season s, float y, int seed, float amp = 16, bool flowers = true)
     {
+        _season = s;
         var (d, l) = T(m, s == Season.Winter ? 0xE8EEF6 : GrassCol(s) switch { var c => Pack(c) });
         var ground = p.Ridge(y, amp, 220, seed, d, l, 0, 0, m.Haze, 0.0f, 0);
         var rng = new Random(seed);
         if (s != Season.Winter)
         {
-            for (int i = 0; i < 900; i++)
+            for (int i = 0; i < 2200; i++)
             {
                 float x = rng.NextSingle() * SW;
                 float gy = ground(x) + 4 + MathF.Pow(rng.NextSingle(), 1.6f) * (SH - ground(x));
@@ -119,6 +126,61 @@ public static partial class Paintings
         return ground;
     }
 
+    /// <summary>
+    /// Close leaves in shade: boughs reaching in from the top corners with vines hanging from them, and dark
+    /// ferns at the bottom corners, rimmed with light on the sun's side, so the scene is seen from under the trees.
+    /// </summary>
+    static void Framing(Painting p, Mood m, Season s, int seed)
+    {
+        var rng = new Random(seed * 31 + 7);
+        uint hex = s switch { Season.Fall => 0x7A5020u, Season.Winter => 0x34443Eu, Season.Spring => 0x3A6A2Au, _ => 0x2E5426u };
+        var (d0, l0) = T(m, hex);
+        var dark = d0 * 0.3f; var lit = Mix(d0, l0, 0.7f) * 0.8f;
+        bool left = rng.NextSingle() < 0.85f, right = rng.NextSingle() < 0.85f || !left;
+        foreach (var (on, sx) in new[] { (left, -1f), (right, 1f) })
+        {
+            if (!on) continue;
+            float ox = sx < 0 ? 0 : SW;
+            float reach = 120 + rng.NextSingle() * 90, sag = 30 + rng.NextSingle() * 40;
+            p.Ellipse(ox, -14, reach * 0.38f, sag + 12, dark, 1, 0);
+            for (int i = 0; i < 30; i++)
+            {
+                float t = i / 29f;
+                float bx = ox - sx * reach * t, by = -6 + sag * t * t + 10 * MathF.Sin(t * 3 + seed);
+                float size = (1 - t * 0.6f) * (36 + rng.NextSingle() * 18);
+                for (int j = 0; j < 45; j++)
+                {
+                    float a = rng.NextSingle() * MathF.Tau, r = MathF.Sqrt(rng.NextSingle()) * size;
+                    float lx = bx + MathF.Cos(a) * r, ly = by + MathF.Sin(a) * r * 0.8f + size * 0.3f;
+                    float face = Sat(0.5f + 0.5f * (MathF.Cos(a) * p.Light.X + MathF.Sin(a) * p.Light.Y)) * (r / Math.Max(1, size));
+                    float lr = 3.5f + rng.NextSingle() * 5;
+                    p.Ellipse(lx, ly, lr * 1.4f, lr, Mix(dark, lit, face * (0.3f + 0.7f * rng.NextSingle())), 1);
+                }
+            }
+            // Leafy strands hanging from the bough.
+            for (int i = 0; i < 3; i++)
+            {
+                float vx = ox - sx * (25 + rng.NextSingle() * reach * 0.7f);
+                float top = 20 + sag * 0.5f, len = 25 + rng.NextSingle() * 55;
+                for (float y = 0; y < len; y += 5)
+                {
+                    float wob = MathF.Sin(y * 0.09f + i) * 3, sz = 4.5f * (1 - y / len * 0.5f);
+                    p.Ellipse(vx + wob - sz * 0.6f, top + y, sz, sz * 0.7f, Mix(dark, lit, 0.3f + 0.6f * rng.NextSingle()), 1);
+                    p.Ellipse(vx + wob + sz * 0.6f, top + y + 2, sz, sz * 0.7f, Mix(dark, lit, 0.2f + 0.5f * rng.NextSingle()), 1);
+                }
+            }
+        }
+        for (int i = 0; i < 90; i++)
+        {
+            bool l = i % 2 == 0;
+            float off = MathF.Pow(rng.NextSingle(), 1.5f) * 130;
+            float bx = l ? off : SW - off, k = 1 - off / 130;
+            float len = 20 + 80 * k * (0.4f + 0.6f * rng.NextSingle());
+            float lean = (l ? 1 : -1) * (8 + rng.NextSingle() * 30);
+            p.Stroke(bx, SH + 4, bx + lean, SH - len, 3 + 4 * k, 0.5f, Mix(dark, lit, rng.NextSingle() * 0.7f), 1);
+        }
+    }
+
     static uint Pack(Vector3 c) => ((uint)(c.X * 255) << 16) | ((uint)(c.Y * 255) << 8) | (uint)(c.Z * 255);
 
     static uint LeafHex(Kind k, Season s) => k switch
@@ -134,6 +196,7 @@ public static partial class Paintings
     /// <summary>A tree of the kind and season, standing with its foot at (x, baseY), h tall.</summary>
     static void Tree(Painting p, Mood m, Season s, Kind k, float x, float baseY, float h, int seed)
     {
+        _season = s;
         var rng = new Random(seed);
         p.Ellipse(x + p.Light.X * -h * 0.25f, baseY, h * 0.3f, h * 0.05f, Vector3.Zero, 0.25f, 2);
         if (k == Kind.Pine)
@@ -202,6 +265,17 @@ public static partial class Paintings
         // Back blobs first: the ones on the shadow side, then toward the light.
         foreach (var b in blobs.OrderBy(b => (b.X - g.X) * p.Light.X + (b.Y - g.Y) * p.Light.Y))
             p.Ball(b.X, b.Y, b.Z, b.Z * 0.88f, ld, ll, 0.28f, seed + (int)b.X, 0.35f, 1, g, R * 1.1f);
+        // Clusters of leaves over the crown, lit on the sun's side and dark beneath, so it reads as foliage.
+        int dabs = (int)Math.Clamp(R * R * 0.4f, 30, 1100);
+        for (int i = 0; i < dabs; i++)
+        {
+            var b = blobs[rng.Next(blobs.Count)];
+            float a = rng.NextSingle() * MathF.Tau, d = MathF.Sqrt(rng.NextSingle()) * b.Z;
+            float dx = MathF.Cos(a) * d, dy = MathF.Sin(a) * d * 0.88f;
+            float lit = Sat(0.45f + 0.7f * (dx * p.Light.X + dy * p.Light.Y) / b.Z + (rng.NextSingle() - 0.5f) * 0.45f);
+            float rr = MathF.Max(0.7f, R * (0.04f + rng.NextSingle() * 0.05f));
+            p.Ellipse(b.X + dx, b.Y + dy, rr * 1.35f, rr, Mix(ld * 0.75f, ll * 1.18f, lit * lit), 0.9f);
+        }
         if (k == Kind.Willow)
             for (int i = 0; i < 40; i++)
             {
@@ -662,6 +736,7 @@ public static partial class Paintings
     /// </summary>
     static void Hall(Painting p, int seed, bool crypt, float vy = 260, bool banners = true)
     {
+        _indoors = true;
         var stone = crypt ? C(0x3A3A44) : C(0x4E4648);
         var warm = crypt ? C(0x6AE0B0) : C(0xFF9A40);
         p.Light = new Vector2(0, -1);
