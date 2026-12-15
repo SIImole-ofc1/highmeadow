@@ -137,6 +137,14 @@ public sealed class HighmeadowGame : Game
             return;
         }
 
+        if (_dev.Scene == "paintings" && _dev.ShotPath != null)
+        {
+            // Every painting on one sheet (or one painting large, with --menu N), for a look at the gallery.
+            int? one = _dev.Menu is { } pm && int.TryParse(pm, out int pi) ? pi : null;
+            PaintingSheet.Write(GraphicsDevice, _dev.ShotPath, one);
+            Exit();
+            return;
+        }
         if (loadingScreen)
         {
             _scene = new LoadingScene(this, Sprites.BuildSteps(GraphicsDevice), Sprites.BuildStepCount, () => new TitleScene(this));
@@ -370,12 +378,35 @@ public sealed class HighmeadowGame : Game
         Batch.Begin(samplerState: SamplerState.PointClamp);
         Batch.Draw(_view, _dest, Color.White);
         Batch.End();
+        if (_scene is IHiResScene hi)
+        {
+            Batch.Begin(samplerState: SamplerState.LinearClamp);
+            hi.DrawHiRes(Batch, _dest);
+            Batch.End();
+        }
 
         _frame++;
         if (_dev.Perf > 0) PerfRecord(_perfWatch.Elapsed.TotalMilliseconds);
         if (_dev.IsShot && _frame >= _dev.Frames)
         {
-            using (var fs = File.Create(_dev.ShotPath!)) _view.SaveAsPng(fs, ViewW, ViewH);
+            if (_scene is IHiResScene shotHi)
+            {
+                // Full-resolution art goes on top of the screen, so the shot is taken at twice the size with it.
+                using var big = new RenderTarget2D(GraphicsDevice, ViewW * 2, ViewH * 2);
+                GraphicsDevice.SetRenderTarget(big);
+                var whole = new Rectangle(0, 0, ViewW * 2, ViewH * 2);
+                Batch.Begin(samplerState: SamplerState.PointClamp);
+                Batch.Draw(_view, whole, Color.White);
+                Batch.End();
+                Batch.Begin(samplerState: SamplerState.LinearClamp);
+                shotHi.DrawHiRes(Batch, whole);
+                Batch.End();
+                GraphicsDevice.SetRenderTarget(null);
+                using var fs = File.Create(_dev.ShotPath!);
+                big.SaveAsPng(fs, big.Width, big.Height);
+            }
+            else
+                using (var fs = File.Create(_dev.ShotPath!)) _view.SaveAsPng(fs, ViewW, ViewH);
             Console.WriteLine("screenshot: " + _dev.ShotPath);
             Exit();
         }

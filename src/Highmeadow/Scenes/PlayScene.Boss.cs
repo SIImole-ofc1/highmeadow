@@ -26,8 +26,11 @@ public sealed partial class PlayScene
     const float IntroAngry = 1.3f, IntroFight = 3.7f, IntroEnd = 4.8f;
 
     /// <summary>The boss that's up and near the farmer, if there is one.</summary>
-    Monster? AwakeBoss() =>
-        _s.World.IsDungeon ? _monsters.FirstOrDefault(m => m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 300) : null;
+    Monster? AwakeBoss() => AwakeBosses().FirstOrDefault();
+
+    /// <summary>Every boss that's up and near the farmer.</summary>
+    IEnumerable<Monster> AwakeBosses() =>
+        _s.World.IsDungeon ? _monsters.Where(m => !m.Dead && m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 300) : Enumerable.Empty<Monster>();
 
     void CheckBossIntro(Monster m)
     {
@@ -226,7 +229,16 @@ public sealed partial class PlayScene
         if (how == "kingswing") k.RaiseSword();
         else k.BraceNow();
         k.Hp = k.MaxHp * 3 / 5;
-        _bossBar = 1;
-        _bossShown = 0.7f;
+        ShowBossBar(k, 0.7f);
+        if (how == "twobosses")
+        {
+            // A golem wakes beside him: two bosses, two bars.
+            var g = new Golem(k.Pos + new Vector2(-70, 20), Monsters.MaxHp(MonsterKind.Golem, 1), 7, Monsters.GolemName(_s.World.BuildingId));
+            g.WakeNow();
+            g.Hp = g.MaxHp * 2 / 5;
+            _monsters.Add(g);
+            _introduced.Add(g);
+            ShowBossBar(g, 0.55f);
+        }
     }
 }

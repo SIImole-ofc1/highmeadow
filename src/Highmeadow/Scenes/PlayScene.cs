@@ -281,7 +281,7 @@ public sealed partial class PlayScene : IScene
             case "foes": scene.DevFoes(); break;
             case "golem": scene.DevGolem(asleep: false); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
-            case "king" or "kingsleep" or "kingswing" or "bossintro": scene.DevKing(d.Menu); break;
+            case "king" or "kingsleep" or "kingswing" or "bossintro" or "twobosses": scene.DevKing(d.Menu); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
             case "spin":
                 // The super swing at night, slimes all round, caught as the flames come round.

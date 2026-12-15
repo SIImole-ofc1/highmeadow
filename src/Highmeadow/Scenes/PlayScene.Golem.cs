@@ -13,17 +13,34 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene
 {
-    /// <summary>How much of the boss bar shows (it slides in when a golem wakes and out when it falls).</summary>
-    float _bossBar;
-    /// <summary>The health the bar shows, easing down after the real health so a blow can be seen to bite.</summary>
-    float _bossShown = 1;
+    /// <summary>One boss's bar: how far it has slid in, and the health it shows (easing down after the real health so a blow can be seen to bite).</summary>
+    sealed class BossBar { public float Slide, Shown = 1; }
+    /// <summary>A bar for every boss that's up, in the order they woke; two bosses at once get two bars.</summary>
+    readonly List<(Monster Boss, BossBar Bar)> _bossBars = new();
+    /// <summary>How much of the top boss bar shows (0 when none is up).</summary>
+    float _bossBar => _bossBars.Count == 0 ? 0 : _bossBars.Max(b => b.Bar.Slide);
 
     void UpdateBossBar(float dt)
     {
-        var g = AwakeBoss();
-        _bossBar = Math.Clamp(_bossBar + (g != null ? dt * 3 : -dt * 2), 0, 1);
-        float real = g == null ? 0 : g.Hp / (float)g.MaxHp;
-        _bossShown = g == null ? 1 : _bossShown > real ? Math.Max(real, _bossShown - dt * 0.4f) : real;
+        foreach (var m in AwakeBosses())
+            if (!_bossBars.Any(b => b.Boss == m)) _bossBars.Add((m, new BossBar()));
+        var up = AwakeBosses().ToHashSet();
+        for (int i = _bossBars.Count - 1; i >= 0; i--)
+        {
+            var (m, bar) = _bossBars[i];
+            bool on = up.Contains(m);
+            bar.Slide = Math.Clamp(bar.Slide + (on ? dt * 3 : -dt * 2), 0, 1);
+            float real = m.Dead ? 0 : m.Hp / (float)m.MaxHp;
+            bar.Shown = bar.Shown > real ? Math.Max(real, bar.Shown - dt * 0.4f) : real;
+            if (!on && bar.Slide <= 0) _bossBars.RemoveAt(i);
+        }
+    }
+
+    /// <summary>For screenshots: the boss's bar already in, showing a blow just landed.</summary>
+    void ShowBossBar(Monster m, float shown)
+    {
+        _bossBars.RemoveAll(b => b.Boss == m);
+        _bossBars.Add((m, new BossBar { Slide = 1, Shown = shown }));
     }
 
     /// <summary>Half beaten, it roars: the room shakes and petals fly off it.</summary>
@@ -36,27 +53,32 @@ public sealed partial class PlayScene
         _hud.Notice($"{g.Title} roars, and quickens!", 2.5f);
     }
 
-    /// <summary>The golem's name and a long health bar across the top of the screen.</summary>
+    /// <summary>Each boss's name and a long health bar across the top of the screen, one under another.</summary>
     void DrawBossBar(SpriteBatch sb, float t)
     {
-        if (_bossBar <= 0) return;
-        var g = _monsters.FirstOrDefault(m => !m.Dead && m is IBoss { Awake: true });
-        var boss = g as IBoss;
-        float a = _bossBar;
-        int w = 200, x = HighmeadowGame.ViewW / 2 - w / 2, y = 22 - (int)((1 - a) * 12);
-        var f = Gfx.Font;
-        string label = boss == null ? "" : $"{boss.Title}, {boss.Epithet}";
-        f.DrawShadowed(sb, label, new Vector2(HighmeadowGame.ViewW / 2 - f.Measure(label) / 2, y - 12), Hex(0xFFF3D6) * a, Hex(0x1A1214) * a);
-        sb.Fill(new Rectangle(x - 2, y - 2, w + 4, 9), Hex(0x1A1214) * a);
-        sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 7), Hex(0x8A6A3A) * a);
-        sb.Fill(new Rectangle(x, y, w, 5), Hex(0x2A1E22) * a);
-        float real = g == null ? 0 : g.Hp / (float)g.MaxHp;
-        // What the last blows took, in pale gold, then the health left.
-        sb.Fill(new Rectangle(x, y, (int)(w * _bossShown), 5), Hex(0xF2D488) * a);
-        bool angry = boss is { Enraged: true };
-        var fill = angry ? Color.Lerp(Hex(0xE0502E), Hex(0xFF8040), 0.5f + 0.5f * MathF.Sin(t * 8)) : g is King ? Hex(0xC23040) : Hex(0x7CC24A);
-        sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 5), fill * a);
-        sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 1), Color.White * (0.35f * a));
+        int row = 0;
+        foreach (var (g, bar) in _bossBars)
+        {
+            if (bar.Slide <= 0) continue;
+            var boss = (IBoss)g;
+            float a = bar.Slide;
+            bool two = _bossBars.Count > 1;
+            int w = two ? 170 : 200, x = HighmeadowGame.ViewW / 2 - w / 2, y = 22 + row * 21 - (int)((1 - a) * 12);
+            row++;
+            var f = Gfx.Font;
+            string label = $"{boss.Title}, {boss.Epithet}";
+            f.DrawShadowed(sb, label, new Vector2(HighmeadowGame.ViewW / 2 - f.Measure(label) / 2, y - 12), Hex(0xFFF3D6) * a, Hex(0x1A1214) * a);
+            sb.Fill(new Rectangle(x - 2, y - 2, w + 4, 9), Hex(0x1A1214) * a);
+            sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 7), Hex(0x8A6A3A) * a);
+            sb.Fill(new Rectangle(x, y, w, 5), Hex(0x2A1E22) * a);
+            float real = g.Dead ? 0 : g.Hp / (float)g.MaxHp;
+            // What the last blows took, in pale gold, then the health left.
+            sb.Fill(new Rectangle(x, y, (int)(w * bar.Shown), 5), Hex(0xF2D488) * a);
+            bool angry = boss.Enraged;
+            var fill = angry ? Color.Lerp(Hex(0xE0502E), Hex(0xFF8040), 0.5f + 0.5f * MathF.Sin(t * 8)) : g is King ? Hex(0xC23040) : Hex(0x7CC24A);
+            sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 5), fill * a);
+            sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 1), Color.White * (0.35f * a));
+        }
     }
 
     /// <summary>
@@ -78,8 +100,7 @@ public sealed partial class PlayScene
         _introduced.Add(g);
         g.RearUp();
         g.Hp = g.MaxHp * 2 / 3;
-        _bossBar = 1;
-        _bossShown = 0.8f;
+        ShowBossBar(g, 0.8f);
         _flying.Add(new Flying { Kind = Missile.Quake, From = g.Pos + new Vector2(-50, 30), To = g.Pos + new Vector2(-50, 30), Pos = g.Pos + new Vector2(-50, 30), T = 35, Dur = 60, Damage = 0, Fuse = 1 });
         _flying.Add(new Flying { Kind = Missile.Boulder, From = g.Pos, To = _player.Pos + new Vector2(10, 6), Pos = g.Pos, T = 20, Dur = 40, Lift = 40, Damage = 12 });
     }

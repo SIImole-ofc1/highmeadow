@@ -13,7 +13,9 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 
-VERSION="1.0.$(git rev-list --count HEAD)"
+# 1.0.0 .. 1.0.99, then 1.1.0 .. 1.1.99, then 1.2.0 and so on.
+N=$(git rev-list --count HEAD)
+VERSION="1.$((N / 100)).$((N % 100))"
 TAG="v$VERSION"
 
 if gh release view "$TAG" >/dev/null 2>&1; then

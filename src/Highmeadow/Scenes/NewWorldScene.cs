@@ -272,7 +272,7 @@ public sealed class NewWorldScene : IScene
             if (_fadeOut >= 1)
             {
                 _fadeOut = -1;
-                _g.SwitchTo(PlayScene.NewWorld(_g, _name.Trim(), SeedNumber(_seed), _look, _rules));
+                _g.SwitchTo(LoadingScene.Showing(_g, PlayScene.NewWorld(_g, _name.Trim(), SeedNumber(_seed), _look, _rules)));
             }
             return;
         }

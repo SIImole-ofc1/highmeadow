@@ -109,7 +109,7 @@ public sealed class TitleScene : IScene
             {
                 try
                 {
-                    _g.SwitchTo(_next());
+                    _g.SwitchTo(LoadingScene.Showing(_g, _next()));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
                                                or InvalidDataException or KeyNotFoundException)
