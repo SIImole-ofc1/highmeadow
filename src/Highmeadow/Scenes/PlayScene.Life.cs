@@ -517,7 +517,9 @@ public sealed partial class PlayScene
         var season = _s.Clock.Season;
         bool inside = _s.World.IsInterior;
         bool asleep = _mode is Mode.Summary || _mode == Mode.FadeOut && _fade > 0.9f;
-        var music = asleep ? null : new MusicContext(false, hour, season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, inside);
+        bool ruins = _s.World.IsDungeon;
+        _g.Audio.Echo = ruins;
+        var music = asleep ? null : new MusicContext(false, hour, season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, inside, ruins);
         float duck = _mode switch
         {
             Mode.FadeOut => 1 - _fade,
@@ -525,6 +527,8 @@ public sealed partial class PlayScene
             Mode.Pause or Mode.Controls or Mode.Settings or Mode.Achievements or Mode.Skills => 0.5f,
             _ => 1,
         };
+        if (ruins) duck *= 0.6f;   // soft down there: the quiet matters more than the tune
+        if (_dead != null) duck *= _dead.MusicDuck;
         bool rain = !asleep && !inside && _s.Weather == Weather.Rain;
         bool wind = !asleep && !inside && (_s.Weather == Weather.Snow || season == Season.Winter);
         bool crickets = !asleep && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);

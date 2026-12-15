@@ -16,7 +16,33 @@ public sealed class AudioManager
     /// <summary>Seconds of quiet between two tracks.</summary>
     public const float GapSeconds = 10f;
 
+    /// <summary>Underground the quiet is most of it: long stretches of nothing between the tunes.</summary>
+    public const float DungeonGap = 40f;
+
     readonly Dictionary<string, SoundEffect> _sfx = new();
+    readonly Dictionary<string, float[]> _raw = new();
+    readonly Dictionary<string, SoundEffect> _hall = new();
+
+    /// <summary>In a castle or a crypt: everything heard in the world rings round the stone halls.</summary>
+    public bool Echo { get; set; }
+
+    /// <summary>Sounds that are the game talking to the player, not things happening in the halls: never echoed.</summary>
+    static readonly HashSet<string> Dry = new()
+    {
+        "menu", "select", "page", "blip", "coin", "xp", "levelup", "achieve", "fail", "craft", "nomana", "sleep", "morning",
+        "wear", "ship", "build", "arrive", "teleport", "heartbreak", "heartmend", "vhs", "pickup", "place", "remove",
+    };
+
+    /// <summary>How many hall versions of sounds have been made (for the bot).</summary>
+    public int HallSounds => _hall.Count;
+
+    SoundEffect? Effect(string name)
+    {
+        if (!_sfx.TryGetValue(name, out var fx)) return null;
+        if (!Echo || Dry.Contains(name) || !_raw.TryGetValue(name, out var raw)) return fx;
+        if (!_hall.TryGetValue(name, out var wet)) _hall[name] = wet = Synth.ToEffect(Hall.Reverb(raw));
+        return wet;
+    }
     readonly Dictionary<string, SoundEffectInstance> _loops = new();
     readonly Dictionary<string, float> _loopVolume = new();
     readonly Dictionary<string, float> _loopTarget = new();
@@ -110,7 +136,11 @@ public sealed class AudioManager
             {
                 var (name, data, gain, loop) = _todo.Dequeue();
                 if (loop) AddLoop(name, data, gain);
-                else _sfx[name] = Synth.ToEffect(data);
+                else
+                {
+                    _sfx[name] = Synth.ToEffect(data);
+                    _raw[name] = data;
+                }
             }
             if (_todo.Count > 0) return;
             _todo = null;
@@ -155,7 +185,7 @@ public sealed class AudioManager
     /// <summary>Plays a sound at a set pitch (-1 is an octave down, 1 an octave up) and pan (-1 left, 1 right).</summary>
     public void PlayAt(string name, float volume, float pitch, float pan = 0)
     {
-        if (!_ok || Muted || !_sfx.TryGetValue(name, out var fx)) return;
+        if (!_ok || Muted || Effect(name) is not { } fx) return;
         try
         {
             fx.Play(Math.Clamp(volume * SfxVolume, 0, 1), Math.Clamp(pitch, -1, 1), Math.Clamp(pan, -1, 1));
@@ -167,7 +197,7 @@ public sealed class AudioManager
 
     public void Play(string name, float volume = 1f, float pitchJitter = 0f)
     {
-        if (!_ok || Muted || !_sfx.TryGetValue(name, out var fx)) return;
+        if (!_ok || Muted || Effect(name) is not { } fx) return;
         float pitch = pitchJitter > 0 ? ((float)_rng.NextDouble() * 2 - 1) * pitchJitter : 0;
         try
         {
@@ -255,6 +285,9 @@ public sealed class AudioManager
         }
         if (_composing == null && _ready == null && ctx != null) StartComposing(ctx);
 
+        // Going down into the ruins (or coming back up) the music of the other place fades away.
+        if (_trackInst != null && ctx != null && _trackSpec != null && ctx.Dungeon != _trackSpec.Moods.HasFlag(Moods.Dungeon)) _skipping = true;
+
         if (_trackInst != null)
         {
             // A track plays to its own end. Going to sleep, leaving the game or skipping fades it early.
@@ -267,7 +300,7 @@ public sealed class AudioManager
                 _track?.Dispose();
                 _trackInst = null;
                 _track = null;
-                _silence = _skipping ? 1f : GapSeconds;
+                _silence = _skipping ? 1f : ctx?.Dungeon == true ? DungeonGap : GapSeconds;
                 _skipping = false;
             }
             return;

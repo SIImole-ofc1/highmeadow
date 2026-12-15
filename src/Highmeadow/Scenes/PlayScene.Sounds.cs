@@ -91,15 +91,31 @@ public sealed partial class PlayScene
     /// <summary>Birdsong, night calls, thunder, and the footsteps of the farm animals and villagers nearby.</summary>
     float _ruinNoise = 4;
 
-    /// <summary>Now and then down in the ruins, something far off: a drip, a groan, chains, a rumble, a sigh of wind.</summary>
+    float _ruinScream = 30;
+
+    /// <summary>Screams heard far off in the ruins (for the bot).</summary>
+    public int RuinScreamsHeard { get; private set; }
+
+    /// <summary>
+    /// Now and then down in the ruins, something far off: a drip, a groan, chains, a rumble, a sigh of
+    /// wind. Rarer still, a scream somewhere deep in the halls, or a moan from below. Mostly, quiet.
+    /// </summary>
     void RuinNoises(float dt)
     {
+        _ruinScream -= dt;
+        if (_ruinScream <= 0)
+        {
+            _ruinScream = Rand(40, 90);
+            bool scream = _rng.NextDouble() < 0.6;
+            _g.Audio.PlayAt(scream ? "farscream" : "farmoan", scream ? Rand(0.1f, 0.17f) : Rand(0.14f, 0.22f), Rand(-0.25f, 0.05f), Rand(-0.9f, 0.9f));
+            RuinScreamsHeard++;
+        }
         _ruinNoise -= dt;
         if (_ruinNoise > 0) return;
-        _ruinNoise = Rand(6, 15);
+        _ruinNoise = Rand(10, 22);
         string[] noises = { "drip", "drip", "distantgroan", "chains", "farrumble", "whisperwind" };
         string pick = noises[_rng.Next(noises.Length)];
-        float vol = pick == "drip" ? Rand(0.2f, 0.32f) : Rand(0.14f, 0.24f);
+        float vol = pick == "drip" ? Rand(0.14f, 0.24f) : Rand(0.1f, 0.18f);
         _g.Audio.PlayAt(pick, vol, Rand(-0.2f, 0.1f), Rand(-0.8f, 0.8f));
         RuinNoisesHeard++;
     }
@@ -289,7 +305,7 @@ public sealed partial class PlayScene
         if (_s.World.IsDungeon)
         {
             // The air of the ruins: wind in a castle's halls, a deeper hum in a crypt.
-            _g.Audio.Loop(_s.Inside?.Kind == BuildingKind.Castle ? "castleair" : "cryptair", 0.55f);
+            _g.Audio.Loop(_s.Inside?.Kind == BuildingKind.Castle ? "castleair" : "cryptair", 0.14f);
             return;
         }
         bool inside = _s.World.IsInterior;

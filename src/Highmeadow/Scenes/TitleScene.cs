@@ -380,6 +380,7 @@ public sealed class TitleBackdrop
     {
         Time += dt;
         _view.Update(dt, _s, Cam(Time), Vector2.Zero);
+        _g.Audio.Echo = false;
         _g.Audio.Update(dt, new MusicContext(true, 9, _s.Clock.Season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, false),
             _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, false, musicLevel);
     }

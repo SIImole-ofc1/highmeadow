@@ -160,6 +160,7 @@ public static class SoundBank
         BattleSounds.Add(d);
         DarkSounds.Add(d);
         HuntSounds.Add(d);
+        RuinSounds.Add(d);
         return d;
     }
 

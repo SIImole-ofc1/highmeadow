@@ -439,8 +439,15 @@ public sealed partial class PlayScene
                 _s.Health = 5;
                 _monsters.Add(MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(14, 0), type: SkeletonType.Club));
                 Console.WriteLine("bot: letting a skeleton win");
-                foreach (var x in WaitForMode(Mode.FadeOut, 30)) yield return x; // a slow skeleton can take a while to land its blow
+                foreach (var x in WaitForMode(Mode.Dead, 30)) yield return x; // a slow skeleton can take a while to land its blow
                 BotCheck(_fainted && _s.Health == 0, "fainted when the last heart ran out");
+                var dead = _dead!;
+                yield return 1.0f;
+                BotCheck(!dead.TryMend((_, _) => { }) && !dead.Broken, "the faint screen fades in before the heart can be mended");
+                yield return 2.0f;
+                BotCheck(dead.Broken && dead.TryMend((n, v) => Sfx(n, v)), "the heart broke, and clicking it mends it");
+                foreach (var x in WaitForMode(Mode.FadeOut, 10)) yield return x;
+                BotCheck(_dead == null, "the farmer wakes again once the heart is mended");
             }
             else
             {
@@ -788,6 +795,11 @@ public sealed partial class PlayScene
         int noises = RuinNoisesHeard;
         yield return 0.2f;
         BotCheck(RuinNoisesHeard > noises, "something far off echoed through the crypt");
+        _ruinScream = 0;
+        int screams = RuinScreamsHeard;
+        yield return 0.2f;
+        BotCheck(RuinScreamsHeard > screams, "a scream rang out somewhere deep in the crypt");
+        BotCheck(_g.Audio.Echo, "steps and blows ring round the crypt's stone halls");
 
         // The great chest, at the far end.
         Point? chest = null;

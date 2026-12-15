@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead }
 
     const float ImpactDelay = 0.13f;
 
@@ -516,6 +516,9 @@ public sealed partial class PlayScene : IScene
                 scene.StartBuilding(BlueprintDb.Get(BuildingKind.Coop));
                 break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
+            case "dead": // the faint screen: the picture freezes, the heart breaks (use --frames 200 to see it broken)
+                scene.StartFaint();
+                break;
             case "fainted":
                 s.Shipped.Add(new ItemStack("radish", 4));
                 scene._summary.Show(DayCycle.EndDay(s, passedOut: true, fainted: true), "Game saved.");
@@ -738,6 +741,9 @@ public sealed partial class PlayScene : IScene
                     _placeName = CurrentPlace(); // arriving doesn't announce the place again
                 }
                 if (_doorT >= DoorEnd) _mode = Mode.Playing;
+                break;
+            case Mode.Dead:
+                UpdateDead(dt);
                 break;
             case Mode.FadeOut:
                 Idle(dt);
@@ -998,6 +1004,29 @@ public sealed partial class PlayScene : IScene
         _mode = Mode.SleepConfirm;
     }
 
+    /// <summary>The faint screen showing, from the last heart running out until the heart is mended.</summary>
+    DeathScreen? _dead;
+
+    void StartFaint()
+    {
+        _impact = -1;
+        StopFishing();
+        var c = _s.Clock;
+        _dead = new DeathScreen($"{c.Season.ToString().ToUpperInvariant()} {c.Day}  YEAR {c.Year}   {c.TimeText}");
+        _mode = Mode.Dead;
+    }
+
+    void UpdateDead(float dt)
+    {
+        _dead!.Update(dt, In, HighmeadowGame.ViewW, HighmeadowGame.ViewH, (n, v) => Sfx(n, v));
+        if (!_dead.Done) return;
+        // Mended: the picture is already dark, so straight on to the night's end.
+        _dead = null;
+        _passedOut = true;
+        _mode = Mode.FadeOut;
+        _fade = 1;
+    }
+
     void StartSleep(bool passedOut)
     {
         _passedOut = passedOut;
@@ -1230,7 +1259,7 @@ public sealed partial class PlayScene : IScene
         }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
-        if (_mode is not (Mode.Summary or Mode.Backpack))
+        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead))
         {
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
@@ -1242,7 +1271,7 @@ public sealed partial class PlayScene : IScene
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack))
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead))
         {
             DrawPopups(sb);
             DrawBossBar(sb, t);
@@ -1297,7 +1326,8 @@ public sealed partial class PlayScene : IScene
                 break;
         }
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
-        if (_mode is not (Mode.Summary or Mode.FadeOut)) _levelUp.Draw(sb, t);
+        if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
+        _dead?.Draw(sb, In, vw, vh, t);
         DrawTeleportFlash(sb);
         float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
         float fade = Math.Max(Math.Max(_fade, _enterFade), door);

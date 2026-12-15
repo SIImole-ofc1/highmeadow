@@ -336,7 +336,7 @@ public sealed partial class PlayScene
                 _satchels = _s.DropSatchels(_player.Tile.X, _player.Tile.Y).Count;
                 if (_satchels > 0) _player.Carrying = null;
             }
-            StartSleep(passedOut: true);
+            StartFaint();
             return;
         }
         if (_s.Counter(Achievements.Monsters) == 0 && !_hud.Noticing)

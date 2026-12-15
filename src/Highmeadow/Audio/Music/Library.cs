@@ -14,7 +14,7 @@ public enum Moods
     None = 0,
     Morning = 1, Day = 2, Evening = 4, Night = 8,
     Spring = 16, Summer = 32, Fall = 64, Winter = 128,
-    Rain = 256, Snow = 512, Indoors = 1024, Title = 2048,
+    Rain = 256, Snow = 512, Indoors = 1024, Title = 2048, Dungeon = 4096,
 }
 
 /// <summary>
@@ -57,7 +57,7 @@ public sealed record TrackSpec(
 }
 
 /// <summary>What the game is doing, for choosing music that fits.</summary>
-public sealed record MusicContext(bool Title, float Hour, Season Season, bool Rain, bool Snow, bool Indoors)
+public sealed record MusicContext(bool Title, float Hour, Season Season, bool Rain, bool Snow, bool Indoors, bool Dungeon = false)
 {
     public Moods Slot => Title ? Moods.Title
         : Hour >= 5 && Hour < 10 ? Moods.Morning
@@ -146,6 +146,14 @@ public static class Library
         new("Frosty Window", Lo, "Eb", Maj, 70, 4, "Imaj9 vi9 IVmaj9 V9 Imaj9 vi9 IVmaj9,V9 Imaj9", "IVmaj9 iii7 vi9 Imaj9 IVmaj9 iii7 ii9 V9", "musicbox", "epiano", "lofipad", "sub", "lazy", Wi | Sn | In),
         new("Sleepy Sprouts", Lo, "C", Maj, 68, 4, "Imaj7 vi7 IVmaj7 V7sus4 Imaj7 vi7 IVmaj7,V7 Imaj7", "IVmaj7 Imaj7 IVmaj7 Imaj7 ii7 iii7 IVmaj7 V7sus4", "kalimba", "musicbox", "lofipad", "sub", "none", Ni | In),
         new("Barn Cat Nap", Lo, "A", Maj, 80, 4, "Imaj7 IVmaj7 iii7 vi7 ii7 V7 Imaj7 Imaj7", "IVmaj7 V7 iii7 vi7 ii7 iii7 IVmaj7 V7", "lofiguitar", "vibes", "lofikeys", "lofiupright", "boombap", Dy | Su),
+
+        // ── Down in the ruins: soft and slow and a little frightening, for castles and crypts only ──
+        new("Dust in the Crypt", Or, "D", Hm, 52, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "musicbox", "celesta", "strings", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
+        new("The Empty Throne", Or, "C", Min, 56, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "cello", "oboe", "strings", "cello", "none", Moods.Dungeon, "pad:choir"),
+        new("Candles Gutter", Or, "A", Hm, 50, 4, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "celesta", "musicbox", "harp", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
+        new("Bones Below", Or, "E", Min, 48, 4, "i bVI i bVI iv bVI V V", "iv iv i i bVI bVI V V", "oboe", "cello", "strings", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
+        new("Moth Light", Ac, "F", Hm, 58, 3, "i bVII bVI V i bVII bVI V", "iv i bVI V iv i V V", "musicbox", "softpiano", "harp", "upright", "none", Moods.Dungeon, "counter:none"),
+
         new("Starlight Radio", Lo, "B", Dor, 74, 4, "i9 IV9 bVIImaj7 i9 i9 IV9 bIIImaj7 i9", "bIIImaj7 IV9 i9 bVIImaj7 bIIImaj7 IV9 v7 IV9", "softlead", "epiano", "lofikeys", "sub", "lazy", Ni | Ti),
     };
 
@@ -155,6 +163,9 @@ public static class Library
     public static float Score(TrackSpec t, MusicContext ctx)
     {
         var m = t.Moods;
+        // Ruin music only in the ruins, and only ruin music there.
+        if (m.HasFlag(Moods.Dungeon) != ctx.Dungeon) return 0;
+        if (ctx.Dungeon) return 4;
         if (ctx.Title) return m.HasFlag(Moods.Title) ? 8 : 1;
         float s = 1;
         var slot = ctx.Slot;
@@ -180,7 +191,8 @@ public static class Library
     /// <summary>Picks the next track: one that suits the moment, in the styles allowed, and not heard lately.</summary>
     public static TrackSpec Pick(MusicContext ctx, StylePick style, IReadOnlyList<string> recent, Random rng)
     {
-        var allowed = Tracks.Where(t => Allowed(t, style)).ToList();
+        // The ruins have their own few tunes, whatever style is chosen.
+        var allowed = ctx.Dungeon ? Tracks.Where(t => t.Moods.HasFlag(Moods.Dungeon)).ToList() : Tracks.Where(t => Allowed(t, style) && Score(t, ctx) > 0).ToList();
         if (allowed.Count == 0) allowed = Tracks.ToList();
         int avoid = Math.Min(recent.Count, Math.Max(0, allowed.Count - 3));
         var skip = recent.Skip(recent.Count - avoid).ToHashSet();
@@ -196,5 +208,6 @@ public static class Library
         return pool[^1];
     }
 
-    public static bool Suits(TrackSpec t, MusicContext ctx, StylePick style) => Allowed(t, style) && Score(t, ctx) >= 1;
+    public static bool Suits(TrackSpec t, MusicContext ctx, StylePick style) =>
+        (Allowed(t, style) || ctx.Dungeon) && Score(t, ctx) >= 1;
 }
