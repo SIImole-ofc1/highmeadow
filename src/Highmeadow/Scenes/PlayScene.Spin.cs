@@ -1,3 +1,4 @@
+using Highmeadow.Art;
 using Highmeadow.Core;
 using Highmeadow.Engine;
 using Highmeadow.Play;
@@ -8,8 +9,8 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// The super swing (F, or pressing the right stick): the farmer whirls round once and a ring of
-/// fire sweeps out around them, burning every monster it reaches. It can be used once every
+/// The super swing (F, or pressing the right stick): the farmer whirls round in a cartoon cloud of
+/// dust, the sword flashing out of it, and every monster it reaches takes a heavy blow. It can be used once every
 /// thirty seconds; the button beside the hotbar fills back up meanwhile.
 /// </summary>
 public sealed partial class PlayScene
@@ -51,7 +52,7 @@ public sealed partial class PlayScene
         _cast = -1;
         Sfx("superswing", 0.95f, 0.04f);
         _shake = Math.Max(_shake, 0.25f);
-        Parts.Burst(_player.Pos - new Vector2(0, 6), Hex(0xFFB040), 12, 70, 40, 2);
+        Parts.Puff(_player.Pos - new Vector2(0, 4), 6, 8, Color.White, 30);
         return true;
     }
 
@@ -74,10 +75,11 @@ public sealed partial class PlayScene
         _spinT += dt;
         float k = Math.Min(1, _spinT / SpinTime);
         _player.Dir = SpinFacing[(int)(k * 6) % 4];
-        // Sparks thrown off the leading edge of the ring.
+        // Dust kicked up off the ground as it whirls, and a burst of it all at the end.
         var mid = _player.Pos - new Vector2(0, 6);
         float a = SpinAngle(k);
-        for (int i = 0; i < 3; i++) Parts.Ember(mid + SpinOffset(a - i * 0.18f, SpinReach(k)));
+        if (_rng.NextDouble() < 0.5) Parts.Puff(_player.Pos + SpinOffset(a, SpinReach(k)), 1, 2, new Color(230, 220, 200), 10);
+        if (k >= 1) Parts.Puff(mid, 10, 16, Color.White, 40);
         if (!_spinHit && k >= 0.3f)
         {
             _spinHit = true;
@@ -92,49 +94,91 @@ public sealed partial class PlayScene
         if (k >= 1) _spinT = -1;
     }
 
-    /// <summary>The ring of fire: a sweeping arc of flame with a fading tail, and a shock ring rolling outward.</summary>
+    /// <summary>
+    /// The cartoon dust cloud: puffs of dust whirling round the farmer, billowing bigger and smaller,
+    /// with the sword flashing out of it and stars flying off, until it bursts apart at the end.
+    /// </summary>
     void DrawSpin(SpriteBatch sb, Vector2 cam, float time)
     {
         if (!Spinning) return;
         float k = Math.Min(1, _spinT / SpinTime);
-        float fade = k < 0.75f ? 1 : 1 - (k - 0.75f) / 0.25f;
-        var mid = _player.Pos - cam - new Vector2(0, 6);
-        float head = SpinAngle(k), reach = SpinReach(k);
-        const int Segs = 40;
-        for (int j = Segs - 1; j >= 0; j--)
+        float grow = Math.Min(1, k / 0.15f), burst = k > 0.8f ? (k - 0.8f) / 0.2f : 0;
+        float alpha = 1 - burst * burst;
+        var mid = _player.Pos - cam - new Vector2(0, 9);
+        float ring = (17 + 10 * grow) * (1 + burst * 0.9f), swirl = _spinT * 14;
+        // A dusty shadow on the ground under it.
+        sb.Draw(Gfx.Glow, new Rectangle((int)(mid.X - ring - 10), (int)(mid.Y + 4), (int)(ring * 2 + 20), 12), Color.Black * (0.3f * alpha));
+
+        void PuffAt(Vector2 at, float size)
         {
-            float u = j / (float)Segs;                  // 0 at the leading edge, 1 at the end of the tail
-            float a = head - u * MathF.PI * 1.6f;
-            if (a < _spinFrom) continue;                // the tail only reaches back to where it began
-            float flick = 1 + 0.25f * MathF.Sin(time * 40 + j * 1.7f);
-            var p = mid + SpinOffset(a, reach * (1 - 0.1f * u));
-            float alpha = (1 - u * 0.8f) * fade;
-            var outer = Color.Lerp(Hex(0xFF9A2A), Hex(0xC0281A), u);
-            // A soft glow behind, then a crisp tongue of flame: red outside, yellow in, white at the front.
-            int glow = (int)(16 - 6 * u);
-            sb.Draw(Gfx.Glow, new Rectangle((int)p.X - glow / 2, (int)p.Y - glow / 2 - 3, glow, glow), outer * (0.45f * alpha));
-            int h = Math.Max(2, (int)((10 - 7 * u) * flick));
-            int x = (int)MathF.Round(p.X), y = (int)MathF.Round(p.Y);
-            sb.Fill(new Rectangle(x - 1, y - h, 3, h), outer * alpha);
-            sb.Fill(new Rectangle(x - 2, y - h / 2, 5, h / 2), outer * (0.8f * alpha));
-            if (u < 0.6f)
-            {
-                int ih = Math.Max(1, (int)(h * 0.65f));
-                sb.Fill(new Rectangle(x, y - ih, 1, ih), Hex(0xFFE27A) * alpha);
-                sb.Fill(new Rectangle(x - 1, y - ih / 2, 3, ih / 2), Hex(0xFFD04A) * alpha);
-            }
-            if (u < 0.12f) sb.Fill(new Rectangle(x, y - 2, 1, 2), Hex(0xFFFBEA) * alpha);
+            int i = Math.Clamp((int)MathF.Round(size), 0, Sprites.Puffs.Length - 1);
+            int n = Sprites.PuffSize(i);
+            sb.Draw(Sprites.Puffs[i], new Vector2(MathF.Round(at.X - n / 2f), MathF.Round(at.Y - n / 2f)), Color.White * alpha);
         }
-        // The shock ring, once the flames have gone round far enough to bite.
-        if (k > 0.3f)
+
+        const int Ring = 11;
+        // The back of the whirl, then the heart of it (hiding the farmer), then the front.
+        for (int pass = 0; pass < 2; pass++)
         {
-            float s = (k - 0.3f) / 0.7f;
-            float r = SpinRadius * (0.9f + s * 0.7f);
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < Ring; i++)
             {
-                if (i % 3 == 2) continue;
-                var p = mid + SpinOffset(i / 40f * MathF.Tau, r);
-                sb.Fill(new Rectangle((int)p.X, (int)p.Y, 2, 1), Hex(0xFFD27A) * ((1 - s) * 0.8f));
+                float a = i / (float)Ring * MathF.Tau + swirl;
+                bool front = MathF.Sin(a) > 0;
+                if (front != (pass == 1)) continue;
+                float pulse = 0.5f + 0.5f * MathF.Sin(time * 22 + i * 2.3f);
+                var at = mid + new Vector2(MathF.Cos(a) * ring, MathF.Sin(a) * ring * 0.55f - 2 * pulse);
+                PuffAt(at, (1.5f + 2 * pulse) * grow * (1 - burst * 0.6f));
+            }
+            if (pass == 0 && burst < 0.6f)
+            {
+                float b = 0.5f + 0.5f * MathF.Sin(time * 18);
+                PuffAt(mid + new Vector2(0, -6), (3.5f + b) * grow);
+                PuffAt(mid + new Vector2(-8, 0), (3 + (1 - b)) * grow);
+                PuffAt(mid + new Vector2(8, -1), (3 + b) * grow);
+                PuffAt(mid + new Vector2(0, 4), 3.5f * grow);
+            }
+        }
+
+        // Out of the cloud: the blade flashing out, and little stars.
+        if (k is > 0.1f and < 0.85f)
+        {
+            int beat = (int)(time * 14);
+            var rng = new Random(beat);
+            for (int i = 0; i < 2; i++)
+            {
+                float a = (float)(rng.NextDouble() * MathF.Tau);
+                var dir = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.6f);
+                var from = mid + dir * (ring * 0.7f);
+                var to = mid + dir * (ring + 9);
+                if (i == 0)
+                {
+                    // A sword blade: a bright line with a dark edge.
+                    for (float u = 0; u <= 1; u += 0.08f)
+                    {
+                        var p = Vector2.Lerp(from, to, u);
+                        sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 2, 1, Hex(0xF2F6FF) * alpha);
+                        sb.Fill(MathF.Round(p.X), MathF.Round(p.Y + 1), 2, 1, Hex(0x6C7890) * alpha);
+                    }
+                }
+                else
+                {
+                    // A star: a yellow cross with a white heart.
+                    int x = (int)to.X, y = (int)to.Y;
+                    sb.Fill(x - 2, y, 5, 1, Hex(0xFFD84A) * alpha);
+                    sb.Fill(x, y - 2, 1, 5, Hex(0xFFD84A) * alpha);
+                    sb.Fill(x, y, 1, 1, Color.White * alpha);
+                }
+            }
+            // Speed lines whipping round the outside.
+            for (int i = 0; i < 3; i++)
+            {
+                float a0 = swirl * 1.3f + i * MathF.Tau / 3;
+                for (int j = 0; j < 6; j++)
+                {
+                    float a = a0 + j * 0.09f;
+                    var p = mid + new Vector2(MathF.Cos(a) * (ring + 8), MathF.Sin(a) * (ring + 8) * 0.55f);
+                    sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 1, 1, Color.White * (alpha * (1 - j / 6f) * 0.8f));
+                }
             }
         }
     }
@@ -144,6 +188,6 @@ public sealed partial class PlayScene
         if (!Spinning) return;
         float k = Math.Min(1, _spinT / SpinTime);
         float fade = k < 0.75f ? 1 : 1 - (k - 0.75f) / 0.25f;
-        lights.Add(_player.Pos - cam - new Vector2(0, 8), 80 * fade, new Color(255, 150, 60), 0.3f * fade);
+        lights.Add(_player.Pos - cam - new Vector2(0, 8), 50 * fade, new Color(255, 240, 210), 0.15f * fade);
     }
 }

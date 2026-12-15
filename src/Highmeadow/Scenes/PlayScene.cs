@@ -473,6 +473,17 @@ public sealed partial class PlayScene : IScene
                 scene.SnapCamera();
                 break;
             }
+            case "anims": // a maple caught going over and the farmer halfway through a loaf of bread
+            {
+                var t = scene._player.Tile;
+                scene.StartTreeFall(new GameEvent(Fx.TreeFall, t.X + 2, t.Y - 1, Amount: (int)ObjType.Oak | WorldGen.MapleVariant << 8));
+                scene._fallingTrees[0].T = TreeFallTime * 0.7f;
+                scene.StartEating("bread");
+                scene._eatT = 0.3f;
+                scene._player.Dir = 0;
+                scene.Parts.Puff(scene._player.Pos + new Vector2(-30, 0), 4, 6, new Color(235, 228, 212), 0);
+                break;
+            }
             case "newtrees": // the trees of the new lands side by side: maples, cherries and willows, with reeds
             {
                 var w = scene._s.Outdoors;
@@ -1406,6 +1417,7 @@ public sealed partial class PlayScene : IScene
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
+        DrawAnims(sb, cam);
         if (!_s.World.IsInterior || _s.World.IsDungeon)
         {
             DrawFlying(sb, cam, t);

@@ -96,6 +96,7 @@ public sealed partial class PlayScene
         UpdateMagic(dt);
         UpdateHostile(dt);
         UpdateBossBar(dt);
+        UpdateAnims(dt);
         UpdateBlasts(dt);
     }
 
@@ -215,6 +216,7 @@ public sealed partial class PlayScene
                 case Fx.Chop:
                     Sfx("chop", 1, 0.08f);
                     Parts.Burst(at - new Vector2(0, 8), Sprites.WoodHi, 5, 40, 50, 2);
+                    Parts.Puff(at - new Vector2(0, 6), 1, 2, new Color(232, 210, 170), 12);
                     _view.Renderer.Shake(_s.World, e.X, e.Y);
                     break;
                 case Fx.TreeFall:
@@ -225,6 +227,7 @@ public sealed partial class PlayScene
                         : felled == (int)ObjType.Oak && kindOf >= WorldGen.MapleVariant ? new Color(200, 70, 58) : pal.Pine;
                     Parts.Leaves(at - new Vector2(0, 26), pal.Snow ? Sprites.Snow : leaf, 20);
                     Parts.Burst(at, Sprites.WoodLight, 8, 45, 55, 2);
+                    StartTreeFall(e);
                     _shake = 0.3f;
                     break;
                 case Fx.StumpBreak:
@@ -234,17 +237,20 @@ public sealed partial class PlayScene
                 case Fx.Mine:
                     Sfx("mine", 1, 0.08f);
                     Parts.Burst(at - new Vector2(0, 4), Sprites.StoneLight, 5, 45, 50, 2);
+                    Parts.Puff(at - new Vector2(0, 4), 1, 3, new Color(215, 210, 200), 14);
                     _view.Renderer.Shake(_s.World, e.X, e.Y);
                     break;
                 case Fx.RockBreak:
                     Sfx("rockbreak", 1, 0.08f);
                     Parts.Burst(at, Sprites.Stone, e.Amount == 1 ? 16 : 9, 55, 60, 2);
+                    Parts.Puff(at - new Vector2(0, 4), e.Amount == 1 ? 6 : 4, 6, new Color(215, 210, 200), 24);
                     if (e.Amount == 1) _shake = 0.2f;
                     break;
                 case Fx.Ore:
                     Sfx("rockbreak", 1, 0.08f);
                     Sfx("coin", 0.35f, 0.2f);
                     Parts.Burst(at, Sprites.Stone, 12, 55, 60, 2);
+                    Parts.Puff(at - new Vector2(0, 4), 4, 6, new Color(215, 210, 200), 24);
                     Parts.Sparkle(at - new Vector2(0, 8), new Color(255, 240, 200), 4);
                     break;
                 case Fx.Cut:
@@ -257,7 +263,10 @@ public sealed partial class PlayScene
                     Parts.Burst(at, Hex(0x7A5234), 3, 15, 20, 1);
                     break;
                 case Fx.Harvest:
-                    CrouchFor(e);
+                    CrouchFor(e, 0.42f);
+                    // Pulled up out of the earth: a puff of soil and a few bits of leaf.
+                    Parts.Puff(at + new Vector2(0, 4), 3, 4, new Color(205, 170, 130), 16);
+                    Parts.Burst(at, Hex(0x6FA64A), 4, 30, 40, 1);
                     Sfx("harvest");
                     Pop(e, at);
                     break;
@@ -294,6 +303,7 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Eat:
                     Sfx("eat");
+                    if (e.ItemId != null) StartEating(e.ItemId);
                     if (e.Amount > 0) Sfx("heal", 0.5f);
                     if (e.Text != null) _hud.Notice(e.Text, 2.2f);
                     break;

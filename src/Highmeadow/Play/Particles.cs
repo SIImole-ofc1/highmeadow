@@ -5,7 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember }
+public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember, Puff }
 
 public struct Particle
 {
@@ -117,6 +117,24 @@ public sealed class Particles
         });
     }
 
+    /// <summary>
+    /// Cartoon dust: round outlined puffs that pop out, swell and shrink away, tinted (white, earthy, grey).
+    /// For landing a jump, a felled tree, a broken rock, the super swing.
+    /// </summary>
+    public void Puff(Vector2 at, int count, float spread, Color tint, float speed = 18)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float a = R(0, MathF.Tau);
+            var dir = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.5f);
+            _list.Add(new Particle
+            {
+                Kind = PKind.Puff, Pos = at + dir * R(0, spread), Vel = dir * R(speed * 0.5f, speed) + new Vector2(0, R(-6, -2)),
+                Life = R(0.35f, 0.6f), MaxLife = 0.6f, Color = tint, Size = R(1, 3.5f),
+            });
+        }
+    }
+
     /// <summary>A low puff kicked up by a wheel or hoof, drifting back the way it came.</summary>
     public void Dust(Vector2 at, Color color, float back)
     {
@@ -195,6 +213,10 @@ public sealed class Particles
                     p.Pos += p.Vel * dt;
                     p.Size += dt * 2.2f;
                     break;
+                case PKind.Puff:
+                    p.Pos += p.Vel * dt;
+                    p.Vel *= MathF.Pow(0.05f, dt);
+                    break;
                 default:
                     p.Pos += p.Vel * dt;
                     break;
@@ -232,6 +254,16 @@ public sealed class Particles
                     sb.Draw(Gfx.Glow, new Rectangle((int)(at.X - p.Size * 2), (int)(at.Y - p.Size * 2), (int)(p.Size * 4), (int)(p.Size * 4)),
                         p.Color * (k * 0.55f));
                     break;
+                case PKind.Puff:
+                {
+                    // Pops out, swells a little, then shrinks to nothing.
+                    float age = 1 - k, grow = age < 0.25f ? age / 0.25f : 1 - (age - 0.25f) / 0.75f * 0.85f;
+                    int i = Math.Clamp((int)MathF.Round(p.Size * grow), 0, Sprites.Puffs.Length - 1);
+                    if (grow <= 0.08f) break;
+                    int n = Sprites.PuffSize(i);
+                    sb.Draw(Sprites.Puffs[i], new Vector2(MathF.Round(at.X - n / 2f), MathF.Round(at.Y - n / 2f)), p.Color * Math.Min(1, k * 3));
+                    break;
+                }
                 case PKind.ItemPop:
                     sb.Draw(Sprites.Icon(p.Item!), new Vector2(MathF.Round(at.X - 8), MathF.Round(at.Y - 12)), Color.White);
                     break;
