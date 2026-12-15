@@ -414,6 +414,7 @@ public sealed partial class PlayScene
                 foreach (var x in BotDepth()) yield return x;
                 foreach (var x in BotMoves()) yield return x;
                 foreach (var x in BotCrypt()) yield return x;
+                BotLands();
                 foreach (var x in BotKing()) yield return x;
             }
 
@@ -869,6 +870,22 @@ public sealed partial class PlayScene
         _s.Health = _s.MaxHealth;
     }
 
+    /// <summary>The newer lands: a marsh, a maple wood or a blossom grove somewhere in the valley, each with its own trees.</summary>
+    void BotLands()
+    {
+        var w = _s.Outdoors;
+        var lands = Enumerable.Range(w.MinX, w.Width - w.MinX).Select(x => w.Layout.BiomeAt(x)).Where(b => b is Biome.Marsh or Biome.MapleWood or Biome.BlossomGrove).Distinct().ToList();
+        int willows = 0, maples = 0, cherries = 0;
+        foreach (var o in w.Objects)
+        {
+            if (o.Type == ObjType.Oak && o.Variant >= WorldGen.WillowVariant) willows++;
+            else if (o.Type == ObjType.Oak && o.Variant >= WorldGen.MapleVariant) maples++;
+            else if (o.Type == ObjType.Birch && o.Variant >= WorldGen.CherryVariant) cherries++;
+        }
+        BotCheck(lands.Count > 0 && willows + maples + cherries > 10,
+            $"the valley has {string.Join(", ", lands)}, with {willows} willows, {maples} maples and {cherries} cherry trees");
+    }
+
     /// <summary>
     /// The hollow king on his castle throne: he wakes as the farmer comes up the hall, makes his entrance,
     /// the fight music comes in, he braces blazing red and charges, and once beaten he stays beaten.
@@ -967,7 +984,7 @@ public sealed partial class PlayScene
             var at = new Vector2(x * 16 + 8, y * 16 + 8);
             return !_safeLights.Any(l => Vector2.Distance(at, l.Pos) < l.Radius + 90);
         }
-        for (int r = 0; r < 60; r++)
+        for (int r = 0; r < 240; r++)
             foreach (int x in new[] { 60 + r, 60 - r })
                 for (int y = 16; y < w.Height - 4; y++)
                     if (Open(x, y)) return new Point(x, y);

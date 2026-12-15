@@ -33,7 +33,7 @@ public struct WorldObject
 public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt }
 
 /// <summary>What grows along each stretch of the valley.</summary>
-public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield }
+public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield, Marsh, MapleWood, BlossomGrove }
 
 /// <summary>A cluster of villager houses along the road, or a lone cottage.</summary>
 public sealed class VillageSite

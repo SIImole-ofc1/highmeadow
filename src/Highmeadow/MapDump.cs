@@ -80,6 +80,9 @@ public static class MapDump
                 Biome.Flowerfield => new Color(160, 200, 100),
                 Biome.Highlands => new Color(130, 160, 100),
                 Biome.Quarry => new Color(140, 150, 110),
+                Biome.Marsh => new Color(90, 140, 100),
+                Biome.MapleWood => new Color(170, 90, 60),
+                Biome.BlossomGrove => new Color(220, 160, 190),
                 _ => new Color(125, 185, 85),
             },
         };

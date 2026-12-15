@@ -101,7 +101,7 @@ public sealed class WorldRenderer
                         int v = n < 0.1f ? 3 : (int)(n * 3) % 3;
                         float shade = 0.92f + Noise.Smooth(tx * 0.18f, ty * 0.18f, 3) * 0.08f;
                         if (w.LevelAt(tx, ty) > 0) shade = Math.Min(1, shade + 0.04f * w.LevelAt(tx, ty));
-                        sb.Draw(Sprites.Grass[season][v], pos, new Color(shade, shade, shade));
+                        sb.Draw(Sprites.Grass[season][v], pos, GrassTint(w.IsInterior ? Biome.Meadow : w.Layout.BiomeAt(tx), shade));
                         if (ty == w.Horizon) sb.Draw(Sprites.GrassLip[season], pos - new Vector2(0, 6), Color.White);
                         if (!w.IsInterior) DrawSeasonCover(sb, w, tx, ty, pos, shade);
                         break;
@@ -427,6 +427,15 @@ public sealed class WorldRenderer
     /// Old snow lying in patches in early spring, melting away over the first days, and fallen
     /// leaves piling up in late fall. Snow lingers in clumps, not tile by tile.
     /// </summary>
+    /// <summary>The grass takes a little colour from the land: deeper and bluer in a marsh, warmer under maples, softer in the blossom.</summary>
+    static Color GrassTint(Biome b, float shade) => b switch
+    {
+        Biome.Marsh => new Color(shade * 0.86f, shade * 0.94f, shade * 0.9f),
+        Biome.MapleWood => new Color(shade, shade * 0.94f, shade * 0.84f),
+        Biome.BlossomGrove => new Color(shade, shade * 0.98f, shade),
+        _ => new Color(shade, shade, shade),
+    };
+
     void DrawSeasonCover(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, float shade)
     {
         float cover = Look.SnowCover;
@@ -447,7 +456,10 @@ public sealed class WorldRenderer
                 if (SnowNoise(tx, ty) < cover - 0.13f) sb.Draw(Sprites.SnowPatch[(int)(Noise.Hash(tx, ty, 48) * 2) % 2], pos, Color.White);
             }
         }
-        if (Look.Litter > 0 && Noise.Hash(tx, ty, 49) < Look.Litter)
+        // Fallen maple leaves lie about in a maple wood all year but under the snow.
+        float litter = Look.Litter;
+        if (Look.SnowCover <= 0 && !w.IsInterior && w.Layout.BiomeAt(tx) == Biome.MapleWood) litter = Math.Max(litter, 0.22f);
+        if (litter > 0 && Noise.Hash(tx, ty, 49) < litter)
             sb.Draw(Sprites.LeafLitter[(int)(Noise.Hash(tx, ty, 50) * 4) % 4], pos, Color.White);
     }
 
@@ -474,6 +486,7 @@ public sealed class WorldRenderer
             {
                 var tex = o.Type == ObjType.Pine
                     ? Sprites.Pine[Look.PineSnow ? 3 : season][o.Variant % 3]
+                    : o.Variant >= WorldGen.CherryVariant ? Sprites.Cherry[season][o.Variant % 3]
                     : Look.Trees != TreeLook.Normal ? Sprites.BirchLook[(int)Look.Trees][o.Variant % 3] : Sprites.Birch[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 2, (int)by - 6, 20, 8), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(bx - 8 + sh, by - 47), 0, Color.White * CanopyAlpha(player, tx, ty, 36, 38), by - 1);
@@ -481,7 +494,9 @@ public sealed class WorldRenderer
             }
             case ObjType.Oak:
             {
-                var tex = Look.Trees != TreeLook.Normal ? Sprites.OakLook[(int)Look.Trees][o.Variant % 3] : Sprites.Oak[season][o.Variant % 3];
+                var tex = o.Variant >= WorldGen.WillowVariant ? Sprites.Willow[season][o.Variant % 3]
+                    : o.Variant >= WorldGen.MapleVariant ? Sprites.Maple[season][o.Variant % 3]
+                    : Look.Trees != TreeLook.Normal ? Sprites.OakLook[(int)Look.Trees][o.Variant % 3] : Sprites.Oak[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 8, (int)by - 7, 32, 10), Color.Black * 0.32f);
                 Stand(sb, tex, new Vector2(bx - 12 + sh, by - 51), 0, Color.White * CanopyAlpha(player, tx, ty, 44, 44), by - 1);
                 break;

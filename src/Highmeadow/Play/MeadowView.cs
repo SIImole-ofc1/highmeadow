@@ -35,7 +35,10 @@ public sealed class MeadowView
             s.Weather == Weather.Rain, s.Clock.Season == Season.Winter);
         Backdrop.Update(dt, hour >= 6 && hour < 19.5f && s.Weather == Weather.Sunny, hour, cam.X);
         if (!s.World.IsInterior)
+        {
+            Ambient.Land = s.World.Layout.BiomeAt((int)(farmer.X / World.Tile));
             Ambient.Update(dt, cam, s.Clock.Season, s.Weather, hour, s.World.Horizon * World.Tile);
+        }
     }
 
     /// <summary>

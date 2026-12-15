@@ -776,7 +776,7 @@ public sealed class Wildlife
         if (w.ObjectAt(tx, ty).Type != ObjType.None) return;
 
         var biome = w.Layout.BiomeAt(tx);
-        bool forest = biome is Biome.PineForest or Biome.BirchGrove or Biome.OakWood;
+        bool forest = biome is Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood;
         bool trees = false;
         for (int y = ty - 3; y <= ty + 3 && !trees; y++)
             for (int x = tx - 3; x <= tx + 3 && !trees; x++)
@@ -785,7 +785,7 @@ public sealed class Wildlife
 
         float rabbit = biome switch
         {
-            Biome.Meadow or Biome.Flowerfield => 4, Biome.Highlands => 2.5f, Biome.Quarry => 0.6f, _ => 2,
+            Biome.Meadow or Biome.Flowerfield or Biome.BlossomGrove => 4, Biome.Marsh => 1, Biome.Highlands => 2.5f, Biome.Quarry => 0.6f, _ => 2,
         };
         float sparrow = biome switch { Biome.Quarry => 0.4f, Biome.Highlands => 1, _ => 2.5f } * (g == Ground.Path || busy ? 2 : 1);
         float squirrel = trees ? (forest ? 4 : 1.5f) : 0;

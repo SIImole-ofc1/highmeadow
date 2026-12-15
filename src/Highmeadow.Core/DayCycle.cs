@@ -273,7 +273,7 @@ public static class DayCycle
         {
             var spot = WorldGen.RandomWildTile(w, rng);
             if (spot is not { } p) continue;
-            bool woods = w.Layout.BiomeAt(p.X) is Biome.PineForest or Biome.OakWood or Biome.BirchGrove;
+            bool woods = w.Layout.BiomeAt(p.X) is Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.MapleWood;
             string item = woods && rng.NextDouble() < 0.6 ? WoodForageFor(season) : ForageFor(season);
             w.ObjectAt(p.X, p.Y) = WorldObject.Of(ObjType.Forage, rng.Next(2), 1, item);
         }
@@ -303,7 +303,7 @@ public static class DayCycle
         {
             if (rng.NextDouble() >= 0.4) continue;
             var spot = WorldGen.RandomWildTile(w, rng, where: (x, y) => WorldGen.IsWoodland(w, x, y));
-            if (spot is { } p) w.ObjectAt(p.X, p.Y) = WorldGen.Tree(rng, 0.3, 0.2);
+            if (spot is { } p) w.ObjectAt(p.X, p.Y) = WorldGen.TreeFor(w.Layout.BiomeAt(p.X), rng);
         }
 
         // Berry bushes fruit again in summer and fall.

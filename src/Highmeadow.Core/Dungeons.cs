@@ -116,7 +116,7 @@ public static class Dungeons
     {
         if (!FarEnough(w, cx, home, 64)) return false;
         var biome = w.Layout.BiomeAt(cx);
-        bool wild = biome is Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.Highlands or Biome.Quarry or Biome.Lakeland;
+        bool wild = biome is Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.Highlands or Biome.Quarry or Biome.Lakeland or Biome.MapleWood or Biome.Marsh;
         if (!wild && rng.NextDouble() < 0.7) return false;
         int hx = cx - CryptW / 2, road = w.Layout.RoadAt(cx);
         for (int i = 0; i < 5; i++)

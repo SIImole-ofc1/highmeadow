@@ -129,7 +129,7 @@ public sealed partial class PlayScene
         var season = _s.Clock.Season;
         var weather = _s.Weather;
         var biome = inside ? Biome.Meadow : _s.World.Layout.BiomeAt(_player.Tile.X);
-        bool forest = biome is Biome.PineForest or Biome.BirchGrove or Biome.OakWood;
+        bool forest = biome is Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood or Biome.BlossomGrove;
 
         // Every half second, look around for water and trees close by.
         _probeT -= dt;
@@ -230,8 +230,9 @@ public sealed partial class PlayScene
         float s = season switch { Season.Spring => 1.3f, Season.Summer => 1, Season.Fall => 0.7f, _ => 0.4f };
         float place = biome switch
         {
-            Biome.PineForest or Biome.BirchGrove or Biome.OakWood => 1.3f,
-            Biome.Flowerfield => 1.1f,
+            Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood => 1.3f,
+            Biome.Flowerfield or Biome.BlossomGrove => 1.2f,
+            Biome.Marsh => 0.8f,
             Biome.Highlands => 0.6f,
             Biome.Quarry => 0.3f,
             _ => 1,

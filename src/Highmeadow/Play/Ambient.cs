@@ -68,6 +68,9 @@ public sealed class Ambient
         }
     }
 
+    /// <summary>Where the farmer is: in a blossom grove petals drift all year but winter, in a maple wood red leaves.</summary>
+    public Core.Biome Land;
+
     public void Update(float dt, Vector2 cam, Season season, Weather weather, float hour, float horizonY)
     {
         _season = (int)season;
@@ -78,7 +81,8 @@ public sealed class Ambient
         _fireflyAmount = Approach(_fireflyAmount, night && weather == Weather.Sunny && season is Season.Summer or Season.Spring);
         _rainAmount = Approach(_rainAmount, weather == Weather.Rain);
         _snowAmount = Approach(_snowAmount, weather == Weather.Snow);
-        _driftAmount = Approach(_driftAmount, weather != Weather.Rain && season is Season.Spring or Season.Fall && hour is > 6 and < 20);
+        bool trees = Land is Core.Biome.BlossomGrove or Core.Biome.MapleWood && season != Season.Winter;
+        _driftAmount = Approach(_driftAmount, weather != Weather.Rain && (trees || season is Season.Spring or Season.Fall) && hour is > 6 and < 20);
         // Shafts of sunlight on clear days: strongest in summer, golden in fall, none in winter.
         float beams = weather != Weather.Sunny || hour is < 7.2f or > 18.6f ? 0 : season switch
         {
@@ -266,7 +270,8 @@ public sealed class Ambient
         {
             Color[] spring = { new(248, 200, 220), new(255, 240, 245), new(240, 170, 200) };
             Color[] fall = { new(217, 130, 46), new(240, 176, 74), new(176, 88, 42) };
-            var cols = _season == 0 ? spring : fall;
+            Color[] maple = { new(200, 70, 58), new(232, 120, 90), new(224, 122, 30) };
+            var cols = Land == Core.Biome.BlossomGrove && _season != 2 ? spring : Land == Core.Biome.MapleWood && _season != 2 ? maple : _season == 0 ? spring : fall;
             for (int i = 0; i < _drift.Length; i++)
             {
                 var p = _drift[i].Pos;

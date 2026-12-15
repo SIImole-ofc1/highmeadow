@@ -57,6 +57,7 @@ public static partial class WorldGen
     {
         (Biome.Meadow, 2), (Biome.PineForest, 3), (Biome.BirchGrove, 2), (Biome.OakWood, 2),
         (Biome.Lakeland, 2), (Biome.Flowerfield, 2), (Biome.Highlands, 2), (Biome.Quarry, 2),
+        (Biome.Marsh, 2), (Biome.MapleWood, 2), (Biome.BlossomGrove, 2),
     };
 
     /// <summary>Stretches of each biome along the valley. The farm sits in a meadow, with highlands a short walk away.</summary>
@@ -146,7 +147,8 @@ public static partial class WorldGen
             Biome.PineForest => rng.Next(2, 7),
             Biome.OakWood => rng.Next(1, 6),
             Biome.BirchGrove => rng.Next(0, 5),
-            Biome.Flowerfield or Biome.Lakeland => rng.Next(0, 3),
+            Biome.Flowerfield or Biome.Lakeland or Biome.Marsh => rng.Next(0, 3),
+            Biome.MapleWood => rng.Next(1, 6),
             _ => rng.Next(0, 4),
         };
         if (nearHome) target = Math.Min(target, 2);
@@ -295,15 +297,17 @@ public static partial class WorldGen
             int count = b[x - x0] switch
             {
                 Biome.Lakeland => rng.Next(2, 4),
+                Biome.Marsh => rng.Next(5, 9),
                 Biome.Highlands or Biome.Quarry => 0,
                 _ => rng.NextDouble() < 0.55 ? 1 : 0,
             };
+            bool marsh = b[x - x0] == Biome.Marsh;
             for (int i = 0; i < count && end - x > 14; i++)
             {
                 int cx = rng.Next(x + 7, end - 7);
                 if (Math.Abs(cx - home) < 46) continue;
                 int r = w.Layout.RoadAt(cx);
-                double rx = rng.Next(4, b[x - x0] == Biome.Lakeland ? 10 : 7) + 0.6, ry = rng.Next(2, 4) + 0.4;
+                double rx = (marsh ? rng.Next(2, 5) : rng.Next(4, b[x - x0] == Biome.Lakeland ? 10 : 7)) + 0.6, ry = (marsh ? rng.Next(1, 3) : rng.Next(2, 4)) + 0.4;
                 bool north = rng.Next(2) == 0;
                 double cy = north ? Horizon + d1[cx - x0] + 3 + ry + rng.Next(3) : r + 4 + ry + rng.Next(4);
                 if (north ? cy + ry > r - 2 : cy + ry > Height - 5) continue;
@@ -472,7 +476,7 @@ public static partial class WorldGen
         {
             int cx = rng.Next(x0 + 24, x1 - 24);
             if (Math.Abs(cx - home) < 60 || l.Villages.Any(v => Math.Abs(v.X - cx) < 34)) continue;
-            if (b[cx - x0] is not (Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.Lakeland)) continue;
+            if (b[cx - x0] is not (Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.Lakeland or Biome.MapleWood or Biome.BlossomGrove or Biome.Marsh)) continue;
             var site = TryCottage(w, rng, cx, Name());
             if (site == null) continue;
             HouseStyles.Settle(w, site, used);
@@ -667,6 +671,22 @@ public static partial class WorldGen
         return WorldObject.Of(ObjType.Pine, rng.Next(3), 6);
     }
 
+    /// <summary>The other trees are kinds of the three: a maple and a willow grow as oaks, a cherry as a birch.</summary>
+    public const int MapleVariant = 3, WillowVariant = 6, CherryVariant = 3;
+
+    public static WorldObject Maple(Random rng) => WorldObject.Of(ObjType.Oak, MapleVariant + rng.Next(3), 8);
+    public static WorldObject Willow(Random rng) => WorldObject.Of(ObjType.Oak, WillowVariant + rng.Next(3), 8);
+    public static WorldObject Cherry(Random rng) => WorldObject.Of(ObjType.Birch, CherryVariant + rng.Next(3), 5);
+
+    /// <summary>A tree of the kind that grows in this biome, for a seedling to come up as.</summary>
+    public static WorldObject TreeFor(Biome b, Random rng) => b switch
+    {
+        Biome.MapleWood => rng.NextDouble() < 0.75 ? Maple(rng) : Tree(rng, 0.3, 0.6),
+        Biome.BlossomGrove => rng.NextDouble() < 0.8 ? Cherry(rng) : Tree(rng, 0.9, 0),
+        Biome.Marsh => rng.NextDouble() < 0.7 ? Willow(rng) : Tree(rng, 0.6, 0.2),
+        _ => Tree(rng, 0.3, 0.2),
+    };
+
     public static WorldObject OreRock(string ore, Random rng) => WorldObject.Of(ObjType.Ore, rng.Next(2), OreHp(ore), ore);
 
     public static int OreHp(string ore) => ore switch
@@ -713,7 +733,7 @@ public static partial class WorldGen
             }
     }
 
-    enum Region { Home, Meadow, Flowers, PineWood, BirchWood, OakWood, Lakeside, Ridge, Highlands, Quarry, BelowHighlands, South }
+    enum Region { Home, Meadow, Flowers, PineWood, BirchWood, OakWood, Lakeside, Ridge, Highlands, Quarry, BelowHighlands, South, Marsh, Maples, Blossom }
 
     static Region RegionOf(World w, int x, int y)
     {
@@ -730,6 +750,9 @@ public static partial class WorldGen
             Biome.BirchGrove => Region.BirchWood,
             Biome.OakWood => Region.OakWood,
             Biome.Lakeland => Region.Lakeside,
+            Biome.Marsh => Region.Marsh,
+            Biome.MapleWood => Region.Maples,
+            Biome.BlossomGrove => Region.Blossom,
             Biome.Flowerfield => south ? Region.Meadow : Region.Flowers,
             Biome.Highlands or Biome.Quarry => Region.BelowHighlands,
             _ => south ? Region.South : Region.Meadow,
@@ -782,6 +805,35 @@ public static partial class WorldGen
                 if ((r -= 0.015) < 0) return O(ObjType.Log, 2, 4);
                 if ((r -= 0.07) < 0) return O(ObjType.Fern, 3);
                 if ((r -= 0.04) < 0) return O(ObjType.Flower, 8);
+                return default;
+            case Region.Marsh:
+                // Willows, reeds and rushes, wet tussocks and the odd mossy log.
+                if ((r -= 0.07) < 0) return Willow(rng);
+                if ((r -= 0.10) < 0) return O(ObjType.Reed, 3);
+                if ((r -= 0.16) < 0) return O(ObjType.TallGrass, 3);
+                if ((r -= 0.04) < 0) return O(ObjType.Fern, 3);
+                if ((r -= 0.03) < 0) return O(ObjType.Mushroom, 3);
+                if ((r -= 0.02) < 0) return O(ObjType.Log, 2, 4);
+                if ((r -= 0.03) < 0) return O(ObjType.TallFlower, 4);
+                return default;
+            case Region.Maples:
+                // Red and orange maples, a few oaks among them, ferns and toadstools in the leaf litter.
+                if ((r -= 0.15) < 0) return Maple(rng);
+                if ((r -= 0.04) < 0) return Tree(rng, 0.3, 0.6);
+                if ((r -= 0.08) < 0) return O(ObjType.Fern, 3);
+                if ((r -= 0.04) < 0) return O(ObjType.Mushroom, 3);
+                if ((r -= 0.02) < 0) return O(ObjType.Log, 2, 4);
+                if ((r -= 0.03) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.03) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
+                return default;
+            case Region.Blossom:
+                // Cherry trees in pink blossom over flowers and soft grass.
+                if ((r -= 0.12) < 0) return Cherry(rng);
+                if ((r -= 0.02) < 0) return Tree(rng, 0.9, 0);
+                if ((r -= 0.16) < 0) return O(ObjType.Flower, 8);
+                if ((r -= 0.06) < 0) return O(ObjType.TallFlower, 4);
+                if ((r -= 0.06) < 0) return O(ObjType.TallGrass, 3);
+                if ((r -= 0.02) < 0) return O(ObjType.Bush, 2);
                 return default;
             case Region.Lakeside:
                 if ((r -= 0.05) < 0) return Tree(rng, 0.5, 0.2);
@@ -859,7 +911,7 @@ public static partial class WorldGen
 
     /// <summary>Whether trees seed themselves here overnight: woods, and the wild land south of the road.</summary>
     public static bool IsWoodland(World w, int x, int y) =>
-        w.Layout.BiomeAt(x) is Biome.PineForest or Biome.OakWood or Biome.BirchGrove || y > w.Layout.RoadAt(x) + 1;
+        w.Layout.BiomeAt(x) is Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.MapleWood or Biome.BlossomGrove or Biome.Marsh || y > w.Layout.RoadAt(x) + 1;
 
     /// <summary>A random open grass tile away from the farm, paths and buildings, or null.</summary>
     public static (int X, int Y)? RandomWildTile(World w, Random rng, int tries = 60, Func<int, int, bool>? where = null)

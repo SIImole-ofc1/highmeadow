@@ -56,6 +56,7 @@ public static partial class Sprites
         Mushroom = Enumerable.Range(0, 3).Select(v => Bake(MakeMushroom(v), $"mushroom{v}")).ToArray();
         foreach (var ore in Core.ItemDb.Ores)
             OreRock[ore] = Enumerable.Range(0, 2).Select(v => Bake(MakeOreRock(ore, v), $"ore_{ore}{v}")).ToArray();
+        BuildMoreTrees();
     }
 
     // ───────────────────────── Flowers 4..7 ─────────────────────────

@@ -460,6 +460,39 @@ public sealed partial class PlayScene : IScene
                 scene.SnapCamera();
                 break;
             }
+            case "marsh" or "maples" or "blossom": // into the middle of the nearest stretch of one of the newer lands
+            {
+                var w = scene._s.Outdoors;
+                var want = d.Menu == "marsh" ? Biome.Marsh : d.Menu == "maples" ? Biome.MapleWood : Biome.BlossomGrove;
+                int home = w.Layout.CabinDoorX, best = -1;
+                for (int x = w.MinX + 10; x < w.Width - 10; x++)
+                    if (w.Layout.BiomeAt(x) == want && w.Layout.BiomeAt(x + 8) == want && (best < 0 || Math.Abs(x - home) < Math.Abs(best - home))) best = x + 8;
+                if (best < 0) break;
+                int ry = w.Layout.RoadAt(best);
+                scene._player.PlaceAt(best, ry, 0);
+                scene.SnapCamera();
+                break;
+            }
+            case "newtrees": // the trees of the new lands side by side: maples, cherries and willows, with reeds
+            {
+                var w = scene._s.Outdoors;
+                var door = w.Layout.CabinDoorFront;
+                int x0 = door.X + 6, y0 = w.Layout.RoadAt(door.X + 10) + 3;
+                var rng = new Random(5);
+                for (int y = y0 - 1; y < y0 + 9; y++)
+                    for (int x = x0 - 1; x < x0 + 16; x++)
+                        if (w.InBounds(x, y) && w.GroundAt(x, y) == Ground.Grass) w.ObjectAt(x, y) = default;
+                for (int i = 0; i < 3; i++)
+                {
+                    w.ObjectAt(x0 + 1 + i * 5, y0 + 2) = WorldObject.Of(ObjType.Oak, WorldGen.MapleVariant + i, 8);
+                    w.ObjectAt(x0 + 3 + i * 5, y0 + 4) = WorldObject.Of(ObjType.Birch, WorldGen.CherryVariant + i, 5);
+                    w.ObjectAt(x0 + 1 + i * 5, y0 + 7) = WorldObject.Of(ObjType.Oak, WorldGen.WillowVariant + i, 8);
+                    w.ObjectAt(x0 + 3 + i * 5, y0 + 7) = WorldObject.Of(ObjType.Reed, i, 1);
+                }
+                scene._player.PlaceAt(x0 + 7, y0 + 5, 0);
+                scene.SnapCamera();
+                break;
+            }
             case "river": // a river beside the farmer: wading in its shallows, a bridge over it, a duck on it
             {
                 var w = scene._s.Outdoors;

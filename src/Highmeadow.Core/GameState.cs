@@ -427,8 +427,9 @@ public sealed class GameState
                     return;
                 }
                 var kind = obj.Type;
+                int variant = obj.Variant;
                 obj = WorldObject.Of(ObjType.Stump, kind == ObjType.Birch ? 1 : 0, 3);
-                ev.Add(new(Fx.TreeFall, x, y, Amount: (int)kind));
+                ev.Add(new(Fx.TreeFall, x, y, Amount: (int)kind | variant << 8)); // which tree, and which kind of it
                 Give("wood", wood, x, y, ev);
                 GainXp(5, x, y, ev);
                 if (kind == ObjType.Oak && Rng.NextDouble() < 0.5) Give("hazelnut", 1, x, y, ev);

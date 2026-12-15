@@ -35,6 +35,9 @@ public sealed partial class PlayScene
             Biome.Highlands => "The highlands",
             Biome.Quarry => "The quarry",
             Biome.Flowerfield => "Flower fields",
+            Biome.Marsh => "The marsh",
+            Biome.MapleWood => "Maple wood",
+            Biome.BlossomGrove => "Blossom grove",
             _ => "Open meadow",
         };
     }

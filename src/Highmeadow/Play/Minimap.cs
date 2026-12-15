@@ -122,8 +122,8 @@ public sealed class Minimap
         Color? thing = o.Type switch
         {
             ObjType.Pine => Hex(0x2C5A38),
-            ObjType.Oak => Hex(0x3A6A2C),
-            ObjType.Birch => season == Season.Fall ? Hex(0xD9B040) : Hex(0x88AE5A),
+            ObjType.Oak => o.Variant >= WorldGen.WillowVariant ? Hex(0x7AA83E) : o.Variant >= WorldGen.MapleVariant ? Hex(0xB8382E) : Hex(0x3A6A2C),
+            ObjType.Birch => o.Variant >= WorldGen.CherryVariant ? Hex(0xEC98B8) : season == Season.Fall ? Hex(0xD9B040) : Hex(0x88AE5A),
             ObjType.Bush or ObjType.BerryBush => Hex(0x467E36),
             ObjType.Stump or ObjType.Log => Hex(0x7A5A3A),
             ObjType.Rock or ObjType.Boulder => Hex(0x8E8C88),

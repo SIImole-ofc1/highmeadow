@@ -219,7 +219,10 @@ public sealed partial class PlayScene
                     break;
                 case Fx.TreeFall:
                     Sfx("treefall");
-                    var leaf = e.Amount == (int)ObjType.Birch ? pal.Leaf : pal.Pine;
+                    int felled = e.Amount & 0xFF, kindOf = e.Amount >> 8;
+                    var leaf = felled == (int)ObjType.Birch ? kindOf >= WorldGen.CherryVariant ? new Color(244, 166, 192) : pal.Leaf
+                        : felled == (int)ObjType.Oak && kindOf >= WorldGen.WillowVariant ? new Color(141, 184, 74)
+                        : felled == (int)ObjType.Oak && kindOf >= WorldGen.MapleVariant ? new Color(200, 70, 58) : pal.Pine;
                     Parts.Leaves(at - new Vector2(0, 26), pal.Snow ? Sprites.Snow : leaf, 20);
                     Parts.Burst(at, Sprites.WoodLight, 8, 45, 55, 2);
                     _shake = 0.3f;
