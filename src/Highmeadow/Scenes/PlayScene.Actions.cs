@@ -123,6 +123,7 @@ public sealed partial class PlayScene
         if (Spinning) move = Vector2.Zero;
         _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
         UpdateWater(dt);
+        UpdateHurt(dt);
         UpdateSpin(dt);
         if (_player.HopStarted) Sfx("jump", 0.3f, 0.15f);
         if (_knock.LengthSquared() > 1)

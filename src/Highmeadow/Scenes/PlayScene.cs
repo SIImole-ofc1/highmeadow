@@ -516,6 +516,9 @@ public sealed partial class PlayScene : IScene
                 scene.StartBuilding(BlueprintDb.Get(BuildingKind.Coop));
                 break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
+            case "lowhp": // badly hurt: blood at the screen's edges
+                s.Health = s.MaxHealth / 10;
+                break;
             case "dead": // the faint screen: the picture freezes, the heart breaks (use --frames 200 to see it broken)
                 scene.StartFaint();
                 break;
@@ -1011,8 +1014,7 @@ public sealed partial class PlayScene : IScene
     {
         _impact = -1;
         StopFishing();
-        var c = _s.Clock;
-        _dead = new DeathScreen($"{c.Season.ToString().ToUpperInvariant()} {c.Day}  YEAR {c.Year}   {c.TimeText}");
+        _dead = new DeathScreen();
         _mode = Mode.Dead;
     }
 
@@ -1259,6 +1261,7 @@ public sealed partial class PlayScene : IScene
         }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
+        DrawHurt(sb, vw, vh, t);
         if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead))
         {
             // The tips step aside while a banner or a conversation needs the room.

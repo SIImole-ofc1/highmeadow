@@ -46,6 +46,14 @@ public static class RuinSounds
             Muffle(b, 0.12f);
         });
 
+        // A heartbeat, heard from inside: lub-dub.
+        d["heartbeat"] = Make(0.5f, b =>
+        {
+            Tone(b, 0, 0.16f, 66, 46, 0.55f, Wave.Sine, attack: 0.004f, decay: 22);
+            Tone(b, 0.17f, 0.14f, 60, 44, 0.38f, Wave.Sine, attack: 0.004f, decay: 26);
+            Muffle(b, 0.3f);
+        });
+
         // The faint screen.
         d["vhs"] = Make(0.5f, b =>
         {

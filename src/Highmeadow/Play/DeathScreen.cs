@@ -5,10 +5,11 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// When the last heart runs out: the picture freezes like an old tape on pause, with scanlines,
-/// static, a rolling tracking band and the odd tear. Everything fades in: the words, then a
-/// heart, which cracks in two. Click it (or press E) and it mends with a glow, the picture goes
-/// dark, and the farmer wakes again.
+/// When the last heart runs out: the picture freezes and sinks into the dark like a dying old
+/// tape (scanlines, static, a rolling band, tears), blood creeps in from the edges, and red words
+/// fade in: "You died", then one of a few hundred lines typed out letter by letter, glitching to
+/// another now and then. A heart fades in and cracks in two. Click it (or press E) and it mends
+/// with a glow, the picture goes dark, and the farmer wakes again.
 /// </summary>
 public sealed class DeathScreen
 {
@@ -36,10 +37,15 @@ public sealed class DeathScreen
     static readonly int[] Crack = { 6, 6, 5, 7, 6, 5, 7, 6, 5, 6, 6 };
 
     static readonly Color Red = new(222, 42, 64), RedLight = new(255, 132, 146), RedDark = new(146, 20, 40), Ink = new(34, 8, 16);
-    static readonly Color Ghost = new(255, 40, 60), Cyan = new(60, 220, 255), Paper = new(242, 232, 228), Stamp = new(255, 236, 150);
+    static readonly Color Ghost = new(255, 40, 60), Cyan = new(60, 220, 255), Paper = new(242, 232, 228);
+    static readonly Color Blood = new(196, 14, 24), BloodDark = new(70, 0, 6), Words = new(232, 52, 52);
 
-    readonly string _stamp;
+    const float LineAt = 1.5f, TypeSpeed = 26, LineHold = 4.5f;
+
     readonly Random _rng = new();
+    readonly BloodEdge _blood = new();
+    string _line;
+    float _lineT;
     float _burst = 0.9f, _burstLeft = 0.5f;
     bool _broke;
     float _mendT = -1;
@@ -53,8 +59,10 @@ public sealed class DeathScreen
     /// <summary>How loud the music may be: it sinks away as the picture freezes.</summary>
     public float MusicDuck => Mending ? 0.08f : Math.Max(0.08f, 1 - T);
 
-    /// <param name="stamp">The camcorder's date and time in the corner.</param>
-    public DeathScreen(string stamp) => _stamp = stamp;
+    public DeathScreen() => _line = DeathLines.Pick(_rng);
+
+    /// <summary>The line the dark is saying now.</summary>
+    public string Line => _line;
 
     public bool CanMend => !Mending && T >= MendFrom;
 
@@ -78,6 +86,19 @@ public sealed class DeathScreen
         }
         T += dt;
         if (Mending) _mendT += dt;
+
+        // Once a line has been typed out and read, the tape tears and another takes its place.
+        if (T >= LineAt && !Mending)
+        {
+            _lineT += dt;
+            if (_lineT > _line.Length / TypeSpeed + LineHold)
+            {
+                _line = DeathLines.Pick(_rng);
+                _lineT = 0;
+                _burstLeft = 0.2f;
+                sfx("vhs", 0.1f);
+            }
+        }
 
         // Now and then the tape tears for a moment.
         _burstLeft -= dt;
@@ -124,9 +145,10 @@ public sealed class DeathScreen
         bool tear = _burstLeft > 0 || T < 0.45f;
         float outro = Mending ? Ease((_mendT - 1.05f) / (MendEnd - 1.05f)) : 0;
 
-        // The picture dims and reddens, then the tape effects over it.
-        sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * (0.58f * a));
-        sb.Fill(new Rectangle(0, 0, vw, vh), new Color(90, 0, 14) * (0.22f * a));
+        // The picture sinks into the dark and reddens, blood closes in, then the tape effects over it.
+        sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * (0.8f * a));
+        sb.Fill(new Rectangle(0, 0, vw, vh), new Color(80, 0, 10) * (0.2f * a));
+        _blood.Draw(sb, vw, vh, Ease(T / 1.6f) * (1 - outro), time, BloodEdge.Beat(time, 52));
         if (T < 0.12f) sb.Fill(new Rectangle(0, 0, vw, vh), Color.White * (0.5f * (1 - T / 0.12f)));
         for (int y = (int)(time * 30) % 2; y < vh; y += 2) sb.Fill(0, y, vw, 1, Color.Black * (0.17f * a));
         for (int i = 0; i < 90; i++)
@@ -139,35 +161,48 @@ public sealed class DeathScreen
             for (int i = 0; i < 5; i++)
             {
                 int y = _rng.Next(vh), h = 1 + _rng.Next(9);
-                sb.Fill(0, y, vw, h, (i % 2 == 0 ? Ghost : Cyan) * (0.1f * a));
+                sb.Fill(0, y, vw, h, (i % 2 == 0 ? Ghost : BloodDark) * (0.12f * a));
                 sb.Fill(_rng.Next(vw / 2), y, _rng.Next(vw / 2), 1, Color.White * 0.25f);
             }
 
-        // Camcorder writing in the corners.
-        float osd = a * (0.75f + 0.25f * MathF.Sin(time * 3));
-        Gfx.Font.DrawShadowed(sb, "PAUSE", new Vector2(12, 10), Paper * osd, Color.Black * osd);
-        sb.Fill(46, 11, 2, 7, Paper * osd);
-        sb.Fill(50, 11, 2, 7, Paper * osd);
-        Gfx.Font.DrawShadowed(sb, _stamp, new Vector2(12, vh - 18), Stamp * a, Color.Black * a);
 
         int split = tear ? 2 + _rng.Next(2) : 1;
         float jitter = tear ? _rng.Next(-3, 4) : 0;
 
-        // "You fainted", fading in with its colours not quite lined up.
+        var mid = new Vector2(vw / 2f, vh / 2f + 18);
+
+        // "You died" in blood red, fading in, its colours never quite lined up.
         float ta = Ease((T - TitleAt) / 0.8f) * (1 - outro);
+        float lineY = mid.Y - 11 * S / 2f - 30;
         if (ta > 0)
         {
-            const string title = "YOU FAINTED";
-            int w = Gfx.Font.Measure(title) * 3;
-            var at = new Vector2(vw / 2 - w / 2 + jitter, vh / 2 - 11 * S / 2 - 46);
-            Gfx.Font.Draw(sb, title, at - new Vector2(split, 0), Ghost * (0.6f * ta), 3);
-            Gfx.Font.Draw(sb, title, at + new Vector2(split, 0), Cyan * (0.5f * ta), 3);
-            Gfx.Font.Draw(sb, title, at, Paper * ta, 3);
+            const string title = "YOU DIED";
+            int scale = Gfx.Font.Measure(title) * 4 <= vw - 20 ? 4 : 3;
+            int w = Gfx.Font.Measure(title) * scale;
+            var at = new Vector2(vw / 2 - w / 2 + jitter, lineY - 10 * scale - 6);
+            Gfx.Font.Draw(sb, title, at + new Vector2(0, 2), Color.Black * ta, scale);
+            Gfx.Font.Draw(sb, title, at - new Vector2(split, 0), Ghost * (0.45f * ta), scale);
+            Gfx.Font.Draw(sb, title, at + new Vector2(split, 0), BloodDark * (0.8f * ta), scale);
+            Gfx.Font.Draw(sb, title, at, Blood * ta, scale);
+        }
+
+        // The line, typed out a letter at a time in red.
+        if (T >= LineAt && !Mending)
+        {
+            int shown = Math.Min(_line.Length, (int)(_lineT * TypeSpeed));
+            string text = _line[..shown];
+            int scale = Gfx.Font.Measure(_line) * 2 <= vw - 24 ? 2 : 1;
+            var at = new Vector2(vw / 2 - Gfx.Font.Measure(_line) * scale / 2 + (tear ? jitter : 0), lineY);
+            float la = Math.Min(1, a * 1.2f);
+            Gfx.Font.Draw(sb, text, at + new Vector2(1, 1), Color.Black * la, scale);
+            if (tear) Gfx.Font.Draw(sb, text, at - new Vector2(split, 0), Ghost * (0.4f * la), scale);
+            Gfx.Font.Draw(sb, text, at, Words * la, scale);
+            if (shown < _line.Length && (int)(time * 6) % 2 == 0)
+                sb.Fill(at.X + Gfx.Font.Measure(text) * scale + scale, at.Y, 2 * scale, 8 * scale, Words * la);   // the cursor
         }
 
         // The heart: whole, then cracked and parting; mended, it glows and sparkles.
         float ha = Ease((T - HeartAt) / 0.6f) * (1 - outro);
-        var mid = new Vector2(vw / 2f, vh / 2f + 4);
         if (ha > 0)
         {
             float part = _broke ? Ease((T - BreakAt) / 0.35f) * 5 : 0;
@@ -181,7 +216,7 @@ public sealed class DeathScreen
             var origin = mid - new Vector2(13 * S / 2f, 11 * S / 2f) + new Vector2(jitter, bob);
             float dull = _broke && !whole ? 0.62f : 1;
             DrawHeart(sb, origin - new Vector2(split, 0), part, whole, Ghost * (0.35f * ha), true);
-            DrawHeart(sb, origin + new Vector2(split, 0), part, whole, Cyan * (0.3f * ha), true);
+            DrawHeart(sb, origin + new Vector2(split, 0), part, whole, BloodDark * (0.5f * ha), true);
             DrawHeart(sb, origin, part, whole, Color.White * ha, false, dull);
             if (Mending && _mendT >= JoinTime)
             {
@@ -200,9 +235,9 @@ public sealed class DeathScreen
             const string line = "Click the heart to mend it";
             var at = new Vector2(vw / 2 - Gfx.Font.Measure(line) / 2, mid.Y + 11 * S / 2f + 16);
             float pulse = 0.75f + 0.25f * MathF.Sin(time * 3.4f);
-            Gfx.Font.DrawShadowed(sb, line, at, Paper * (hint * pulse), Color.Black * hint);
+            Gfx.Font.DrawShadowed(sb, line, at, new Color(200, 170, 170) * (hint * pulse), Color.Black * hint);
             const string keys = "(or press E)";
-            Gfx.Font.DrawShadowed(sb, keys, new Vector2(vw / 2 - Gfx.Font.Measure(keys) / 2, at.Y + 12), Paper * (hint * 0.6f), Color.Black * hint);
+            Gfx.Font.DrawShadowed(sb, keys, new Vector2(vw / 2 - Gfx.Font.Measure(keys) / 2, at.Y + 12), new Color(200, 170, 170) * (hint * 0.55f), Color.Black * hint);
         }
 
         if (outro > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * outro);
