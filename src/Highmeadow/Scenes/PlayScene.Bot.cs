@@ -757,8 +757,11 @@ public sealed partial class PlayScene
             _s.Health = _s.MaxHealth;
             _spawnTimer = 99; // just these two: no night arrivals joining in
             _monsters.RemoveAll(m => m != front && m != other);
-            round = other.Pos.X < _player.Pos.X - 4;
-            roles = front.Flank == Vector2.Zero && other.Flank != Vector2.Zero;
+            // Whichever of the two got the job of going round (the first one may not have woken first).
+            var flanker = front.Flank != Vector2.Zero ? front : other.Flank != Vector2.Zero ? other : null;
+            var keeper = flanker == front ? other : front;
+            roles = flanker != null && keeper.Flank == Vector2.Zero;
+            round = roles && flanker!.Pos.X < _player.Pos.X - 4;
             yield return 0.05f;
         }
         _spawnTimer = 4;

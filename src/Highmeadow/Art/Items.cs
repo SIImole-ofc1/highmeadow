@@ -37,14 +37,19 @@ public static partial class Sprites
             Icons[id] = Bake(c, "icon_" + id);
         }
 
+        // The tools the farm started with: old, dull heads, chipped and lashed on with rope.
+        Color oldL = Hex(0xA89C8C), old = Hex(0x7E7062), oldD = Hex(0x4C4036), rope = Hex(0xD2B47A);
         Add("hoe", c =>
         {
             c.Line(3, 14, 11, 4, WoodLight);
             c.Line(4, 14, 12, 4, Wood);
-            c.Rect(9, 2, 5, 2, Metal);
-            c.HLine(9, 13, 2, MetalLight);
-            c.Rect(12, 2, 2, 6, Metal);
-            c.VLine(13, 3, 7, MetalDark);
+            c.Rect(9, 2, 5, 2, old);
+            c.HLine(9, 13, 2, oldL);
+            c.Rect(12, 2, 2, 6, old);
+            c.VLine(13, 3, 7, oldD);
+            c.Set(13, 7, Color.Transparent);   // a chip out of the blade
+            c.Set(10, 5, rope);
+            c.Set(11, 5, rope);
         });
         Add("watering_can", c =>
         {
@@ -64,31 +69,38 @@ public static partial class Sprites
         {
             c.Line(4, 14, 10, 4, WoodLight);
             c.Line(5, 14, 11, 4, Wood);
-            c.Poly(Metal, new Vector2(9, 2), new Vector2(14, 0.5f), new Vector2(15, 7.5f), new Vector2(10, 6));
-            c.VLine(14, 1, 7, MetalLight);
-            c.Rect(9, 2, 2, 4, MetalDark);
+            c.Poly(old, new Vector2(9, 2), new Vector2(14, 0.5f), new Vector2(15, 7.5f), new Vector2(10, 6));
+            c.VLine(14, 1, 7, oldL);
+            c.Rect(9, 2, 2, 4, oldD);
+            c.Set(15, 4, Color.Transparent);
+            c.Set(9, 6, rope);
+            c.Set(10, 6, rope);
         });
         Add("pickaxe", c =>
         {
             c.Line(4, 14, 10, 4, WoodLight);
             c.Line(5, 14, 11, 4, Wood);
-            c.Line(2, 7, 5, 4, Metal, 2);
-            c.Line(5, 4, 9, 3, Metal, 2);
-            c.Line(9, 3, 12, 4, Metal, 2);
-            c.Line(12, 4, 14, 8, Metal, 2);
-            c.Line(5, 3, 9, 2, MetalLight);
-            c.Set(1, 8, MetalDark);
-            c.Set(14, 9, MetalDark);
+            c.Line(2, 7, 5, 4, old, 2);
+            c.Line(5, 4, 9, 3, old, 2);
+            c.Line(9, 3, 12, 4, old, 2);
+            c.Line(12, 4, 14, 8, old, 2);
+            c.Line(5, 3, 9, 2, oldL);
+            c.Set(1, 8, oldD);
+            c.Set(14, 9, oldD);
+            c.Set(9, 5, rope);
+            c.Set(10, 5, rope);
         });
         Add("scythe", c =>
         {
             c.Line(4, 15, 9, 2, WoodLight);
             c.Line(5, 15, 10, 2, Wood);
             c.HLine(5, 8, 9, WoodDark);
-            c.Line(9, 2, 4, 1, Metal, 2);
-            c.Line(4, 1, 1, 4, Metal);
-            c.Line(9, 1, 4, 0, MetalLight);
-            c.Set(1, 5, MetalDark);
+            c.Line(9, 2, 4, 1, old, 2);
+            c.Line(4, 1, 1, 4, old);
+            c.Line(9, 1, 4, 0, oldL);
+            c.Set(1, 5, oldD);
+            c.Set(8, 4, rope);
+            c.Set(9, 4, rope);
         });
 
         foreach (var crop in CropDb.All)

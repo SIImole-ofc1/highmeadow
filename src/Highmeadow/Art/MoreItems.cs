@@ -10,7 +10,18 @@ namespace Highmeadow.Art;
 public static partial class Sprites
 {
     static readonly Color CopperL = Hex(0xF0A878), CopperM = Hex(0xC8743E), CopperD = Hex(0x8A4A26);
-    static readonly Color IronL = Hex(0xE2E8EE), IronM = Hex(0xA8B2BE), IronD = Hex(0x66707E);
+    static readonly Color IronL = Hex(0xF2F8FF), IronM = Hex(0x9CB8DE), IronD = Hex(0x435C86);
+    static readonly Color Leather = Hex(0x5A2E24), LeatherL = Hex(0x8A4A36);
+
+    /// <summary>Leather wound round the handle of an iron tool, and a gleam on the steel.</summary>
+    static void IronGrip(Canvas c, int x, int y, int gx, int gy)
+    {
+        c.Set(x, y, Leather);
+        c.Set(x + 1, y, LeatherL);
+        c.Set(x - 1, y + 2, Leather);
+        c.Set(x, y + 2, LeatherL);
+        c.Set(gx, gy, Color.White);
+    }
     static readonly Color GoldL = Hex(0xFFF0A0), GoldM = Hex(0xF2C14E), GoldD = Hex(0xB07A1E);
     static readonly Color CrystalL = Hex(0xD8FAFF), CrystalM = Hex(0x7FD8F0), CrystalD = Hex(0x3A8EB8);
 
@@ -25,9 +36,9 @@ public static partial class Sprites
         }
 
         Add("copper_axe", c => PaintAxe(c, CopperL, CopperM, CopperD));
-        Add("iron_axe", c => PaintAxe(c, IronL, IronM, IronD));
+        Add("iron_axe", c => { PaintAxe(c, IronL, IronM, IronD); IronGrip(c, 7, 10, 13, 2); });
         Add("copper_pickaxe", c => PaintPickaxe(c, CopperL, CopperM, CopperD));
-        Add("iron_pickaxe", c => PaintPickaxe(c, IronL, IronM, IronD));
+        Add("iron_pickaxe", c => { PaintPickaxe(c, IronL, IronM, IronD); IronGrip(c, 7, 10, 7, 2); });
 
         Add("fishing_rod", c =>
         {

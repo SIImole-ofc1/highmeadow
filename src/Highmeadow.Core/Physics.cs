@@ -146,6 +146,38 @@ public static class Physics
     /// True when nothing tall is under a jumper's feet box here: only open ground, low things, cliff
     /// edges or water. A high jumper (a double jump) also passes over trees, boulders and the like.
     /// </summary>
+    /// <summary>
+    /// Whether something thrown stops at this tile. An arrow flies low: walls, cliffs, buildings and
+    /// anything tall stop it. A lobbed bomb or boulder sails over trees and fences, but not through walls.
+    /// Water stops neither.
+    /// </summary>
+    public static bool StopsMissile(World w, int tx, int ty, bool lobbed = false)
+    {
+        if (!w.InBounds(tx, ty)) return true;
+        var g = w.GroundAt(tx, ty);
+        if (g is Ground.Wall or Ground.Backdrop) return true;
+        if (w.BuildingAt(tx, ty) != null) return true;
+        if (lobbed) return false;
+        if (g == Ground.Cliff) return true;
+        var o = w.ObjectAt(tx, ty);
+        return World.IsSolidObject(o) && !World.IsLowObject(o);
+    }
+
+    /// <summary>Whether a monster at one spot can see (and so shoot or throw at) another: nothing stops a missile between them.</summary>
+    public static bool ClearShot(World w, float ax, float ay, float bx, float by, bool lobbed = false)
+    {
+        float dx = bx - ax, dy = by - ay;
+        int steps = Math.Max(1, (int)(MathF.Sqrt(dx * dx + dy * dy) / 4));
+        int endX = (int)MathF.Floor(bx / World.Tile), endY = (int)MathF.Floor(by / World.Tile);
+        for (int i = 1; i < steps; i++)
+        {
+            int tx = (int)MathF.Floor((ax + dx * i / steps) / World.Tile), ty = (int)MathF.Floor((ay + dy * i / steps) / World.Tile);
+            if (tx == endX && ty == endY) continue;
+            if (StopsMissile(w, tx, ty, lobbed)) return false;
+        }
+        return true;
+    }
+
     static bool AirPassable(World w, float x, float y, bool high = false)
     {
         int x0 = (int)MathF.Floor((x - HalfWidth) / World.Tile);

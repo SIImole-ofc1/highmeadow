@@ -54,7 +54,7 @@ public sealed record ItemDef(
     public bool IsTool => Kind is ItemKind.Tool or ItemKind.Weapon;
     public bool IsPlaceable => Place != null;
     public int MaxStack => IsTool ? 1 : Inventory.MaxStack;
-    public bool Sellable => SellPrice > 0 && !IsTool && Kind is not (ItemKind.Clothing or ItemKind.Animal);
+    public bool Sellable => SellPrice > 0 && Tool is not (ToolType.WateringCan or ToolType.FishingRod) && Kind != ItemKind.Animal;
     public bool Edible => Energy > 0 || Mana > 0;
 
     /// <summary>Health a bite gives back, in whole hearts' worth: about one heart for every 20 energy.</summary>
@@ -284,21 +284,24 @@ public static class ItemDb
         Decor("shadow_lamp", "Shadow Lamp", 60, new PlaceInfo(true, 80), "A dark orb that glows violet. Monsters keep out of its light.");
 
         foreach (var c in ClothingDb.All)
-            Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, 0, c.Price, ToolType.None, null, 0, c.Description));
+            Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));
 
         Add(new ItemDef("chick", "Chick", ItemKind.Animal, 0, 400, ToolType.None, null, 0, "Lays an egg every day. Needs a coop."));
         Add(new ItemDef("lamb", "Lamb", ItemKind.Animal, 0, 900, ToolType.None, null, 0, "Grows wool. Needs a barn."));
         Add(new ItemDef("calf", "Calf", ItemKind.Animal, 0, 1200, ToolType.None, null, 0, "Gives milk every day. Needs a barn."));
     }
 
+    /// <summary>What a tool or weapon fetches, by how good it is: old ones for pennies, gold ones for a good sum.</summary>
+    static int ToolPrice(int tier, int extra = 0) => tier switch { 0 => 12, 1 => 60, 2 => 160, _ => 380 } + extra;
+
     static void Tool(string id, string name, ToolType tool, int tier, string desc) =>
-        Add(new ItemDef(id, name, ItemKind.Tool, 0, 0, tool, null, 0, desc) { Tier = tier });
+        Add(new ItemDef(id, name, ItemKind.Tool, ToolPrice(tier), 0, tool, null, 0, desc) { Tier = tier });
 
     static void Staff(string id, string name, SpellDef spell, int tier, string desc) =>
-        Add(new ItemDef(id, name, ItemKind.Weapon, 0, 0, ToolType.Staff, null, 0, desc) { Tier = tier, Damage = spell.Damage, Spell = spell.Id });
+        Add(new ItemDef(id, name, ItemKind.Weapon, ToolPrice(tier, 90), 0, ToolType.Staff, null, 0, desc) { Tier = tier, Damage = spell.Damage, Spell = spell.Id });
 
     static void Weapon(string id, string name, int tier, int damage, string desc) =>
-        Add(new ItemDef(id, name, ItemKind.Weapon, 0, 0, ToolType.Sword, null, 0, desc) { Tier = tier, Damage = damage });
+        Add(new ItemDef(id, name, ItemKind.Weapon, ToolPrice(tier, damage * 10), 0, ToolType.Sword, null, 0, desc) { Tier = tier, Damage = damage });
 
     static void Resource(string id, string name, int sell, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Resource, sell, 0, ToolType.None, null, 0, desc));

@@ -119,7 +119,7 @@ public sealed partial class PlayScene : IScene
         scene._dialogue.Show("A letter on the door",
             $"Welcome to {name}! The little cabin under the peaks is yours now, along with the meadow around it.",
             "The soil next to the cabin is already tilled. Plant your radish seeds there, then hold E or C with the watering can to water every patch that's dry.",
-            "Bruno sells seeds at his stall down the path to the east, from 9 am to 6 pm. Merchants with wagons pass along the road too.",
+            "Bruno sells seeds at his stall down the path to the east, from 8 am to 6 pm. Merchants with wagons pass along the road too.",
             "The road runs the whole length of the valley, past villages and lone cottages. Say hello to the folk there: they trade, and each village elder sells land if you need more room to farm.",
             "Press Tab for your backpack: craft torches, furniture and fences, plan new buildings, and change your clothes.",
             "Fires burn on the mountains at night and the dark gets deep. Lamps and fires keep the night monsters away.",
@@ -423,6 +423,11 @@ public sealed partial class PlayScene : IScene
                 }
                 break;
             case "backpack": scene.OpenBackpack(Backpack.Tab.Bag, near); break;
+            case "tools": // every tier of tool side by side, to tell them apart
+                foreach (var id in new[] { "copper_axe", "iron_axe", "gold_axe", "copper_pickaxe", "iron_pickaxe", "copper_hoe", "iron_hoe", "iron_scythe", "iron_sword" })
+                    s.Inventory.Add(id, 1);
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                break;
             case "hop": // jumping over a rock, caught in the air
                 if (scene.BushToJump() is { } rock)
                 {

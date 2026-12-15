@@ -587,7 +587,7 @@ public sealed class Skeleton : Monster
                     break;
                 }
                 if (Type == SkeletonType.Archer) Keep(dt, w, farmer, avoid);
-                else if (Type == SkeletonType.Brute && _reload <= 0 && dist is > 40 and < 130)
+                else if (Type == SkeletonType.Brute && _reload <= 0 && dist is > 40 and < 130 && Physics.ClearShot(w, Pos.X, Pos.Y, farmer.X, farmer.Y, lobbed: true))
                 {
                     // Stops dead and blazes red: a bomb or a fire bottle is coming. Two seconds by the clock,
                     // however quick the world makes its monsters (its time runs at Pace).
@@ -606,8 +606,14 @@ public sealed class Skeleton : Monster
                     _swung = false;
                     if (Type == SkeletonType.Archer)
                     {
-                        // Loose: an arrow straight at where the farmer stands now.
+                        // Loose: an arrow straight at where the farmer stands now (if it can still see them).
                         var bow = Pos + new Vector2(FaceLeft ? -7 : 7, 0);
+                        if (!Physics.ClearShot(w, bow.X, bow.Y, farmer.X, farmer.Y))
+                        {
+                            Go(State.Chase, 0);
+                            _reload = 0.6f;
+                            break;
+                        }
                         Throw = new Launch(Missile.Arrow, bow, farmer, Monsters.Damage(Type));
                         Say = "arrow";
                         Go(State.Swing, 0.2f);
@@ -634,7 +640,14 @@ public sealed class Skeleton : Monster
                 FaceLeft = farmer.X < Pos.X;
                 if (_timer <= 0)
                 {
-                    // Over its head and away, to land at the farmer's feet.
+                    // Over its head and away, to land at the farmer's feet. Not if they've slipped behind a wall.
+                    if (!Physics.ClearShot(w, Pos.X, Pos.Y, farmer.X, farmer.Y, lobbed: true))
+                    {
+                        Warn = false;
+                        Go(State.Recover, 0.5f);
+                        _reload = 1.2f;
+                        break;
+                    }
                     var kind = Rng.Next(2) == 0 ? Missile.Bomb : Missile.Molotov;
                     Throw = new Launch(kind, Pos + new Vector2(FaceLeft ? 4 : -4, 0), farmer, Monsters.Damage(Type));
                     Say = "throw";
@@ -676,7 +689,7 @@ public sealed class Skeleton : Monster
         var move = dist < 64 ? -dir : dist > 105 ? dir : new Vector2(-dir.Y, dir.X) * _spin * 0.5f;
         if (!Step(w, move * Speed * dt, avoid) && dist < 64) _spin = -_spin;
         if (Rng.NextDouble() < dt * 0.3) _spin = -_spin;
-        if (_reload <= 0 && dist is > 28 and < 150)
+        if (_reload <= 0 && dist is > 28 and < 150 && Physics.ClearShot(w, Pos.X, Pos.Y, farmer.X, farmer.Y))
         {
             Go(State.Windup, 0.8f);
             Say = "rattle";
@@ -841,7 +854,7 @@ public sealed class Golem : Monster
                     Say = "rumble";
                     break;
                 }
-                if (dist is > 70 and < 190 && _throwCool <= 0)
+                if (dist is > 70 and < 190 && _throwCool <= 0 && Physics.ClearShot(w, Pos.X, Pos.Y, farmer.X, farmer.Y, lobbed: true))
                 {
                     Go(State.Lift, Enraged ? 0.7f : 0.9f);
                     Say = "rockbreak";

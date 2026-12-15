@@ -26,7 +26,7 @@ public sealed class GameState
     public const float ToolEnergy = 2f;
     /// <summary>Points of health in one heart.</summary>
     public const int HeartHp = 10;
-    public const int StallOpens = 9 * 60;
+    public const int StallOpens = 8 * 60;
     public const int StallCloses = 18 * 60;
 
     /// <summary>The map the farmer is on right now: the valley, or the inside of a house.</summary>
@@ -701,6 +701,29 @@ public sealed class GameState
         return null;
     }
 
+    string? _shipAsked;
+
+    /// <summary>Sets one torch from the torch slot down on a tile, where it burns all night.</summary>
+    public bool PlaceTorch(int x, int y, List<GameEvent> ev)
+    {
+        if (Inventory.Torch is not { } torch)
+        {
+            ev.Add(new(Fx.Fail, x, y, "You have no torches to set down. Make them by hand from wood and fiber."));
+            return false;
+        }
+        var why = CantPlace(torch.Def, x, y);
+        if (why != null)
+        {
+            if (why.Length > 0) ev.Add(new(Fx.Fail, x, y, why));
+            return false;
+        }
+        World.ObjectAt(x, y) = WorldObject.Placed(torch.Def.Id);
+        torch.Count--;
+        if (torch.Count <= 0) Inventory.TorchSlot[0] = null;
+        ev.Add(new(Fx.Place, x, y, ItemId: torch.Def.Id));
+        return true;
+    }
+
     void Place(ItemDef def, int x, int y, List<GameEvent> ev)
     {
         var why = CantPlace(def, x, y);
@@ -827,8 +850,8 @@ public sealed class GameState
                 case BuildingKind.Stall:
                     if (StallOpen) return InteractResult.OpenShop;
                     ev.Add(new(Fx.Message, x, y, Clock.Minutes < StallOpens
-                        ? "Bruno's stall opens at 9:00 am."
-                        : "Bruno has gone home. The stall opens again at 9:00 am."));
+                        ? "Bruno's stall opens at 8:00 am."
+                        : "Bruno has gone home. The stall opens again at 8:00 am."));
                     return InteractResult.Handled;
                 case BuildingKind.ShippingBin:
                     ShipSelected(x, y, ev);
@@ -1003,6 +1026,14 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, x, y, $"You can't ship your {def.Name}."));
             return;
         }
+        // A tool or a weapon goes only when asked twice, so one isn't sold by accident.
+        if (def.IsTool && _shipAsked != def.Id)
+        {
+            _shipAsked = def.Id;
+            ev.Add(new(Fx.Message, x, y, $"Sell your {def.Name} for {(int)MathF.Round(def.SellPrice * ShipRate)}g? Use the bin again to ship it."));
+            return;
+        }
+        _shipAsked = null;
         var existing = Shipped.FirstOrDefault(s => s.Id == def.Id);
         if (existing != null) existing.Count += stack.Count;
         else Shipped.Add(new ItemStack(def.Id, stack.Count));

@@ -27,10 +27,10 @@ public static partial class Sprites
 
         // Tools.
         Add("copper_hoe", c => PaintHoe(c, CopperL, CopperM, CopperD));
-        Add("iron_hoe", c => PaintHoe(c, IronL, IronM, IronD));
+        Add("iron_hoe", c => { PaintHoe(c, IronL, IronM, IronD); IronGrip(c, 6, 10, 10, 2); });
         Add("copper_can", c => PaintCan(c, CopperL, CopperM, CopperD));
         Add("iron_can", c => PaintCan(c, IronL, IronM, IronD));
-        Add("iron_scythe", c => PaintScythe(c, IronL, IronM, IronD));
+        Add("iron_scythe", c => { PaintScythe(c, IronL, IronM, IronD); IronGrip(c, 7, 10, 6, 0); });
         Add("gold_axe", c => PaintAxe(c, GoldL, GoldM, GoldD));
         Add("gold_pickaxe", c => PaintPickaxe(c, GoldL, GoldM, GoldD));
         Add("gold_sword", c => PaintSword(c, GoldL, GoldM, GoldD, Hex(0x6A2A3A)));

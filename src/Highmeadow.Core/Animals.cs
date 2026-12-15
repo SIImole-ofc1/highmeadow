@@ -60,7 +60,7 @@ public sealed class Animal
 /// <summary>A travelling merchant who drives their wagon along the valley road today.</summary>
 public sealed class MerchantVisit
 {
-    public const int Arrives = 9 * 60;
+    public const int Arrives = 8 * 60;
     public const int Leaves = 18 * 60;
 
     static readonly string[] NamePool =

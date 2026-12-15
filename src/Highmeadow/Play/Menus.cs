@@ -431,6 +431,7 @@ public static class ControlsPanel
         ("Hold right click", "Action wheel: sit, wave, more"),
         ("F", "Super swing (in the bag: star)"),
         ("T", "Raise or lower your torch"),
+        ("G", "Set a torch down where you aim"),
         ("K", "Level-up tree and perks"),
         ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),

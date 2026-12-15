@@ -37,6 +37,13 @@ public sealed partial class PlayScene
                 Sfx("fail", 0.5f);
             }
         }
+        if (_mode == Mode.Playing && In.Pressed(Keys.G))
+        {
+            // Set one down where you're aiming, to light the way back.
+            _s.PlaceTorch(_target.X, _target.Y, _ev);
+            HandleEvents();
+            has = _s.Inventory.Torch != null;
+        }
         _player.TorchLit = has && (_torchOverride ?? dark);
         _hud.TorchLit = _player.TorchLit;
         _player.Carrying = _s.SelectedItem is { IsTool: true } tool ? tool.Id : null;

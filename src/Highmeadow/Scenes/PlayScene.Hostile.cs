@@ -97,8 +97,15 @@ public sealed partial class PlayScene
             else
             {
                 float k = Math.Min(1, f.T / f.Dur);
+                var was = f.Pos;
                 f.Pos = Vector2.Lerp(f.From, f.To, k);
-                if (k >= 1) Land(f);
+                // Thrown at a wall, it hits the wall and drops there.
+                if (Physics.StopsMissile(w, (int)MathF.Floor(f.Pos.X / 16), (int)MathF.Floor(f.Pos.Y / 16), lobbed: true))
+                {
+                    f.Pos = was;
+                    Land(f);
+                }
+                else if (k >= 1) Land(f);
             }
         }
         _flying.RemoveAll(f => f.Done);
@@ -138,7 +145,7 @@ public sealed partial class PlayScene
         {
             f.Pos += f.Vel * dt / 2;
             int tx = (int)MathF.Floor(f.Pos.X / 16), ty = (int)MathF.Floor(f.Pos.Y / 16);
-            if (!w.InBounds(tx, ty) || w.IsSolid(tx, ty))
+            if (Physics.StopsMissile(w, tx, ty))
             {
                 f.Done = true;
                 SfxAt("arrowhit", f.Pos, 0.4f, 0.1f);
