@@ -30,7 +30,7 @@ public sealed class AudioManager
     static readonly HashSet<string> Dry = new()
     {
         "menu", "select", "page", "blip", "coin", "xp", "levelup", "achieve", "fail", "craft", "nomana", "sleep", "morning",
-        "wear", "ship", "build", "arrive", "teleport", "heartbreak", "heartmend", "vhs", "heartbeat", "pickup", "place", "remove",
+        "wear", "ship", "build", "arrive", "teleport", "heartbreak", "heartmend", "vhs", "heartbeat", "pickup", "place", "remove", "vs", "fight",
     };
 
     /// <summary>How many hall versions of sounds have been made (for the bot).</summary>
@@ -101,6 +101,7 @@ public sealed class AudioManager
                 ("crickets", SoundBank.CricketLoop(), 1f),
                 ("castleair", DarkSounds.CastleLoop(), 0.9f),
                 ("cryptair", DarkSounds.CryptLoop(), 0.9f),
+                ("bossfight", BossSounds.FightLoop(), 1f),
             };
             return (effects, loops);
         });

@@ -343,6 +343,8 @@ public static class Dungeons
             // The great hall: a throne at the top, banners either side, and feasting tables left and
             // right of an open aisle up to the throne.
             Put(w, hall.Cx, hall.Y, Throne);
+            // And on it, slumped and still, the king who never left.
+            w.Lairs.Add(new Lair { X = hall.Cx, Y = hall.Y + 1, Kind = MonsterKind.King, Guard = true });
             Put(w, hall.Cx - 2, hall.Y, "banner");
             Put(w, hall.Cx + 2, hall.Y, "banner");
             foreach (int y in new[] { hall.Y + 3, hall.Y + 5 })

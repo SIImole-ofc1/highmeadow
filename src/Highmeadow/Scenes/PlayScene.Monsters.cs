@@ -76,9 +76,10 @@ public sealed partial class PlayScene
         {
             // A toppled golem stays toppled.
             if (l.Kind == MonsterKind.Golem && _s.BossesBeaten.Contains(w.BuildingId)) continue;
+            if (l.Kind == MonsterKind.King && _s.BossesBeaten.Contains(Monsters.KingKey(w.BuildingId))) continue;
             if (!l.Guard && numbers < 1 && _rng.NextDouble() > numbers) continue;
             AddLurker(l.Kind, new Vector2(l.X * 16 + 8, l.Y * 16 + 10));
-            if (l.Kind != MonsterKind.Golem && numbers > 1 && _rng.NextDouble() < numbers - 1)
+            if (l.Kind is not (MonsterKind.Golem or MonsterKind.King) && numbers > 1 && _rng.NextDouble() < numbers - 1)
                 foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
                     if (w.CanStand(l.X + dx, l.Y + dy, 0) && w.IsClear(l.X + dx, l.Y + dy))
                     {
@@ -92,12 +93,14 @@ public sealed partial class PlayScene
     {
         var m = MakeMonster(kind, at);
         m.ShowNow();
-        m.WakeRange = kind == MonsterKind.Golem ? GolemWake : LairWake;
+        m.WakeRange = kind == MonsterKind.Golem ? GolemWake : kind == MonsterKind.King ? KingWake : LairWake;
         _monsters.Add(m);
     }
 
     /// <summary>How close the farmer comes before a sleeping golem stirs: it has the whole chamber to itself.</summary>
     const float GolemWake = 112;
+    /// <summary>The king stirs once the farmer is well up the hall towards his throne.</summary>
+    const float KingWake = 128;
 
     const float NoticeRange = 120;
     float _screamChance = 0.4f;   // not every monster shrieks on seeing the farmer: some come on quietly
@@ -177,8 +180,10 @@ public sealed partial class PlayScene
             foreach (var m in _monsters)
             {
                 m.Update(dt, w, feet, m.Kind == MonsterKind.Slime ? shy : lit);
-                if (m.Say != null) SfxAt(m.Say, m.Pos, m.Kind == MonsterKind.Golem ? 0.9f : 0.55f, 0.1f);
+                if (m.Say != null) SfxAt(m.Say, m.Pos, m.Kind is MonsterKind.Golem or MonsterKind.King ? 0.9f : 0.55f, 0.1f);
                 if (m is Golem { Roared: true } golem) GolemRoars(golem);
+                if (m is King king) KingMoves(king);
+                CheckBossIntro(m);
                 if (m.Throw is { } launch) Launch(m, launch);
                 if (!m.Active || _mode != Mode.Playing) continue;
                 Notice(m, feet);
@@ -214,17 +219,18 @@ public sealed partial class PlayScene
     {
         var rules = _s.Rules;
         int level = MonsterLevel;
-        bool champion = kind != MonsterKind.Golem && (forceChampion ?? _rng.NextDouble() < rules.ChampionChance + Monsters.ChampionGrowth(level));
+        bool champion = kind is not (MonsterKind.Golem or MonsterKind.King) && (forceChampion ?? _rng.NextDouble() < rules.ChampionChance + Monsters.ChampionGrowth(level));
         var sort = type ?? Monsters.PickSkeleton(_rng, _s.DaysPlayed, level, rules.NoGraceNights);
         float tough = rules.MonsterToughness * (champion ? 2 : 1) * Monsters.HealthGrowth(level)
             * (kind == MonsterKind.Skeleton ? Monsters.Toughness(sort) : 1)
-            * (kind == MonsterKind.Golem ? Monsters.GolemToughness(_s.Inside is { } ruin ? Dungeons.Tier(ruin) : 0) : 1);
+            * (kind is MonsterKind.Golem or MonsterKind.King ? Monsters.GolemToughness(_s.Inside is { } ruin ? Dungeons.Tier(ruin) : 0) : 1);
         int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2)) * tough));
         Monster m = kind switch
         {
             MonsterKind.Gnome => new Gnome(at, hp, _rng.Next()),
             MonsterKind.Skeleton => new Skeleton(at, hp, _rng.Next(), sort),
             MonsterKind.Golem => new Golem(at, hp, _rng.Next(), Monsters.GolemName(_s.World.BuildingId)),
+            MonsterKind.King => new King(at, hp, _rng.Next(), "King " + Monsters.KingName(_s.World.BuildingId)),
             _ => new Slime(at, hp, _rng.Next()),
         };
         m.Pace = rules.MonsterPace * Monsters.PaceGrowth(level);
@@ -294,8 +300,9 @@ public sealed partial class PlayScene
         if (m.Champion) damage = damage * 3 / 2;
         m.Landed(_player.Pos);
         m.Knock(_player.Pos, 60);
-        bool heavy = m.Kind is MonsterKind.Skeleton or MonsterKind.Golem;
-        HurtFrom(m.Pos, damage, heavy ? 190 : 150, heavy ? 0.22f : 0.15f);
+        bool heavy = m.Kind is MonsterKind.Skeleton or MonsterKind.Golem or MonsterKind.King;
+        if (m is King { Dashing: true }) HurtFrom(m.Pos, damage, 300, 0.4f);   // bowled right over
+        else HurtFrom(m.Pos, damage, heavy ? 190 : 150, heavy ? 0.22f : 0.15f);
         if (m.Kind == MonsterKind.Slime) Sfx("slime", 0.6f, 0.1f);
     }
 
@@ -368,7 +375,7 @@ public sealed partial class PlayScene
             if (sword)
             {
                 // Combat perks: big foes take more, a lucky blow lands double, and a shield may split clean through.
-                bool big = m.Kind == MonsterKind.Golem || m.Champion || m is Skeleton { Type: SkeletonType.Brute };
+                bool big = m.Kind is MonsterKind.Golem or MonsterKind.King || m.Champion || m is Skeleton { Type: SkeletonType.Brute };
                 if (big && _s.Bonus(Boost.BossDamage) > 0) damage = (int)MathF.Round(damage * (1 + _s.Bonus(Boost.BossDamage)));
                 crit = _s.Bonus(Boost.CritChance) > 0 && _rng.NextDouble() < _s.Bonus(Boost.CritChance);
                 if (crit) damage *= 2;
@@ -404,6 +411,11 @@ public sealed partial class PlayScene
                     Parts.Burst(mid, Hex(0x9A988C), 7, 50, 50, 2);
                     Parts.Burst(mid - new Vector2(0, 8), Hex(0x6C9C3A), 4, 40, 50, 1);
                     break;
+                case MonsterKind.King:
+                    // Sparks off the plate.
+                    Parts.Burst(mid, Hex(0xB4C0D4), 6, 60, 40, 1);
+                    Parts.Burst(mid, Hex(0xFFD27A), 4, 70, 40, 1);
+                    break;
                 default:
                     Parts.Burst(mid, Hex(0xE8E0C8), 6, 50, 40, 1);
                     break;
@@ -413,7 +425,7 @@ public sealed partial class PlayScene
                 kills++;
                 Defeated(m);
             }
-            else Sfx(m.Kind switch { MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", _ => "hit" }, 0.8f, 0.1f);
+            else Sfx(m.Kind switch { MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", MonsterKind.King => "kinghit", _ => "hit" }, 0.8f, 0.1f);
         }
         if (hits > 0)
         {
@@ -451,6 +463,17 @@ public sealed partial class PlayScene
                 _hitStop = Math.Max(_hitStop, 0.15f);
                 _s.BossesBeaten.Add(_s.World.BuildingId);
                 _hud.Notice($"{((Golem)m).Title} crumbles! Its heart was full of ore and crystal.", 4f);
+                break;
+            case MonsterKind.King:
+                // Down he goes in a crash of plate, and the crown rolls off across the floor.
+                Parts.Burst(m.Pos - new Vector2(0, 14), Hex(0x9AA2B4), 20, 90, 60, 2);
+                Parts.Burst(m.Pos - new Vector2(0, 20), Hex(0xA02636), 12, 70, 60, 2);
+                Parts.Sparkle(m.Pos - new Vector2(0, 24), Gfx.Gold, 10);
+                Parts.Smoke(m.Pos - new Vector2(0, 6), 2);
+                _shake = Math.Max(_shake, 0.55f);
+                _hitStop = Math.Max(_hitStop, 0.18f);
+                _s.BossesBeaten.Add(Monsters.KingKey(_s.World.BuildingId));
+                _hud.Notice($"{((King)m).Title} falls, and his crown rolls away across the floor.", 4f);
                 break;
             default:
                 Sfx("bones", 0.8f, 0.08f);
@@ -494,6 +517,12 @@ public sealed partial class PlayScene
             // A golem's chest glows green (orange once it's roused), lighting it up in the dark of its chamber.
             if (m is Golem { Up: true } golem)
                 lights.Add(golem.Center - cam, 56, golem.Enraged ? new Color(255, 180, 120) : new Color(205, 240, 175), 0.15f * m.Shown);
+            // The king blazes red while he gathers himself to charge.
+            if (m is King { Bracing: true })
+            {
+                float pulse = 0.6f + 0.4f * MathF.Sin(t * 16);
+                lights.Add(m.Center - cam, 64 * pulse, new Color(255, 40, 30), 0.75f * pulse);
+            }
             // A brute about to throw blazes red, so the warning shows in the dark too.
             if (m is Skeleton { Warning: true })
             {

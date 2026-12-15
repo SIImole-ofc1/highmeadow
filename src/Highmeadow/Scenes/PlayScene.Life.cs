@@ -533,6 +533,7 @@ public sealed partial class PlayScene
         bool wind = !asleep && !inside && (_s.Weather == Weather.Snow || season == Season.Winter);
         bool crickets = !asleep && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);
         AskLoops(hour, asleep);
+        duck = BossMusic(dt, duck);
         _g.Audio.Update(dt, music, rain, wind, crickets, duck);
         if (_g.Audio.TracksStarted != _tracksSeen)
         {

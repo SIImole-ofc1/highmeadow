@@ -137,7 +137,7 @@ public abstract class Monster : IActor
         {
             if (HurtTimer <= 0 && Vector2.DistanceSquared(Pos, farmer) > WakeRange * WakeRange) return;
             WakeRange = 0;
-            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", _ => "slime" };
+            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", _ => "slime" };
         }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.
@@ -777,7 +777,7 @@ public sealed class Skeleton : Monster
 /// through it); further off it tears a boulder out of the floor and throws it. Half beaten, it roars
 /// and gets quicker. A sword hardly moves it and it never flinches, but it's slow to recover from a slam.
 /// </summary>
-public sealed class Golem : Monster
+public sealed class Golem : Monster, IBoss
 {
     enum State { Asleep, Rising, Walk, Windup, Slam, Recover, Lift, Hurl, Roar }
     State _state = State.Asleep;
@@ -785,7 +785,8 @@ public sealed class Golem : Monster
     bool _moving;
 
     /// <summary>Its name, shown over its health bar.</summary>
-    public readonly string Title;
+    public string Title { get; }
+    public string Epithet => "the stone golem";
     /// <summary>Half beaten: quicker on its feet and with its fists.</summary>
     public bool Enraged { get; private set; }
     /// <summary>Up and about (not still a sleeping mound, or a heap of rubble).</summary>
@@ -943,5 +944,232 @@ public sealed class Golem : Monster
         float shake = !Dead && _state is State.Windup or State.Roar or State.Rising ? MathF.Sin(Anim * 55) * 0.7f : 0;
         DrawShadow(sb, cam, 34);
         DrawFrame(sb, cam, Sprites.Golem, frame, Sprites.GolemW, Sprites.GolemH, Sprites.GolemFeetX, shake);
+    }
+}
+
+/// <summary>A boss: a name and a long health bar across the top of the screen while it's up.</summary>
+public interface IBoss
+{
+    string Title { get; }
+    /// <summary>What it is, after its name on the bar: "the stone golem".</summary>
+    string Epithet { get; }
+    bool Awake { get; }
+    bool Enraged { get; }
+}
+
+/// <summary>
+/// The hollow king, slumped on the throne of an old castle until the farmer comes up the hall. A giant in
+/// dark plate with a sword as long as a man: he walks the farmer down and swings it in great arcs, and
+/// every so often he stands stock still, blazing red, gathering himself, then charges straight at them.
+/// Half beaten, he roars and comes on quicker.
+/// </summary>
+public sealed class King : Monster, IBoss
+{
+    enum State { Throne, Rising, Walk, Windup, Swing, Recover, Brace, Dash, Stagger, Roar }
+    State _state = State.Throne;
+    float _timer, _steps, _swingCool = 1f, _charge = ChargeEvery;
+    bool _moving, _landed;
+    Vector2 _dashDir;
+
+    public string Title { get; }
+    public string Epithet => "the Hollow King";
+    public bool Enraged { get; private set; }
+    public bool Awake => _state != State.Throne && !Dead;
+    /// <summary>Standing still and blazing red: about to charge.</summary>
+    public bool Bracing => _state == State.Brace && !Dead;
+    public bool Dashing => _state == State.Dash && !Dead;
+    public bool Roared => _state == State.Roar && _timer > RoarTime - 0.05f;
+    /// <summary>Ran into a wall mid-charge this update.</summary>
+    public bool Crashed { get; private set; }
+    public Vector2 DashDir => _dashDir;
+
+    /// <summary>Every 20 seconds he braces for 3, then charges.</summary>
+    public const float ChargeEvery = 20, BraceTime = 3, DashSpeed = 280, DashTime = 0.75f, RiseTime = 1.3f, RoarTime = 1.2f, Reach = 30;
+
+    public King(Vector2 pos, int hp, int seed, string title) : base(MonsterKind.King, pos, hp, seed) => Title = title;
+
+    /// <summary>For a look at him (and the bot): straight up and about.</summary>
+    public void WakeNow()
+    {
+        WakeRange = 0;
+        _state = State.Walk;
+    }
+
+    /// <summary>Straight into bracing for a charge.</summary>
+    public void BraceNow()
+    {
+        WakeNow();
+        Go(State.Brace, BraceTime);
+        Warn = true;
+    }
+
+    /// <summary>For a look at him: caught with the sword raised.</summary>
+    public void RaiseSword()
+    {
+        WakeNow();
+        Go(State.Windup, 99);
+    }
+
+    public override float Height => 46;
+    public override float Radius => 12;
+    public override bool Melee => false;
+    protected override float Weight => 10;
+    protected override float FadeOutRate => 0.25f;
+    public override Vector2 Eyes => Pos + new Vector2(FaceLeft ? -3 : 3, -40);
+    public override Color EyeColor => Enraged ? new(255, 60, 40) : new(255, 110, 70);
+
+    protected override void Think(float dt, World w, Vector2 farmer, Func<Vector2, bool> avoid)
+    {
+        _timer -= dt;
+        _swingCool -= dt;
+        Crashed = false;
+        _moving = false;
+        if (_state is State.Walk or State.Windup or State.Swing or State.Recover) _charge -= dt;
+        float dist = Vector2.Distance(Pos, farmer);
+        switch (_state)
+        {
+            case State.Throne:
+                Go(State.Rising, RiseTime);
+                Say = "kingwake";
+                break;
+
+            case State.Rising:
+                if (_timer <= 0) Go(State.Walk, 0);
+                break;
+
+            case State.Walk:
+                FaceLeft = farmer.X < Pos.X;
+                if (!Enraged && Hp * 2 <= MaxHp)
+                {
+                    Enraged = true;
+                    Go(State.Roar, RoarTime);
+                    Say = "kingwake";
+                    break;
+                }
+                if (_charge <= 0 && dist < 260 && Physics.ClearShot(w, Pos.X, Pos.Y, farmer.X, farmer.Y, lobbed: false))
+                {
+                    Go(State.Brace, BraceTime);
+                    Warn = true;
+                    Say = "kingbrace";
+                    break;
+                }
+                if (dist < Reach + 4 && _swingCool <= 0)
+                {
+                    Go(State.Windup, Enraged ? 0.5f : 0.75f);
+                    Say = "swordraise";
+                    break;
+                }
+                if (dist > 20)
+                {
+                    var step = Toward(Pos, farmer) * (Enraged ? 30 : 22) * dt;
+                    _steps += step.Length();
+                    Walk(w, step, avoid);
+                    FaceLeft = farmer.X < Pos.X;
+                    _moving = true;
+                }
+                break;
+
+            case State.Windup:
+                FaceLeft = farmer.X < Pos.X;
+                if (_timer <= 0)
+                {
+                    Go(State.Swing, 0.28f);
+                    _landed = false;
+                    Say = "bigswing";
+                    _swingCool = Enraged ? 1.2f : 1.8f;
+                }
+                break;
+
+            case State.Swing:
+                if (_timer <= 0) Go(State.Recover, Enraged ? 0.45f : 0.7f);
+                break;
+
+            case State.Brace:
+                // Eyes on the farmer the whole time, so the charge comes wherever they've gone.
+                FaceLeft = farmer.X < Pos.X;
+                if (_timer <= 0)
+                {
+                    Warn = false;
+                    _dashDir = Toward(Pos, farmer);
+                    if (_dashDir == Vector2.Zero) _dashDir = new(FaceLeft ? -1 : 1, 0);
+                    Go(State.Dash, DashTime);
+                    _landed = false;
+                    Say = "kingdash";
+                }
+                break;
+
+            case State.Dash:
+            {
+                var step = _dashDir * DashSpeed * dt;
+                var before = Pos;
+                (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, step.X, step.Y);
+                _steps += step.Length();
+                FaceLeft = _dashDir.X < 0;
+                if (Vector2.DistanceSquared(before, Pos) < step.LengthSquared() * 0.25f)
+                {
+                    // Into the wall: he staggers back, dazed, and that's the time to hit him.
+                    Crashed = true;
+                    Say = "kingcrash";
+                    Go(State.Stagger, 2f);
+                }
+                else if (_timer <= 0) Go(State.Stagger, 1.1f);
+                if (_state == State.Stagger) _charge = ChargeEvery;
+                break;
+            }
+
+            case State.Stagger:
+            case State.Recover:
+            case State.Roar:
+                if (_timer <= 0) Go(State.Walk, 0);
+                break;
+        }
+    }
+
+    void Go(State s, float time)
+    {
+        _state = s;
+        _timer = time;
+    }
+
+    public override int Strike(Vector2 farmer)
+    {
+        if (!Active || _landed) return 0;
+        if (_state == State.Dash) return Vector2.Distance(Pos, farmer) < 18 ? Monsters.DashDamage : 0;
+        if (_state != State.Swing) return 0;
+        var blade = Pos + new Vector2(FaceLeft ? -22 : 22, -4);
+        return Vector2.Distance(blade, farmer) < 22 ? Monsters.Damage(Kind) : 0;
+    }
+
+    public override void Landed(Vector2 farmer) => _landed = true;
+
+    protected override void Hurt(Vector2 from)
+    {
+        Say = Dead ? "kingdie" : "kinghit";
+        if (!Dead) return;
+        _timer = 0;
+        Warn = false;
+    }
+
+    protected override void Dying(float dt) => _timer += dt;
+
+    public override void Draw(SpriteBatch sb, Vector2 cam)
+    {
+        if (Fade <= 0) return;
+        int frame;
+        if (Dead) frame = Sprites.KingFall + (_timer < 0.45f ? 0 : _timer < 0.85f ? 1 : 2);
+        else frame = _state switch
+        {
+            State.Throne => Sprites.KingThrone,
+            State.Rising => _timer > RiseTime * 0.5f ? Sprites.KingThrone : Sprites.KingStagger,
+            State.Windup or State.Roar => Sprites.KingWindup,
+            State.Swing => Sprites.KingSwing,
+            State.Recover => _timer > 0.25f ? Sprites.KingSwing : 0,
+            State.Brace or State.Dash => Sprites.KingCharge,
+            State.Stagger => Sprites.KingStagger,
+            _ => _moving ? Sprites.KingWalk + (int)(_steps / 7) % 4 : (int)(Anim * 2) % 2,
+        };
+        float shake = !Dead && _state is State.Brace or State.Roar or State.Rising ? MathF.Sin(Anim * 60) * 0.8f : 0;
+        DrawShadow(sb, cam, 36);
+        DrawFrame(sb, cam, Sprites.King, frame, Sprites.KingW, Sprites.KingH, Sprites.KingFeetX, shake);
     }
 }

@@ -58,6 +58,7 @@ public static partial class Sprites
         }
         Skeleton = Skeletons[0];
         BuildGolem();
+        BuildKing();
 
         var hearts = new Canvas(HeartW * 3, HeartH);
         string[] shape = { ".xx.xx.", "xxxxxxx", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..." };

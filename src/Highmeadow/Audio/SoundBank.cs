@@ -161,6 +161,7 @@ public static class SoundBank
         DarkSounds.Add(d);
         HuntSounds.Add(d);
         RuinSounds.Add(d);
+        BossSounds.Add(d);
         return d;
     }
 

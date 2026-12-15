@@ -40,7 +40,7 @@ public sealed partial class PlayScene
         // The Warrior path: shields sometimes split and let the same blow through.
         Give("shield_splitter", "second_breath", "shield_breaker", "battle_spirit", "unstoppable");
         int through = 0;
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < 30; i++)
         {
             var sh = (Skeleton)MakeMonster(MonsterKind.Skeleton, _player.Pos + new Vector2(40, 0), forceChampion: false, type: SkeletonType.Shield);
             sh.ShowNow();
@@ -50,7 +50,7 @@ public sealed partial class PlayScene
             if (sh.Hp < before) through++;
             _monsters.Clear();
         }
-        BotCheck(through > 0 && through < 12, $"Unstoppable: {through} of 12 shields split and let the blow through");
+        BotCheck(through > 0 && through < 30, $"Unstoppable: {through} of 30 shields split and let the blow through");
 
         // ...and beating a monster puts a little health back.
         _s.Health = _s.MaxHealth - 20;

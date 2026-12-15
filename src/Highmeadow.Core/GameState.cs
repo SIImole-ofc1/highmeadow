@@ -1235,14 +1235,14 @@ public sealed class GameState
     public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev, SkeletonType type = SkeletonType.Club)
     {
         Bump(Achievements.Monsters);
-        int xp = kind switch { MonsterKind.Golem => 120, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 };
+        int xp = kind switch { MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6, _ => 4 };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
         // Fortune perks: sometimes twice the loot, and coins from monsters that don't carry them.
         _lootTimes = 1 + Lucky(Boost.LootLuck);
         if (kind != MonsterKind.Gnome && Lucky(Boost.GoldFind) > 0)
         {
-            int found = 2 + Rng.Next(5) + (kind == MonsterKind.Golem ? 30 : 0);
+            int found = 2 + Rng.Next(5) + (kind == MonsterKind.Golem ? 30 : kind == MonsterKind.King ? 60 : 0);
             Gold += found;
             ev.Add(new(Fx.Loot, 0, 0, $"+{found}g", null, found));
         }
@@ -1277,6 +1277,16 @@ public sealed class GameState
                 Loot("gold_ore", 2 + Rng.Next(2), ev);
                 Loot("crystal", 1 + Rng.Next(2), ev);
                 Loot("coal", 4, ev);
+                break;
+            case MonsterKind.King:
+                // The king's hoard: a purse of gold, with gold and gems from his crown.
+                Bump(Achievements.Kings);
+                int hoard = 150 + Rng.Next(101) + (Clock.Year - 1) * 50;
+                Gold += hoard;
+                ev.Add(new(Fx.Loot, 0, 0, $"+{hoard}g", null, hoard));
+                Loot("gold_ore", 4 + Rng.Next(3), ev);
+                Loot("crystal", 2 + Rng.Next(2), ev);
+                Loot("iron_ore", 4, ev);
                 break;
         }
         _lootTimes = 1;

@@ -414,6 +414,7 @@ public sealed partial class PlayScene
                 foreach (var x in BotDepth()) yield return x;
                 foreach (var x in BotMoves()) yield return x;
                 foreach (var x in BotCrypt()) yield return x;
+                foreach (var x in BotKing()) yield return x;
             }
 
             Vector2 upAt = default;
@@ -751,9 +752,11 @@ public sealed partial class PlayScene
         var other = Foe(SkeletonType.Club, new Vector2(46, 12));
         _front = null;
         bool round = false, roles = false;
+        var stand = _player.Pos;
         for (float t = 0; t < 10 && !round; t += 0.05f)
         {
             _player.Dir = 3; // facing the first one, to the east
+            _player.Pos = stand; // held where they stand: the blows mustn't knock them back past the one going round
             _s.Health = _s.MaxHealth;
             _spawnTimer = 99; // just these two: no night arrivals joining in
             _monsters.RemoveAll(m => m != front && m != other);
@@ -837,6 +840,8 @@ public sealed partial class PlayScene
                 yield return 0.05f;
             }
             BotCheck(golem.Awake && attacked, $"{golem.Title} rose and attacked ({Vector2.Distance(golem.Pos, _player.Pos):0} px away)");
+            BotCheck(_introduced.Contains(golem), "it made its entrance: the VS card and FIGHT!");
+            BotCheck(!_monsters.OfType<King>().Any(), "no king in a crypt: kings sit only in castles");
             BotCheck(_bossBar > 0.5f, "its name and health bar showed across the top");
             int beaten = _s.Counter(Achievements.Golems), stone = _s.Inventory.Count("stone");
             golem.Hp = 1;
@@ -861,6 +866,79 @@ public sealed partial class PlayScene
         foreach (var x in WaitForMode(Mode.Playing)) yield return x;
         yield return 0.3f;
         BotCheck(!_s.World.IsInterior && _monsters.All(m => !m.Lurking), "came back out, leaving the crypt's monsters down there");
+        _s.Health = _s.MaxHealth;
+    }
+
+    /// <summary>
+    /// The hollow king on his castle throne: he wakes as the farmer comes up the hall, makes his entrance,
+    /// the fight music comes in, he braces blazing red and charges, and once beaten he stays beaten.
+    /// </summary>
+    IEnumerable<float> BotKing()
+    {
+        var castle = FindDungeon(BuildingKind.Castle);
+        BotCheck(castle != null, "found a castle out in the valley");
+        if (castle == null) yield break;
+        _s.Health = _s.MaxHealth;
+        _player.PlaceAt(castle.DoorFront.X, castle.DoorFront.Y, 1);
+        SnapCamera();
+        yield return 0.2f;
+        _botMove = new Vector2(0, -1);
+        for (float t = 0; t < 3 && _mode != Mode.Door; t += 0.05f) yield return 0.05f;
+        _botMove = null;
+        foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+        var w = _s.World;
+        var king = _monsters.OfType<King>().FirstOrDefault();
+        BotCheck(king != null && king.Lurking, "a king sits slumped on the castle's throne");
+        if (king == null) yield break;
+        _monsters.RemoveAll(m => m is not (King or Golem));
+        _player.PlaceAt((int)(king.Pos.X / 16), (int)(king.Pos.Y / 16) + 5, 1);
+        SnapCamera();
+        for (float t = 0; t < 3 && _mode != Mode.BossIntro; t += 0.05f) yield return 0.05f;
+        BotCheck(_mode == Mode.BossIntro && king.Awake, $"{king.Title} rose, and his entrance began");
+        foreach (var x in WaitForMode(Mode.Playing, 8)) yield return x;
+        _s.Health = _s.MaxHealth;
+        yield return 1f;
+        BotCheck(_bossMusic > 0.5f && _bossBar > 0.5f, $"the fight music came in ({_bossMusic:0.00}) and his health bar showed");
+
+        // The charge: still and red for three seconds, then straight at the farmer.
+        king.BraceNow();
+        yield return 0.3f;
+        BotCheck(king.Bracing, "he stood blazing red, gathering himself to charge");
+        var from = king.Pos;
+        bool dashed = false;
+        for (float t = 0; t < 4 && !dashed; t += 0.05f)
+        {
+            _s.Health = _s.MaxHealth;
+            dashed = king.Dashing || king.Crashed;
+            yield return 0.05f;
+        }
+        BotCheck(dashed, "then he charged");
+        yield return 0.5f;
+        BotCheck(Vector2.Distance(from, king.Pos) > 40 || king.Crashed, $"and covered ground fast ({Vector2.Distance(from, king.Pos):0} px)");
+        _s.Health = _s.MaxHealth;
+
+        int beaten = _s.Counter(Achievements.Kings), gold = _s.Gold;
+        king.Hp = 1;
+        HitMonsters(5, king.Center, 4, 0);
+        BotCheck(king.Dead && _s.BossesBeaten.Contains(Monsters.KingKey(w.BuildingId)) && _s.Counter(Achievements.Kings) == beaten + 1,
+            $"brought down {king.Title}");
+        BotCheck(_s.Gold > gold, $"his hoard of gold ({gold} -> {_s.Gold})");
+        yield return 2f;
+        BotCheck(_bossMusic < 0.6f, "the fight music fades once he's down");
+        _monsters.Clear();
+        ClearHostile();
+        SpawnLairs(w);
+        BotCheck(!_monsters.OfType<King>().Any() && _monsters.OfType<Golem>().Any(), "coming back, the throne is empty but the golem still sleeps below");
+        _monsters.Clear();
+
+        var e = WorldGen.RoomEntry(w);
+        _player.PlaceAt(e.X, e.Y, 0);
+        _botMove = new Vector2(0, 1);
+        for (float t = 0; t < 3 && _mode != Mode.Door; t += 0.05f) yield return 0.05f;
+        _botMove = null;
+        foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+        yield return 0.3f;
+        BotCheck(!_s.World.IsInterior, "came back out of the castle");
         _s.Health = _s.MaxHealth;
     }
 

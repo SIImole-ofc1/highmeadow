@@ -18,12 +18,9 @@ public sealed partial class PlayScene
     /// <summary>The health the bar shows, easing down after the real health so a blow can be seen to bite.</summary>
     float _bossShown = 1;
 
-    Golem? AwakeGolem() =>
-        _s.World.IsDungeon ? _monsters.OfType<Golem>().FirstOrDefault(g => g.Awake && Vector2.Distance(g.Pos, _player.Pos) < 300) : null;
-
     void UpdateBossBar(float dt)
     {
-        var g = AwakeGolem();
+        var g = AwakeBoss();
         _bossBar = Math.Clamp(_bossBar + (g != null ? dt * 3 : -dt * 2), 0, 1);
         float real = g == null ? 0 : g.Hp / (float)g.MaxHp;
         _bossShown = g == null ? 1 : _bossShown > real ? Math.Max(real, _bossShown - dt * 0.4f) : real;
@@ -43,12 +40,12 @@ public sealed partial class PlayScene
     void DrawBossBar(SpriteBatch sb, float t)
     {
         if (_bossBar <= 0) return;
-        var g = _monsters.OfType<Golem>().FirstOrDefault(m => !m.Dead && m.Awake);
-        string title = g?.Title ?? "";
+        var g = _monsters.FirstOrDefault(m => !m.Dead && m is IBoss { Awake: true });
+        var boss = g as IBoss;
         float a = _bossBar;
         int w = 200, x = HighmeadowGame.ViewW / 2 - w / 2, y = 22 - (int)((1 - a) * 12);
         var f = Gfx.Font;
-        string label = $"{title}, the stone golem";
+        string label = boss == null ? "" : $"{boss.Title}, {boss.Epithet}";
         f.DrawShadowed(sb, label, new Vector2(HighmeadowGame.ViewW / 2 - f.Measure(label) / 2, y - 12), Hex(0xFFF3D6) * a, Hex(0x1A1214) * a);
         sb.Fill(new Rectangle(x - 2, y - 2, w + 4, 9), Hex(0x1A1214) * a);
         sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 7), Hex(0x8A6A3A) * a);
@@ -56,8 +53,8 @@ public sealed partial class PlayScene
         float real = g == null ? 0 : g.Hp / (float)g.MaxHp;
         // What the last blows took, in pale gold, then the health left.
         sb.Fill(new Rectangle(x, y, (int)(w * _bossShown), 5), Hex(0xF2D488) * a);
-        bool angry = g is { Enraged: true };
-        var fill = angry ? Color.Lerp(Hex(0xE0502E), Hex(0xFF8040), 0.5f + 0.5f * MathF.Sin(t * 8)) : Hex(0x7CC24A);
+        bool angry = boss is { Enraged: true };
+        var fill = angry ? Color.Lerp(Hex(0xE0502E), Hex(0xFF8040), 0.5f + 0.5f * MathF.Sin(t * 8)) : g is King ? Hex(0xC23040) : Hex(0x7CC24A);
         sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 5), fill * a);
         sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 1), Color.White * (0.35f * a));
     }
@@ -78,6 +75,7 @@ public sealed partial class PlayScene
         }
         _player.PlaceAt((int)(g.Pos.X / 16) + 2, (int)(g.Pos.Y / 16) + 1, 2);
         SnapCamera();
+        _introduced.Add(g);
         g.RearUp();
         g.Hp = g.MaxHp * 2 / 3;
         _bossBar = 1;

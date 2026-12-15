@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro }
 
     const float ImpactDelay = 0.13f;
 
@@ -281,6 +281,7 @@ public sealed partial class PlayScene : IScene
             case "foes": scene.DevFoes(); break;
             case "golem": scene.DevGolem(asleep: false); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
+            case "king" or "kingsleep" or "kingswing" or "bossintro": scene.DevKing(d.Menu); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
             case "spin":
                 // The super swing at night, slimes all round, caught as the flames come round.
@@ -752,6 +753,9 @@ public sealed partial class PlayScene : IScene
                 break;
             case Mode.Dead:
                 UpdateDead(dt);
+                break;
+            case Mode.BossIntro:
+                UpdateBossIntro(dt);
                 break;
             case Mode.FadeOut:
                 Idle(dt);
@@ -1267,7 +1271,7 @@ public sealed partial class PlayScene : IScene
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         DrawHurt(sb, vw, vh, t);
-        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead))
+        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro))
         {
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
@@ -1279,7 +1283,7 @@ public sealed partial class PlayScene : IScene
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead))
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro))
         {
             DrawPopups(sb);
             DrawBossBar(sb, t);
@@ -1336,6 +1340,7 @@ public sealed partial class PlayScene : IScene
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
+        DrawBossIntro(sb, vw, vh, t);
         DrawTeleportFlash(sb);
         float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
         float fade = Math.Max(Math.Max(_fade, _enterFade), door);
