@@ -27,7 +27,7 @@ public static partial class Sprites
     {
         Rabbit = Sheet("rabbit", RabbitW, RabbitH, 4, 2, (f, row) => MakeRabbit(f, row == 1));
         Squirrel = Sheet("squirrel", SquirrelW, SquirrelH, 4, 1, (f, _) => MakeSquirrel(f));
-        Sparrow = Sheet("sparrow", SparrowW, SparrowH, 4, 1, (f, _) => MakeSparrow(f));
+        Sparrow = Sheet("sparrow", SparrowW, SparrowH, 4, SparrowKinds, (f, kind) => MakeSparrow(f, kind));
         Duck = Sheet("duck", DuckW, DuckH, 3, 2, (f, row) => MakeDuck(f, row == 1));
         Deer = Sheet("deer", DeerW, DeerH, 4, 1, (f, _) => MakeDeer(f));
         Boar = Sheet("boar", BoarW, BoarH, 4, 1, (f, _) => MakeBoar(f));
@@ -146,10 +146,15 @@ public static partial class Sprites
         return c;
     }
 
-    static Canvas MakeSparrow(int f)
+    /// <summary>Little birds on the ground, a row each: a house sparrow, a robin with its red breast, and a blue tit.</summary>
+    public const int SparrowKinds = 3;
+
+    static Canvas MakeSparrow(int f, int kind = 0)
     {
         var c = new Canvas(SparrowW, SparrowH);
         Color l = Hex(0xB08B62), m = Hex(0x8C6844), d = Hex(0x5E4430), breast = Hex(0xE0CFB2), cap = Hex(0x7A4E34);
+        if (kind == 1) (l, m, d, breast, cap) = (Hex(0x9A8460), Hex(0x7A6648), Hex(0x4E4030), Hex(0xE8663A), Hex(0x7A6648));
+        else if (kind == 2) (l, m, d, breast, cap) = (Hex(0x8AB060), Hex(0x6A9048), Hex(0x3E5A30), Hex(0xF2D84E), Hex(0x4A7AD0));
         Color beak = Hex(0x3A2A20), eye = Hex(0x120C0A), bar = Hex(0xEADCC4);
         switch (f)
         {

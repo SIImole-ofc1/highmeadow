@@ -112,7 +112,7 @@ public static class ClothingDb
 /// <summary>How the farmer looks: body, hair and the clothes they wear.</summary>
 public sealed class Appearance
 {
-    public const int SkinCount = 6, HairStyleCount = 6, HairColorCount = 8, EyeCount = 5;
+    public const int SkinCount = 6, HairStyleCount = 9, HairColorCount = 11, EyeCount = 5;
 
     public int Skin { get; set; } = 1;
     public int HairStyle { get; set; }
@@ -156,8 +156,8 @@ public sealed class Appearance
         var a = new Appearance
         {
             Skin = rng.Next(SkinCount),
-            HairStyle = rng.Next(HairStyleCount),
-            HairColor = rng.Next(HairColorCount),
+            HairStyle = rng.Next(6),
+            HairColor = rng.Next(8),
             Eyes = rng.Next(EyeCount),
         };
         string Pick(ClothingSlot slot)
@@ -170,6 +170,9 @@ public sealed class Appearance
         a.Bottom = Pick(ClothingSlot.Bottom);
         a.Shoes = Pick(ClothingSlot.Shoes);
         a.Cloak = rng.NextDouble() < 0.5 ? Pick(ClothingSlot.Cloak) : "";
+        // The newer hair (curls, a bob, a mohawk) and dyed colours, drawn last so older looks keep their clothes.
+        if (rng.NextDouble() < 0.35) a.HairStyle = 6 + rng.Next(HairStyleCount - 6);
+        if (rng.NextDouble() < 0.12) a.HairColor = 8 + rng.Next(HairColorCount - 8);
         return a;
     }
 }

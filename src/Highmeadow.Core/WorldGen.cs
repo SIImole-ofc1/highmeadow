@@ -799,7 +799,7 @@ public static partial class WorldGen
                 return default;
             case Region.OakWood:
                 if ((r -= 0.19) < 0) return Tree(rng, 0.15, 0.65);
-                if ((r -= 0.04) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.04) < 0) return O(ObjType.Bush, 6);
                 if ((r -= 0.03) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
                 if ((r -= 0.03) < 0) return O(ObjType.Mushroom, 3);
                 if ((r -= 0.015) < 0) return O(ObjType.Log, 2, 4);
@@ -823,7 +823,7 @@ public static partial class WorldGen
                 if ((r -= 0.08) < 0) return O(ObjType.Fern, 3);
                 if ((r -= 0.04) < 0) return O(ObjType.Mushroom, 3);
                 if ((r -= 0.02) < 0) return O(ObjType.Log, 2, 4);
-                if ((r -= 0.03) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.03) < 0) return O(ObjType.Bush, 6);
                 if ((r -= 0.03) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
                 return default;
             case Region.Blossom:
@@ -833,14 +833,14 @@ public static partial class WorldGen
                 if ((r -= 0.16) < 0) return O(ObjType.Flower, 8);
                 if ((r -= 0.06) < 0) return O(ObjType.TallFlower, 4);
                 if ((r -= 0.06) < 0) return O(ObjType.TallGrass, 3);
-                if ((r -= 0.02) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.02) < 0) return O(ObjType.Bush, 6);
                 return default;
             case Region.Lakeside:
                 if ((r -= 0.05) < 0) return Tree(rng, 0.5, 0.2);
                 if ((r -= 0.11) < 0) return O(ObjType.TallGrass, 3);
                 if ((r -= 0.08) < 0) return O(ObjType.Flower, 8);
                 if ((r -= 0.04) < 0) return O(ObjType.TallFlower, 4);
-                if ((r -= 0.02) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.02) < 0) return O(ObjType.Bush, 6);
                 if ((r -= 0.015) < 0) return O(ObjType.Rock, 3);
                 return default;
             case Region.Ridge:
@@ -856,7 +856,7 @@ public static partial class WorldGen
                 if ((r -= 0.03) < 0) return O(ObjType.TallFlower, 4);
                 if ((r -= 0.06) < 0) return O(ObjType.TallGrass, 3);
                 if ((r -= 0.03) < 0) return O(ObjType.Weed, 3);
-                if ((r -= 0.02) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.02) < 0) return O(ObjType.Bush, 6);
                 if ((r -= 0.015) < 0) return O(ObjType.Rock, 3);
                 if ((r -= 0.006) < 0) return WorldObject.Of(ObjType.Boulder, 0, 4);
                 return default;
@@ -866,7 +866,7 @@ public static partial class WorldGen
                 if ((r -= 0.06) < 0) return O(ObjType.TallFlower, 4);
                 if ((r -= 0.08) < 0) return O(ObjType.TallGrass, 3);
                 if ((r -= 0.03) < 0) return WorldObject.Of(ObjType.BerryBush, 0, 1);
-                if ((r -= 0.02) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.02) < 0) return O(ObjType.Bush, 6);
                 if ((r -= 0.015) < 0) return O(ObjType.Weed, 3);
                 return default;
             case Region.Flowers:
@@ -903,7 +903,7 @@ public static partial class WorldGen
                 if ((r -= 0.12) < 0) return Tree(rng, 0.35, 0.2);
                 if ((r -= 0.08) < 0) return O(ObjType.Flower, 8);
                 if ((r -= 0.04) < 0) return O(ObjType.TallFlower, 4);
-                if ((r -= 0.05) < 0) return O(ObjType.Bush, 2);
+                if ((r -= 0.05) < 0) return O(ObjType.Bush, 6);
                 if ((r -= 0.06) < 0) return O(ObjType.TallGrass, 3);
                 return default;
         }

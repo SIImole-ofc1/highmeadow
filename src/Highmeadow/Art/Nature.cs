@@ -51,7 +51,7 @@ public static partial class Sprites
             Flower[s] = Enumerable.Range(0, 8).Select(v => Bake(v < 4 ? MakeFlower(s, v) : MakeFlowerMore(s, v), $"flower{s}{v}")).ToArray();
             Fence[s] = Bake(MakeFence(s), $"fence{s}");
             Lantern[s] = Bake(MakeLantern(s), $"lantern{s}");
-            Bush[s] = Enumerable.Range(0, 2).Select(v => Bake(MakeBush(s, v), $"bush{s}{v}")).ToArray();
+            Bush[s] = Enumerable.Range(0, BushKinds).Select(v => Bake(MakeBush(s, v), $"bush{s}{v}")).ToArray();
             Bench[s] = Bake(MakeBench(s), $"bench{s}");
         }
         BirchLook = new Sprite[4][];
@@ -527,10 +527,17 @@ public static partial class Sprites
         return c;
     }
 
+    /// <summary>
+    /// Kinds of bush: two plain green ones, then lilac, white-flowered, holly (dark, with red berries even in
+    /// the snow), and a golden one.
+    /// </summary>
+    public const int BushKinds = 6;
+
     static Canvas MakeBush(int s, int v)
     {
         var c = new Canvas(16, 16);
         var p = Pal[s];
+        if (v >= 2) return MakeFancyBush(c, s, v);
         if (p.Snow)
         {
             c.Ball(8, 10, 7, 5.5f, Snow, Hex(0xE2EAF3), SnowShade);
@@ -574,6 +581,65 @@ public static partial class Sprites
                 c.Set(bx + v, by, Hex(0xFBF3F6));
         }
         c.Outline(Hex(0x1C3A1A));
+        return c;
+    }
+
+    static Canvas MakeFancyBush(Canvas c, int s, int v)
+    {
+        bool snow = Pal[s].Snow, fall = s == 2;
+        (Color D, Color M, Color L) leaf = v switch
+        {
+            4 => (Hex(0x1E4A2A), Hex(0x2C6236), Hex(0x3E7C44)),                                 // holly: dark and glossy
+            5 => fall ? (Hex(0x9A5A1A), Hex(0xC88A2A), Hex(0xEABA4A)) : (Hex(0x6A8A22), Hex(0x96B83A), Hex(0xC6DA5E)),   // golden
+            _ => fall ? (Hex(0x7A4A2A), Hex(0xA86A3A), Hex(0xC88E52)) : (Hex(0x2F6A2C), Hex(0x438A3A), Hex(0x62A84C)),
+        };
+        if (snow && v != 4)
+        {
+            c.Ball(8, 10, 7, 5.5f, Snow, Hex(0xE2EAF3), SnowShade);
+            c.Line(4, 7, 3, 4, Hex(0x6B5444));
+            c.Line(11, 6, 13, 3, Hex(0x6B5444));
+            c.Outline(Hex(0x8D9BB3));
+            return c;
+        }
+        // Lilac and the white one grow taller and more upright; holly and the golden one round.
+        if (v is 2 or 3)
+        {
+            c.Ball(8, 9, 6, 6.5f, leaf.L, leaf.M, leaf.D);
+            c.Ball(5, 11, 3.5f, 3.5f, leaf.L, leaf.M, leaf.D);
+            c.Ball(11, 11, 3.5f, 3.5f, leaf.L, leaf.M, leaf.D);
+        }
+        else
+        {
+            c.Ball(8, 10, 7, 5.5f, leaf.L, leaf.M, leaf.D);
+            c.Ball(4, 10, 3, 3, leaf.L, leaf.M, leaf.D);
+            c.Ball(12, 9, 3, 3, leaf.L, leaf.M, leaf.D);
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            int x = 2 + (int)(H(i, v, 1610) * 12), y = 4 + (int)(H(i, v, 1611) * 10);
+            c.Tint(x, y, H(i, v, 1612) < 0.5f ? leaf.D : leaf.L);
+        }
+        if (s is 0 or 1 && v is 2 or 3)
+        {
+            // Clusters of flowers: lilac spikes, or white blossom.
+            var (f1, f2) = v == 2 ? (Hex(0xB58AE8), Hex(0xD8B8F6)) : (Hex(0xF6F2E8), Hex(0xFFFFFF));
+            foreach (var (fx, fy) in new[] { (5, 6), (9, 4), (12, 8), (7, 10), (4, 11), (10, 12) })
+            {
+                c.Set(fx, fy, f1);
+                c.Set(fx, fy - 1, f2);
+                c.Set(fx + 1, fy, f1);
+            }
+        }
+        if (v == 4)
+        {
+            if (snow) c.Ball(8, 6, 6, 2.2f, Snow, Hex(0xE2EAF3), SnowShade);
+            foreach (var (bx, by) in new[] { (5, 9), (9, 8), (11, 11), (7, 12), (12, 7) })
+            {
+                c.Set(bx, by, Hex(0xD92B2B));
+                c.Set(bx, by - 1, Hex(0xF27A6E));
+            }
+        }
+        c.Outline(v == 4 ? Hex(0x10261A) : fall ? Hex(0x3A2414) : Hex(0x1C3A1A));
         return c;
     }
 

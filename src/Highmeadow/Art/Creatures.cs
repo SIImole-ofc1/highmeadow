@@ -11,6 +11,9 @@ public static partial class Sprites
 {
     /// <summary>[kind][0 grown, 1 baby]: two walking frames side by side, facing right.</summary>
     public static Sprite[][] Animal = null!;
+    /// <summary>[kind][coat][baby]: coat 0 is the plain one; hens come brown or black, sheep black or fawn, cows brown or red.</summary>
+    public static Sprite[][][] AnimalCoats = null!;
+    public const int Coats = 3;
     public static readonly Point[][] AnimalSize =
     {
         new[] { new Point(16, 16), new Point(10, 10) }, // chicken, chick
@@ -30,12 +33,34 @@ public static partial class Sprites
     public static readonly Point[] WagonWheels = { new(13, 36), new(37, 36) };
     public static readonly Point WagonHook = new(57, 13), WagonSeat = new(50, 27), WagonPipe = new(35, 0);
 
+    static Dictionary<Color, Color> CoatColours(int kind, int coat)
+    {
+        Color[] white = { Hex(0xFFFFFF), Hex(0xEDE6DA), Hex(0xBFB4A4), Hex(0xEAE4DA), Hex(0xBFB6A8), Hex(0xD6CDBC) };
+        Color[] to = (kind, coat) switch
+        {
+            (0, 1) => new[] { Hex(0xD8A46A), Hex(0xB87A44), Hex(0x8A5430), Hex(0xB87A44), Hex(0x8A5430), Hex(0x9A6438) },
+            (0, _) => new[] { Hex(0x6A6A78), Hex(0x4A4A56), Hex(0x2E2E38), Hex(0x4A4A56), Hex(0x2E2E38), Hex(0x3A3A46) },
+            (1, 1) => new[] { Hex(0x6A6268), Hex(0x5A5258), Hex(0x3A3438), Hex(0x5A5258), Hex(0x3A3438), Hex(0x4A4248) },
+            (1, _) => new[] { Hex(0xF6E8CA), Hex(0xE2CCA2), Hex(0xB89E74), Hex(0xE2CCA2), Hex(0xB89E74), Hex(0xCCB48A) },
+            (_, 1) => new[] { Hex(0xD8985A), Hex(0xB8763C), Hex(0x8A5428), Hex(0xB8763C), Hex(0x8A5428), Hex(0xA06838) },
+            _ => new[] { Hex(0xE8844A), Hex(0xC8622E), Hex(0x94421E), Hex(0xC8622E), Hex(0x94421E), Hex(0xB05A2E) },
+        };
+        var map = new Dictionary<Color, Color>();
+        for (int i = 0; i < white.Length; i++) map.TryAdd(white[i], to[i]);
+        // A brown cow's patches go darker still.
+        if (kind == 2) { map[Hex(0x7A5440)] = Hex(0x4E3424); map[Hex(0x5E3E2E)] = Hex(0x3A2618); map[Hex(0x3E2820)] = Hex(0x241810); }
+        return map;
+    }
+
     static void BuildCreatures()
     {
         Animal = new Sprite[3][];
+        AnimalCoats = new Sprite[3][][];
         for (int k = 0; k < 3; k++)
         {
             Animal[k] = new Sprite[2];
+            AnimalCoats[k] = new Sprite[Coats][];
+            for (int coat = 0; coat < Coats; coat++) AnimalCoats[k][coat] = new Sprite[2];
             for (int baby = 0; baby < 2; baby++)
             {
                 var size = AnimalSize[k][baby];
@@ -52,6 +77,15 @@ public static partial class Sprites
                     sheet.Blit(c, f * size.X, 0);
                 }
                 Animal[k][baby] = Bake(sheet, $"animal{k}{baby}");
+                AnimalCoats[k][0][baby] = Animal[k][baby];
+                for (int coat = 1; coat < Coats; coat++)
+                {
+                    var map = CoatColours(k, coat);
+                    var dyed = new Canvas(sheet.W, sheet.H);
+                    dyed.Blit(sheet, 0, 0);
+                    dyed.ForEach((_, _, col) => map.TryGetValue(col, out var to) ? to : col);
+                    AnimalCoats[k][coat][baby] = Bake(dyed, $"animal{k}{baby}c{coat}");
+                }
             }
         }
 

@@ -559,7 +559,7 @@ public sealed class WorldRenderer
                 sb.Draw(Sprites.Twig[o.Variant % 2], new Vector2(bx, by - 16), Color.White);
                 break;
             case ObjType.Bush:
-                Stand(sb, Sprites.Bush[season][o.Variant % 2], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
+                Stand(sb, Sprites.Bush[season][o.Variant % Sprites.BushKinds], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Fence:
                 Stand(sb, Sprites.Fence[season], new Vector2(bx, by - 16), 0, Color.White, by - 2);

@@ -73,6 +73,7 @@ public sealed class Critter : IActor
 
     readonly Random _rng;
     readonly bool _alt; // the rabbit's white winter coat, or a duck hen
+    readonly int _breed; // which little bird: a sparrow, a robin or a blue tit
     Physics.Footing _foot;
     Vector2 _dir, _climbTo;
     float _timer, _anim, _fade, _height, _call, _step, _phase;
@@ -92,6 +93,7 @@ public sealed class Critter : IActor
         _rng = new Random(seed);
         _alt = alt;
         _left = _rng.Next(2) == 0;
+        _breed = kind == CritterKind.Sparrow ? (int)((uint)seed % Sprites.SparrowKinds) : 0;
         _timer = R(0.4f, 3);
         _call = R(2, 10);
         _phase = R(0, 3);
@@ -637,7 +639,7 @@ public sealed class Critter : IActor
             if (!_flying) Sun.Smudge(sb, feet, sw, fh, a);
         }
         if (_climbing) a *= Math.Clamp(1 - _height / 24, 0, 1);
-        int row = _alt && Kind is CritterKind.Rabbit or CritterKind.Duck ? 1 : 0;
+        int row = _alt && Kind is CritterKind.Rabbit or CritterKind.Duck ? 1 : Kind == CritterKind.Sparrow ? _breed : 0;
         var at = new Vector2(MathF.Round(feet.X - fw / 2f), MathF.Round(feet.Y - fh + 1 - _height));
         // Hit: a red flash. An angry boar pawing the ground glows red too, as a warning.
         var tint = _flash > 0 ? new Color(255, 120, 110)

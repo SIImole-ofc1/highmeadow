@@ -78,7 +78,9 @@ public sealed class FarmAnimal : IActor
         var at = new Vector2(MathF.Round(Pos.X - size.X / 2f - cam.X), MathF.Round(Pos.Y - size.Y + 2 - cam.Y));
         sb.Draw(Gfx.Glow, new Rectangle((int)at.X + 2, (int)at.Y + size.Y - 5, size.X - 4, 6), Color.Black * 0.3f);
         Sun.Smudge(sb, new Vector2(at.X + size.X / 2f, at.Y + size.Y - 2), size.X - 4, size.Y);
-        var tex = Sprites.Animal[(int)Data.Kind][Data.Grown ? 0 : 1];
+        // Each animal keeps its own coat: plain, or one of two others, from its id.
+        int coat = (int)((uint)(Data.Id * 2654435761u) >> 16) % Sprites.Coats;
+        var tex = Sprites.AnimalCoats[(int)Data.Kind][coat][Data.Grown ? 0 : 1];
         sb.Draw(tex, at, new Rectangle(frame * size.X, 0, size.X, size.Y), Color.White, 0, Vector2.Zero, 1,
             _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }

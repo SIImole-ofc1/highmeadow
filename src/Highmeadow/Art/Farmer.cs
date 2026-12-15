@@ -34,11 +34,12 @@ public static partial class Sprites
     public static readonly Color[] HairColors =
     {
         Hex(0x2B2329), Hex(0x6B4226), Hex(0x9A6A3A), Hex(0xD9B45C), Hex(0xC0612E), Hex(0x7E2F28), Hex(0xD3D6DD), Hex(0x6A3F7A),
+        Hex(0x3A5A8A), Hex(0xE07A9A), Hex(0x4A7A4A),   // and the dyed: blue, rose and moss green
     };
 
     public static readonly Color[] EyeColors = { Hex(0x2B1D2E), Hex(0x3A6FB8), Hex(0x3E8A4A), Hex(0x8A6A2E), Hex(0x6E7A86) };
 
-    public static readonly string[] HairStyleNames = { "Short", "Long", "Ponytail", "Bun", "Spiky", "Braids" };
+    public static readonly string[] HairStyleNames = { "Short", "Long", "Ponytail", "Bun", "Spiky", "Braids", "Curly", "Bob", "Mohawk" };
 
     static readonly Dictionary<string, Sprite> FarmerSheets = new();
 
@@ -316,19 +317,156 @@ public static partial class Sprites
         (0, 3) => HairDownBun,
         (0, 4) => HairDownSpiky,
         (0, 5) => HairDownBraids,
+        (0, 6) => HairDownCurly,
+        (0, 7) => HairDownBob,
+        (0, 8) => HairDownMohawk,
         (0, _) => HairDownShort,
         (1, 1) => HairUpLong,
         (1, 2) => HairUpPony,
         (1, 3) => HairUpBun,
         (1, 4) => HairUpSpiky,
         (1, 5) => HairUpBraids,
+        (1, 6) => HairUpCurly,
+        (1, 7) => HairUpBob,
+        (1, 8) => HairUpMohawk,
         (1, _) => HairUpShort,
         (_, 1) => HairSideLong,
         (_, 2) => HairSidePony,
         (_, 3) => HairSideBun,
         (_, 4) => HairSideSpiky,
         (_, 5) => HairSideBraids,
+        (_, 6) => HairSideCurly,
+        (_, 7) => HairSideBob,
+        (_, 8) => HairSideMohawk,
         _ => HairSideShort,
+    };
+
+    static readonly string[] HairDownCurly =
+    {
+        "................",
+        "................",
+        "....h.hh.hh.....",
+        "...hhhhhhhhhh...",
+        "..hhhghhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhh......hhh..",
+        "..hh........hh..",
+        "..hh........hh..",
+        "..hhh......hhh..",
+        "...h........h...",
+    };
+
+    static readonly string[] HairUpCurly =
+    {
+        "................",
+        "................",
+        "....h.hh.hh.....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhHhhhhHhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hHhhhhhhhhHh..",
+        "..hhhhhhhhhhhh..",
+        "...hhhhhhhhhh...",
+    };
+
+    static readonly string[] HairSideCurly =
+    {
+        "................",
+        "................",
+        "....h.hh.h......",
+        "...hhhhhhhhh....",
+        "..hhhhhhhhhhh...",
+        "..hhhhhhhhhhh...",
+        "..hhhhhhh.......",
+        "..hhhhhh........",
+        "..hhhhh.........",
+        "..hhhhh.........",
+        "..hhhh..........",
+        "...hh...........",
+    };
+
+    static readonly string[] HairDownBob =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hh......hh...",
+        "...hh......hh...",
+        "...hh......hh...",
+        "...hhh....hhh...",
+    };
+
+    static readonly string[] HairUpBob =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+    };
+
+    static readonly string[] HairSideBob =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "....hhhhhh......",
+        "....hhhh........",
+        "....hhhh........",
+        "....hhhh........",
+        "....hhhh........",
+    };
+
+    static readonly string[] HairDownMohawk =
+    {
+        "................",
+        ".......hh.......",
+        ".......hh.......",
+        ".......hh.......",
+        "......hhhh......",
+        "......hghh......",
+        "......hhhh......",
+    };
+
+    static readonly string[] HairUpMohawk =
+    {
+        "................",
+        ".......hh.......",
+        ".......hh.......",
+        ".......hh.......",
+        "......hhhh......",
+        "......hHhh......",
+        "......hhhh......",
+        ".......hh.......",
+    };
+
+    static readonly string[] HairSideMohawk =
+    {
+        "................",
+        "................",
+        ".....h.h.h......",
+        "....hhhhhhh.....",
+        "....hhhhhhhh....",
     };
 
     static readonly string[] HairDownShort =

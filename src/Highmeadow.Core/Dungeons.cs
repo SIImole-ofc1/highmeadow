@@ -362,8 +362,35 @@ public static class Dungeons
         foreach (var r in others)
         {
             // Each room is something: a store, an armoury, a library, a tomb.
-            int kind = castle ? n % 4 : n % 3;
+            int kind = castle ? n % 6 : n % 4;
             n++;
+            if (castle && kind == 4)
+            {
+                // A dining room: a long table down the middle, chairs along both sides.
+                int ty = r.Y + r.H / 2;
+                for (int x = r.X + 2; x < r.X + r.W - 2; x++)
+                {
+                    if (Free(w, x, ty)) Put(w, x, ty, "table");
+                    if ((x - r.X) % 2 == 0 && Free(w, x, ty - 1)) Put(w, x, ty - 1, "chair");
+                    if ((x - r.X) % 2 == 0 && Free(w, x, ty + 1)) Put(w, x, ty + 1, "chair");
+                }
+            }
+            if (castle && kind == 5)
+            {
+                // A gallery: statues along the top wall, a long rug and banners.
+                for (int x = r.X + 1; x < r.X + r.W - 1; x += 3) if (Free(w, x, r.Y)) Put(w, x, r.Y, "owl_statue");
+                for (int x = r.X + 2; x < r.X + r.W - 2; x++) if (Free(w, x, r.Y + r.H / 2)) Put(w, x, r.Y + r.H / 2, "rug");
+                if (Free(w, r.X, r.Y + 1)) Put(w, r.X, r.Y + 1, "banner");
+                if (Free(w, r.X + r.W - 1, r.Y + 1)) Put(w, r.X + r.W - 1, r.Y + 1, "banner");
+            }
+            if (!castle && kind == 3)
+            {
+                // A shrine: bone lanterns in a ring, and a heap of old bones in the middle.
+                foreach (var (px, py) in new[] { (r.X + 1, r.Y + 1), (r.X + r.W - 2, r.Y + 1), (r.X + 1, r.Y + r.H - 2), (r.X + r.W - 2, r.Y + r.H - 2) })
+                    if (Free(w, px, py)) Put(w, px, py, "bone_lantern");
+                if (Free(w, r.X + r.W / 2, r.Y + r.H / 2)) Put(w, r.X + r.W / 2, r.Y + r.H / 2, BonePile, 2);
+                if (Free(w, r.X + r.W / 2, r.Y)) Put(w, r.X + r.W / 2, r.Y, "shadow_lamp");
+            }
             if (castle && kind == 0)
                 for (int x = r.X; x < r.X + r.W; x += 2) if (Free(w, x, r.Y)) Put(w, x, r.Y, "bookshelf");
             if (castle && kind == 1)

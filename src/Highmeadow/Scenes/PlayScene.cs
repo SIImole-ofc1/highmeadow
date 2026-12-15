@@ -489,6 +489,7 @@ public sealed partial class PlayScene : IScene
                     w.ObjectAt(x0 + 1 + i * 5, y0 + 7) = WorldObject.Of(ObjType.Oak, WorldGen.WillowVariant + i, 8);
                     w.ObjectAt(x0 + 3 + i * 5, y0 + 7) = WorldObject.Of(ObjType.Reed, i, 1);
                 }
+                for (int i = 0; i < Sprites.BushKinds; i++) w.ObjectAt(x0 + 2 + i * 2, y0) = WorldObject.Of(ObjType.Bush, i, 1);
                 scene._player.PlaceAt(x0 + 7, y0 + 5, 0);
                 scene.SnapCamera();
                 break;
