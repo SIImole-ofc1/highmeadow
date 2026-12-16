@@ -82,6 +82,12 @@ public sealed class Backpack
     readonly List<Flight> _flights = new();
     readonly List<int> _drawOrder = new();
     static readonly RasterizerState Clip = new() { ScissorTestEnable = true, CullMode = CullMode.None };
+    /// <summary>
+    /// How the pack is being drawn just now: moved by its slide up or down (or a tab's slide sideways), and cut
+    /// to the lining while a tab slides in. The lists that clip themselves keep to it, so they move with the pack.
+    /// </summary>
+    Matrix _xf = Matrix.Identity;
+    Rectangle? _within;
 
     sealed class Flight
     {
@@ -1001,6 +1007,7 @@ public sealed class Backpack
         Ui.Dim(sb, 0.45f * dim);
         sb.End();
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: motion);
+        (_xf, _within) = (motion, null);
         DrawPack(sb, time);
         var f = Ui.Font;
 
@@ -1024,9 +1031,11 @@ public sealed class Backpack
         {
             sb.End();
             float e = 1 - MathF.Pow(1 - _tabT, 3);
-            sb.GraphicsDevice.ScissorRectangle = new Rectangle(inside.X - 2, inside.Y - 2, inside.Width + 4, inside.Height + 4);
-            sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: Clip,
-                transformMatrix: Matrix.CreateTranslation(MathF.Round(_tabDir * (1 - e) * 30), 0, 0));
+            var lining = new Rectangle(inside.X - 2, inside.Y - 2, inside.Width + 4, inside.Height + 4);
+            var shift = Matrix.CreateTranslation(MathF.Round(_tabDir * (1 - e) * 30), 0, 0);
+            sb.GraphicsDevice.ScissorRectangle = lining;
+            sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: Clip, transformMatrix: shift);
+            (_xf, _within) = (shift, lining);
         }
         switch (_tab)
         {
@@ -1051,6 +1060,7 @@ public sealed class Backpack
         {
             sb.End();
             sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: motion);
+            (_xf, _within) = (motion, null);
         }
 
         // Until the pack is in place what's inside stays hidden, then fades in from the lining.
@@ -1079,6 +1089,7 @@ public sealed class Backpack
 
         sb.End();
         sb.Begin(samplerState: SamplerState.PointClamp);
+        (_xf, _within) = (Matrix.Identity, null);
 
         if (_tipDef != null && _tab == Tab.Bag && _closeT <= 0 && _tipT > 0.25f) DrawTip(sb, s, _tipDef, SlotRect(_tipSlot), Math.Min(1, (_tipT - 0.25f) * 8));
 
@@ -1376,7 +1387,7 @@ public sealed class Backpack
         }
         // The rows glide as the list scrolls, cut off cleanly at its edges.
         var top = ListRow(0);
-        Scroller.BeginClip(sb, new Rectangle(top.X - 1, top.Y - 1, top.Width + 2, ListRows * 18 + 1));
+        Scroller.BeginClip(sb, new Rectangle(top.X - 1, top.Y - 1, top.Width + 2, ListRows * 18 + 1), _xf, _within);
         int from = Math.Max(0, (int)MathF.Floor(_listScrollF));
         for (int i = from; i < Math.Min(list.Count, from + ListRows + 1); i++)
         {
@@ -1385,7 +1396,7 @@ public sealed class Backpack
             DrawListRow(sb, 0, r.Output, r.Def.Name + (r.Count > 1 ? $" x{r.Count}" : ""), ok, i == _listSel, time,
                 (int)MathF.Round((i - _listScrollF) * 18));
         }
-        Scroller.EndClip(sb);
+        Scroller.EndClip(sb, _xf, _within);
         Scroller.Bar(sb, new Rectangle(top.Right + 1, top.Y, 3, ListRows * 18 - 1), _listScrollF, ListRows, list.Count);
 
         var cur = list[Math.Clamp(_listSel, 0, list.Count - 1)];
@@ -1463,7 +1474,7 @@ public sealed class Backpack
         int rows = (owned.Count + ClothCols - 1) / ClothCols;
         // The grid glides a row at a time, cut off cleanly at its edges.
         var grid = new Rectangle(inside.X + 77, inside.Y + 17, ClothCols * Pitch + 1, ClothRows * Pitch + 1);
-        Scroller.BeginClip(sb, grid);
+        Scroller.BeginClip(sb, grid, _xf, _within);
         int firstRow = Math.Max(0, (int)MathF.Floor(_listScrollF));
         for (int i = firstRow * ClothCols; i < Math.Min(owned.Count, (firstRow + ClothRows + 1) * ClothCols); i++)
         {
@@ -1476,7 +1487,7 @@ public sealed class Backpack
             sb.Draw(Sprites.Icon(c.Id), new Vector2(r.X + 1, r.Y + 1), Color.White);
         }
         if (owned.Count == 0) f.Draw(sb, "Nothing yet.", new Vector2(inside.X + 78, inside.Y + 20), Ui.Muted);
-        Scroller.EndClip(sb);
+        Scroller.EndClip(sb, _xf, _within);
         Scroller.Bar(sb, new Rectangle(grid.Right + 2, grid.Y + 1, 3, ClothRows * Pitch - 2), _listScrollF, ClothRows, rows);
         // A hint about where more come from, while the wardrobe is still small enough to leave room for it.
         if (rows <= 4)

@@ -346,7 +346,7 @@ public sealed class HighmeadowGame : Game
             var v = new Point((int)MathF.Floor((p.X - _dest.X) / (float)Scale), (int)MathF.Floor((p.Y - _dest.Y) / (float)Scale));
             bool inside = v.X >= 0 && v.Y >= 0 && v.X < ViewW && v.Y < ViewH;
             return (v, inside);
-        }, IsActive && !_dev.IsShot);
+        }, IsActive && !_dev.IsShot && !_dev.Bot); // screenshots and the bot ignore the real keyboard and mouse
         if (_dev.MousePos is { } fake) Input.FakeMouse(new Point(fake.X, fake.Y));
         Pointer.Update(dt);
         // Keep the game's pointer: put it back after a scene change, on getting focus back, and now and then.

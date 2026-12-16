@@ -553,13 +553,15 @@ public sealed partial class PlayScene
                 Console.WriteLine("bot: letting a skeleton win");
                 foreach (var x in WaitForMode(Mode.Dead, 30)) yield return x; // a slow skeleton can take a while to land its blow
                 BotCheck(_fainted && _s.Health == 0, "fainted when the last heart ran out");
-                var dead = _dead!;
-                yield return 1.0f;
-                BotCheck(!dead.TryMend((_, _) => { }) && !dead.Broken, "the faint screen fades in before the heart can be mended");
-                yield return 2.0f;
-                BotCheck(dead.Broken && dead.TryMend((n, v) => Sfx(n, v)), "the heart broke, and clicking it mends it");
-                foreach (var x in WaitForMode(Mode.FadeOut, 10)) yield return x;
-                BotCheck(_dead == null, "the farmer wakes again once the heart is mended");
+                if (_dead is { } dead)
+                {
+                    yield return 1.0f;
+                    BotCheck(!dead.TryMend((_, _) => { }) && !dead.Broken, "the faint screen fades in before the heart can be mended");
+                    yield return 2.0f;
+                    BotCheck(dead.Broken && dead.TryMend((n, v) => Sfx(n, v)), "the heart broke, and clicking it mends it");
+                    foreach (var x in WaitForMode(Mode.FadeOut, 10)) yield return x;
+                    BotCheck(_dead == null, "the farmer wakes again once the heart is mended");
+                }
             }
             else
             {

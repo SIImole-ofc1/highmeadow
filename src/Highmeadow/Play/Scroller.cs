@@ -89,20 +89,32 @@ public sealed class Scroller
 
     static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
-    /// <summary>From here until <see cref="EndClip"/>, only what falls inside r shows (rows gliding past the list's edges are cut off cleanly).</summary>
-    public static void BeginClip(SpriteBatch sb, Rectangle r)
+    /// <summary>
+    /// From here until <see cref="EndClip"/>, only what falls inside r shows (rows gliding past the list's edges are cut off cleanly).
+    /// A panel drawn moved (the backpack sliding up or down) passes its transform: the cut-off moves with it, and
+    /// <paramref name="within"/> is a cut-off already in force (screen pixels) that this one stays inside.
+    /// </summary>
+    public static void BeginClip(SpriteBatch sb, Rectangle r, Matrix? transform = null, Rectangle? within = null)
     {
         sb.End();
         var gd = sb.GraphicsDevice;
-        var full = new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH);
-        gd.ScissorRectangle = Rectangle.Intersect(r, full);
-        sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: ClipState);
+        var m = transform ?? Matrix.Identity;
+        r.Offset((int)MathF.Round(m.Translation.X), (int)MathF.Round(m.Translation.Y));
+        var bound = within ?? new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH);
+        gd.ScissorRectangle = Rectangle.Intersect(r, bound);
+        sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: ClipState, transformMatrix: m);
     }
 
-    public static void EndClip(SpriteBatch sb)
+    /// <summary>Back to drawing as before <see cref="BeginClip"/>: with the same transform and outer cut-off, if any.</summary>
+    public static void EndClip(SpriteBatch sb, Matrix? transform = null, Rectangle? within = null)
     {
         sb.End();
-        sb.Begin(samplerState: SamplerState.PointClamp);
+        if (within is { } w)
+        {
+            sb.GraphicsDevice.ScissorRectangle = w;
+            sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: ClipState, transformMatrix: transform);
+        }
+        else sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
     }
 
     /// <summary>A scroll bar for a list scrolled to pos (in rows).</summary>

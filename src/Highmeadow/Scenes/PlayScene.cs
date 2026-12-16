@@ -614,7 +614,8 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 scene._backpack.DevMove(0.5f, 1, shift: true);
                 break;
             case "bagclose": // the pack dropping away
-                scene.OpenBackpack(Backpack.Tab.Bag, near);
+            case "craftclose": // the same on the Craft tab: its page and list drop with the pack
+                scene.OpenBackpack(d.Menu == "bagclose" ? Backpack.Tab.Bag : Backpack.Tab.Craft, near);
                 scene._backpack.DevClose(0.5f);
                 break;
             case "craft":
