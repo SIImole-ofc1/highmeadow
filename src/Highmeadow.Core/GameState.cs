@@ -286,7 +286,8 @@ public sealed class GameState
                 Place(def, x, y, ev);
                 return false;
             default:
-                if (def.Edible) Eat(def, ev);
+                if (Witchcraft.Potion(def.Id) is { } potion) Drink(def, potion, x, y, ev);
+                else if (def.Edible) Eat(def, ev);
                 else if (def.Sellable) ev.Add(new(Fx.Message, x, y, $"Put {def.Name} in the shipping bin to sell it."));
                 return false;
         }
@@ -304,13 +305,139 @@ public sealed class GameState
 
         switch (tool.Tool)
         {
+            case ToolType.Hoe when tool.Enchant == Enchant.Square: TillSquare(x, y, ev); break;
+            case ToolType.WateringCan when tool.Enchant == Enchant.Rain: RainOn(x, y, 1, ev, fromCan: true); break;
             case ToolType.Hoe: UseHoe(tool.Tier, x, y, ev); break;
             case ToolType.WateringCan: UseWateringCan(tool.Tier, x, y, ev); break;
-            case ToolType.Axe: UseAxe(tool.Tier, x, y, ev); break;
-            case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev); break;
-            case ToolType.Scythe: UseScythe(tool.Tier, x, y, ev); break;
+            case ToolType.Axe: UseAxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow); break;
+            case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow); break;
+            case ToolType.Scythe: UseScythe(tool.Enchant == Enchant.Gale ? 6 : tool.Tier, x, y, ev); break;
         }
         return true;
+    }
+
+    // ───────────────────────── Witchcraft ─────────────────────────
+
+    /// <summary>The Moonsilver Hoe: the patch aimed at, then the eight round it.</summary>
+    void TillSquare(int x, int y, List<GameEvent> ev)
+    {
+        if (!TillOne(x, y, true, ev) && !(World.InBounds(x, y) && World.GroundAt(x, y) == Ground.Tilled)) return;
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (dx != 0 || dy != 0) TillOne(x + dx, y + dy, false, ev);
+    }
+
+    /// <summary>
+    /// Waters every dry patch within reach of (x, y) for nothing: the Rain Can (reach 1, the square of
+    /// nine, a little energy) and Rain in a Bottle (reach 5). Returns how many patches got wet.
+    /// </summary>
+    int RainOn(int x, int y, int reach, List<GameEvent> ev, bool fromCan = false)
+    {
+        if (fromCan && Energy < 1f)
+        {
+            ev.Add(new(Fx.Fail, x, y, "You're too tired. Have a snack or head to bed."));
+            return 0;
+        }
+        int wet = 0;
+        for (int dy = -reach; dy <= reach; dy++)
+            for (int dx = -reach; dx <= reach; dx++)
+            {
+                int tx = x + dx, ty = y + dy;
+                if (!World.InBounds(tx, ty) || !NeedsWater(tx, ty)) continue;
+                World.Watered[World.Idx(tx, ty)] = true;
+                ev.Add(new(Fx.Water, tx, ty));
+                wet++;
+            }
+        if (fromCan && wet > 0 && !Has("swift_can")) Spend(1);
+        return wet;
+    }
+
+    /// <summary>The minute of the calendar, for potions wearing off.</summary>
+    public int Now => Clock.TotalDays * 1440 + Clock.Minutes;
+
+    /// <summary>The potions working on the farmer now, and how long each has left.</summary>
+    public List<Brew> Brews { get; } = new();
+
+    /// <summary>A boost's total from the potions still working.</summary>
+    public float BrewBonus(Boost b)
+    {
+        float sum = 0;
+        int now = Now;
+        foreach (var brew in Brews)
+            if (brew.Boost == b && brew.Until > now) sum += brew.Amount;
+        return sum;
+    }
+
+    /// <summary>Minutes left on a potion, 0 when it has worn off.</summary>
+    public int BrewLeft(string potion) => Math.Max(0, Brews.Where(b => b.Potion == potion).Select(b => b.Until).DefaultIfEmpty(0).Max() - Now);
+
+    /// <summary>Forgets the potions that have worn off.</summary>
+    public void PruneBrews()
+    {
+        int now = Now;
+        Brews.RemoveAll(b => b.Until <= now);
+    }
+
+    /// <summary>Drinks a potion from the hotbar: a boost for some hours, or its spell at once at (x, y).</summary>
+    void Drink(ItemDef def, PotionDef potion, int x, int y, List<GameEvent> ev)
+    {
+        string said;
+        switch (potion.Instant)
+        {
+            case Witchcraft.Grow:
+            {
+                int grown = 0;
+                for (int dy = -3; dy <= 3; dy++)
+                    for (int dx = -3; dx <= 3; dx++)
+                        if (World.InBounds(x + dx, y + dy) && World.CropAt(x + dx, y + dy) is { Dead: false, IsMature: false } crop)
+                        {
+                            int stage = crop.Stage;
+                            crop.DaysInStage = Math.Max(crop.DaysInStage, crop.Def.StageDays[crop.Stage] - 1);
+                            crop.Grow();
+                            grown++;
+                            ev.Add(new(Fx.Twinkle, x + dx, y + dy));
+                        }
+                if (grown == 0)
+                {
+                    ev.Add(new(Fx.Fail, x, y, "Nothing growing here. Drink it in the middle of your crops."));
+                    return;
+                }
+                said = $"Drank the {def.Name}. {grown} crop{(grown == 1 ? "" : "s")} shot up!";
+                break;
+            }
+            case Witchcraft.Rain:
+            {
+                int wet = RainOn(x, y, 5, ev);
+                if (wet == 0)
+                {
+                    ev.Add(new(Fx.Fail, x, y, "No dry soil here for the cloud to water."));
+                    return;
+                }
+                said = $"Uncorked the {def.Name}. A little cloud rains on {wet} patch{(wet == 1 ? "" : "es")}.";
+                break;
+            }
+            case Witchcraft.Mend:
+                if (Health >= MaxHealth)
+                {
+                    ev.Add(new(Fx.Message, 0, 0, "You're not hurt. Keep it for a bad day."));
+                    return;
+                }
+                Health = MaxHealth;
+                said = $"Drank the {def.Name}. Every heart mended.";
+                break;
+            default:
+            {
+                PruneBrews();
+                Brews.RemoveAll(b => b.Potion == potion.Id); // another one starts the clock again
+                int until = Now + potion.Minutes;
+                foreach (var (boost, amount) in potion.Boosts)
+                    Brews.Add(new Brew { Potion = potion.Id, Boost = boost, Amount = amount, Until = until });
+                said = $"Drank the {def.Name}. {potion.Effect}";
+                break;
+            }
+        }
+        Inventory.RemoveFromSlot(Inventory.Selected, 1);
+        ev.Add(new(Fx.Eat, 0, 0, said, def.Id, 0));
     }
 
     /// <summary>
@@ -437,11 +564,11 @@ public sealed class GameState
         ev.Add(new(Fx.Refill, x, y, "Watering can filled."));
     }
 
-    void UseAxe(int tier, int x, int y, List<GameEvent> ev)
+    void UseAxe(int tier, int x, int y, List<GameEvent> ev, bool oneBlow = false)
     {
         ref var obj = ref World.ObjectAt(x, y);
         bool woodcutter = Has("woodcutter");
-        int hit = (1 + tier + (woodcutter ? 1 : 0)) * (1 + Lucky(Boost.ToolPower));
+        int hit = oneBlow ? 120 : (1 + tier + (woodcutter ? 1 : 0)) * (1 + Lucky(Boost.ToolPower));
         switch (obj.Type)
         {
             case ObjType.Pine:
@@ -497,10 +624,16 @@ public sealed class GameState
         }
     }
 
-    void UsePickaxe(int tier, int x, int y, List<GameEvent> ev)
+    void UsePickaxe(int tier, int x, int y, List<GameEvent> ev, bool oneBlow = false)
     {
         ref var obj = ref World.ObjectAt(x, y);
-        int hit = (1 + tier) * (1 + Lucky(Boost.ToolPower));
+        int hit = oneBlow ? 120 : (1 + tier) * (1 + Lucky(Boost.ToolPower));
+        // The Star Pickaxe turns up a gem now and then from any rock or ore.
+        if (oneBlow && obj.Type is ObjType.Rock or ObjType.Boulder or ObjType.Ore && Rng.NextDouble() < 0.15)
+        {
+            var gem = new[] { "quartz", "amethyst", "topaz", "jade" }[Rng.Next(4)];
+            if (ItemDb.Exists(gem) && Inventory.CanAdd(gem, 1)) Give(gem, 1, x, y, ev);
+        }
         switch (obj.Type)
         {
             case ObjType.Rock:
@@ -583,7 +716,7 @@ public sealed class GameState
     {
         CutOne(x, y, ev);
         if (tier < 2) return;
-        int reach = tier >= 4 ? 2 : 1;
+        int reach = tier >= 6 ? 3 : tier >= 4 ? 2 : 1; // the Wind Scythe (6) cuts three paces round
         for (int dy = -reach; dy <= reach; dy++)
             for (int dx = -reach; dx <= reach; dx++)
                 if ((dx != 0 || dy != 0) && World.InBounds(x + dx, y + dy)) CutOne(x + dx, y + dy, ev);
@@ -926,6 +1059,7 @@ public sealed class GameState
                 case "furnace":
                 case "campfire":
                 case "loom":
+                case Witchcraft.Cauldron:
                 case "fireplace": return InteractResult.OpenCrafting;
                 case "bed": return InteractResult.AskSleep;
                 case "wardrobe": return InteractResult.OpenWardrobe;
@@ -1019,7 +1153,7 @@ public sealed class GameState
         var o = World.ObjectAt(x, y);
         if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
-        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or "fireplace" or "bed" or "wardrobe" or "gate"
+        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
             or "snowman" or "winter_tree" or "chair" or "rocking_chair" or "bee_house" or "rain_barrel" or Core.Waystones.Id
             or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile or Dungeons.Throne;
     }
@@ -1588,10 +1722,10 @@ public sealed class GameState
         return sum;
     }
 
-    /// <summary>A boost's total from the magic clothes being worn.</summary>
+    /// <summary>A boost's total from magic: the magic clothes being worn and the potions still working.</summary>
     public float Gear(Boost b)
     {
-        float sum = 0;
+        float sum = Brews.Count > 0 ? BrewBonus(b) : 0;
         foreach (var slot in Slots)
             if (ClothingDb.Get(Look.Worn(slot)) is { Magic: true } c)
                 foreach (var (boost, amount) in c.Powers)

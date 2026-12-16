@@ -146,6 +146,7 @@ public static class ItemInfo
             Station.Furnace => $"bars and bricks ({n} things)",
             Station.Campfire => $"meals ({n} recipes)",
             Station.Loom => $"clothes from wool ({n} pieces)",
+            Station.Cauldron => $"potions and magic things ({n} brews)",
             _ => $"{n} things",
         };
     }

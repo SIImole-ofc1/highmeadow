@@ -842,6 +842,11 @@ public sealed class WorldRenderer
             "banner" => (int)(time * 5 + bx * 0.021f) % frames.Length,
             "shadow_lamp" or "gem_lamp" => (int)(time * 3 + bx * 0.017f) % frames.Length,
             "candelabra" => (int)(time * 4 + bx * 0.03f) % frames.Length,
+            "cauldron" or "floating_candles" or "crystal_ball" => (int)(time * 3.5f + bx * 0.02f) % frames.Length,
+            "crystal_cluster" or "rune_stone" or "star_lantern" or "moon_jar" => (int)(time * 2 + bx * 0.017f) % frames.Length,
+            "glow_mushrooms" or "enchanted_rose" => (int)(time * 1.2f + bx * 0.03f) % frames.Length,
+            "spell_lectern" => (int)(time * 0.8f + bx * 0.02f) % 6 is var p && p < frames.Length ? p : 0, // a page turns now and then
+            "owl_perch" => (int)(time * 1.5f + bx * 0.05f) % 9 == 8 ? 3 : 0,                              // the owl blinks
             "loom" => (int)(time * 0.7f + bx * 0.02f) % frames.Length,
             GameState.SatchelId => (int)(time * 5) % frames.Length,
             "bee_house" => (o.Variant >= GameState.HoneyDays ? Sprites.BeeFrames : 0) + (int)(time * 6 + bx * 0.02f) % Sprites.BeeFrames,
@@ -1298,6 +1303,7 @@ public sealed class WorldRenderer
                             : o.Item == "bone_lantern" ? new Color(140, 255, 185)
                             : o.Item == "shadow_lamp" ? new Color(190, 120, 255)
                             : o.Item == "gem_lamp" ? new Color(215, 170, 255) : Warm;
+                        if (Sprites.MagicGlow.TryGetValue(o.Item, out var magic)) (col, height) = (magic.Col, magic.Height);
                         // Indoors the lights burn all day; outside they only matter after dark.
                         float k = (w.IsInterior ? 1 : Math.Max(night, 0.15f)) * fl;
                         lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k);

@@ -49,6 +49,12 @@ public sealed record ItemDef(
     /// <summary>Mana a drink gives back.</summary>
     public int Mana { get; init; }
 
+    /// <summary>For the witch's tools: what the enchantment does.</summary>
+    public Enchant Enchant { get; init; }
+
+    /// <summary>A potion: drunk from the hotbar for a boost or a spell.</summary>
+    public bool IsPotion => Witchcraft.Potion(Id) != null;
+
     public bool IsStaff => Spell != null;
 
     public bool IsTool => Kind is ItemKind.Tool or ItemKind.Weapon;
@@ -341,6 +347,8 @@ public static class ItemDb
         Decor("bone_lantern", "Bone Lantern", 30, new PlaceInfo(true, 70), "Bones round a cold green flame. Monsters keep out of its light.");
         Decor("shadow_lamp", "Shadow Lamp", 60, new PlaceInfo(true, 80), "A dark orb that glows violet. Monsters keep out of its light.");
 
+        AddWitchcraft();
+
         foreach (var c in ClothingDb.All)
             Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));
 
@@ -379,6 +387,53 @@ public static class ItemDb
 
     static void Decor(string id, string name, int sell, PlaceInfo place, string desc) =>
         Placeable(id, name, sell, place with { Decor = true }, desc);
+
+    /// <summary>The witch's wares: enchanted tools, potions, the cauldron and magic things to put about.</summary>
+    static void AddWitchcraft()
+    {
+        void Enchanted(string id, string name, ToolType tool, int tier, Enchant how, int buy, string desc) =>
+            Add(new ItemDef(id, name, ItemKind.Tool, buy / 6, buy, tool, null, 0, desc) { Tier = tier, Enchant = how });
+        Enchanted("moon_hoe", "Moonsilver Hoe", ToolType.Hoe, 3, Enchant.Square, 4200, "Silver as the moon. Tills a whole square of nine patches in one swing.");
+        Enchanted("rain_can", "Rain Can", ToolType.WateringCan, 3, Enchant.Rain, 4800, "A little storm lives inside. Waters a square of nine patches and never runs dry.");
+        Enchanted("thunder_axe", "Thunder Axe", ToolType.Axe, 5, Enchant.OneBlow, 5000, "Crackles when you lift it. Fells any tree, stump or log in one blow.");
+        Enchanted("star_pick", "Star Pickaxe", ToolType.Pickaxe, 5, Enchant.OneBlow, 5400, "Forged from a fallen star. Breaks any rock or ore in one blow, and now and then turns up a gem.");
+        Enchanted("wind_scythe", "Wind Scythe", ToolType.Scythe, 5, Enchant.Gale, 3600, "One sweep and the wind does the rest: cuts everything three paces round.");
+
+        void Potion(string id, string name, int buy, string desc)
+        {
+            var p = Witchcraft.Potion(id)!;
+            Add(new ItemDef(id, name, ItemKind.Food, buy / 4, buy, ToolType.None, null, 0, $"{desc} {p.Effect}"));
+        }
+        Potion("swift_draught", "Swiftness Draught", 240, "Fizzes like a mountain stream.");
+        Potion("owl_tonic", "Owl-sight Tonic", 220, "Tastes of moss and midnight.");
+        Potion("leap_potion", "Leaping Potion", 260, "Bubbles that float up out of the bottle.");
+        Potion("luck_brew", "Lucky Brew", 320, "Golden, with a clover leaf floating in it.");
+        Potion("giant_brew", "Giant's Brew", 300, "Thick, brown and frankly awful.");
+        Potion("growth_elixir", "Growth Elixir", 400, "Green as a spring shoot.");
+        Potion("rain_bottle", "Rain in a Bottle", 280, "A small grey cloud, corked.");
+        Potion("heal_draught", "Healing Draught", 250, "Warm and red, like a hearth.");
+
+        Add(new ItemDef(Witchcraft.Cauldron, "Witch's Cauldron", ItemKind.Placeable, 120, 600, ToolType.None, null, 0,
+            "An iron pot on three legs, bubbling green. Brew potions at it from what you forage and grow.")
+            { Place = new PlaceInfo(true, 50) });
+
+        void Magic(string id, string name, int buy, PlaceInfo place, string desc) =>
+            Add(new ItemDef(id, name, ItemKind.Placeable, Math.Max(4, buy / 5), buy, ToolType.None, null, 0, desc) { Place = place with { Decor = true } });
+        Magic("glow_mushrooms", "Glowing Mushrooms", 160, new PlaceInfo(false, 45) { Low = true }, "A clump of blue toadstools that glow softly after dark.");
+        Magic("crystal_cluster", "Crystal Cluster", 280, new PlaceInfo(true, 70), "Violet crystals grown out of a stone, humming with light.");
+        Magic("rune_stone", "Rune Stone", 240, new PlaceInfo(true, 55), "An old standing stone. Its runes glow green at night.");
+        Magic("moon_jar", "Moon Jar", 200, new PlaceInfo(true, 60) { Low = true }, "A glass jar with a piece of moonlight caught inside.");
+        Magic("star_lantern", "Star Lantern", 320, new PlaceInfo(true, 100), "A star hung from a crooked post. Monsters keep out of its light.");
+        Magic("floating_candles", "Floating Candles", 260, new PlaceInfo(false, 85, PlaceWhere.Indoors), "Three candles that bob in the air all on their own.");
+        Magic("crystal_ball", "Crystal Ball", 360, new PlaceInfo(true, 40), "Mist swirls inside it. Sometimes it shows tomorrow's weather.");
+        Magic("spell_lectern", "Spellbook Lectern", 300, new PlaceInfo(true), "A heavy book of spells on a carved stand. Its pages turn by themselves.");
+        Magic("owl_perch", "Owl Perch", 340, new PlaceInfo(true), "A wise old owl on a branch. It blinks at you.");
+        Magic("toadstool_ring", "Toadstool Ring", 120, new PlaceInfo(false) { Flat = true }, "A fairy ring of red toadstools. Don't step inside after dark.");
+        Magic("enchanted_rose", "Enchanted Rose", 380, new PlaceInfo(true, 35) { Low = true }, "A red rose under a glass dome. It never wilts.");
+        Magic("witch_broom", "Witch's Broom", 220, new PlaceInfo(true), "Leans against nothing at all, and doesn't fall over.");
+        Magic("moonstone_wall", "Moonstone Wall", 30, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Joins = true }, "Pale blue stone flecked with silver. Joins up into walls monsters can't get past.");
+        Magic("rune_floor", "Rune Floor", 20, new PlaceInfo(false) { Flat = true, Joins = true }, "Dark slate tiles carved with faintly glowing runes.");
+    }
 
     static PlaceInfo Wall() => new(true, 0, PlaceWhere.Outdoors) { Joins = true };
     static PlaceInfo Floor() => new(false) { Flat = true, Joins = true };

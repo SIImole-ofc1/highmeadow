@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>What has to be nearby to make something. Hand recipes work anywhere.</summary>
-public enum Station { Hand, Workbench, Furnace, Campfire, Loom }
+public enum Station { Hand, Workbench, Furnace, Campfire, Loom, Cauldron }
 
 /// <summary>An ingredient: an item id, or "#fish" for any fish, "#milk" for cow or goat milk, "#meat" for any raw meat.</summary>
 public readonly record struct Need(string Item, int Count)
@@ -98,6 +98,25 @@ public static class RecipeDb
         R("wool_trousers", 1, Station.Loom, ("wool", 2), ("fiber", 3)),
         R("wool_skirt", 1, Station.Loom, ("wool", 3), ("sunflower", 1)),
         R("felt_boots", 1, Station.Loom, ("wool", 2), ("fiber", 4)),
+        // The witch's cauldron, and what bubbles in it.
+        R(Witchcraft.Cauldron, 1, Station.Workbench, ("iron_bar", 5), ("coal", 3)),
+        R("swift_draught", 1, Station.Cauldron, ("mint", 1), ("wild_berries", 2)),
+        R("owl_tonic", 1, Station.Cauldron, ("chanterelle", 1), ("blueberry", 2)),
+        R("leap_potion", 1, Station.Cauldron, ("wild_leek", 1), ("fiber", 3), ("crystal", 1)),
+        R("luck_brew", 1, Station.Cauldron, ("sunflower", 1), ("hazelnut", 2), ("topaz", 1)),
+        R("giant_brew", 1, Station.Cauldron, ("morel", 1), ("winter_root", 1)),
+        R("growth_elixir", 1, Station.Cauldron, ("wild_leek", 2), ("mint", 1), ("jade", 1)),
+        R("rain_bottle", 1, Station.Cauldron, ("fiber", 2), ("quartz", 1)),
+        R("heal_draught", 1, Station.Cauldron, ("wild_berries", 2), ("chanterelle", 1)),
+        // Magic things to make at the cauldron, with something precious in each.
+        R("glow_mushrooms", 1, Station.Cauldron, ("chanterelle", 2), ("crystal", 1)),
+        R("crystal_cluster", 1, Station.Cauldron, ("crystal", 2), ("amethyst", 1), ("stone", 4)),
+        R("rune_stone", 1, Station.Cauldron, ("stone", 10), ("jade", 1)),
+        R("moon_jar", 1, Station.Cauldron, ("quartz", 2), ("crystal", 1)),
+        R("toadstool_ring", 1, Station.Cauldron, ("morel", 2), ("fiber", 4)),
+        R("moonstone_wall", 4, Station.Cauldron, ("stone", 6), ("quartz", 1)),
+        R("rune_floor", 4, Station.Cauldron, ("stone", 4), ("crystal", 1)),
+
         // Accessories off the loom.
         R("goggles_snow", 1, Station.Loom, ("wool", 1), ("fiber", 3), ("coal", 1)),
         R("scarf_wool", 1, Station.Loom, ("wool", 2)),
@@ -269,6 +288,7 @@ public static class RecipeDb
         "workbench" => Station.Workbench,
         "furnace" => Station.Furnace,
         "loom" => Station.Loom,
+        Witchcraft.Cauldron => Station.Cauldron,
         "campfire" or "fireplace" => Station.Campfire,
         _ => Station.Hand,
     };

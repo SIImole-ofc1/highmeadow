@@ -60,6 +60,7 @@ public static partial class Sprites
         BuildIrrigation((id, frames) => Add(id, frames));
         BuildBridge();
         BuildDecor((id, frames) => Add(id, frames));
+        BuildWitchcraftPlaceables((id, frames) => Add(id, frames));
         BuildWorkshop((id, frames) => Add(id, frames));
         BuildDungeonThings((id, frames) => Add(id, frames));
         BuildTreasurePlaceables((id, frames) => Add(id, frames));

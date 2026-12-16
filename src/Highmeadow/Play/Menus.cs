@@ -100,7 +100,7 @@ public sealed class ShopMenu
                 : $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.";
     }
 
-    /// <summary>Opens Baba Yaga's shop of magic clothes, by her cauldron: each hut's witch has her own wares.</summary>
+    /// <summary>Opens Baba Yaga's shop of magic things, by her cauldron: each hut's witch has her own wares.</summary>
     public void OpenWitch(GameState s, Building hut)
     {
         Open(s);
@@ -109,10 +109,10 @@ public sealed class ShopMenu
         _merchantLook = WitchActor.Look;
         bool night = s.Clock.Minutes >= 20 * 60 || s.Clock.Minutes < 5 * 60;
         _greeting = s.OwnedClothes.Any(id => ClothingDb.Get(id) is { Magic: true })
-            ? "Back again, little dove? The marsh told me you were coming. Something else stitched with a spell?"
+            ? "Back again, little dove? The marsh told me you were coming. A spell-stitched coat? A brew? A tool that works by itself?"
             : night
-                ? "Fu-fu! I smell a farmer at my door at this hour. Brave! These clothes are sewn with moonlight. Each one makes you more than you are."
-                : "Fu-fu! I smell a farmer. Don't be shy, I only eat the rude ones. Each of these is sewn with a spell. Wear it and see.";
+                ? "Fu-fu! I smell a farmer at my door at this hour. Brave! Clothes sewn with moonlight, brews, a cauldron of your own. Look, but touch with coin."
+                : "Fu-fu! I smell a farmer. Don't be shy, I only eat the rude ones. Spell-sewn clothes, potions, enchanted tools. Each does something. Try and see.";
     }
 
     public void Open(GameState s, MerchantActor? merchant = null)

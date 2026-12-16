@@ -160,7 +160,12 @@ public sealed partial class Hud
     public static int HeartsBottom => HeartsBox.Bottom;
 
     /// <summary>Where banners and the track's name go on the right: just under the hearts, or under the minimap if it hangs there.</summary>
-    public static int StackTop => MinimapShown && Minimap.Corner == Minimap.Place.TopRight ? Minimap.Box.Bottom + 3 : HeartsBox.Bottom + 3;
+    public static int StackTop => BrewTop + _brewH;
+
+    /// <summary>Where the row of working potions goes: under the hearts, or under the minimap if it hangs there.</summary>
+    static int BrewTop => MinimapShown && Minimap.Corner == Minimap.Place.TopRight ? Minimap.Box.Bottom + 3 : HeartsBox.Bottom + 3;
+    /// <summary>How tall the potion row was last drawn: none when nothing is working.</summary>
+    static int _brewH;
 
     /// <summary>The top of the free space down the left side: under the minimap when it's showing there.</summary>
     static int LeftTop => MinimapShown && Minimap.Corner == Minimap.Place.TopLeft ? Minimap.Box.Bottom + 4 : 6;
@@ -414,6 +419,7 @@ public sealed partial class Hud
     {
         DrawClock(sb, s);
         DrawHearts(sb, s, time);
+        DrawBrews(sb, s, time);
         DrawSong(sb);
         DrawEnergy(sb, s);
         if (s.KnowsMagic) DrawMana(sb, s, time);
@@ -608,6 +614,28 @@ public sealed partial class Hud
     }
 
     /// <summary>Blinks the mana bar, when a spell was tried without enough mana for it.</summary>
+    /// <summary>The potions working on the farmer, under the hearts: each one's bottle and how long it has left.</summary>
+    void DrawBrews(SpriteBatch sb, GameState s, float time)
+    {
+        var active = s.Brews.Select(b => b.Potion).Distinct().Select(p => (Id: p, Left: s.BrewLeft(p))).Where(b => b.Left > 0).ToList();
+        _brewH = active.Count == 0 ? 0 : 20;
+        int x = ViewW - 4, y = BrewTop;
+        foreach (var (id, left) in active)
+        {
+            string label = left >= 120 ? $"{left / 60}h" : $"{left}m";
+            int w = 16 + Font.Measure(label) + 8;
+            x -= w;
+            var r = new Rectangle(x, y, w, 18);
+            sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * 0.7f);
+            sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * 0.7f);
+            // Nearly worn off: the bottle blinks.
+            bool fading = left < 15 && time * 4 % 2 < 1;
+            if (ItemDb.Exists(id)) sb.Draw(Sprites.Icon(id), new Vector2(r.X + 2, r.Y + 1), Color.White * (fading ? 0.35f : 1));
+            Font.Draw(sb, label, new Vector2(r.X + 19, r.Y + 5), Hex(0xFFF3D6));
+            x -= 3;
+        }
+    }
+
     public float ManaFlash;
 
     /// <summary>The blue mana bar beside the energy bar, once there's a staff to cast with.</summary>

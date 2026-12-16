@@ -14,8 +14,8 @@ public static partial class Sprites
     /// <summary>How far a wall stands up above its tile, in pixels.</summary>
     public const int WallHeight = 12;
 
-    enum WallLook { Stone, Brick, Timber, Hedge, SnowHedge }
-    enum FloorLook { Cobble, Brick, Planks }
+    enum WallLook { Stone, Brick, Timber, Hedge, SnowHedge, Moonstone }
+    enum FloorLook { Cobble, Brick, Planks, Runes }
 
     static readonly Color BrickDark = Hex(0x7E3329), Brick = Hex(0xA8483A), BrickLight = Hex(0xC2604A), BrickHi = Hex(0xD98266);
     static readonly Color Mortar = Hex(0xD6C8B0), MortarDark = Hex(0xA89A84);
@@ -32,6 +32,8 @@ public static partial class Sprites
         Joined("cobble_floor", Masks(m => MakeFloor(FloorLook.Cobble, m)));
         Joined("brick_floor", Masks(m => MakeFloor(FloorLook.Brick, m)));
         Joined("plank_floor", Masks(m => MakeFloor(FloorLook.Planks, m)));
+        Joined("moonstone_wall", Masks(m => MakeWall(WallLook.Moonstone, m)), MakeWall(WallLook.Moonstone, 0, 4));
+        Joined("rune_floor", Masks(m => MakeFloor(FloorLook.Runes, m)));
 
         add("stone_pillar", new[] { MakePillar() });
         add("owl_statue", new[] { MakeOwlStatue() });
@@ -83,6 +85,7 @@ public static partial class Sprites
             WallLook.Stone => (Outline, StoneHi),
             WallLook.Brick => (Outline, BrickHi),
             WallLook.Timber => (Outline, WoodHi),
+            WallLook.Moonstone => (Outline, Hex(0xEEE8FF)),
             WallLook.SnowHedge => (Hex(0x1C3A2A), Snow),
             _ => (Hex(0x1C3A2A), HedgeHi),
         };
@@ -141,6 +144,13 @@ public static partial class Sprites
             }
             case WallLook.SnowHedge:
                 return r < 0.12f ? HedgeLight : r < 0.4f ? SnowShade : Snow;
+            case WallLook.Moonstone:
+            {
+                // Pale lilac capstones, flecked with glints.
+                bool joint = y == 7 || (y < 7 && x == 9) || (y > 7 && x == 3);
+                if (joint) return Hex(0x8A84A8);
+                return r < 0.06f ? Color.White : r < 0.2f ? Hex(0xDCD6F2) : Hex(0xC4BEE0);
+            }
             default:
                 return r < 0.18f ? HedgeHi : r < 0.55f ? HedgeLight : r < 0.85f ? Hedge : HedgeMid;
         }
@@ -177,6 +187,17 @@ public static partial class Sprites
                 if (x % 4 == 3) return WoodDark.Mul(dusk);
                 if ((x % 4 == 1) && y is 2 or 8) return MetalDark; // nails
                 return (x % 4 == 0 ? WoodLight : Wood).Mul(dusk);
+            }
+            case WallLook.Moonstone:
+            {
+                // Blue-grey blocks, one rune in each glowing violet.
+                int course = y / 5, row = y % 5;
+                int off = course % 2 * 4;
+                if (row == 4 || (x + off) % 8 == 7) return Hex(0x4A4668).Mul(dusk);
+                int bx = (x + off) % 8, block = (x + off) / 8;
+                bool rune = row is 1 or 2 && (bx == 3 || (bx == 2 + row % 2 && H(block, course, 71) < 0.5f)) && H(block, course, 73) < 0.45f;
+                if (rune) return Hex(0xC89AFF);
+                return (row == 0 ? Hex(0xA8A2CC) : r < 0.08f ? Hex(0xB8B2D8) : Hex(0x8A84B0)).Mul(dusk);
             }
             default:
             {
@@ -226,6 +247,23 @@ public static partial class Sprites
                     }
                 break;
             }
+            case FloorLook.Runes:
+            {
+                // Dark slate flags, a ring of glowing runes in each.
+                c.Rect(0, 0, 16, 16, Hex(0x3A3850));
+                c.HLine(0, 15, 8, Hex(0x2A2838));
+                c.VLine(8, 0, 15, Hex(0x2A2838));
+                for (int y = 0; y < 16; y++)
+                    for (int x = 0; x < 16; x++)
+                        if (c.Get(x, y) != Hex(0x2A2838) && H(x, y, 67) < 0.12f) c.Set(x, y, Hex(0x4A4866));
+                var glow = Hex(0x9A7AF0);
+                foreach (var (x, y) in new[] { (4, 2), (12, 2), (2, 4), (13, 5), (2, 11), (14, 11), (5, 13), (11, 14) })
+                    c.Set(x, y, glow);
+                c.Ellipse(8, 8, 4.5f, 4.5f, Hex(0x6E5AB8));
+                c.Ellipse(8, 8, 3.5f, 3.5f, Hex(0x3A3850));
+                c.Set(8, 8, Hex(0xC8B0FF));
+                break;
+            }
             default:
             {
                 // Boards four pixels wide, their ends staggered, nailed down at each end.
@@ -246,8 +284,8 @@ public static partial class Sprites
             }
         }
 
-        var kerb = look switch { FloorLook.Cobble => Hex(0x45413B), FloorLook.Brick => Hex(0x6E2E24), _ => Hex(0x4A2E18) };
-        var kerbLight = look switch { FloorLook.Cobble => Stone, FloorLook.Brick => BrickLight, _ => Wood };
+        var kerb = look switch { FloorLook.Cobble => Hex(0x45413B), FloorLook.Brick => Hex(0x6E2E24), FloorLook.Runes => Hex(0x1E1C2A), _ => Hex(0x4A2E18) };
+        var kerbLight = look switch { FloorLook.Cobble => Stone, FloorLook.Brick => BrickLight, FloorLook.Runes => Hex(0x5A5678), _ => Wood };
         if ((mask & 1) == 0) { c.HLine(0, 15, 0, kerb); c.HLine(0, 15, 1, kerbLight); }
         if ((mask & 4) == 0) c.HLine(0, 15, 15, kerb);
         if ((mask & 8) == 0) c.VLine(0, 0, 15, kerb);

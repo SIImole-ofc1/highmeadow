@@ -87,6 +87,16 @@ public static class SpriteSheetDump
             scale = capes ? 4 : 4;
             pageH = 1000;
         }
+        if (names != null && names.Contains("magic"))
+        {
+            // The witch's craft: enchanted tools, potions, the cauldron and the ornaments, every frame.
+            var ids = Core.Witchcraft.Tools.Concat(Core.Witchcraft.Potions.Select(p => p.Id)).Append(Core.Witchcraft.Cauldron).Concat(Core.Witchcraft.Decor).ToList();
+            names = sprites.Select(t => t.Name)
+                .Where(n => ids.Any(id => n == "icon_" + id || (n.StartsWith("placed_" + id) && char.IsDigit(n[^1]) && n.Length <= ("placed_" + id).Length + 2)))
+                .ToArray();
+            scale = 5;
+            pageH = 1100;
+        }
         if (names != null && names.Contains("outfits"))
         {
             // The newer clothes, one look each, with all their poses.

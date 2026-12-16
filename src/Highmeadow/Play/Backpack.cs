@@ -1399,6 +1399,7 @@ public sealed class Backpack
             Station.Workbench => "At a workbench",
             Station.Furnace => "In a furnace",
             Station.Loom => "At a tailor's loom",
+            Station.Cauldron => "In a witch's cauldron",
             _ => "Over a campfire",
         };
         bool near = _near.Contains(cur.Station);

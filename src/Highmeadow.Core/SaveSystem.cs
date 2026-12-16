@@ -72,6 +72,8 @@ public sealed class SaveData
     public int PresentYear { get; set; }
     public Dictionary<string, int> Counters { get; set; } = new();
     public Cheats? Cheats { get; set; }
+    /// <summary>Potions still working.</summary>
+    public List<Brew>? Brews { get; set; }
     public Dictionary<string, int> Achieved { get; set; } = new();
     public List<string> Visited { get; set; } = new();
 
@@ -189,6 +191,7 @@ public static class SaveSystem
             PresentYear = s.PresentYear,
             Counters = new Dictionary<string, int>(s.Counters),
             Cheats = s.IsCreative ? s.Cheats.Clone() : null,
+            Brews = s.Brews.Count > 0 ? s.Brews.Select(b => new Brew { Potion = b.Potion, Boost = b.Boost, Amount = b.Amount, Until = b.Until }).ToList() : null,
             Achieved = new Dictionary<string, int>(s.Achieved),
             Visited = s.Visited.ToList(),
             Rules = s.Rules.Clone(),
@@ -340,6 +343,7 @@ public static class SaveSystem
         foreach (var f in (d.Favourites ?? new()).Where(ItemDb.Exists).Distinct().Take(GameState.MaxFavourites)) s.Favourites.Add(f);
         foreach (var (k, n) in d.Counters ?? new()) if (n > 0) s.Counters[k] = n;
         if (d.Cheats is { } cheats) s.Cheats = cheats.Clone();
+        if (d.Brews != null) s.Brews.AddRange(d.Brews.Where(b => b.Until > s.Now));
         // Worlds from the days without the torch box (1.0.69 to 1.0.73): torches in the bag move into it, once.
         if (s.Counter("torchbox") == 0)
         {

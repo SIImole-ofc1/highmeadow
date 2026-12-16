@@ -152,7 +152,7 @@ public class WitchTests
         var stocks = Enumerable.Range(0, 12).Select(i => WitchHut.Stock(41, new Building { X = 100 + i * 200, Kind = BuildingKind.WitchHut })).ToList();
         foreach (var st in stocks)
         {
-            Assert.Equal(WitchHut.StockSize, st.Count);
+            Assert.Equal(WitchHut.StockSize + Witchcraft.WaresSize, st.Count);
             Assert.Equal(st.Count, st.Distinct().Count());
             Assert.All(st, id => Assert.True(ClothingDb.Get(id) is { Magic: true } || ItemDb.Exists(id)));
         }
