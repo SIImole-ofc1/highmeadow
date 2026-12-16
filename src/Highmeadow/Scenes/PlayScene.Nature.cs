@@ -86,6 +86,7 @@ public sealed partial class PlayScene
         float wind = outside ? _view.Ambient.WindX : 0;
         _flames.Wind = wind;
         _leaves.Wind = wind;
+        WorldRenderer.Breeze = wind;
         _leaves.Gustiness = _view.Ambient.Gustiness;
 
         // Fires in view.
@@ -167,6 +168,13 @@ public sealed partial class PlayScene
 
     void DrawGroundLeaves(SpriteBatch sb, Vector2 cam)
     {
+        _view.ExtraHeat ??= (b, c) =>
+        {
+            // The super swing's fire throws up a great shimmer of heat.
+            if (_fire.Count < 40) return;
+            float r = 30 + 20 * Math.Min(1, _fire.Count / 1500f);
+            Lights.Glow(b, _player.Pos - c - new Vector2(0, 12), r, new Color(255, 0, 0) * Math.Min(1, _fire.Count / 400f));
+        };
         _view.ExtraGlow ??= (b, c) =>
         {
             _flames.DrawGlow(b, c);

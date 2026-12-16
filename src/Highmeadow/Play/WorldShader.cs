@@ -80,11 +80,53 @@ public sealed class WorldShader
     const string Noise = "fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))";
     const string Luma = "vec3(0.299, 0.587, 0.114)";
 
+    // Before the light: the effects map (red: heat, green: open water, blue: shallows) moves and
+    // lights the picture a little. Heat shimmers above flames; water sways gently, with light
+    // rippling over the shallows and glints twinkling on open water by day. Nothing gets brighter
+    // than a touch, so the picture stays easy to read.
     const string LightCode = $$"""
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         void main()
         {
             vec2 uv = vTexCoord0.xy;
-            vec3 s = texture2D(Texture, uv).rgb;
+            vec4 fx = texture2D(FxMap, uv * MapScale.xy);
+            vec2 wp = World.xy + uv * World.zw;
+            float t = Fx.x;
+            float water = fx.g + fx.b;
+            vec2 off = vec2(0.0);
+            off.x += fx.r * sin(wp.y * 0.55 + t * 9.0) * Fx.y;
+            off.y += fx.r * (sin(wp.x * 0.45 + t * 7.0) * 0.6 - 0.4) * Fx.y;
+            off.x += water * sin(wp.y * 0.6 + wp.x * 0.07 + t * 2.1) * Fx.z;
+            vec3 s = texture2D(Texture, uv + off).rgb;
+            // Reflections: up from each spot of water to the bank above it, and what stands on the bank
+            // mirrored back down into the water, rippling, fading out over two tiles.
+            if (water > 0.5 && Refl.z > 0.0)
+            {
+                float y0 = -1.0;
+                for (int i = 1; i <= 16; i++)
+                {
+                    vec2 u2 = uv - vec2(0.0, float(i) * Refl.y);
+                    vec4 f2 = texture2D(FxMap, u2 * MapScale.xy);
+                    if (f2.g + f2.b < 0.5) { y0 = u2.y + Refl.y * 0.5; break; }
+                }
+                if (y0 > 0.0)
+                {
+                    float d = uv.y - y0;
+                    vec2 ru = vec2(uv.x + off.x * 3.0 + sin(wp.y * 0.9 + t * 3.0) * Fx.z, y0 - d);
+                    vec3 r = texture2D(Texture, ru).rgb;
+                    float k = clamp(1.0 - d / (16.0 * Refl.y), 0.0, 1.0) * Refl.z;
+                    s = mix(s, r * vec3(0.72, 0.86, 1.0), k);
+                }
+            }
+            if (water > 0.01)
+            {
+                vec2 q = wp * 0.11;
+                float c = sin(q.x * 1.7 + t * 1.3 + sin(q.y * 1.2 + t * 0.8) * 1.6) + sin(q.y * 1.9 - t * 1.0 + sin(q.x * 1.3 - t * 0.7) * 1.6);
+                c = pow(max(0.0, c * 0.5), 4.0);
+                s += c * fx.b * 0.15 * Fx.w * vec3(0.85, 1.0, 1.0);
+                float g = hash(floor(wp * 0.5) + floor(t * 2.5) * 7.0);
+                s += step(0.993, g) * fx.g * 0.3 * Fx.w;
+            }
             vec4 m = texture2D(LightMap, uv * MapScale.xy);
             float lamp = m.a;
             vec3 lit = s * m.rgb * (1.0 + lamp * Light.x) + m.rgb * (lamp * lamp * Light.y);
@@ -197,7 +239,7 @@ public sealed class WorldShader
     {
         try
         {
-            _lightFx = GlslEffect.Build(gd, LightCode, new[] { "MapScale", "Light" }, new[] { "LightMap" });
+            _lightFx = GlslEffect.Build(gd, LightCode, new[] { "MapScale", "Light", "Fx", "World", "Refl" }, new[] { "LightMap", "FxMap" });
             _brightFx = GlslEffect.Build(gd, BrightCode, new[] { "Texel", "Bright" }, Array.Empty<string>());
             _downFx = GlslEffect.Build(gd, DownCode, new[] { "Texel" }, Array.Empty<string>());
             _upFx = GlslEffect.Build(gd, UpCode, new[] { "Texel" }, Array.Empty<string>());
@@ -237,7 +279,12 @@ public sealed class WorldShader
             _lightFx!.Set("LightMap", map);
             _lightFx.Set("MapScale", new Vector4(1, 1, 0, 0));
             _lightFx.Set("Light", Vector4.Zero);
+            _lightFx.Set("FxMap", map);
+            _lightFx.Set("Fx", Vector4.Zero);
+            _lightFx.Set("World", Vector4.Zero);
+            _lightFx.Set("Refl", Vector4.Zero);
             gd.SamplerStates[1] = SamplerState.LinearClamp;
+            gd.SamplerStates[2] = SamplerState.LinearClamp;
             sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _lightFx);
             sb.Draw(Gfx.Pixel, new Rectangle(0, 0, 4, 4), Color.White);
             sb.End();
@@ -368,25 +415,47 @@ public sealed class WorldShader
     /// target, at full size, which stays in place for the glows drawn on top.
     /// </summary>
     /// <param name="dark">How dark it is, 0 to 1: lamps brighten and warm the air more at night.</param>
-    public void Light(SpriteBatch sb, RenderTarget2D? map, float dark)
+    static Texture2D? _white, _none;
+
+    static Texture2D OneTexel(GraphicsDevice gd, ref Texture2D? t, Color c)
+    {
+        if (t == null)
+        {
+            t = new Texture2D(gd, 1, 1);
+            t.SetData(new[] { c });
+        }
+        return t;
+    }
+
+    /// <param name="fx">The effects map (heat, water), the same size as the light map, or null for none.</param>
+    /// <param name="cam">The camera, in world pixels, to pin the water's patterns to the ground.</param>
+    public void Light(SpriteBatch sb, RenderTarget2D? map, float dark, RenderTarget2D? fx = null, Vector2 cam = default, float time = 0)
     {
         var gd = sb.GraphicsDevice;
         gd.SetRenderTarget(_lit);
         gd.Clear(Color.Black);
-        if (map != null)
+        if (map != null || fx != null)
         {
             // With room above white, lamps may burn hotter, and the glow and the roll-off take it from there.
             float hot = Hdr ? 1.2f : 1f;
-            _lightFx!.Set("LightMap", map);
-            _lightFx.Set("MapScale", new Vector4(_w / (map.Width * 2f), _h / (map.Height * 2f), 0, 0));
-            _lightFx.Set("Light", new Vector4(0.12f * dark * hot, 0.08f * dark * hot, Hdr ? 0 : 1.5f / 255f, 0.35f * dark));
+            var sizeOf = (Texture2D?)map ?? fx!;
+            _lightFx!.Set("LightMap", map ?? OneTexel(gd, ref _white, Color.White));
+            _lightFx.Set("MapScale", new Vector4(_w / (sizeOf.Width * 2f), _h / (sizeOf.Height * 2f), 0, 0));
+            _lightFx.Set("Light", map == null ? Vector4.Zero : new Vector4(0.12f * dark * hot, 0.08f * dark * hot, Hdr ? 0 : 1.5f / 255f, 0.35f * dark));
+            _lightFx.Set("FxMap", fx ?? OneTexel(gd, ref _none, Color.Transparent));
+            int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
+            _lightFx.Set("Fx", fx == null ? Vector4.Zero : new Vector4(time % 600f, 1.0f / vw, 0.35f / vw, 1 - dark));
+            _lightFx.Set("World", new Vector4(cam.X, cam.Y, vw, vh));
+            _lightFx.Set("Refl", fx == null ? Vector4.Zero : new Vector4(0, 2f / vh, 0.34f, 0));
             gd.SamplerStates[1] = SamplerState.LinearClamp;
+            gd.SamplerStates[2] = SamplerState.LinearClamp;
             sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _lightFx);
         }
         else sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp);
         sb.Draw(_scene!, new Rectangle(0, 0, _lit!.Width, _lit.Height), Color.White);
         sb.End();
         gd.Textures[1] = null;
+        gd.Textures[2] = null;
     }
 
     /// <summary>

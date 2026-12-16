@@ -690,7 +690,7 @@ public sealed class WorldRenderer
                     : o.Variant >= WorldGen.CherryVariant ? Sprites.Cherry[season][o.Variant % 3]
                     : Look.Trees != TreeLook.Normal ? Sprites.BirchLook[(int)Look.Trees][o.Variant % 3] : Sprites.Birch[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 2, (int)by - 6, 20, 8), Color.Black * 0.3f);
-                Stand(sb, tex, new Vector2(bx - 8 + sh, by - 47), 0, Color.White * CanopyAlpha(player, tx, ty, 36, 38), by - 1);
+                Stand(sb, tex, new Vector2(bx - 8 + sh, by - 47), 0, Color.White * CanopyAlpha(player, tx, ty, 36, 38), by - 1, sway: Sway(tx, ty, time));
                 break;
             }
             case ObjType.Oak:
@@ -699,7 +699,7 @@ public sealed class WorldRenderer
                     : o.Variant >= WorldGen.MapleVariant ? Sprites.Maple[season][o.Variant % 3]
                     : Look.Trees != TreeLook.Normal ? Sprites.OakLook[(int)Look.Trees][o.Variant % 3] : Sprites.Oak[season][o.Variant % 3];
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 8, (int)by - 7, 32, 10), Color.Black * 0.32f);
-                Stand(sb, tex, new Vector2(bx - 12 + sh, by - 51), 0, Color.White * CanopyAlpha(player, tx, ty, 44, 44), by - 1);
+                Stand(sb, tex, new Vector2(bx - 12 + sh, by - 51), 0, Color.White * CanopyAlpha(player, tx, ty, 44, 44), by - 1, sway: Sway(tx, ty, time));
                 break;
             }
             case ObjType.Stump:
@@ -1125,12 +1125,31 @@ public sealed class WorldRenderer
     /// side of it the farmer can see from where they stand (the left wall of a house to their right,
     /// the right wall of one to their left; none when it's straight ahead), then the thing itself.
     /// </summary>
-    void Stand(SpriteBatch sb, Sprite tex, Vector2 at, int depth, Color color, float foot, bool shadow = true)
+    void Stand(SpriteBatch sb, Sprite tex, Vector2 at, int depth, Color color, float foot, bool shadow = true, float sway = 0)
     {
         float fade = color.A / 255f;
         if (shadow) Sun.Cast(sb, tex, at, foot, fade);
         if (depth > 0 && SideFaces) Side(sb, tex, at, depth, fade);
-        sb.Draw(tex, at, color);
+        if (MathF.Abs(sway) < 0.5f) { sb.Draw(tex, at, color); return; }
+        // Swaying in the wind: the crown moves most, the trunk not at all, a band of rows at a time.
+        int h = tex.Height;
+        for (int y = 0; y < h; y += 2)
+        {
+            float k = Math.Max(0, 1 - (y + 1f) / (h * 0.8f));
+            float off = MathF.Round(sway * k * k);
+            sb.Draw(tex, new Vector2(at.X + off, at.Y + y), new Rectangle(0, y, tex.Width, Math.Min(2, h - y)), color);
+        }
+    }
+
+    /// <summary>The breeze across the valley (from the weather; leaves and smoke go with it), set by the play scene.</summary>
+    public static float Breeze;
+
+    /// <summary>How far a tree's crown leans in the wind just now, in pixels: each tree on its own beat.</summary>
+    static float Sway(int tx, int ty, float time)
+    {
+        float wind = Math.Min(1, MathF.Abs(Breeze) / 40f);
+        float swing = MathF.Sin(time * (1.1f + 0.4f * wind) + tx * 0.37f + ty * 0.21f) * (0.7f + 1.3f * wind);
+        return Math.Clamp(swing + Breeze / 30f, -3, 3);
     }
 
     /// <summary>The side walls on houses, castles and crypts: off for now (the buildings are drawn flat).</summary>

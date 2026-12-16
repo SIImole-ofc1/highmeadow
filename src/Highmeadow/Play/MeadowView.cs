@@ -88,9 +88,15 @@ public sealed class MeadowView
             extraLights?.Invoke(_lights, dark);
             PaintLightMap(sb, ambient);
         }
+        Sun.Lamps.Clear();
+        Sun.LampDark = useMap ? dark : 0;
+        if (useMap)
+            foreach (var l in _lights.Items)
+                if (l.Halo > 0) Sun.Lamps.Add((l.Pos, l.Radius));
 
         // With shaders the scene goes to a target of its own, to be lit and graded on its way back.
         bool shade = WorldShader.On;
+        if (shade) PaintFxMap(sb, s, w, cam);
         if (shade) _shader.BeginScene(sb.GraphicsDevice);
 
         sb.Begin(samplerState: SamplerState.PointClamp);
@@ -109,7 +115,7 @@ public sealed class MeadowView
         }
         sb.End();
 
-        if (shade) _shader.Light(sb, useMap ? _lightMap : null, dark);
+        if (shade) _shader.Light(sb, useMap ? _lightMap : null, dark, _fxMap, cam, time);
         else if (useMap)
         {
             // Darken everything the lights don't reach...
@@ -147,6 +153,52 @@ public sealed class MeadowView
         }
 
         if (shade) _shader.Finish(sb, WorldShader.GradeFor(s.Clock.Season, s.Weather, hour, dark, inside));
+    }
+
+    RenderTarget2D? _fxMap;
+
+    /// <summary>Heat for the shimmer, drawn in red in view pixels: the play scene adds the fire of the super swing.</summary>
+    public Action<SpriteBatch, Vector2>? ExtraHeat;
+
+    /// <summary>
+    /// The effects map the shader reads, at half size like the light map: open water in green and
+    /// the shallows in blue (not when it's frozen), and heat over flames in red.
+    /// </summary>
+    void PaintFxMap(SpriteBatch sb, GameState s, World w, Vector2 cam)
+    {
+        var gd = sb.GraphicsDevice;
+        int lw = (HighmeadowGame.ViewW + 1) / 2, lh = (HighmeadowGame.ViewH + 1) / 2;
+        if (_fxMap == null || _fxMap.Width != lw || _fxMap.Height != lh)
+        {
+            _fxMap?.Dispose();
+            _fxMap = new RenderTarget2D(gd, lw, lh);
+        }
+        var previous = gd.GetRenderTargets();
+        gd.SetRenderTarget(_fxMap);
+        gd.Clear(Color.Transparent);
+        sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateScale(0.5f));
+        if (!w.IsInterior && s.Clock.Season != Season.Winter)
+        {
+            int x0 = (int)MathF.Floor(cam.X / 16) - 1, y0 = (int)MathF.Floor(cam.Y / 16) - 1;
+            int x1 = x0 + HighmeadowGame.ViewW / 16 + 3, y1 = y0 + HighmeadowGame.ViewH / 16 + 3;
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (!w.InBounds(x, y) || w.GroundAt(x, y) != Ground.Water || w.HasBridge(x, y)) continue;
+                    sb.Fill(new Rectangle(x * 16 - (int)cam.X, y * 16 - (int)cam.Y, 16, 16), w.IsShallow(x, y) ? new Color(0, 0, 255) : new Color(0, 255, 0));
+                }
+        }
+        // Hot air above anything burning: torches, campfires, braziers.
+        foreach (var l in _lights.Items)
+            if (l.Halo > 0 && l.Color.R > l.Color.B + 60)
+            {
+                float r = Math.Clamp(l.Radius * 0.14f, 6, 18);
+                Lights.Glow(sb, l.Pos - new Vector2(0, r * 0.6f), r, new Color(255, 0, 0));
+            }
+        ExtraHeat?.Invoke(sb, cam);
+        sb.End();
+        if (previous.Length > 0) gd.SetRenderTargets(previous);
+        else gd.SetRenderTarget(null);
     }
 
     void PaintLightMap(SpriteBatch sb, Color ambient)

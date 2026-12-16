@@ -59,10 +59,34 @@ public static class Sun
     /// <summary>A small walker's shadow: a soft smudge stretched the way the light falls, from the feet.</summary>
     public static void Smudge(SpriteBatch sb, Vector2 feet, float width, float height, float fade = 1)
     {
-        if (Alpha <= 0.01f) return;
-        float len = height * Length;
-        var mid = feet + new Vector2(Skew * len * 0.5f, len * 0.5f - 1);
-        sb.Draw(Gfx.Glow, new Rectangle((int)MathF.Round(mid.X - width / 2f), (int)MathF.Round(mid.Y - len / 2f), (int)width, Math.Max(3, (int)len)),
-            Color.Black * (Alpha * 0.9f * fade));
+        if (Alpha > 0.01f)
+        {
+            float len = height * Length;
+            var mid = feet + new Vector2(Skew * len * 0.5f, len * 0.5f - 1);
+            sb.Draw(Gfx.Glow, new Rectangle((int)MathF.Round(mid.X - width / 2f), (int)MathF.Round(mid.Y - len / 2f), (int)width, Math.Max(3, (int)len)),
+                Color.Black * (Alpha * 0.9f * fade));
+        }
+        if (LampDark < 0.05f) return;
+        // After dark every lamp, torch and fire nearby throws a soft shadow away from itself:
+        // short and dark close to it, longer and fainter further off.
+        var g = Gfx.Glow;
+        var origin = new Vector2(g.Width / 2f, g.Height / 2f);
+        foreach (var (p, r) in Lamps)
+        {
+            var d = feet - p;
+            float dist = d.Length(), reach = r * 1.05f;
+            if (dist < 3 || dist > reach) continue;
+            var dir = d / dist;
+            float k = (1 - dist / reach) * LampDark;
+            float len = Math.Clamp(height * (0.35f + dist / reach), 5, 32);
+            sb.Draw(g, feet + dir * (len * 0.45f), null, Color.Black * (0.6f * MathF.Sqrt(k) * fade), MathF.Atan2(dir.Y, dir.X), origin,
+                new Vector2(len / g.Width, width * 0.75f / g.Height), SpriteEffects.None, 0);
+        }
     }
+
+    /// <summary>This frame's lamps, torches and fires (view pixels, and how far each reaches), for the shadows they throw.</summary>
+    public static readonly List<(Vector2 Pos, float Radius)> Lamps = new();
+
+    /// <summary>How dark it is, 0 to 1: lamp shadows only show once it is.</summary>
+    public static float LampDark;
 }
