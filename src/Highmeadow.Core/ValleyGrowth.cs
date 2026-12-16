@@ -132,6 +132,7 @@ public static partial class WorldGen
         PlaceWaterPlants(w, rng, east ? x0 - 1 : x0, east ? x1 : x1 + 1);
         ScatterWilds(w, rng, east ? x0 - 2 : x0, east ? x1 : x1 + 2);
         if (l.Ruins) Dungeons.PlaceRuins(w, seed, x0, x1);
+        if (l.Witch) WitchHut.Place(w, seed, x0, x1);
         return villages;
     }
 

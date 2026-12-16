@@ -378,6 +378,13 @@ public static class SaveSystem
             Dungeons.PlaceRuins(outdoors, s.Seed, outdoors.MinX, outdoors.Width, intoOldWorld: true, keepClear: standing);
             outdoors.Layout.Ruins = true;
         }
+        if (!outdoors.Layout.Witch && GameState.CanGrow(outdoors))
+        {
+            // A world from before the witch: her hut goes up in the marsh (or the deep woods), clear of the farmer.
+            int? standing = d.Location == 0 && d.PlayerX >= 0 ? (int)MathF.Floor(d.PlayerX / World.Tile) : null;
+            WitchHut.Place(outdoors, s.Seed, outdoors.MinX, outdoors.Width, intoOldWorld: true, anyWoods: true, keepClear: standing);
+            outdoors.Layout.Witch = true;
+        }
         Irrigation.Refresh(s.Outdoors);
         if (d.Waystones == null) Waystones.PlaceHome(s);
         else foreach (var w in d.Waystones) s.Waystones.Add(new Waystone { X = w.X, Y = w.Y, Name = w.Name ?? "", Starred = w.Starred });

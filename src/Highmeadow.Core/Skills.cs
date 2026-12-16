@@ -29,6 +29,8 @@ public enum Boost
     XpGain, NightSight, TreasureGold,
     // Adventure
     BagRows, SwimSpeed, PrizeBonus, JumpPower,
+    // Only from the witch's magic clothing
+    WaterWalk, Glide, SpinPower, SpinRecharge,
 }
 
 /// <summary>One step on the level-up tree, bought with a skill point.</summary>

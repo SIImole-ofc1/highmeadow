@@ -329,7 +329,7 @@ public sealed partial class PlayScene
     /// </summary>
     void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false, Boost ward = Boost.None)
     {
-        if (_s.Bonus(Boost.Dodge) > 0 && _rng.NextDouble() < Math.Min(0.35f, _s.Bonus(Boost.Dodge)))
+        if (_s.Bonus(Boost.Dodge) > 0 && _rng.NextDouble() < _s.Capped(Boost.Dodge, 0.35f))
         {
             // The Evasion path: a step aside at the last moment, and a breath before the next blow can land.
             _player.HurtFlash = 0.45f;
@@ -337,7 +337,14 @@ public sealed partial class PlayScene
             Sfx("swing", 0.4f, 0.2f);
             return;
         }
-        float warded = ward == Boost.None ? 1 : 1 - Math.Min(0.6f, _s.Bonus(ward));
+        float warded = ward == Boost.None ? 1 : 1 - Math.Min(1, _s.Capped(ward, 0.6f));
+        if (warded <= 0.001f)
+        {
+            // The Ember Robe: the flames lick round the farmer and do no harm at all.
+            _popups.Add((_player.Pos - new Vector2(0, 30), "Fireproof!", Hex(0xFFC87A), 0));
+            _fire.Blast(_player.Pos - new Vector2(0, 8), 40);
+            return;
+        }
         damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel) * warded));
         bool fainted = _s.Hurt(damage);
         _player.HurtFlash = 1.1f;

@@ -119,6 +119,7 @@ public static class ItemInfo
         {
             var c = ClothingDb.Get(d.Id);
             if (c != null) lines.Add($"Worn as: {c.Slot.ToString().ToLowerInvariant()}" + (c.Sewn ? ", sewn at the loom" : ""));
+            if (c is { Magic: true }) lines.Add("Magic: " + c.Gift);
         }
 
         // What it goes into.

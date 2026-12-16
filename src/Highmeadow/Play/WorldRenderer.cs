@@ -953,6 +953,9 @@ public sealed class WorldRenderer
                 }
                 sb.Draw(Sprites.StallFront[season], new Vector2(left, bottom - 48), Color.White);
                 break;
+            case BuildingKind.WitchHut:
+                DrawWitchHut(sb, b, left, bottom, season, time);
+                break;
             case BuildingKind.ShippingBin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 5, 20, 6), Color.Black * 0.3f);
                 Stand(sb, Sprites.ShippingBin[season], new Vector2(left - 1, bottom - 18), 0, Color.White, bottom - 2);
@@ -1046,6 +1049,84 @@ public sealed class WorldRenderer
     void DrawSmoke(SpriteBatch sb, Vector2 top, int seed, float time)
     {
         if (Vents.Count < 64) Vents.Add(top + _camNow);
+    }
+
+    /// <summary>
+    /// How the witch's hut stands at a moment: which foot is up (-1 neither), which way the house leans
+    /// as its weight goes onto the other foot, and its slow breathing, in pixels (up is negative).
+    /// </summary>
+    public static (int Lift, int Lean, float Bob) HutPose(int id, float time)
+    {
+        float t = time + id * 3.7f;
+        float cyc = t % 8f;
+        int lift = -1, lean = 0;
+        float bob = MathF.Round(MathF.Sin(t * 1.3f) * 1.2f);
+        if (cyc < 1.1f)
+        {
+            lift = (int)(t / 8f) % 2;
+            lean = lift == 0 ? 1 : -1;
+            bob -= cyc < 0.15f || cyc > 0.95f ? 1 : 2;   // it rises a little as the foot comes up
+        }
+        return (lift, lean, bob);
+    }
+
+    /// <summary>The underside of the hut's floor beam, on screen, for a hut whose footprint ends at <paramref name="bottom"/>.</summary>
+    public static float HutBase(float bottom, float bob) => MathF.Round(bottom - 4 - Sprites.LegH + 5 + bob);
+
+    /// <summary>Where a hut's cauldron is drawn, from its footprint's left and bottom.</summary>
+    public static Vector2 CauldronAt(float left, float bottom) => new(left + 70, bottom - 4 - Sprites.CauldronH + 2);
+
+    /// <summary>
+    /// Baba Yaga's hut up on its chicken legs: it breathes, and every few seconds lifts one foot and
+    /// sets it down again. Her mortar stands by the left foot and her cauldron bubbles on the right.
+    /// </summary>
+    void DrawWitchHut(SpriteBatch sb, Building b, float left, float bottom, int season, float time)
+    {
+        var (lift, lean, bob) = HutPose(b.Id, time);
+        float ground = bottom - 4;
+        float hutBase = HutBase(bottom, bob);
+        sb.Draw(Gfx.Glow, new Rectangle((int)left + 2, (int)ground - 5, 64, 10), Color.Black * 0.32f);
+        // The mortar by the left foot.
+        sb.Draw(Gfx.Glow, new Rectangle((int)left - 3, (int)ground - 3, 15, 5), Color.Black * 0.3f);
+        sb.Draw(Sprites.WitchMortar, new Vector2(left - 2, ground - Sprites.MortarH + 1), Color.White);
+        // The legs, the right one a mirror of the left. A planted foot stays put while the house moves above it.
+        for (int i = 0; i < 2; i++)
+        {
+            bool up = lift == i;
+            int top = (int)hutBase - 5;
+            int h = up ? Sprites.LegH - 2 : (int)MathF.Round(ground) - top;
+            var dest = new Rectangle((int)MathF.Round(left + 2 + Sprites.HutLegX[i] - Sprites.LegW / 2f), top, Sprites.LegW, h);
+            sb.Draw(Sprites.ChickenLeg[up ? 1 : 0], dest, null, Color.White, 0, Vector2.Zero, i == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        }
+        sb.Draw(Sprites.WitchHut[season], new Vector2(left + 2 + lean, hutBase - Sprites.HutH), Color.White);
+
+        // The cauldron: flames licking round it and a green brew heaving and popping.
+        var cp = CauldronAt(left, bottom);
+        sb.Draw(Gfx.Glow, new Rectangle((int)cp.X - 1, (int)cp.Y + Sprites.CauldronH - 5, Sprites.CauldronW + 2, 7), Color.Black * 0.3f);
+        for (int i = 0; i < 4; i++)
+        {
+            float fl = Noise.Hash(i, (int)(time * 12), b.Id);
+            int fh = 2 + (int)(fl * 4), fx = (int)cp.X + 5 + i * 4, fy = (int)cp.Y + 17 - fh;
+            sb.Fill(fx, fy, 2, fh, new Color(255, 160, 60));
+            sb.Fill(fx, fy + fh - 2, 2, 2, new Color(255, 228, 140));
+        }
+        sb.Draw(Sprites.Cauldron, cp, Color.White);
+        float shine = 0.85f + 0.15f * MathF.Sin(time * 3);
+        for (int x = 4; x <= 20; x++)
+        {
+            float dx = (x - 12) / 9f;
+            if (MathF.Abs(dx) > 1) continue;
+            int heave = MathF.Sin(time * 4 + x * 0.9f) > 0.6f ? -1 : 0;
+            sb.Fill((int)cp.X + x, (int)cp.Y + 4 + heave, 1, MathF.Abs(dx) > 0.8f ? 1 : 2,
+                (x % 3 == 0 ? new Color(160, 244, 140) : new Color(86, 196, 98)) * shine);
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            float run = time * 0.9f + i * 0.37f + b.Id * 0.13f, ph = run % 1f;
+            int bx = (int)cp.X + 7 + (int)(Noise.Hash(i, (int)run, 77) * 10);
+            int r = ph < 0.8f ? 1 : 2;
+            sb.Fill(bx, (int)cp.Y + 3 - (int)(ph * 2), r, r, new Color(206, 255, 186));
+        }
     }
 
     /// <summary>The old drawn smoke: soft grey puffs curling up from a chimney and drifting off with the breeze.</summary>
@@ -1227,6 +1308,23 @@ public sealed class WorldRenderer
 
         foreach (var b in w.Buildings)
         {
+            if (b.Kind == BuildingKind.WitchHut)
+            {
+                // Spell-green light from the windows and lanterns, and the cauldron's fire.
+                float hl = b.X * 16 - cam.X, hb = (b.Y + b.H) * 16 - cam.Y;
+                if (hl < -140 || hl > HighmeadowGame.ViewW + 60 || hb < -40 || hb > HighmeadowGame.ViewH + 120) continue;
+                var (_, lean, bob) = HutPose(b.Id, time);
+                float hutTop = HutBase(hb, bob) - Sprites.HutH;
+                float lit = night * Flicker(time, b.Id * 13 + 5, false);
+                for (int i = 0; i < Sprites.HutLights.Length; i++)
+                {
+                    var p = Sprites.HutLights[i];
+                    lights.Add(new Vector2(hl + 2 + lean + p.X, hutTop + p.Y), i == 2 ? 24 : 34, new Color(150, 240, 160) * (0.55f * lit), 0.1f * lit);
+                }
+                var cp = CauldronAt(hl, hb);
+                lights.Add(cp + new Vector2(12, 12), 58, new Color(255, 170, 90) * (0.9f * night * Flicker(time, b.Id * 7 + 1, true)), 0.4f * night);
+                continue;
+            }
             if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse)) continue;
             float left = b.X * 16 - cam.X, top = (b.Y + b.H) * 16 - 64 - cam.Y;
             if (left < -120 || left > HighmeadowGame.ViewW + 60 || top < -120 || top > HighmeadowGame.ViewH + 40) continue;
@@ -1267,6 +1365,22 @@ public sealed class WorldRenderer
             if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - 64), glow);
             else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - 72), glow);
             else if (b.Kind == BuildingKind.VillagerHouse) sb.Draw(Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)], new Vector2(left, bottom - 64), glow);
+            else if (b.Kind == BuildingKind.WitchHut)
+            {
+                var (_, lean, bob) = HutPose(b.Id, time);
+                sb.Draw(Sprites.WitchHutGlow, new Vector2(left + 2 + lean, HutBase(bottom, bob) - Sprites.HutH), glow * 0.85f);
+                // The fire under the cauldron and the brew in it shine in the dark.
+                var cp = CauldronAt(left, bottom);
+                for (int i = 0; i < 4; i++)
+                {
+                    float fl = Noise.Hash(i, (int)(time * 12), b.Id);
+                    int fh = 2 + (int)(fl * 4), fx = (int)cp.X + 5 + i * 4, fy = (int)cp.Y + 17 - fh;
+                    sb.Fill(fx, fy, 2, fh, new Color(230, 96, 24) * (0.55f * night));
+                    sb.Fill(fx, fy + fh - 2, 2, 2, new Color(255, 170, 60) * (0.6f * night));
+                }
+                for (int x = 5; x <= 19; x++)
+                    sb.Fill((int)cp.X + x, (int)cp.Y + 4 + (MathF.Sin(time * 4 + x * 0.9f) > 0.6f ? -1 : 0), 1, 1, new Color(90, 200, 90) * (0.5f * night));
+            }
         }
         if (w.IsInterior) return;
 

@@ -282,10 +282,10 @@ public sealed class SkillTree
         }
         if (sel.Capstone)
             f.Draw(sb, "The last and biggest step on its path.", new Vector2(x, r.Bottom - 13), GoldDark);
-        else if (sel.Boost != Boost.None && s.Bonus(sel.Boost) > 0)
+        else if (sel.Boost != Boost.None && s.PerkBonus(sel.Boost) > 0)
         {
             // What all the perks of this kind add up to so far.
-            string sum = Total(sel.Boost, s.Bonus(sel.Boost));
+            string sum = Total(sel.Boost, s.PerkBonus(sel.Boost));
             f.Draw(sb, sum, new Vector2(x, r.Bottom - 13), DarkGreen);
         }
     }

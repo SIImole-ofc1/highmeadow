@@ -133,7 +133,7 @@ public static class Dungeons
     }
 
     /// <summary>Open, even, dry ground with nothing built on it; for an old world, nothing but wild things on it either.</summary>
-    static bool Site(World w, int x, int y, int width, int height, bool old)
+    internal static bool Site(World w, int x, int y, int width, int height, bool old)
     {
         if (y <= w.Horizon + 1 || y + height >= w.Height - 3) return false;
         if (x < w.MinX + 3 || x + width > w.Width - 3) return false;
@@ -150,12 +150,12 @@ public static class Dungeons
         return true;
     }
 
-    static bool Wild(ObjType t) => t is ObjType.None or ObjType.Pine or ObjType.Birch or ObjType.Oak or ObjType.Stump
+    internal static bool Wild(ObjType t) => t is ObjType.None or ObjType.Pine or ObjType.Birch or ObjType.Oak or ObjType.Stump
         or ObjType.Rock or ObjType.Boulder or ObjType.Weed or ObjType.Twig or ObjType.Flower or ObjType.Bush
         or ObjType.Forage or ObjType.Fern or ObjType.TallGrass or ObjType.BerryBush or ObjType.Reed or ObjType.Log
         or ObjType.Mushroom or ObjType.TallFlower or ObjType.SnowPile;
 
-    static void Clear(World w, int x, int y, int width, int height)
+    internal static void Clear(World w, int x, int y, int width, int height)
     {
         for (int ty = y; ty < y + height; ty++)
             for (int tx = x; tx < x + width; tx++)
@@ -163,7 +163,7 @@ public static class Dungeons
     }
 
     /// <summary>A footpath from the door down to the road, as far as the ground allows.</summary>
-    static void PathTo(World w, Building b, int road)
+    internal static void PathTo(World w, Building b, int road)
     {
         var (dx, dy) = b.DoorFront;
         int level = w.LevelAt(dx, dy);

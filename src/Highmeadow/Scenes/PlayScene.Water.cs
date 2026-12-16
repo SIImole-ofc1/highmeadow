@@ -105,6 +105,17 @@ public partial class PlayScene
             Parts.Splash(feet, 3);
         }
         _wasWading = _player.Wading;
+        if (_player.OnWater)
+        {
+            // The Mire-Walker Boots: rings spread from each footstep on the water, with a glint of the spell.
+            _wadeRing -= dt;
+            if (_wadeRing <= 0)
+            {
+                Ripples.Add(feet + new Vector2(0, 1), _player.Moving ? 10 : 7, _player.Moving ? 0.8f : 1.6f, _player.Moving ? 0.8f : 0.45f);
+                _wadeRing = _player.Moving ? 0.22f : 0.9f;
+                if (_player.Moving) Parts.Sparkle(feet + new Vector2(Random.Shared.Next(-4, 5), -1), new Color(127, 224, 192));
+            }
+        }
 
         RescueFromDeepWater();
         if (frozen) return;
@@ -137,6 +148,14 @@ public partial class PlayScene
         var t = _player.Tile;
         var w = _s.World;
         if (w.IsInterior || _player.WaterFrozen || w.GroundAt(t.X, t.Y) != Ground.Water || w.HasBridge(t.X, t.Y)) return false;
+        if (_player.WaterWalk)
+        {
+            // Down onto the water as onto a floor: one wide ring and a glimmer.
+            Ripples.Add(_player.Pos, 18, 1.3f, 0.85f);
+            Parts.Sparkle(_player.Pos, new Color(127, 224, 192), 4);
+            Sfx("splash", 0.15f, 0.2f);
+            return true;
+        }
         bool deep = w.IsDeep(t.X, t.Y);
         bool big = _player.HighLanding || deep;
         // Into deep water from a jump: a proper splash, a column of spray and rings spreading wide.

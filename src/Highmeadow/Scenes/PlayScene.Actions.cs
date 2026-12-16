@@ -504,6 +504,11 @@ public sealed partial class PlayScene
                 OpenShop(m);
                 return true;
             }
+            if (WitchInReach(aim))
+            {
+                OpenWitchShop();
+                return true;
+            }
             if (VillagerInReach() is { } va)
             {
                 TalkTo(va);
@@ -639,6 +644,8 @@ public sealed partial class PlayScene
 
         if (!_s.World.IsInterior && _merchant is { Parked: true } m && m.InReach(_player.Pos))
             Hud.DrawPrompt(sb, new Vector2(m.KeeperPos.X - cam.X, m.KeeperPos.Y - cam.Y - 30), t);
+        else if (_witch != null && !_s.World.IsInterior && _witch.InReach(_player.Pos))
+            Hud.DrawPrompt(sb, new Vector2(_witch.Pos.X - cam.X, _witch.Pos.Y - cam.Y - 34), t);
         else if (VillagerInReach() is { } va)
             Hud.DrawPrompt(sb, new Vector2(va.Pos.X - cam.X, va.Pos.Y - cam.Y - 34), t);
         else if (GoatInReach())

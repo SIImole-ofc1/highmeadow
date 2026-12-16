@@ -26,6 +26,7 @@ public sealed partial class PlayScene
         foreach (var v in layout.Villages)
             if (Math.Abs(x - v.X) < (v.Houses.Count > 1 ? 22 : 8)) return v.Name;
         if (layout.Owns(x, y)) return "Your land";
+        if (_hut is { } hut && Math.Abs(x - (hut.X + WitchHut.W / 2)) < 12 && Math.Abs(y - hut.Y) < 12) return WitchHut.Name;
         return layout.BiomeAt(x) switch
         {
             Biome.PineForest => "Pine forest",
@@ -46,7 +47,8 @@ public sealed partial class PlayScene
 
     /// <summary>What kind of village a place is, for the line under its name.</summary>
     string? SubtitleFor(string place) =>
-        _s.Outdoors.Layout.Villages.FirstOrDefault(v => v.Name == place) is { } v ? HouseStyles.Describe(v) : null;
+        place == WitchHut.Name ? "Where the witch of the marsh lives"
+        : _s.Outdoors.Layout.Villages.FirstOrDefault(v => v.Name == place) is { } v ? HouseStyles.Describe(v) : null;
 
     /// <summary>Checks a few times a second whether the farmer has walked somewhere new.</summary>
     void UpdatePlaceName(float dt)

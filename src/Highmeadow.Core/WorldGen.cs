@@ -48,6 +48,8 @@ public static partial class WorldGen
         ScatterWilds(w, rng, 0, Width);
         Dungeons.PlaceRuins(w, seed, 0, Width);
         w.Layout.Ruins = true;
+        WitchHut.Place(w, seed, 0, Width, anyWoods: true);
+        w.Layout.Witch = true;
         return w;
     }
 

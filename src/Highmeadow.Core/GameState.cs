@@ -872,6 +872,9 @@ public sealed class GameState
                 case BuildingKind.Castle:
                 case BuildingKind.Crypt:
                     return InteractResult.Enter;
+                case BuildingKind.WitchHut:
+                    ev.Add(new(Fx.Message, x, y, "The hut creaks and shifts on its chicken legs. Baba Yaga keeps her wares out by the cauldron."));
+                    return InteractResult.Handled;
                 case BuildingKind.Stall:
                     if (StallOpen) return InteractResult.OpenShop;
                     ev.Add(new(Fx.Message, x, y, Clock.Minutes < StallOpens
@@ -1544,7 +1547,11 @@ public sealed class GameState
     public bool Has(string perk) => Perks.Contains(perk);
 
     /// <summary>The total of a boost over the perks learned (0 when none give it). Summed afresh each time: it's cheap.</summary>
-    public float Bonus(Boost b)
+    /// <summary>A boost's total: from the perks learned and the magic clothes worn.</summary>
+    public float Bonus(Boost b) => PerkBonus(b) + Gear(b);
+
+    /// <summary>A boost's total from the perks learned alone.</summary>
+    public float PerkBonus(Boost b)
     {
         float sum = 0;
         foreach (var id in Perks)
@@ -1552,11 +1559,25 @@ public sealed class GameState
         return sum;
     }
 
+    /// <summary>A boost's total from the magic clothes being worn.</summary>
+    public float Gear(Boost b)
+    {
+        float sum = 0;
+        foreach (var slot in Slots)
+            if (ClothingDb.Get(Look.Worn(slot)) is { Magic: true } c)
+                foreach (var (boost, amount) in c.Powers)
+                    if (boost == b) sum += amount;
+        return sum;
+    }
+
+    static readonly ClothingSlot[] Slots = Enum.GetValues<ClothingSlot>();
+
     /// <summary>1 if a boost's chance comes up, else 0. Rolls nothing without the boost, so luck stays as it was.</summary>
     int Lucky(Boost b) => Bonus(b) is > 0 and var c && Rng.NextDouble() < c ? 1 : 0;
 
     /// <summary>A boost's total, held under a cap.</summary>
-    float Capped(Boost b, float most) => Math.Min(most, Bonus(b));
+    /// <summary>The perks' share held under a cap, with the magic clothes on top.</summary>
+    public float Capped(Boost b, float most) => Math.Min(most, PerkBonus(b)) + Gear(b);
 
     float _xpPart, _regenPart;
 

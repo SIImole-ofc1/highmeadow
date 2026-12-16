@@ -84,7 +84,7 @@ public sealed class MerchantVisit
         if (daysSinceLast < 3 && rng.NextDouble() > 0.45) return null;
 
         var v = new MerchantVisit { Name = NamePool[rng.Next(NamePool.Length)], LookSeed = rng.Next() };
-        var clothes = ClothingDb.All.Where(c => !c.Starter && !c.Sewn && !owned.Contains(c.Id)).OrderBy(_ => rng.Next()).Take(6);
+        var clothes = ClothingDb.All.Where(c => !c.Starter && !c.Sewn && !c.Magic && !owned.Contains(c.Id)).OrderBy(_ => rng.Next()).Take(6);
         v.Stock.AddRange(clothes.Select(c => c.Id));
 
         var curios = new List<string> { "crystal", "iron_bar", "copper_bar", "painting", "lamp_post", "coal" };

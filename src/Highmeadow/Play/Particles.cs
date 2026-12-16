@@ -130,12 +130,12 @@ public sealed class Particles
             });
     }
 
-    public void Smoke(Vector2 at, float strength)
+    public void Smoke(Vector2 at, float strength, Color? tint = null)
     {
         Add(new Particle
         {
             Kind = PKind.Smoke, Pos = at, Vel = new Vector2(R(2, 7), R(-12, -8)), Life = 3f, MaxLife = 3f,
-            Color = new Color(220, 220, 228) * strength, Size = R(3, 4),
+            Color = (tint ?? new Color(220, 220, 228)) * strength, Size = R(3, 4),
         });
     }
 

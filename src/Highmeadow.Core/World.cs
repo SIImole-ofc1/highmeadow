@@ -30,7 +30,7 @@ public struct WorldObject
     public static WorldObject Placed(string item) => Of(ObjType.Placed, 0, 2, item);
 }
 
-public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt }
+public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt, WitchHut }
 
 /// <summary>What grows along each stretch of the valley.</summary>
 public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield, Marsh, MapleWood, BlossomGrove }
@@ -72,6 +72,9 @@ public sealed class WorldLayout
 
     /// <summary>Whether castles and crypts have been put in this valley (worlds from before them get some when loaded).</summary>
     public bool Ruins { get; set; }
+
+    /// <summary>Whether the witch's hut has been looked for a place in this valley (older worlds get one when loaded).</summary>
+    public bool Witch { get; set; }
 
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();

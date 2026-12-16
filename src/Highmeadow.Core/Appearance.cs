@@ -20,6 +20,12 @@ public sealed record ClothingDef(
 {
     /// <summary>Only sewn at the tailor's loom, from your own sheep's wool: the travelling merchants never carry it.</summary>
     public bool Sewn { get; init; }
+    /// <summary>What wearing it does, for the witch's magic clothes: each boost and how much.</summary>
+    public (Boost Boost, float Amount)[] Powers { get; init; } = Array.Empty<(Boost, float)>();
+    /// <summary>The power in plain words, for the shop and the backpack.</summary>
+    public string Gift { get; init; } = "";
+    /// <summary>Stitched with spells: sold only at the witch's hut in the marsh.</summary>
+    public bool Magic => Powers.Length > 0;
 }
 
 public static class ClothingDb
@@ -122,7 +128,30 @@ public static class ClothingDb
         new("cloak_plum", "Plum Cloak", ClothingSlot.Cloak, 0, 0x6B3A6E, 0x4A2850, 560, false, "Deep purple wool, lined with grey."),
         new("cloak_snow", "Snow Cloak", ClothingSlot.Cloak, 0, 0xE8EEF4, 0xA8B8CC, 900, false, "White as the high passes in January."),
         new("cloak_ochre", "Ochre Cloak", ClothingSlot.Cloak, 0, 0xC9922E, 0x8A5A22, 520, false, "Warm as a harvest evening."),
+
+        // Magic, stitched by the witch in the marsh and sold nowhere else.
+        new("star_hat", "Hat of a Thousand Stars", ClothingSlot.Hat, WizardHat, 0x2A2148, 0x8FF0C8, 2400, false, "Spun from a winter night. The stars on it move.")
+            { Powers = new[] { (Boost.ManaRegen, 1f), (Boost.ManaSaver, 0.3f), (Boost.SpellPower, 2f) }, Gift = "Mana flows back twice as fast, spells cost a third less and hit harder." },
+        new("owl_hood", "Owl-Eye Hood", ClothingSlot.Hat, Hood, 0x5A4632, 0xF2C14E, 1800, false, "Owl feathers round a pair of golden eyes.")
+            { Powers = new[] { (Boost.NightSight, 1.5f), (Boost.Dodge, 0.15f) }, Gift = "See in the dark: a soft light goes with you at night. Dodge more blows." },
+        new("ember_robe", "Ember Robe", ClothingSlot.Top, Robe, 0x6A1E22, 0xF2A23A, 3200, false, "Warm to the touch. Sparks fall from the hem.")
+            { Powers = new[] { (Boost.FireWard, 1f), (Boost.SpinPower, 1f), (Boost.SpinRecharge, 1f) }, Gift = "Fire can't burn you. The fire whirl (F) burns twice as hot and comes back twice as fast." },
+        new("hen_vest", "Golden Hen Vest", ClothingSlot.Top, Vest, 0xE8B83A, 0x8A3A22, 2600, false, "Stitched from the feathers of the hut's own hen.")
+            { Powers = new[] { (Boost.GoldFind, 0.5f), (Boost.LootLuck, 0.3f), (Boost.SellPrice, 0.15f) }, Gift = "Gold finds you: richer purses, luckier loot and better prices." },
+        new("frog_breeches", "Frogskin Breeches", ClothingSlot.Bottom, Trousers, 0x4A7A3A, 0xC9E07A, 2000, false, "Slippery, green and faintly croaking.")
+            { Powers = new[] { (Boost.SwimSpeed, 0.6f), (Boost.EnergySaver, 0.25f) }, Gift = "Swim as fast as you walk. Work tires you a quarter less." },
+        new("moon_skirt", "Moonthread Skirt", ClothingSlot.Bottom, LongSkirt, 0x2A3A6A, 0xC9D3F0, 2200, false, "Woven on a full moon. It shimmers when you walk.")
+            { Powers = new[] { (Boost.HealthRegen, 6f), (Boost.Armor, 0.15f) }, Gift = "Wounds close by themselves, and blows land softer." },
+        new("league_boots", "Seven-League Boots", ClothingSlot.Shoes, Boots, 0x6A3A2A, 0xF2C14E, 3000, false, "Each step goes a little further than it should.")
+            { Powers = new[] { (Boost.MoveSpeed, 0.45f), (Boost.RollRest, 0.5f) }, Gift = "Run like the wind, and roll again sooner." },
+        new("mire_boots", "Mire-Walker Boots", ClothingSlot.Shoes, Boots, 0x2E4A44, 0x7FE0C0, 3600, false, "The marsh water holds you up, as if it owed the boots a favour.")
+            { Powers = new[] { (Boost.WaterWalk, 1f) }, Gift = "Walk on water: lakes, rivers and the deep marsh hold you up." },
+        new("feather_mantle", "Feather Mantle", ClothingSlot.Cloak, 0, 0xE8E0D0, 0x7A7A9A, 3400, false, "Grey goose and white swan, sewn by moonlight.")
+            { Powers = new[] { (Boost.JumpPower, 0.6f), (Boost.Glide, 1f) }, Gift = "Jump far higher, and hold Space while falling to glide down slowly." },
     };
+
+    /// <summary>What the witch sells: the magic clothes.</summary>
+    public static IEnumerable<ClothingDef> Witch => All.Where(c => c.Magic);
 
     public static ClothingDef? Get(string? id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(c => c.Id == id);
 
@@ -182,7 +211,7 @@ public sealed class Appearance
         };
         string Pick(ClothingSlot slot)
         {
-            var list = ClothingDb.All.Where(c => c.Slot == slot).ToList();
+            var list = ClothingDb.All.Where(c => c.Slot == slot && !c.Magic).ToList();
             return list[rng.Next(list.Count)].Id;
         }
         a.Hat = rng.NextDouble() < 0.75 ? Pick(ClothingSlot.Hat) : "";

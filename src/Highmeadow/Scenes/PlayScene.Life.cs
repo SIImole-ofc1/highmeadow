@@ -91,6 +91,7 @@ public sealed partial class PlayScene
             if (m.Visible && !inside) MerchantFx(m, dt);
         }
 
+        UpdateWitch(dt);
         UpdateVillagers(dt, minutes, inside);
         UpdateMonsters(dt, minutes, inside);
         UpdateMagic(dt);
@@ -162,6 +163,7 @@ public sealed partial class PlayScene
         if (_animalsOut) _actors.AddRange(_animals);
         _actors.AddRange(_monsters);
         if (_merchant is { Visible: true }) _actors.Add(_merchant);
+        if (_witch != null && !_s.World.IsInterior) _actors.Add(_witch);
         AddWildActors();
         AddVillagerActors();
     }
@@ -179,7 +181,12 @@ public sealed partial class PlayScene
         {
             float flicker = 1 + 0.06f * MathF.Sin(t * 13) + 0.04f * MathF.Sin(t * 29 + 1);
             var at = _player.TorchShown ? _player.TorchFlame - cam : p + new Vector2(_player.Dir == 2 ? -6 : 6, -4);
-            lights.Add(at, 96 * flicker * (1 + _s.Bonus(Boost.NightSight)), new Color(255, 186, 110), 0.6f * dark);
+            lights.Add(at, 96 * flicker * (1 + _s.PerkBonus(Boost.NightSight)), new Color(255, 186, 110), 0.6f * dark);
+        }
+        else if (dark > 0.2f && _s.Gear(Boost.NightSight) > 0)
+        {
+            // The Owl-Eye Hood: a cool, clear light to see by, wide as a lantern's, with no glare.
+            lights.Add(p, 70 + 50 * dark, new Color(196, 214, 255) * (0.8f * dark), 0.12f * dark);
         }
         else if (dark > 0.2f)
         {

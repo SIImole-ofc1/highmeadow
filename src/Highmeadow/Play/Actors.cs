@@ -102,6 +102,16 @@ public sealed class Player : IActor
     /// <summary>Set by the scene in winter, when the water is ice to walk on rather than wade through.</summary>
     public bool WaterFrozen;
 
+    /// <summary>The Mire-Walker Boots: water holds the farmer up like a floor.</summary>
+    public bool WaterWalk { get; set; }
+    /// <summary>Standing or walking on top of open water, in the Mire-Walker Boots.</summary>
+    public bool OnWater { get; private set; }
+
+    /// <summary>The Feather Mantle: hold jump while falling to drift down slowly.</summary>
+    public bool Glide { get; set; }
+    /// <summary>Drifting down on the Feather Mantle right now.</summary>
+    public bool Gliding { get; private set; }
+
     public const float WadeSpeed = 0.58f;
 
     /// <summary>Out past the shallows, head and shoulders above the water: slower still, no tools, no jumping.</summary>
@@ -390,7 +400,9 @@ public sealed class Player : IActor
         // Open water is no wall to a swimmer, only to a frozen lake.
         Foot.Swim = !WaterFrozen;
         var feet = Tile;
-        Wading = !WaterFrozen && !_hopping && Z <= 0.5f && !Sitting && w.GroundAt(feet.X, feet.Y) == Ground.Water && !w.HasBridge(feet.X, feet.Y);
+        bool water = w.GroundAt(feet.X, feet.Y) == Ground.Water && !w.HasBridge(feet.X, feet.Y);
+        OnWater = WaterWalk && !WaterFrozen && water && Z <= 0.5f && !Sitting;
+        Wading = !WaterFrozen && !WaterWalk && !_hopping && Z <= 0.5f && !Sitting && water;
         Swimming = Wading && w.IsDeep(feet.X, feet.Y);
         if (Swimming) Wading = false;
         _clock += dt;
@@ -473,15 +485,19 @@ public sealed class Player : IActor
         {
             // Let go of jump on the way up and the jump is cut short; the way down is a little quicker than the way up.
             float g = Gravity;
+            Gliding = Glide && JumpHeld && _vz < 0 && !_hopping;
             if (_vz > 0 && !JumpHeld && !Soaring) g *= 2.6f;
+            else if (Gliding) g *= 0.12f;   // the mantle catches the air
             else if (_vz < 0) g *= 1.12f;
             _vz -= g * dt;
+            if (Gliding) _vz = Math.Max(_vz, -26);
             Z += _vz * dt;
             if (Z <= 0)
             {
                 Z = 0;
                 LandSpeed = -_vz;
                 _vz = 0;
+                Gliding = false;
                 Landed(onLand);
             }
         }

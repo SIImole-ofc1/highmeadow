@@ -96,7 +96,7 @@ public static partial class Sprites
         BuildLand(); yield return "cliffs";
         BuildBuildings(); yield return "houses";
         BuildFarmhouses(); yield return "barns";
-        BuildDungeons(); yield return "castles";
+        BuildDungeons(); BuildWitch(); yield return "castles";
         BuildCharacters(); yield return "people";
         BuildCreatures(); yield return "animals";
         BuildItems(); yield return "tools";

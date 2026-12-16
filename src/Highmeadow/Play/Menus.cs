@@ -58,9 +58,11 @@ public sealed class ShopMenu
     Appearance? _merchantLook;
     Villager? _villager;
     bool _selling;
+    bool _witch;
 
     IReadOnlyList<ItemDef> Stock(GameState s)
     {
+        if (_witch) return ClothingDb.Witch.Where(c => ItemDb.Exists(c.Id)).Select(c => ItemDb.Get(c.Id)).ToList();
         if (_villager != null)
         {
             if (!_selling) return VillagerDb.Stock(_villager, s.Clock.Season, s.Clock.TotalDays);
@@ -79,6 +81,7 @@ public sealed class ShopMenu
         _scroll = 0;
         _scrollF = 0;
         _merchant = null;
+        _witch = false;
         _villager = v;
         _selling = selling;
         _merchantLook = look;
@@ -96,11 +99,26 @@ public sealed class ShopMenu
                 : $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.";
     }
 
+    /// <summary>Opens Baba Yaga's shop of magic clothes, by her cauldron.</summary>
+    public void OpenWitch(GameState s)
+    {
+        Open(s);
+        _witch = true;
+        _merchantLook = WitchActor.Look;
+        bool night = s.Clock.Minutes >= 20 * 60 || s.Clock.Minutes < 5 * 60;
+        _greeting = s.OwnedClothes.Any(id => ClothingDb.Get(id) is { Magic: true })
+            ? "Back again, little dove? The marsh told me you were coming. Something else stitched with a spell?"
+            : night
+                ? "Fu-fu! I smell a farmer at my door at this hour. Brave! These clothes are sewn with moonlight. Each one makes you more than you are."
+                : "Fu-fu! I smell a farmer. Don't be shy, I only eat the rude ones. Each of these is sewn with a spell. Wear it and see.";
+    }
+
     public void Open(GameState s, MerchantActor? merchant = null)
     {
         _sel = 0;
         _scroll = 0;
         _scrollF = 0;
+        _witch = false;
         _villager = null;
         _selling = false;
         _merchant = merchant;
@@ -204,7 +222,7 @@ public sealed class ShopMenu
             sb.Draw(Sprites.Bruno, new Rectangle(frame.X + 4, frame.Y + 5, 32, 48), new Rectangle(blink * 16, 0, 16, 24), Color.White);
 
         string title = _villager != null ? (_selling ? $"Selling to {_villager.Name}" : $"{_villager.Name} the {_villager.Title}")
-            : _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds";
+            : _witch ? WitchHut.Name : _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds";
         f.Draw(sb, title, new Vector2(Box.X + 58, Box.Y + 11), Gfx.TextDark);
         var lines = f.Wrap(_greeting, Box.Width - 72);
         for (int i = 0; i < lines.Count && i < 4; i++)
@@ -257,7 +275,7 @@ public sealed class ShopMenu
         Ui.Rule(sb, Box.X + 8, dy, Box.Width - 16);
         var cur = stock[Math.Clamp(_sel, 0, stock.Count - 1)];
         if (cur.Kind == ItemKind.Clothing && _merchantLook != null && _villager == null) DrawTryOn(sb, s, cur, frame);
-        string info = cur.Description;
+        string info = ClothingDb.Get(cur.Id) is { Magic: true } magic ? "Magic: " + magic.Gift : cur.Description;
         if (cur.CropId != null)
         {
             var crop = CropDb.Get(cur.CropId);

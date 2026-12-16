@@ -30,7 +30,8 @@ public sealed partial class PlayScene
     int SpinDamage()
     {
         int best = _s.Inventory.Slots.Where(st => st?.Def.Tool == ToolType.Sword).Select(st => st!.Def.Damage).DefaultIfEmpty(0).Max();
-        return Math.Max(6, best * 2) + (_s.Has("swordplay") ? 1 : 0) + (int)_s.Bonus(Boost.MeleeDamage);
+        int dmg = Math.Max(6, best * 2) + (_s.Has("swordplay") ? 1 : 0) + (int)_s.Bonus(Boost.MeleeDamage);
+        return (int)MathF.Round(dmg * (1 + _s.Gear(Boost.SpinPower)));   // the Ember Robe
     }
 
     /// <summary>Starts the spin if it's ready. Returns false (with a little shake of the button) if not.</summary>
@@ -61,13 +62,13 @@ public sealed partial class PlayScene
 
     static Vector2 SpinOffset(float angle, float radius) => new(MathF.Cos(angle) * radius, MathF.Sin(angle) * radius * 0.6f);
 
-    float SpinReach(float k) => SpinRadius * (0.55f + 0.45f * Math.Min(1, k * 2.2f));
+    float SpinReach(float k) => SpinRadius * (1 + 0.25f * _s.Gear(Boost.SpinPower)) * (0.55f + 0.45f * Math.Min(1, k * 2.2f));
 
     void UpdateSpin(float dt)
     {
         if (_spinWait > 0)
         {
-            _spinWait = Math.Max(0, _spinWait - dt);
+            _spinWait = Math.Max(0, _spinWait - dt * (1 + _s.Gear(Boost.SpinRecharge)));
             if (_spinWait == 0) Sfx("spinready", 0.45f);
         }
         _hud.SpinCharge = 1 - _spinWait / SpinCooldown;
@@ -89,8 +90,8 @@ public sealed partial class PlayScene
         if (!_spinHit && k >= 0.3f)
         {
             _spinHit = true;
-            int hits = HitMonsters(SpinDamage(), mid, SpinRadius, 280, sword: true);
-            hits += HitCritters(SpinDamage(), mid, SpinRadius, mid);
+            int hits = HitMonsters(SpinDamage(), mid, SpinReach(1), 280, sword: true);
+            hits += HitCritters(SpinDamage(), mid, SpinReach(1), mid);
             if (hits > 0)
             {
                 _shake = Math.Max(_shake, 0.4f);

@@ -328,6 +328,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "cryptin": scene.DevDungeon(BuildingKind.Crypt, "in"); break;
             case "cryptvault": scene.DevDungeon(BuildingKind.Crypt, "vault"); break;
             case "decor": scene.DevDecor(); break;
+            case "witch" or "witchnight" or "witchshop": scene.DevWitch(d.Menu); break;
             case "waystones": scene.DevWaystones(); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
             case "teleport":
@@ -1034,10 +1035,13 @@ public sealed partial class PlayScene : IScene, IHiResScene
             return;
         }
         _s.Facing = _player.Dir;
-        _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + Math.Min(0.25f, _s.Bonus(Boost.MoveSpeed)));
-        _player.RollRestScale = 1 - Math.Min(0.6f, _s.Bonus(Boost.RollRest));
-        _player.SwimSpeed = 0.62f + Math.Min(0.6f, _s.Bonus(Boost.SwimSpeed));
-        _player.JumpBoost = 1 + Math.Min(0.4f, _s.Bonus(Boost.JumpPower));
+        _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + _s.Capped(Boost.MoveSpeed, 0.25f));
+        _player.RollRestScale = Math.Max(0.15f, 1 - _s.Capped(Boost.RollRest, 0.6f));
+        _player.SwimSpeed = 0.62f + _s.Capped(Boost.SwimSpeed, 0.6f);
+        _player.JumpBoost = 1 + _s.Capped(Boost.JumpPower, 0.4f);
+        // The witch's magic clothes.
+        _player.WaterWalk = _s.Gear(Boost.WaterWalk) > 0;
+        _player.Glide = _s.Gear(Boost.Glide) > 0;
 
         if (!AdvanceClock(dt)) return;
         // The endless valley: more of it grows ahead whenever the farmer nears an end.
