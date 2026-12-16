@@ -15,11 +15,11 @@ public class OreTests
 
     static void Mine(GameState s, int x, int y)
     {
-        s.Inventory.Slots[0] = new ItemStack("iron_pickaxe", 1);
+        s.Inventory.Slots[0] = new ItemStack("mithril_pickaxe", 1);
         s.Inventory.Selected = 0;
         s.Energy = s.MaxEnergy;
         var ev = new List<GameEvent>();
-        for (int i = 0; i < 10 && !s.World.ObjectAt(x, y).IsEmpty; i++) s.UseSelected(x, y, ev);
+        for (int i = 0; i < 20 && !s.World.ObjectAt(x, y).IsEmpty; i++) s.UseSelected(x, y, ev);
     }
 
     [Fact]

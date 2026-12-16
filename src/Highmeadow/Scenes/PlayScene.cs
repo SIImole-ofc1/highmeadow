@@ -487,6 +487,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
                     s.Inventory.Add(id, 1);
                 scene.OpenBackpack(Backpack.Tab.Bag, near);
                 break;
+            case "treasures": // the new ores, gems, bars, jewellery and tools in the bag
+                for (int i = 0; i < Inventory.Size; i++) s.Inventory.Slots[i] = null;
+                foreach (var id in new[] { "diamond_sword", "diamond_pickaxe", "mithril_pickaxe", "mithril_sword", "gold_can", "diamond_scythe", "ruby_sword", "obsidian_blade", "silver_sword", "mithril_axe",
+                    "tin_ore", "silver_ore", "mithril_ore", "quartz", "amethyst", "topaz", "jade", "ruby", "sapphire", "emerald", "diamond", "obsidian",
+                    "bronze_bar", "silver_bar", "mithril_bar", "diamond_ring", "ruby_amulet", "sapphire_brooch", "emerald_circlet", "amethyst_pendant", "loom", "gem_lamp", "candelabra", "wool" })
+                    s.Inventory.Add(id, 1);
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                break;
             case "hop": // jumping over a rock, caught in the air
                 if (scene.BushToJump() is { } rock)
                 {

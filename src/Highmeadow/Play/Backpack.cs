@@ -37,13 +37,16 @@ public sealed class Backpack
 
     /// <summary>The Craft tab's filter: all recipes, or only food, tools, magic, home things or materials.</summary>
     CraftCat _cat = CraftCat.All;
-    static readonly string[] CatIcons = { "workbench", "bread", "iron_pickaxe", "spark_wand", "chair", "iron_bar" };
-    static readonly string[] CatNames = { "All recipes", "Food", "Tools", "Magic", "Home", "Materials" };
-    const int CatCount = 6;
+    static readonly string[] CatIcons = { "workbench", "bread", "iron_pickaxe", "spark_wand", "chair", "iron_bar", "wool" };
+    static readonly string[] CatNames = { "All recipes", "Food", "Tools", "Magic", "Home", "Materials", "Clothes (at a loom)" };
+    const int CatCount = 7;
     ISet<Station> _near = new HashSet<Station> { Station.Hand };
     bool _canBuild;
     float _time;
     string? _hoverText;
+    ItemDef? _tipDef; // the item the mouse rests on, for the tooltip card
+    int _tipSlot = -1;
+    float _tipT;
 
     // ───────────────────────── Motion ─────────────────────────
     // The pack springs up when it opens and drops away when it closes; tabs slide; the slots swell
@@ -186,6 +189,7 @@ public sealed class Backpack
     public bool Update(float dt, GameState s, List<GameEvent> ev)
     {
         _time += dt;
+        _tipT = _tipDef != null ? _tipT + dt : 0;
         Scroller.Ease(ref _listScrollF, _listScroll, dt);
         _openT = Math.Min(1, _openT + dt / OpenTime);
         _sinceOpen += dt;
@@ -243,6 +247,7 @@ public sealed class Backpack
         }
 
         _hoverText = null;
+        _tipDef = null;
         switch (_tab)
         {
             case Tab.Bag: UpdateBag(s); break;
@@ -310,6 +315,11 @@ public sealed class Backpack
         else if (In.Confirm) Move(s, _cursor, shift, half: false);
 
         var (arr, idx) = SlotRef(_cursor, s);
+        if (hover >= 0 && SlotRef(hover, s) is var (harr, hidx) && harr[hidx] is { } under && _held == null)
+        {
+            _tipDef = under.Def;
+            _tipSlot = hover;
+        }
         if (arr[idx] is { } st)
         {
             _hoverText = Describe(st.Def);
@@ -554,6 +564,55 @@ public sealed class Backpack
         Sfx("select", 0.6f);
     }
 
+    /// <summary>
+    /// The tooltip card beside a slot: name, what kind of thing it is, its description, then its numbers
+    /// (damage with level-ups, mining power, what it's used for...) and what it sells for.
+    /// </summary>
+    static void DrawTip(SpriteBatch sb, GameState s, ItemDef d, Rectangle slot, float a)
+    {
+        var f = Ui.Font;
+        const int w = 176;
+        var body = f.Wrap(d.Description, w - 12);
+        var stats = new List<(string Text, bool First)>();
+        foreach (var line in ItemInfo.Stats(d, s)) stats.AddRange(f.Wrap(line, w - 18).Select((t, i) => (t, i == 0)));
+        string? price = d.Sellable ? $"Sells for {d.SellPrice}g" : null;
+        int h = 6 + 12 + 10 + body.Count * 10 + (stats.Count > 0 ? 4 + stats.Count * 10 : 0) + (price != null ? 12 : 0) + 4;
+        int x = slot.Right + 6, y = slot.Y - 4;
+        if (x + w > HighmeadowGame.ViewW - 4) x = slot.X - 6 - w;
+        y = Math.Clamp(y, 4, HighmeadowGame.ViewH - h - 4);
+        var r = new Rectangle(x, y, w, h);
+        sb.Fill(new Rectangle(r.X + 2, r.Y + 3, r.Width, r.Height), Color.Black * (0.3f * a));
+        sb.Fill(r, Hex(0x2A1E22) * (0.96f * a));
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), Hex(0xF4E4C1) * a);
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, 1), Color.White * (0.5f * a));
+        int ty = r.Y + 5;
+        f.Draw(sb, d.Name, new Vector2(r.X + 6, ty), Gfx.TextDark * a);
+        ty += 12;
+        f.Draw(sb, ItemInfo.Kind(d), new Vector2(r.X + 6, ty), Hex(0x8A6A3A) * a);
+        ty += 10;
+        foreach (var line in body)
+        {
+            f.Draw(sb, line, new Vector2(r.X + 6, ty), Gfx.TextMid * a);
+            ty += 10;
+        }
+        if (stats.Count > 0)
+        {
+            sb.Fill(new Rectangle(r.X + 6, ty + 1, r.Width - 12, 1), Hex(0xC9AE7C) * a);
+            ty += 4;
+            foreach (var (line, first) in stats)
+            {
+                if (first) sb.Fill(new Rectangle(r.X + 7, ty + 3, 2, 2), Hex(0xB5452F) * a);
+                f.Draw(sb, line, new Vector2(r.X + 12, ty), Hex(0x4A3428) * a);
+                ty += 10;
+            }
+        }
+        if (price != null)
+        {
+            sb.Draw(Sprites.Coin, new Vector2(r.X + 6, ty + 2), Color.White * a);
+            f.Draw(sb, price, new Vector2(r.X + 17, ty + 3), Hex(0x8A6A1E) * a);
+        }
+    }
+
     static string Describe(ItemDef d)
     {
         string text = $"{d.Name}: {d.Description}";
@@ -600,7 +659,7 @@ public sealed class Backpack
     IReadOnlyList<Recipe> CraftList(GameState s) => RecipeDb.Of(Known(s, RecipeDb.Crafting), _cat);
 
     /// <summary>The category chips under the Craft tab's list.</summary>
-    static Rectangle CatRect(int i) => new(Inside.X + 4 + i * 20, Inside.Bottom - 22, 18, 18);
+    static Rectangle CatRect(int i) => new(Inside.X + 4 + i * 18, Inside.Bottom - 22, 17, 18);
 
     void UpdateCats()
     {
@@ -766,8 +825,8 @@ public sealed class Backpack
             case Tab.Clothes: DrawClothes(sb, s, time); break;
         }
 
-        // Info line at the bottom of the lining.
-        if (_hoverText != null && _tab is Tab.Bag or Tab.Clothes)
+        // Info line at the bottom of the lining (the tooltip card tells more about the item under the mouse).
+        if (_hoverText != null && (_tab == Tab.Clothes || _tab == Tab.Bag && _tipDef == null))
         {
             var lines = f.Wrap(_hoverText, inside.Width - 12);
             for (int i = 0; i < lines.Count && i < 3; i++)
@@ -795,6 +854,8 @@ public sealed class Backpack
 
         sb.End();
         sb.Begin(samplerState: SamplerState.PointClamp);
+
+        if (_tipDef != null && _tab == Tab.Bag && _closeT <= 0 && _tipT > 0.25f) DrawTip(sb, s, _tipDef, SlotRect(_tipSlot), Math.Min(1, (_tipT - 0.25f) * 8));
 
         // The stack on the mouse, lifted off the page with a shadow under it.
         if (_held != null && _closeT <= 0)
@@ -1080,6 +1141,7 @@ public sealed class Backpack
             Station.Hand => "Made by hand",
             Station.Workbench => "At a workbench",
             Station.Furnace => "In a furnace",
+            Station.Loom => "At a tailor's loom",
             _ => "Over a campfire",
         };
         bool near = _near.Contains(cur.Station);

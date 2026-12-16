@@ -499,9 +499,7 @@ public sealed class GameState
                 Spend(ToolEnergy);
                 if (tier < need)
                 {
-                    ev.Add(new(Fx.Fail, x, y, need == 1
-                        ? "Too hard! You need a copper pickaxe for iron."
-                        : "Too hard! You need an iron pickaxe for this."));
+                    ev.Add(new(Fx.Fail, x, y, $"Too hard! You need a {ItemDb.TierName(need).ToLowerInvariant()} pickaxe or better for {ItemDb.Get(ore).Name.ToLowerInvariant()}."));
                     return;
                 }
                 obj.Hp = (sbyte)Math.Max(0, obj.Hp - hit);
@@ -510,7 +508,8 @@ public sealed class GameState
                     ev.Add(new(Fx.Mine, x, y));
                     return;
                 }
-                int count = ore == "crystal" ? 1 : 1 + Rng.Next(2) + (ore == "copper_ore" ? 1 : 0);
+                bool gem = ore == "crystal" || ItemDb.Gems.Contains(ore) || ore == "obsidian";
+                int count = gem ? 1 : 1 + Rng.Next(2) + (ore is "copper_ore" or "tin_ore" ? 1 : 0);
                 if (Has("miner") && Rng.NextDouble() < 0.35) count++;
                 count += Lucky(Boost.OreYield);
                 if (!Inventory.CanAdd(ore, count))
@@ -524,7 +523,7 @@ public sealed class GameState
                 ev.Add(new(Fx.Ore, x, y, ItemId: ore));
                 Give(ore, count, x, y, ev);
                 Give("stone", 1, x, y, ev);
-                GainXp(ore == "crystal" ? 10 : 3 + WorldGen.OreTier(ore) * 2, x, y, ev);
+                GainXp(gem ? 6 + WorldGen.OreTier(ore) * 4 : 3 + WorldGen.OreTier(ore) * 2, x, y, ev);
                 return;
             }
             case ObjType.Placed:
@@ -548,8 +547,9 @@ public sealed class GameState
     {
         CutOne(x, y, ev);
         if (tier < 2) return;
-        for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
+        int reach = tier >= 4 ? 2 : 1;
+        for (int dy = -reach; dy <= reach; dy++)
+            for (int dx = -reach; dx <= reach; dx++)
                 if ((dx != 0 || dy != 0) && World.InBounds(x + dx, y + dy)) CutOne(x + dx, y + dy, ev);
     }
 
@@ -880,6 +880,7 @@ public sealed class GameState
                 case "workbench":
                 case "furnace":
                 case "campfire":
+                case "loom":
                 case "fireplace": return InteractResult.OpenCrafting;
                 case "bed": return InteractResult.AskSleep;
                 case "wardrobe": return InteractResult.OpenWardrobe;
@@ -973,7 +974,7 @@ public sealed class GameState
         var o = World.ObjectAt(x, y);
         if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
-        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "fireplace" or "bed" or "wardrobe" or "gate"
+        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or "fireplace" or "bed" or "wardrobe" or "gate"
             or "snowman" or "winter_tree" or "chair" or "rocking_chair" or "bee_house" or "rain_barrel" or Core.Waystones.Id
             or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile or Dungeons.Throne;
     }
@@ -1084,6 +1085,21 @@ public sealed class GameState
         {
             ev.Add(new(Fx.Fail, 0, 0, "You don't have everything for that yet."));
             return false;
+        }
+        if (r.Def.Kind == ItemKind.Clothing)
+        {
+            // Clothes go straight to the wardrobe, and one of each is plenty.
+            if (OwnedClothes.Contains(r.Output))
+            {
+                ev.Add(new(Fx.Fail, 0, 0, "You already have one of those."));
+                return false;
+            }
+            foreach (var n in r.Needs) Inventory.Remove(n);
+            OwnedClothes.Add(r.Output);
+            Bump("sewn");
+            ev.Add(new(Fx.Craft, 0, 0, $"Sewed the {r.Def.Name}! Wear it from the Clothes tab of your backpack.", r.Output, 1));
+            GainXp(4, 0, 0, ev);
+            return true;
         }
         // Check the result will fit once the ingredients are gone.
         var trial = Inventory.Slots.Select(s => s?.Copy()).ToArray();

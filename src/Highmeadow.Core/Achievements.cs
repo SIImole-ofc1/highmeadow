@@ -46,6 +46,9 @@ public static class Achievements
         new("lumberjack", "Lumberjack", "Fell 25 trees.", "axe", s => (s.Counter(Trees), 25)),
         new("woodsman", "Old Woodsman", "Fell 250 trees.", "iron_axe", s => (s.Counter(Trees), 250)),
         new("rock_crusher", "Rock Crusher", "Break 500 rocks.", "iron_pickaxe", s => (s.Counter(Rocks), 500)),
+        new("diamond_rough", "Diamond in the Rough", "Dig a diamond out of the high rocks.", "diamond", s => (s.Counter("ore:diamond"), 1)),
+        new("gem_hoard", "Gem Hoard", "Dig up every kind of gem.", "ruby", s => (ItemDb.Gems.Count(g => s.Counter("ore:" + g) > 0), ItemDb.Gems.Length)),
+        new("true_silver", "True Silver", "Dig up mithril ore with a diamond pickaxe.", "mithril_ore", s => (s.Counter("ore:mithril_ore"), 1)),
         new("deep_vein", "Deep Vein", "Dig up 200 pieces of ore.", "iron_ore", s => (s.Counter(Ore), 200)),
         new("stonebreaker", "Stonebreaker", "Break 50 rocks.", "pickaxe", s => (s.Counter(Rocks), 50)),
         new("prospector", "Prospector", "Dig up 10 pieces of ore.", "copper_ore", s => (s.Counter(Ore), 10)),
@@ -121,6 +124,7 @@ public static class Achievements
         new("night_owl", "Night Owl", "Stay up past midnight.", "torch", s => (s.Counter("late"), 1)),
 
         // Taking it easy
+        new("tailor", "Tailor", "Sew 5 pieces of clothing at the loom.", "wool", s => (s.Counter("sewn"), 5)),
         new("dressed_up", "Dressed Up", "Own 10 pieces of clothing.", "wheel:4", s => (s.OwnedClothes.Count, 10)),
         new("take_a_seat", "Take a Seat", "Sit down on a bench or chair.", "wheel:5", s => (s.Counter(Sat), 1)),
         new("hello_there", "Hello There", "Wave to a neighbour.", "wheel:6", s => (s.Counter(Waved), 1)),
@@ -139,7 +143,10 @@ public static class Achievements
                 case Fx.Water: s.Bump(Watered); break;
                 case Fx.TreeFall: s.Bump(Trees); break;
                 case Fx.RockBreak: s.Bump(Rocks); break;
-                case Fx.Ore: s.Bump(Ore); break;
+                case Fx.Ore:
+                    s.Bump(Ore);
+                    if (e.ItemId != null) s.Bump("ore:" + e.ItemId);
+                    break;
                 case Fx.Build: s.Bump(Built); break;
                 case Fx.Spray: s.Bump(Sprays); break;
                 case Fx.Talk: s.Bump(Talks); break;

@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>What has to be nearby to make something. Hand recipes work anywhere.</summary>
-public enum Station { Hand, Workbench, Furnace, Campfire }
+public enum Station { Hand, Workbench, Furnace, Campfire, Loom }
 
 /// <summary>An ingredient: an item id, or "#fish" for any fish, "#milk" for cow or goat milk, "#meat" for any raw meat.</summary>
 public readonly record struct Need(string Item, int Count)
@@ -26,7 +26,7 @@ public readonly record struct Need(string Item, int Count)
 }
 
 /// <summary>The sorts the Craft tab can filter by.</summary>
-public enum CraftCat { All, Food, Tools, Magic, Home, Materials }
+public enum CraftCat { All, Food, Tools, Magic, Home, Materials, Clothes }
 
 public sealed record Recipe(string Output, int Count, Station Station, Need[] Needs)
 {
@@ -50,6 +50,61 @@ public static class RecipeDb
         R("copper_bar", 1, Station.Furnace, ("copper_ore", 5), ("coal", 1)),
         R("iron_bar", 1, Station.Furnace, ("iron_ore", 5), ("coal", 1)),
         R("gold_bar", 1, Station.Furnace, ("gold_ore", 5), ("coal", 1)),
+        R("bronze_bar", 1, Station.Furnace, ("copper_ore", 3), ("tin_ore", 2), ("coal", 1)),
+        R("silver_bar", 1, Station.Furnace, ("silver_ore", 5), ("coal", 1)),
+        R("mithril_bar", 1, Station.Furnace, ("mithril_ore", 5), ("coal", 3)),
+
+        // Tools of the later metals and stones.
+        R("copper_scythe", 1, Station.Workbench, ("copper_bar", 2), ("wood", 4)),
+        R("gold_hoe", 1, Station.Workbench, ("gold_bar", 2), ("iron_bar", 1), ("wood", 5)),
+        R("gold_can", 1, Station.Workbench, ("gold_bar", 3), ("iron_bar", 1)),
+        R("gold_scythe", 1, Station.Workbench, ("gold_bar", 2), ("iron_bar", 1), ("wood", 5)),
+        R("diamond_axe", 1, Station.Workbench, ("diamond", 2), ("gold_bar", 2), ("iron_bar", 2)),
+        R("diamond_pickaxe", 1, Station.Workbench, ("diamond", 3), ("gold_bar", 2), ("iron_bar", 2)),
+        R("diamond_hoe", 1, Station.Workbench, ("diamond", 2), ("gold_bar", 2), ("wood", 5)),
+        R("diamond_can", 1, Station.Workbench, ("diamond", 2), ("gold_bar", 3)),
+        R("diamond_scythe", 1, Station.Workbench, ("diamond", 2), ("gold_bar", 2), ("wood", 5)),
+        R("mithril_axe", 1, Station.Workbench, ("mithril_bar", 3), ("diamond", 1), ("wood", 5)),
+        R("mithril_pickaxe", 1, Station.Workbench, ("mithril_bar", 3), ("diamond", 2), ("wood", 5)),
+        R("mithril_hoe", 1, Station.Workbench, ("mithril_bar", 2), ("diamond", 1), ("wood", 5)),
+        R("mithril_can", 1, Station.Workbench, ("mithril_bar", 3), ("sapphire", 1)),
+        R("mithril_scythe", 1, Station.Workbench, ("mithril_bar", 2), ("diamond", 1), ("wood", 5)),
+        R("silver_sword", 1, Station.Workbench, ("silver_bar", 4), ("iron_bar", 1)),
+        R("obsidian_blade", 1, Station.Workbench, ("obsidian", 4), ("iron_bar", 2), ("bone", 2)),
+        R("ruby_sword", 1, Station.Workbench, ("gold_bar", 3), ("ruby", 2), ("iron_bar", 1)),
+        R("diamond_sword", 1, Station.Workbench, ("diamond", 3), ("iron_bar", 3), ("gold_bar", 1)),
+        R("mithril_sword", 1, Station.Workbench, ("mithril_bar", 4), ("diamond", 2), ("shadow_essence", 5)),
+
+        // Jewellery: much more than the sum of its parts at the shipping bin.
+        R("silver_ring", 1, Station.Workbench, ("silver_bar", 1)),
+        R("gold_ring", 1, Station.Workbench, ("gold_bar", 2)),
+        R("amethyst_pendant", 1, Station.Workbench, ("silver_bar", 1), ("amethyst", 2)),
+        R("ruby_amulet", 1, Station.Workbench, ("gold_bar", 1), ("ruby", 2)),
+        R("sapphire_brooch", 1, Station.Workbench, ("silver_bar", 2), ("sapphire", 2)),
+        R("emerald_circlet", 1, Station.Workbench, ("gold_bar", 2), ("emerald", 2)),
+        R("diamond_ring", 1, Station.Workbench, ("gold_bar", 1), ("diamond", 2)),
+
+        // The loom, and what it weaves.
+        R("loom", 1, Station.Workbench, ("wood", 30), ("fiber", 20), ("iron_bar", 1)),
+        R("wool_beanie", 1, Station.Loom, ("wool", 1), ("fiber", 2)),
+        R("wool_hood", 1, Station.Loom, ("wool", 2), ("fiber", 2)),
+        R("felt_hat", 1, Station.Loom, ("wool", 2), ("sunflower", 1)),
+        R("berry_beret", 1, Station.Loom, ("wool", 1), ("blueberry", 3)),
+        R("knit_sweater", 1, Station.Loom, ("wool", 3)),
+        R("beet_sweater", 1, Station.Loom, ("wool", 3), ("beet", 3)),
+        R("sunny_sweater", 1, Station.Loom, ("wool", 3), ("sunflower", 2)),
+        R("shepherd_vest", 1, Station.Loom, ("wool", 2), ("fiber", 4)),
+        R("wool_robe", 1, Station.Loom, ("wool", 4), ("blueberry", 2)),
+        R("wool_trousers", 1, Station.Loom, ("wool", 2), ("fiber", 3)),
+        R("wool_skirt", 1, Station.Loom, ("wool", 3), ("sunflower", 1)),
+        R("felt_boots", 1, Station.Loom, ("wool", 2), ("fiber", 4)),
+        R("wool_cloak", 1, Station.Loom, ("wool", 4), ("fiber", 4)),
+        R("berry_cloak", 1, Station.Loom, ("wool", 4), ("blueberry", 4)),
+        R("beanie_red", 1, Station.Loom, ("wool", 1), ("beet", 2)),
+        R("sweater_nordic", 1, Station.Loom, ("wool", 3), ("blueberry", 2)),
+        R("sweater_moss", 1, Station.Loom, ("wool", 3), ("fiber", 5)),
+        R("boots_fur", 1, Station.Loom, ("wool", 2), ("rabbit_meat", 1)),
+        R("cloak_forest", 1, Station.Loom, ("wool", 4), ("fiber", 8)),
 
         R("fishing_rod", 1, Station.Workbench, ("wood", 10), ("fiber", 10)),
         R("copper_hoe", 1, Station.Workbench, ("copper_bar", 2), ("wood", 5)),
@@ -170,6 +225,8 @@ public static class RecipeDb
         R("banner", 1, Station.Workbench, ("wood", 3), ("fiber", 6)),
         R("bone_lantern", 1, Station.Workbench, ("bone", 2), ("coal", 1)),
         R("shadow_lamp", 1, Station.Workbench, ("shadow_essence", 2), ("stone", 4)),
+        R("gem_lamp", 1, Station.Workbench, ("bronze_bar", 1), ("quartz", 2), ("amethyst", 1)),
+        R("candelabra", 1, Station.Workbench, ("silver_bar", 2), ("wood", 2)),
     };
 
     /// <summary>Tools, furniture, smelting and cooking: the Craft tab.</summary>
@@ -182,6 +239,7 @@ public static class RecipeDb
     public static CraftCat CategoryOf(Recipe r)
     {
         var d = r.Def;
+        if (d.Kind == ItemKind.Clothing) return CraftCat.Clothes;
         if (d.IsStaff || d.Mana > 0 || d.Id == "waystone") return CraftCat.Magic;
         if (d.Kind == ItemKind.Food || r.Station == Station.Campfire || d.Id == "flour") return CraftCat.Food;
         if (d.IsTool) return CraftCat.Tools;
@@ -200,6 +258,7 @@ public static class RecipeDb
     {
         "workbench" => Station.Workbench,
         "furnace" => Station.Furnace,
+        "loom" => Station.Loom,
         "campfire" or "fireplace" => Station.Campfire,
         _ => Station.Hand,
     };

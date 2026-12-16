@@ -16,7 +16,11 @@ public sealed record ClothingDef(
     uint Trim,
     int Price,
     bool Starter,
-    string Description);
+    string Description)
+{
+    /// <summary>Only sewn at the tailor's loom, from your own sheep's wool: the travelling merchants never carry it.</summary>
+    public bool Sewn { get; init; }
+}
 
 public static class ClothingDb
 {
@@ -98,6 +102,22 @@ public static class ClothingDb
         new("cloak_red", "Red Cloak", ClothingSlot.Cloak, 0, 0xA8322A, 0x6E1E1A, 600, false, "Flaps dramatically in the wind."),
         new("cloak_forest", "Forest Cloak", ClothingSlot.Cloak, 0, 0x3E5E34, 0x2A4224, 520, false, "Smells of pine needles."),
         new("cloak_shadow", "Shadow Cloak", ClothingSlot.Cloak, 0, 0x2B2433, 0x17131C, 800, false, "Woven from a moonless night."),
+
+        // Sewn at the loom from wool.
+        new("wool_beanie", "Wool Beanie", ClothingSlot.Hat, Beanie, 0xEDE4D0, 0xB9A98A, 260, false, "Undyed wool from your own flock.") { Sewn = true },
+        new("wool_hood", "Shepherd's Hood", ClothingSlot.Hat, Hood, 0x8A847A, 0x5E5A52, 340, false, "Grey wool, pulled up against the wind on the high pasture.") { Sewn = true },
+        new("felt_hat", "Felted Hat", ClothingSlot.Hat, AlpineHat, 0x6A4A32, 0xE8C46A, 380, false, "Wool pressed into felt, with a golden band.") { Sewn = true },
+        new("berry_beret", "Berry Beret", ClothingSlot.Hat, Beret, 0x4A3A8A, 0x2E245A, 320, false, "Dyed with blueberries, a deep purple-blue.") { Sewn = true },
+        new("knit_sweater", "Hand-Knit Sweater", ClothingSlot.Top, Sweater, 0xD9CBB0, 0x8A6A4A, 420, false, "Cable stitches all down the front. Took all winter.") { Sewn = true },
+        new("beet_sweater", "Beet-Red Sweater", ClothingSlot.Top, Sweater, 0x8A2440, 0xF0E0D0, 440, false, "Dyed in a pot of beets. Warm as a hearth.") { Sewn = true },
+        new("sunny_sweater", "Sunflower Sweater", ClothingSlot.Top, Sweater, 0xE8B83A, 0x8A5A22, 440, false, "Dyed with sunflower petals, bright as noon.") { Sewn = true },
+        new("shepherd_vest", "Shepherd's Vest", ClothingSlot.Top, Vest, 0xEDE4D0, 0x6A4A32, 360, false, "A fleece vest with the wool turned in.") { Sewn = true },
+        new("wool_robe", "Woollen Robe", ClothingSlot.Top, Robe, 0x5A6A8A, 0xD9C99A, 520, false, "Long, soft and blue-grey, for quiet evenings.") { Sewn = true },
+        new("wool_trousers", "Wool Trousers", ClothingSlot.Bottom, Trousers, 0x7A7268, 0x5A5450, 300, false, "Thick grey wool. The snow can't touch you.") { Sewn = true },
+        new("wool_skirt", "Wool Skirt", ClothingSlot.Bottom, LongSkirt, 0x5A6A3A, 0xE8C46A, 340, false, "Long and moss green, with a yellow band.") { Sewn = true },
+        new("felt_boots", "Felt Boots", ClothingSlot.Shoes, FurBoots, 0xC9BCA4, 0x6A5A48, 320, false, "Felted wool boots, silent on a wooden floor.") { Sewn = true },
+        new("wool_cloak", "Shepherd's Cloak", ClothingSlot.Cloak, 0, 0x6E6A60, 0x4A4640, 560, false, "Heavy grey wool that sheds the rain.") { Sewn = true },
+        new("berry_cloak", "Twilight Cloak", ClothingSlot.Cloak, 0, 0x3A3470, 0x241F4A, 620, false, "Dyed with blueberries to the colour of dusk.") { Sewn = true },
         new("cloak_royal", "Royal Cloak", ClothingSlot.Cloak, 0, 0x3B4FA8, 0xF2C14E, 1500, false, "Fit for a mountain queen or king."),
         new("cloak_plum", "Plum Cloak", ClothingSlot.Cloak, 0, 0x6B3A6E, 0x4A2850, 560, false, "Deep purple wool, lined with grey."),
         new("cloak_snow", "Snow Cloak", ClothingSlot.Cloak, 0, 0xE8EEF4, 0xA8B8CC, 900, false, "White as the high passes in January."),

@@ -37,7 +37,7 @@ public sealed record ItemDef(
     int Energy,
     string Description)
 {
-    /// <summary>Tool and sword strength: 0 basic, 1 copper, 2 iron, 3 crystal.</summary>
+    /// <summary>Tool and sword strength: 0 basic, 1 copper, 2 iron, 3 gold (and crystal), 4 diamond, 5 mithril.</summary>
     public int Tier { get; init; }
 
     public int Damage { get; init; }
@@ -77,7 +77,20 @@ public static class ItemDb
 
     public static bool Exists(string id) => Items.ContainsKey(id);
 
-    public static readonly string[] Ores = { "coal", "copper_ore", "iron_ore", "gold_ore", "crystal" };
+    public static readonly string[] Ores =
+    {
+        "coal", "copper_ore", "tin_ore", "iron_ore", "silver_ore", "quartz", "gold_ore", "crystal", "amethyst", "topaz", "jade",
+        "ruby", "sapphire", "emerald", "obsidian", "diamond", "mithril_ore",
+    };
+
+    /// <summary>The precious stones: cut and sold, set in rings, or worked into the finest tools.</summary>
+    public static readonly string[] Gems = { "quartz", "amethyst", "topaz", "jade", "ruby", "sapphire", "emerald", "diamond" };
+
+    /// <summary>What each tier of tool is made of, for descriptions.</summary>
+    public static string TierName(int tier) => tier switch
+    {
+        0 => "Basic", 1 => "Copper", 2 => "Iron", 3 => "Gold", 4 => "Diamond", _ => "Mithril",
+    };
 
     static ItemDb()
     {
@@ -97,13 +110,32 @@ public static class ItemDb
         Tool("iron_can", "Iron Watering Can", ToolType.WateringCan, 2, "Waters three patches in a row, the way you face.");
         Tool("iron_scythe", "Iron Scythe", ToolType.Scythe, 2, "Cuts the patch you aim at and everything round it.");
         Tool("gold_axe", "Gold Axe", ToolType.Axe, 3, "Fells an oak in a couple of swings.");
-        Tool("gold_pickaxe", "Gold Pickaxe", ToolType.Pickaxe, 3, "Splits boulders like bread.");
+        Tool("gold_pickaxe", "Gold Pickaxe", ToolType.Pickaxe, 3, "Splits boulders like bread, and digs out rubies, sapphires and diamonds.");
+        Tool("copper_scythe", "Copper Scythe", ToolType.Scythe, 1, "A keener edge that never tires.");
+        Tool("gold_hoe", "Gold Hoe", ToolType.Hoe, 3, "Tills four patches in a row, the way you face.");
+        Tool("gold_can", "Gold Watering Can", ToolType.WateringCan, 3, "Waters four patches in a row, the way you face.");
+        Tool("gold_scythe", "Gold Scythe", ToolType.Scythe, 3, "Sweeps the patch you aim at and everything round it.");
+        Tool("diamond_axe", "Diamond Axe", ToolType.Axe, 4, "A diamond edge set in steel. Fells an oak in two swings.");
+        Tool("diamond_pickaxe", "Diamond Pickaxe", ToolType.Pickaxe, 4, "Bites through anything, even mithril.");
+        Tool("diamond_hoe", "Diamond Hoe", ToolType.Hoe, 4, "Tills five patches in a row, the way you face.");
+        Tool("diamond_can", "Diamond Watering Can", ToolType.WateringCan, 4, "Waters five patches in a row, the way you face.");
+        Tool("diamond_scythe", "Diamond Scythe", ToolType.Scythe, 4, "Cuts a wide swathe: everything within two tiles.");
+        Tool("mithril_axe", "Mithril Axe", ToolType.Axe, 5, "Light as a feather and sharper than frost. Trees barely argue.");
+        Tool("mithril_pickaxe", "Mithril Pickaxe", ToolType.Pickaxe, 5, "Rings like a bell. Boulders fall apart at a tap.");
+        Tool("mithril_hoe", "Mithril Hoe", ToolType.Hoe, 5, "Tills six patches in a row, the way you face.");
+        Tool("mithril_can", "Mithril Watering Can", ToolType.WateringCan, 5, "Waters six patches in a row, the way you face.");
+        Tool("mithril_scythe", "Mithril Scythe", ToolType.Scythe, 5, "Cuts everything within two tiles, without a sound.");
 
         Weapon("wooden_sword", "Wooden Sword", 0, 2, "Better than a stick. Just.");
         Weapon("copper_sword", "Copper Sword", 1, 4, "A bright blade for dark nights.");
         Weapon("iron_sword", "Iron Sword", 2, 6, "Heavy, honest steel.");
         Weapon("gold_sword", "Gold Sword", 3, 8, "Gleams even in the dark. Monsters notice.");
         Weapon("crystal_sword", "Crystal Sword", 3, 10, "Hums softly. Shadows fear it.");
+        Weapon("silver_sword", "Silver Sword", 2, 7, "Bright as moonlight. A ghost's favourite thing to avoid.");
+        Weapon("obsidian_blade", "Obsidian Blade", 3, 11, "Black volcanic glass, knapped to a cruel edge.");
+        Weapon("ruby_sword", "Ruby Sword", 3, 12, "A gold blade with a ruby in the hilt that glows when it strikes.");
+        Weapon("diamond_sword", "Diamond Sword", 4, 14, "Diamond along the edge, steel at the heart. Cuts clean through.");
+        Weapon("mithril_sword", "Mithril Sword", 5, 18, "Forged from the rarest metal in the mountains. Barely weighs a thing.");
 
         // Magic: each wand or staff casts one spell, paid for with mana.
         Staff("spark_wand", "Spark Wand", Spells.Spark, 1, "Casts a quick crackling bolt where you aim. 4 mana.");
@@ -128,6 +160,29 @@ public static class ItemDb
         Resource("iron_ore", "Iron Ore", 20, "Smelt 5 in a furnace for a bar.");
         Resource("gold_ore", "Gold Ore", 40, "Smelt 5 in a furnace for a bar.");
         Resource("crystal", "Crystal", 120, "A cold blue shard from the high quarry.");
+        Resource("tin_ore", "Tin Ore", 8, "Soft and grey. Smelt with copper ore for bronze.");
+        Resource("silver_ore", "Silver Ore", 30, "Smelt 5 in a furnace for a bar.");
+        Resource("mithril_ore", "Mithril Ore", 160, "A pale, shimmering ore from the deepest seams. Smelt 5 for a bar.");
+        Resource("quartz", "Quartz", 40, "A clear, milky shard. Pretty, and common enough.");
+        Resource("amethyst", "Amethyst", 90, "A deep violet gem.");
+        Resource("topaz", "Topaz", 100, "A honey-gold gem that catches the sun.");
+        Resource("jade", "Jade", 110, "Cool green stone, smooth as a pond.");
+        Resource("ruby", "Ruby", 220, "A blood-red gem. Burns like a coal in the light.");
+        Resource("sapphire", "Sapphire", 220, "A blue as deep as a mountain lake.");
+        Resource("emerald", "Emerald", 240, "A green gem with a fire inside.");
+        Resource("obsidian", "Obsidian", 140, "Black volcanic glass. Takes a wicked edge.");
+        Resource("diamond", "Diamond", 500, "The hardest thing in the valley. Makes the finest tools.");
+        Resource("bronze_bar", "Bronze Bar", 70, "Copper and tin. For lanterns, bells and fittings.");
+        Resource("silver_bar", "Silver Bar", 180, "Bright and soft. For rings, swords and candlesticks.");
+        Resource("mithril_bar", "Mithril Bar", 900, "Light, bright and unbreakable. The very best tools are made of it.");
+        // Jewellery: made at the workbench from bars and gems, worth a great deal more than its parts.
+        Resource("silver_ring", "Silver Ring", 420, "A plain band of polished silver.");
+        Resource("gold_ring", "Gold Ring", 650, "A heavy gold band.");
+        Resource("amethyst_pendant", "Amethyst Pendant", 700, "A violet stone on a silver chain.");
+        Resource("ruby_amulet", "Ruby Amulet", 1100, "A ruby in a gold setting, warm to the touch.");
+        Resource("sapphire_brooch", "Sapphire Brooch", 1100, "A sapphire ringed with silver, for a cloak.");
+        Resource("emerald_circlet", "Emerald Circlet", 1300, "A slim gold circlet set with an emerald.");
+        Resource("diamond_ring", "Diamond Ring", 2400, "A diamond on a gold band. Someone will be very happy.");
         Resource("snowball", "Snowball", 0, "Packed snow from a winter drift. Three make a snowman. Melts in spring.");
         Resource("copper_bar", "Copper Bar", 60, "For tools, swords and lamps.");
         Resource("iron_bar", "Iron Bar", 120, "For better tools and swords.");
@@ -262,6 +317,9 @@ public static class ItemDb
         Placeable("floor_lamp", "Floor Lamp", 50, new PlaceInfo(true, 90, PlaceWhere.Indoors), "A warm reading light.");
         Placeable("fireplace", "Fireplace", 80, new PlaceInfo(true, 110, PlaceWhere.Indoors), "Crackles all night long.");
         Placeable("wardrobe", "Wardrobe", 50, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Change your clothes here.");
+        Placeable("loom", "Tailor's Loom", 60, new PlaceInfo(true), "Weave wool from your sheep into clothes: press E at it, or open the Craft tab next to it.");
+        Decor("gem_lamp", "Gem Lamp", 120, new PlaceInfo(true, 110), "Quartz and amethyst in a bronze cage, glowing a soft violet. Monsters keep out of its light.");
+        Decor("candelabra", "Silver Candelabra", 150, new PlaceInfo(true, 90, PlaceWhere.Indoors), "Five candles on polished silver.");
         Placeable("painting", "Painting", 70, new PlaceInfo(false, 0, PlaceWhere.Wall), "The peaks at dawn. Hangs on a wall.");
 
         // Decorations.
@@ -292,7 +350,7 @@ public static class ItemDb
     }
 
     /// <summary>What a tool or weapon fetches, by how good it is: old ones for pennies, gold ones for a good sum.</summary>
-    static int ToolPrice(int tier, int extra = 0) => tier switch { 0 => 12, 1 => 60, 2 => 160, _ => 380 } + extra;
+    static int ToolPrice(int tier, int extra = 0) => tier switch { 0 => 12, 1 => 60, 2 => 160, 3 => 380, 4 => 900, _ => 1600 } + extra;
 
     static void Tool(string id, string name, ToolType tool, int tier, string desc) =>
         Add(new ItemDef(id, name, ItemKind.Tool, ToolPrice(tier), 0, tool, null, 0, desc) { Tier = tier });

@@ -424,9 +424,40 @@ public static partial class Sprites
             "copper_ore" => (Hex(0xD9783A), Hex(0xF0A060)),
             "iron_ore" => (Hex(0xB8A898), Hex(0xE0D6CC)),
             "gold_ore" => (Hex(0xE8B830), Hex(0xFFE27A)),
-            _ => (Hex(0x5FC8F0), Hex(0xC8F4FF)),
+            "crystal" => (Hex(0x5FC8F0), Hex(0xC8F4FF)),
+            _ => (StoneOf(ore).M, StoneOf(ore).L),
         };
-        if (ore == "crystal")
+        if (ore == "mithril_ore")
+        {
+            // A pale seam that shimmers, running right across the rock.
+            c.Line(3, 11, 13, 7, a, 2);
+            c.Line(4, 10, 12, 7, b);
+            c.Set(8, 8, Color.White);
+            c.Set(11, 7, Color.White);
+        }
+        else if (ore == "diamond")
+        {
+            // Little white stones winking out of dark rock.
+            foreach (var (x, y) in new[] { (5, 8), (10, 9), (8, 11), (11, 6) })
+            {
+                c.Set(x, y, b);
+                c.Set(x + 1, y, a);
+                c.Set(x, y - 1, Color.White);
+            }
+        }
+        else if (ItemDb.Gems.Contains(ore) || ore == "obsidian")
+        {
+            // Gems grow out of the rock as stubby crystals in their own colour.
+            var d = StoneOf(ore).D;
+            c.Line(6, 10, 5, 4, a, 2);
+            c.Line(10, 10, 11, 3, a, 2);
+            c.Line(5, 4, 5, 8, b);
+            c.Line(11, 4, 11, 8, b);
+            c.Set(6, 9, d);
+            c.Set(12, 9, d);
+            c.Set(8, 9, a);
+        }
+        else if (ore == "crystal")
         {
             // Shards sticking out of the rock.
             c.Line(6, 9, 4, 2, a, 2);

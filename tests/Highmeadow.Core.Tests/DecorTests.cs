@@ -21,7 +21,7 @@ public class DecorTests
     [Fact]
     public void Decorations_have_their_own_tab_and_every_one_can_be_made()
     {
-        Assert.Equal(17, RecipeDb.Decor.Count);
+        Assert.Equal(19, RecipeDb.Decor.Count);
         Assert.All(RecipeDb.Decor, r => Assert.True(r.Def.Place is { Decor: true }));
         Assert.DoesNotContain(RecipeDb.Crafting, r => r.Def.Place is { Decor: true });
         Assert.Contains(RecipeDb.Crafting, r => r.Output == "torch");

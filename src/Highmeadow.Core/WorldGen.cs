@@ -689,26 +689,39 @@ public static partial class WorldGen
 
     public static WorldObject OreRock(string ore, Random rng) => WorldObject.Of(ObjType.Ore, rng.Next(2), OreHp(ore), ore);
 
-    public static int OreHp(string ore) => ore switch
+    public static int OreHp(string ore) => OreTier(ore) switch
     {
-        "iron_ore" => 5,
-        "gold_ore" or "crystal" => 6,
-        _ => 3,
+        0 => 3,
+        1 => 5,
+        2 => 6,
+        3 => 9,
+        _ => 14,
     };
 
-    /// <summary>The pickaxe needed to break an ore: 0 basic, 1 copper, 2 iron.</summary>
+    /// <summary>The pickaxe needed to break an ore: 0 basic, 1 copper, 2 iron, 3 gold, 4 diamond.</summary>
     public static int OreTier(string ore) => ore switch
     {
-        "iron_ore" => 1,
-        "gold_ore" or "crystal" => 2,
+        "iron_ore" or "silver_ore" or "quartz" => 1,
+        "gold_ore" or "crystal" or "amethyst" or "topaz" or "jade" => 2,
+        "ruby" or "sapphire" or "emerald" or "obsidian" or "diamond" => 3,
+        "mithril_ore" => 4,
         _ => 0,
+    };
+
+    /// <summary>How likely each ore is, in the lowlands and up on the high ground and in the quarry.</summary>
+    static readonly (string Ore, double Low, double High)[] OreOdds =
+    {
+        ("coal", 40, 18), ("copper_ore", 36, 6), ("tin_ore", 24, 5), ("iron_ore", 0, 20), ("silver_ore", 0, 9), ("quartz", 0, 7),
+        ("gold_ore", 0, 11), ("crystal", 0, 6), ("amethyst", 0, 4), ("topaz", 0, 3.5), ("jade", 0, 3),
+        ("ruby", 0, 1.8), ("sapphire", 0, 1.8), ("emerald", 0, 1.6), ("obsidian", 0, 2.2), ("diamond", 0, 1.2), ("mithril_ore", 0, 0.9),
     };
 
     static string PickOre(Random rng, bool high)
     {
-        double r = rng.NextDouble();
-        if (!high) return r < 0.45 ? "coal" : "copper_ore";
-        return r < 0.25 ? "coal" : r < 0.62 ? "iron_ore" : r < 0.84 ? "gold_ore" : "crystal";
+        double total = OreOdds.Sum(o => high ? o.High : o.Low), r = rng.NextDouble() * total;
+        foreach (var (ore, low, hi) in OreOdds)
+            if ((r -= high ? hi : low) < 0) return ore;
+        return "coal";
     }
 
 
@@ -933,11 +946,13 @@ public static partial class WorldGen
         w.LevelAt(x, y) >= 1 && w.Layout.BiomeAt(x) is Biome.Highlands or Biome.Quarry;
 
     /// <summary>How many nights a mined-out vein takes to grow back.</summary>
-    public static int OreRegrowDays(string ore) => ore switch
+    public static int OreRegrowDays(string ore) => OreTier(ore) switch
     {
-        "coal" or "copper_ore" => 3,
-        "iron_ore" => 4,
-        _ => 5,
+        0 => 3,
+        1 => 4,
+        2 => 5,
+        3 => 7,
+        _ => 9,
     };
 
     /// <summary>How many ores an open stretch of highland keeps, per tile.</summary>
