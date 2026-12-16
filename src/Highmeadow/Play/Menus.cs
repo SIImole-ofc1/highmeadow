@@ -63,7 +63,7 @@ public sealed class ShopMenu
     {
         if (_villager != null)
         {
-            if (!_selling) return VillagerDb.Stock(_villager, s.Clock.Season);
+            if (!_selling) return VillagerDb.Stock(_villager, s.Clock.Season, s.Clock.TotalDays);
             // What they'd take off your hands, from your hotbar and bag.
             var v = _villager;
             return s.Inventory.Slots.Where(st => st != null).Select(st => st!.Def).DistinctBy(d => d.Id)
@@ -91,7 +91,9 @@ public sealed class ShopMenu
                 VillagerRole.Fisher => "Ooh, let me see your catch.",
                 _ => "I'll take most things. Not for much, mind!",
             }
-            : $"Take a look at what I've got. {v.Village} has the best prices this side of the pass.";
+            : v.Role == VillagerRole.Baker
+                ? $"Out of the oven this morning: {string.Join(", ", VillagerDb.TodaysBakes(v, s.Clock.Season, s.Clock.TotalDays).Where(ItemDb.Exists).Select(id => ItemDb.Get(id).Name.ToLowerInvariant()))}. And bread, of course!"
+                : $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.";
     }
 
     public void Open(GameState s, MerchantActor? merchant = null)

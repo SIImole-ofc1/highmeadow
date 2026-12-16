@@ -47,6 +47,19 @@ public sealed class VillagerActor : IActor
     public bool Visible => !Indoors;
     public bool Moving => _moving;
 
+    /// <summary>Standing behind their counter, minding the shop.</summary>
+    public bool AtCounter { get; private set; }
+
+    /// <summary>Where a shopkeeper stands to serve: in front of the shop window, just right of the door.</summary>
+    public Vector2 CounterPos
+    {
+        get
+        {
+            var door = Home.DoorFront;
+            return new Vector2((door.X + 1) * 16 + 4, door.Y * 16 + 6);
+        }
+    }
+
     /// <summary>Close enough to talk to.</summary>
     public bool Near(Vector2 p, float reach) => !Indoors && Vector2.Distance(Pos - new Vector2(0, 8), p) < reach;
 
@@ -74,9 +87,12 @@ public sealed class VillagerActor : IActor
         bool rainyDay = weather != Weather.Sunny && Data.Id % 3 != 0; // only the hardy go out in the rain
         int outAt = rainyDay ? 10 * 60 + Data.Id % 3 * 40 : _outAt;
         int inAt = rainyDay ? 15 * 60 : _inAt;
-        bool outTime = minutes >= outAt && minutes < inAt;
+        // A shopkeeper keeps shop from opening to closing time, rain or shine.
+        bool shopHours = Data.KeepsShop && VillagerDb.ShopOpen(minutes);
+        bool outTime = minutes >= outAt && minutes < inAt || shopHours;
         var door = Home.DoorFront;
         var doorPos = new Vector2(door.X * 16 + 8, door.Y * 16 + 10);
+        if (!shopHours) AtCounter = false;
 
         if (Indoors)
         {
@@ -98,6 +114,27 @@ public sealed class VillagerActor : IActor
         {
             _goingHome = true;
             _target = doorPos;
+            _wait = 0;
+        }
+        if (shopHours)
+        {
+            _goingHome = false;
+            var spot = CounterPos;
+            if (Vector2.Distance(Pos, spot) < 2)
+            {
+                // Behind the counter: facing the street, now and then humming or wiping down the board.
+                AtCounter = true;
+                _moving = false;
+                _dir = 0;
+                _wait -= dt;
+                if (_wait <= 0)
+                {
+                    _wait = 6 + (float)_rng.NextDouble() * 10;
+                    if (_rng.NextDouble() < 0.35) Emote(_rng.Next(3) switch { 0 => "♪", 1 => "...", _ => "!" });
+                }
+                return;
+            }
+            _target = spot;
             _wait = 0;
         }
         if (_wait > 0)

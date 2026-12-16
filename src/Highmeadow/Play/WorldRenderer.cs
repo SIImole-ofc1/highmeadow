@@ -3,6 +3,7 @@ using Highmeadow.Core;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Play;
 
@@ -517,6 +518,16 @@ public sealed class WorldRenderer
         var (x0, y0, x1, y1) = Range(w, cam, 4);
         _items.Clear();
         _yardWorld = w;
+        _minutes = s.Clock.Minutes;
+        _farmer = player?.Pos;
+        if (_shopCount != s.Villagers.Count || _shopRoles != s.Villagers.Count(v => v.Role == VillagerRole.Baker))
+        {
+            _shopCount = s.Villagers.Count;
+            _shopRoles = s.Villagers.Count(v => v.Role == VillagerRole.Baker);
+            _shops.Clear();
+            foreach (var v in s.Villagers)
+                if (v.KeepsShop) _shops[v.HomeId] = v;
+        }
         // Fires are lit mornings and evenings, and all day once the weather turns cold.
         float hour = s.Clock.Minutes / 60f % 24;
         _smoky = !w.IsInterior && (hour < 10 || hour >= 17 || season >= 2 || s.Weather == Weather.Rain);
@@ -828,6 +839,7 @@ public sealed class WorldRenderer
 
     void DrawBuilding(SpriteBatch sb, Building b, int season, Vector2 cam, float time, bool brunoHere)
     {
+        _camNow = cam;
         float left = b.X * 16 - cam.X, bottom = (b.Y + b.H) * 16 - cam.Y;
         switch (b.Kind)
         {
@@ -842,7 +854,8 @@ public sealed class WorldRenderer
                 var tex = Sprites.Cottage[style][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - 64), 10, Color.White, bottom - 2);
-                DrawYard(sb, b, left, bottom, season, time);
+                if (_yardWorld is { IsInterior: false } && _shops.TryGetValue(b.Id, out var keeper)) DrawShopfront(sb, b, keeper, left, bottom, time);
+                else DrawYard(sb, b, left, bottom, season, time);
                 var chim = Sprites.CottageChimney[style];
                 if (_smoky && chim.X >= 0 && Noise.Hash(b.Id, (int)(time / 90), 971) < 0.8f)
                     DrawSmoke(sb, new Vector2(left, bottom - 64) + chim.ToVector2(), b.Id, time);
@@ -897,6 +910,62 @@ public sealed class WorldRenderer
 
     bool _smoky;
     World? _yardWorld;
+    int _minutes, _shopCount = -1, _shopRoles = -1;
+    Vector2? _farmer;
+    Vector2 _camNow;
+    readonly Dictionary<int, Villager> _shops = new();
+
+    static int ShopIndex(VillagerRole r) => r switch
+    {
+        VillagerRole.Baker => 0, VillagerRole.Smith => 1, VillagerRole.Florist => 2, VillagerRole.Fisher => 3, _ => 4,
+    };
+
+    /// <summary>
+    /// A shopkeeper's cottage dressed as their shop: a striped awning over the shop window (rolled up when it's
+    /// shut), goods set out on the counter beneath it, a painted sign hung out on a bracket, and a chalkboard by
+    /// the door. Walk up close and the shop's name and hours show over the sign.
+    /// </summary>
+    void DrawShopfront(SpriteBatch sb, Building b, Villager keeper, float left, float bottom, float time)
+    {
+        int k = ShopIndex(keeper.Role);
+        bool open = VillagerDb.ShopOpen(_minutes);
+        float top = bottom - 64;
+        if (open)
+        {
+            sb.Draw(Sprites.ShopGoods[k], new Vector2(left + 44, top + 47), Color.White);
+            sb.Draw(Gfx.Glow, new Rectangle((int)left + 44, (int)top + 38, 20, 5), Color.Black * 0.22f); // the awning's shade
+            sb.Draw(Sprites.ShopAwning[k], new Vector2(left + 44, top + 31), Color.White);
+            if (k == 0)
+                // Warm steam curling off the fresh bread.
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = (time * 0.6f + i / 3f + b.Id * 0.13f) % 1f;
+                    var p = new Vector2(left + 48 + i * 5 + MathF.Sin(a * 6 + i) * 1.5f, top + 49 - a * 10);
+                    sb.Fill(MathF.Round(p.X), MathF.Round(p.Y), 1, 2, Color.White * (0.5f * (1 - a) * Math.Min(1, a * 5)));
+                }
+        }
+        else sb.Draw(Sprites.ShopAwningRolled[k], new Vector2(left + 44, top + 32), Color.White);
+        // The sign swings a touch in the breeze.
+        var sign = Sprites.ShopSign[k];
+        float swing = MathF.Sin(time * 1.6f + b.Id) * 0.05f;
+        sb.Draw(sign, new Vector2(MathF.Round(left - 6), MathF.Round(top + 26)), null, Color.White, swing, Vector2.Zero, 1, SpriteEffects.None, 0);
+        var board = open ? Sprites.ShopBoardOpen : Sprites.ShopBoardClosed;
+        var at = new Vector2(MathF.Round(left + 16 - board.Width / 2f), bottom - board.Height + 1);
+        sb.Draw(Gfx.Glow, new Rectangle((int)at.X - 1, (int)bottom - 3, board.Width + 2, 4), Color.Black * 0.3f);
+        sb.Draw(board, at, Color.White);
+        if (_farmer is { } f && Vector2.Distance(f, new Vector2(left + 32, bottom) + _camNow) < 56)
+        {
+            string name = $"{keeper.Village} {keeper.ShopName}";
+            string hours = open ? "Open till 5 pm" : "Closed. Open 8 am to 5 pm";
+            var font = Gfx.Font;
+            int wN = font.Measure(name), wH = font.Measure(hours), wBox = Math.Max(wN, wH) + 8;
+            var box = new Rectangle((int)(left + 32 - wBox / 2), (int)top + 2, wBox, 22);
+            sb.Fill(new Rectangle(box.X + 1, box.Y, box.Width - 2, box.Height), Hex(0x2A1E22) * 0.82f);
+            sb.Fill(new Rectangle(box.X, box.Y + 1, box.Width, box.Height - 2), Hex(0x2A1E22) * 0.82f);
+            font.Draw(sb, name, new Vector2(box.X + (wBox - wN) / 2, box.Y + 2), Hex(0xFFF3D6));
+            font.Draw(sb, hours, new Vector2(box.X + (wBox - wH) / 2, box.Y + 12), open ? Hex(0x9FE08A) : Hex(0xF0A080));
+        }
+    }
 
     /// <summary>Soft grey puffs curling up from a chimney and drifting off with the breeze.</summary>
     static void DrawSmoke(SpriteBatch sb, Vector2 top, int seed, float time)

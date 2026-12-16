@@ -350,6 +350,8 @@ public static class SaveSystem
         }
         s.Animals.AddRange(d.Animals.Where(a => s.Outdoors.BuildingById(a.Home) != null));
         s.Villagers.AddRange(d.Villagers.Where(v => s.Outdoors.BuildingById(v.HomeId) != null));
+        // Every town has had a bakery since version 1.0.55: one opens in any town that hadn't.
+        VillagerDb.OpenBakeries(s.Villagers, s.Outdoors.Layout);
 
         spot = null;
         if (d.PlayerX >= 0 && d.PlayerY >= 0)

@@ -35,6 +35,20 @@ public sealed class Villager
     };
 
     public bool Sells => VillagerDb.Stock(this, Season.Spring).Count > 0;
+
+    /// <summary>Keeps a shop at home: a bakery, smithy, flower shop, tackle shop or general store.</summary>
+    public bool KeepsShop => Role is VillagerRole.Baker or VillagerRole.Smith or VillagerRole.Florist or VillagerRole.Fisher or VillagerRole.Trader;
+
+    /// <summary>"Bakery", "Smithy" and so on: what their shop is called.</summary>
+    public string ShopName => Role switch
+    {
+        VillagerRole.Baker => "Bakery",
+        VillagerRole.Smith => "Smithy",
+        VillagerRole.Florist => "Flower Shop",
+        VillagerRole.Fisher => "Tackle Shop",
+        VillagerRole.Trader => "General Store",
+        _ => "",
+    };
     public bool Buys => Role is not (VillagerRole.Neighbor or VillagerRole.Elder);
 }
 
@@ -93,6 +107,8 @@ public static class VillagerDb
     {
         bool town = site.Houses.Count >= 2;
         var roles = TownRoles.OrderBy(_ => rng.Next()).ToList();
+        roles.Remove(VillagerRole.Baker);
+        roles.Insert(0, VillagerRole.Baker); // every town has its bakery
         for (int i = 0; i < site.Houses.Count; i++)
         {
             var role = town
@@ -111,12 +127,33 @@ public static class VillagerDb
         }
     }
 
-    /// <summary>What a villager sells.</summary>
-    public static IReadOnlyList<ItemDef> Stock(Villager v, Season season)
+    /// <summary>Shops open at 8 in the morning and close at 5 in the afternoon.</summary>
+    public const int ShopOpens = 8 * 60, ShopCloses = 17 * 60;
+    public static bool ShopOpen(int minutes) => minutes >= ShopOpens && minutes < ShopCloses;
+
+    /// <summary>What a bakery always has, and what it might bake on a given day (seasonal bakes only in their season).</summary>
+    static readonly string[] BakeryStaples = { "bread", "sweet_bun", "cookies", "flour", "sugar" };
+    static readonly (string Id, Season? Only)[] BakeryBakes =
+    {
+        ("berry_tart", null), ("honey_cake", null), ("pancakes", null), ("syrup_waffle", null), ("berry_strudel", null),
+        ("blueberry_muffin", Season.Summer), ("strawberry_cake", Season.Spring), ("pumpkin_pie", Season.Fall), ("meat_pie", null),
+        ("pizza", null), ("sandwich", null), ("porridge", Season.Winter), ("hot_cocoa", Season.Winter), ("fisher_pie", null),
+        ("toffee", null), ("candied_hazelnuts", Season.Fall), ("snow_cream", Season.Winter), ("panna_cotta", null),
+    };
+
+    /// <summary>Today's bakes at a bakery: four of them, different from day to day and from bakery to bakery.</summary>
+    public static IEnumerable<string> TodaysBakes(Villager v, Season season, int day)
+    {
+        var rng = new Random(Seeds.Mix(v.Id, day, 6262));
+        return BakeryBakes.Where(b => b.Only == null || b.Only == season).Select(b => b.Id).OrderBy(_ => rng.Next()).Take(4);
+    }
+
+    /// <summary>What a villager sells. A baker's day's bakes change with <paramref name="day"/>.</summary>
+    public static IReadOnlyList<ItemDef> Stock(Villager v, Season season, int day = 0)
     {
         IEnumerable<string> ids = v.Role switch
         {
-            VillagerRole.Baker => new[] { "bread", "cookies", "sweet_bun", "flour", "sugar", "berry_tart", "honey_cake", "hot_cocoa" },
+            VillagerRole.Baker => BakeryStaples.Concat(TodaysBakes(v, season, day)),
             VillagerRole.Smith => new[] { "coal", "copper_bar", "iron_bar", "copper_axe", "copper_pickaxe", "copper_hoe", "copper_can", "copper_sword", "lamp_post" },
             VillagerRole.Florist => CropDb.All.Where(c => c.GrowsIn(season)).Select(c => c.SeedId)
                 .Concat(new[] { "potted_plant", "rug" }),
@@ -125,6 +162,26 @@ public static class VillagerDb
             _ => Array.Empty<string>(),
         };
         return ids.Where(ItemDb.Exists).Select(ItemDb.Get).ToList();
+    }
+
+    /// <summary>
+    /// Every town gets a bakery: in older worlds, a town without a baker has one of its neighbours open one.
+    /// Returns the villages that got a new bakery.
+    /// </summary>
+    public static List<string> OpenBakeries(IList<Villager> all, WorldLayout layout)
+    {
+        var opened = new List<string>();
+        foreach (var site in layout.Villages)
+        {
+            if (site.Houses.Count < 2) continue;
+            var folk = all.Where(v => site.Houses.Contains(v.HomeId)).ToList();
+            if (folk.Count == 0 || folk.Any(v => v.Role == VillagerRole.Baker)) continue;
+            var baker = folk.FirstOrDefault(v => v.Role == VillagerRole.Neighbor);
+            if (baker == null) continue;
+            baker.Role = VillagerRole.Baker;
+            opened.Add(site.Name);
+        }
+        return opened;
     }
 
     /// <summary>What a villager asks for an item.</summary>

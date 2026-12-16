@@ -432,6 +432,22 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._shownSub = scene.SubtitleFor(scene._shownPlace ?? ""); scene._placeT = 0.8f; break;
             case { } hm when hm.StartsWith("houses"): scene.DevHouses(hm.Length > 6 ? hm[6] - '0' : null, hm.EndsWith("b")); break;
+            case "bakery" or "smithy": // in front of the nearest bakery (or smithy) mid-morning, the shopkeeper at the counter
+            {
+                var w = scene._s.Outdoors;
+                s.Clock.Minutes = 10 * 60;
+                var role = d.Menu == "bakery" ? VillagerRole.Baker : VillagerRole.Smith;
+                var keeper = s.Villagers.Where(v => v.Role == role && w.BuildingById(v.HomeId) != null)
+                    .OrderBy(v => Math.Abs(w.BuildingById(v.HomeId)!.X * 16 - scene._player.Pos.X)).FirstOrDefault();
+                if (keeper != null)
+                {
+                    var home = w.BuildingById(keeper.HomeId)!;
+                    var front = home.DoorFront;
+                    scene._player.Pos = new Vector2(front.X * 16 + 8, (front.Y + 2) * 16 + 4);
+                    scene._player.Dir = 1;
+                }
+                break;
+            }
             case "storm": // a thunderstorm, caught as the lightning strikes
                 s.Weather = Weather.Rain;
                 s.Clock.Minutes = 15 * 60;

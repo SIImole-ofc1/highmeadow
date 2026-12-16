@@ -18,6 +18,7 @@ public static partial class Sprites
 
     static void BuildYard()
     {
+        BuildShops();
         WoodPile = Yard(MakeWoodPile(), "yard_woodpile");
         WaterButt = Yard(MakeWaterButt(), "yard_waterbutt");
         ChopBlock = Yard(MakeChopBlock(), "yard_chop");
@@ -33,6 +34,184 @@ public static partial class Sprites
             RoadCobble[s] = new[] { Bake(MakeCobbles(s, 0), $"road_cobble{s}0"), Bake(MakeCobbles(s, 1), $"road_cobble{s}1") };
             RoadFlags[s] = new[] { Bake(MakeFlags(s, 0), $"road_flags{s}0"), Bake(MakeFlags(s, 1), $"road_flags{s}1") };
         }
+    }
+
+    // ── Shopfronts: an awning over the shop window, a sign hung out on a bracket, goods on the counter
+    //    and a chalkboard by the door. Index: 0 bakery, 1 smithy, 2 flower shop, 3 tackle shop, 4 general store.
+    public const int ShopKinds = 5;
+    public static Sprite[] ShopAwning = null!, ShopAwningRolled = null!, ShopSign = null!, ShopGoods = null!;
+    public static Sprite ShopBoardOpen = null!, ShopBoardClosed = null!;
+
+    static readonly (Color Stripe, Color Light)[] AwningColours =
+    {
+        (Hex(0xC0483A), Hex(0xF2E6CC)), // bakery: red and cream
+        (Hex(0x4A4E5A), Hex(0xE08A3A)), // smithy: soot and orange
+        (Hex(0xD86A9A), Hex(0xFAF0F2)), // flowers: pink and white
+        (Hex(0x3A6AAE), Hex(0xEEF2F6)), // tackle: blue and white
+        (Hex(0x4E8A46), Hex(0xF0E8C8)), // general store: green and cream
+    };
+
+    static void BuildShops()
+    {
+        ShopAwning = new Sprite[ShopKinds];
+        ShopAwningRolled = new Sprite[ShopKinds];
+        ShopSign = new Sprite[ShopKinds];
+        ShopGoods = new Sprite[ShopKinds];
+        for (int k = 0; k < ShopKinds; k++)
+        {
+            ShopAwning[k] = Yard(MakeAwning(k, false), $"shop_awning{k}");
+            ShopAwningRolled[k] = Yard(MakeAwning(k, true), $"shop_awningr{k}");
+            ShopSign[k] = Bake(MakeShopSign(k), $"shop_sign{k}");
+            ShopGoods[k] = Yard(MakeShopGoods(k), $"shop_goods{k}");
+        }
+        ShopBoardOpen = Yard(MakeChalkboard(true), "shop_board_open");
+        ShopBoardClosed = Yard(MakeChalkboard(false), "shop_board_closed");
+    }
+
+    /// <summary>A striped canvas awning with a scalloped edge, or rolled up tight against the wall when the shop is shut.</summary>
+    static Canvas MakeAwning(int k, bool rolled)
+    {
+        var (stripe, light) = AwningColours[k];
+        var c = new Canvas(20, rolled ? 3 : 8);
+        if (rolled)
+        {
+            for (int x = 0; x < 20; x++)
+            {
+                var col = (x / 3) % 2 == 0 ? stripe : light;
+                c.Set(x, 0, col.Mul(1.1f));
+                c.Set(x, 1, col);
+                c.Set(x, 2, col.Mul(0.75f));
+            }
+            return c;
+        }
+        for (int y = 0; y < 6; y++)
+            for (int x = 0; x < 20; x++)
+            {
+                var col = (x / 3) % 2 == 0 ? stripe : light;
+                c.Set(x, y, y == 0 ? col.Mul(0.8f) : col.Mul(1 - y * 0.03f));
+            }
+        // Scallops along the hem.
+        for (int x = 0; x < 20; x++)
+            if (x % 3 != 2) c.Set(x, 6, ((x / 3) % 2 == 0 ? stripe : light).Mul(0.85f));
+        for (int x = 0; x < 20; x += 3) c.Set(x + 1, 7, ((x / 3) % 2 == 0 ? stripe : light).Mul(0.7f));
+        return c;
+    }
+
+    /// <summary>An iron bracket with a little painted board hung from it, showing what the shop sells.</summary>
+    static Canvas MakeShopSign(int k)
+    {
+        var c = new Canvas(14, 17);
+        var iron = Hex(0x2E2A2E);
+        c.HLine(0, 13, 0, iron);
+        c.Set(12, 1, iron);
+        c.Set(11, 2, iron);
+        c.Set(10, 3, iron); // the brace back to the wall
+        c.Set(2, 1, iron);
+        c.Set(9, 1, iron);
+        // The board.
+        c.Rect(0, 2, 12, 11, Outline);
+        c.Rect(1, 3, 10, 9, Hex(0xE8D8B0));
+        c.HLine(1, 10, 3, Hex(0xF6EAC8));
+        c.HLine(1, 10, 11, Hex(0xC8B488));
+        switch (k)
+        {
+            case 0: // a loaf with slashes across its crust
+                c.Ellipse(6, 8, 4, 2.2f, Hex(0x9A5A26));
+                c.Ellipse(6, 7, 3, 1.4f, Hex(0xC88440));
+                c.Set(4, 7, Hex(0xF0C878)); c.Set(6, 6, Hex(0xF0C878)); c.Set(8, 7, Hex(0xF0C878));
+                break;
+            case 1: // an anvil
+                c.Rect(2, 6, 8, 2, Hex(0x3A3E48));
+                c.Rect(4, 8, 4, 1, Hex(0x3A3E48));
+                c.Rect(3, 9, 6, 2, Hex(0x2A2E36));
+                c.HLine(2, 9, 6, Hex(0x8A90A0));
+                break;
+            case 2: // a flower
+                foreach (var (dx, dy) in new[] { (0, -2), (2, 0), (0, 2), (-2, 0) }) c.Ellipse(6 + dx, 7 + dy, 1.4f, 1.4f, Hex(0xE86A9A));
+                c.Set(6, 7, Hex(0xF6D64A));
+                c.VLine(6, 9, 11, Hex(0x4E8A3A));
+                break;
+            case 3: // a fish
+                c.Ellipse(5, 7, 3.4f, 1.8f, Hex(0x4A7AB8));
+                c.Set(9, 6, Hex(0x4A7AB8)); c.Set(9, 8, Hex(0x4A7AB8)); c.Set(10, 5, Hex(0x4A7AB8)); c.Set(10, 9, Hex(0x4A7AB8));
+                c.Set(3, 6, Hex(0x1A1A22));
+                c.HLine(4, 7, 8, Hex(0xA8C8E8));
+                break;
+            default: // a coin purse
+                c.Ellipse(6, 8, 3.4f, 2.8f, Hex(0x8A6A3A));
+                c.Rect(5, 4, 3, 2, Hex(0x6A4E2A));
+                c.Set(6, 8, Hex(0xF6D04A)); c.Set(5, 9, Hex(0xF6D04A));
+                break;
+        }
+        return c;
+    }
+
+    /// <summary>What's set out on the counter under the shop window.</summary>
+    static Canvas MakeShopGoods(int k)
+    {
+        var c = new Canvas(20, 9);
+        // The counter board, on two brackets.
+        c.Rect(0, 5, 20, 2, WoodLight);
+        c.HLine(0, 19, 5, WoodHi);
+        c.HLine(0, 19, 6, Wood);
+        c.Set(2, 7, WoodDark); c.Set(2, 8, WoodDark); c.Set(17, 7, WoodDark); c.Set(17, 8, WoodDark);
+        switch (k)
+        {
+            case 0: // loaves, a round pie and a pile of buns
+                c.Ellipse(3, 3, 2.6f, 1.6f, Hex(0xA8662C)); c.Set(2, 2, Hex(0xE0A458)); c.Set(4, 2, Hex(0xE0A458));
+                c.Ellipse(9, 3, 3f, 1.4f, Hex(0xC8843A)); c.HLine(7, 11, 3, Hex(0x8A4E22)); c.Set(9, 2, Hex(0xF0C070));
+                c.Ellipse(15, 4, 1.6f, 1.2f, Hex(0xC88440)); c.Ellipse(18, 4, 1.6f, 1.2f, Hex(0xB87438)); c.Ellipse(16, 2, 1.6f, 1.2f, Hex(0xD89450));
+                c.Set(16, 1, Hex(0xFFF0D0));
+                break;
+            case 1: // ingots, a horseshoe and a hammer
+                c.Rect(1, 3, 4, 2, Hex(0xC87A4A)); c.HLine(1, 4, 3, Hex(0xE8A070));
+                c.Rect(5, 3, 4, 2, Hex(0xA8AEBA)); c.HLine(5, 8, 3, Hex(0xD8DEE8));
+                c.Set(11, 1, Hex(0x6A6E7A)); c.Set(14, 1, Hex(0x6A6E7A)); c.VLine(11, 1, 4, Hex(0x6A6E7A)); c.VLine(14, 1, 4, Hex(0x6A6E7A)); c.HLine(11, 14, 4, Hex(0x6A6E7A));
+                c.HLine(15, 19, 4, Wood); c.Rect(17, 1, 2, 3, Hex(0x4A4E5A));
+                break;
+            case 2: // pots of flowers
+                foreach (var (x, col) in new[] { (3, Hex(0xE86A9A)), (9, Hex(0xF6D64A)), (15, Hex(0x8A7AE8)) })
+                {
+                    c.Rect(x - 2, 3, 4, 2, Hex(0xB8603A));
+                    c.Ellipse(x, 1, 2f, 1.2f, Hex(0x4E8A3A));
+                    c.Set(x - 1, 1, col); c.Set(x + 1, 0, col); c.Set(x, 2, col);
+                }
+                break;
+            case 3: // fish laid out, and a coil of line
+                c.Ellipse(4, 4, 3f, 1f, Hex(0x8AA8C8)); c.Set(7, 3, Hex(0x8AA8C8)); c.Set(7, 5, Hex(0x8AA8C8));
+                c.Ellipse(10, 3, 3f, 1f, Hex(0xC89A6A)); c.Set(13, 2, Hex(0xC89A6A)); c.Set(13, 4, Hex(0xC89A6A));
+                c.Ellipse(16, 3, 2f, 1.6f, Hex(0xE8E0C8)); c.Set(16, 3, WoodLight);
+                break;
+            default: // jars, a crate and a sack
+                c.Rect(1, 1, 3, 4, Hex(0xA8C8B8)); c.Rect(1, 0, 3, 1, WoodDark); c.Set(2, 2, Hex(0xE89A4A));
+                c.Rect(5, 2, 3, 3, Hex(0xA8C8B8)); c.Rect(5, 1, 3, 1, WoodDark); c.Set(6, 3, Hex(0xC84A4A));
+                c.Rect(9, 1, 5, 4, Wood); c.HLine(9, 13, 1, WoodLight); c.HLine(9, 13, 3, WoodDark);
+                c.Ellipse(17, 3, 2.4f, 2f, Hex(0xD4BC8A)); c.Set(17, 1, Hex(0x8C7048));
+                break;
+        }
+        return c;
+    }
+
+    /// <summary>A little A-frame chalkboard by the door: chalk writing when the shop is open, turned to bare wood when it's shut.</summary>
+    static Canvas MakeChalkboard(bool open)
+    {
+        var c = new Canvas(9, 12);
+        c.Line(1, 11, 3, 0, WoodDark);
+        c.Line(7, 11, 5, 0, WoodDark);
+        c.Rect(1, 1, 7, 8, Wood);
+        if (open)
+        {
+            c.Rect(2, 2, 5, 6, Hex(0x2E3A34));
+            c.HLine(3, 5, 3, Hex(0xE8ECE8));
+            c.HLine(2, 6, 5, Hex(0xC8D0CC));
+            c.Set(4, 7, Hex(0xF6D04A));
+        }
+        else
+        {
+            c.HLine(2, 6, 3, WoodDark);
+            c.HLine(2, 6, 6, WoodDark);
+        }
+        return c;
     }
 
     static Sprite Yard(Canvas c, string name)
