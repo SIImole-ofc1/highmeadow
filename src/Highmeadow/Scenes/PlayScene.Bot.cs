@@ -341,6 +341,19 @@ public sealed partial class PlayScene
                 _backpack.Close(_s);
                 _mode = Mode.Playing;
 
+                // Dropping: three stones tossed down land on the ground, and walking over them picks them up.
+                _s.Inventory.Add("stone", 3);
+                int stones = _s.Inventory.Count("stone");
+                _s.Inventory.Remove("stone", 3);
+                DropStack("stone", 3);
+                var tossed = _s.World.Drops[^1];
+                yield return 1.4f;
+                BotCheck(_s.World.Drops.Contains(tossed) && _s.Inventory.Count("stone") == stones - 3,
+                    $"dropped three stones: they lie on the ground {Vector2.Distance(_player.Pos, new Vector2(tossed.X, tossed.Y)):0} px away");
+                _player.PlaceAtPixel(new Vector2(tossed.X, tossed.Y) + new Vector2(10, 0), _player.Dir);
+                for (float t = 0; t < 1.5f && _s.World.Drops.Contains(tossed); t += 0.1f) yield return 0.1f;
+                BotCheck(!_s.World.Drops.Contains(tossed) && _s.Inventory.Count("stone") == stones, "walked over them and picked them back up");
+
                 var bin = w.FindBuilding(BuildingKind.ShippingBin)!;
                 _player.PlaceAt(bin.X, bin.Y + 1, 1);
                 if (BotSelect("wood")) BotInteract(new Point(bin.X, bin.Y));

@@ -75,6 +75,14 @@ public sealed class Settings
     public bool CustomCursor { get; set; } = true;
     public bool ClickSparks { get; set; } = true;
     public bool DamageNumbers { get; set; } = true;
+    /// <summary>Numbers under the energy and mana bars.</summary>
+    public bool BarNumbers { get; set; } = true;
+    /// <summary>Health as a number under the hearts.</summary>
+    public bool HealthNumber { get; set; }
+    /// <summary>The colour of the experience bar: see <c>Hud.XpStyles</c>.</summary>
+    public int XpStyle { get; set; }
+    /// <summary>The colour of the energy bar: 0 from red to green as it fills, 1 rainbow, 2 gold.</summary>
+    public int EnergyStyle { get; set; }
 
     public float MasterVolume => MasterLevel / (float)MaxLevel;
     public float AmbientVolume => AmbientLevel / (float)MaxLevel;

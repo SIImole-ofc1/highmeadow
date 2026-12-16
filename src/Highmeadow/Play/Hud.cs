@@ -279,6 +279,8 @@ public sealed partial class Hud
     public void Update(float dt, GameState s)
     {
         UpdateXp(dt, s);
+        _energyBump = Math.Max(0, _energyBump - dt);
+        _manaBump = Math.Max(0, _manaBump - dt);
         foreach (var t in _toasts) t.Time -= dt;
         _torchBump = Math.Max(0, _torchBump - dt);
         SpinFlash = Math.Max(0, SpinFlash - dt);
@@ -532,6 +534,11 @@ public sealed partial class Hud
             if (changed && _lostT > 0)
                 sb.Draw(Sprites.Hearts, at, new Rectangle(0, 0, Sprites.HeartW, Sprites.HeartH), new Color(255, 255, 255, 0) * (_lostT / 0.6f));
         }
+        if (Settings.Current.HealthNumber)
+        {
+            string hp = $"{Math.Max(0, s.Health)}/{s.MaxHealth}";
+            Font.DrawOutlined(sb, hp, new Vector2(r.Right - Font.Measure(hp) - 3, r.Bottom + 1), low ? Hex(0xFF8A7A) : Hex(0xFFD9D2), Hex(0x2A1010));
+        }
     }
 
     void DrawEnergy(SpriteBatch sb, GameState s)
@@ -539,14 +546,65 @@ public sealed partial class Hud
         var r = new Rectangle(ViewW - 20, ViewH - 92, 16, 62);
         sb.Panel(r, parchment: false);
         var inner = new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
-        float k = s.Energy / s.MaxEnergy;
+        float k = Math.Clamp(s.Energy / s.MaxEnergy, 0, 1);
         int fill = (int)MathF.Round(inner.Height * k);
         var col = k > 0.5f ? Color.Lerp(Hex(0xF2C14E), Hex(0x6DBE4A), (k - 0.5f) * 2) : Color.Lerp(Hex(0xD9502F), Hex(0xF2C14E), k * 2);
-        sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, inner.Width, fill), col);
+        switch (Settings.Current.EnergyStyle)
+        {
+            case 1:
+                // A rainbow rising up the bar, slowly flowing.
+                for (int y = 0; y < fill; y++)
+                    sb.Fill(new Rectangle(inner.X, inner.Bottom - 1 - y, inner.Width, 1), Hue(y / (float)inner.Height * 0.8f - _clock * 0.15f, 0.78f, 0.97f));
+                break;
+            case 2:
+                sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, inner.Width, fill), Color.Lerp(Hex(0xB8862B), Hex(0xFFD45E), k));
+                break;
+            default:
+                sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, inner.Width, fill), col);
+                break;
+        }
         sb.Fill(new Rectangle(inner.X, inner.Bottom - fill, 2, fill), Color.White * 0.25f);
         var tab = new Rectangle(r.X + 2, r.Y - 11, 12, 12);
         sb.Panel(tab, parchment: false);
         Font.Draw(sb, "E", new Vector2(tab.X + 4, tab.Y + 3), Hex(0xF2C14E));
+        if (Settings.Current.BarNumbers) BarNumber(sb, r, (int)MathF.Ceiling(s.Energy), ref _energySeen, ref _energyBump, Hex(0xF2E27A));
+    }
+
+    public static readonly string[] XpStyles = { "Meadow green", "Rainbow", "Gold", "Ocean", "Ember", "Amethyst" };
+    public static readonly string[] EnergyStyles = { "Red to green", "Rainbow", "Gold" };
+
+    int _energySeen = -1, _manaSeen = -1;
+    float _energyBump, _manaBump;
+
+    /// <summary>
+    /// A bar's amount as a number under it, which hops and flashes white for a moment when it changes.
+    /// </summary>
+    void BarNumber(SpriteBatch sb, Rectangle bar, int value, ref int seen, ref float bump, Color col)
+    {
+        if (seen >= 0 && value != seen) bump = 0.35f;
+        seen = value;
+        string n = Math.Max(0, value).ToString();
+        int w = Font.Measure(n);
+        float hop = bump > 0 ? MathF.Sin(bump / 0.35f * MathF.PI) * 2 : 0;
+        var at = new Vector2(bar.Center.X - w / 2, bar.Bottom + 2 - MathF.Round(hop));
+        Font.DrawOutlined(sb, n, at, Color.Lerp(col, Color.White, Math.Clamp(bump * 3, 0, 1)), Hex(0x1B140F));
+    }
+
+    /// <summary>A colour from its hue (0 to 1, going round), saturation and brightness.</summary>
+    public static Color Hue(float h, float sat, float val)
+    {
+        h -= MathF.Floor(h);
+        float c = val * sat, x = c * (1 - MathF.Abs(h * 6 % 2 - 1)), m = val - c;
+        var (r, g, b) = (int)(h * 6) switch
+        {
+            0 => (c, x, 0f),
+            1 => (x, c, 0f),
+            2 => (0f, c, x),
+            3 => (0f, x, c),
+            4 => (x, 0f, c),
+            _ => (c, 0f, x),
+        };
+        return new Color(r + m, g + m, b + m);
     }
 
     /// <summary>Blinks the mana bar, when a spell was tried without enough mana for it.</summary>
@@ -574,6 +632,7 @@ public sealed partial class Hud
         var tab = new Rectangle(r.X + 2, r.Y - 11, 12, 12);
         sb.Panel(tab, parchment: false);
         Font.Draw(sb, "M", new Vector2(tab.X + 3, tab.Y + 3), Hex(0x8FD0FF));
+        if (Settings.Current.BarNumbers) BarNumber(sb, r, (int)MathF.Floor(s.Mana), ref _manaSeen, ref _manaBump, Hex(0x9AD4FF));
     }
 
     void DrawFlyers(SpriteBatch sb, GameState s)
@@ -671,8 +730,8 @@ public sealed partial class Hud
     static readonly (string Key, string Text)[] TipLines =
     {
         ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
-        ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "choose item"),
-        ("Q", "previous item"), ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("K", "level-up tree"), ("Esc", "menu"), ("H", "hide tips"),
+        ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "item (Q: previous)"),
+        ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("Z", "drop item (Shift: all)"), ("K", "level-up tree"), ("Esc", "menu"), ("H", "hide tips"),
     };
 
     const int TipRowH = 12;

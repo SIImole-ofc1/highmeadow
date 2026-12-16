@@ -172,6 +172,10 @@ public sealed class SettingsMenu
             Toggle("Game pointer", () => S.CustomCursor, v => S.CustomCursor = v, Misc, "The white mitten pointer, or your computer's own."),
             Toggle("Click sparks", () => S.ClickSparks, v => S.ClickSparks = v, Saved, "A little burst of sparks where you click."),
             Toggle("Damage numbers", () => S.DamageNumbers, v => S.DamageNumbers = v, Saved, "Numbers that pop up when you hit something."),
+            Toggle("Bar numbers", () => S.BarNumbers, v => S.BarNumbers = v, Saved, "How much energy and mana you have, as numbers under the bars."),
+            Toggle("Health number", () => S.HealthNumber, v => S.HealthNumber = v, Saved, "Your health as a number under the hearts."),
+            Choice("Experience bar", Hud.XpStyles, () => S.XpStyle, v => S.XpStyle = v, Saved, "The colour of the bar over the hotbar. Rainbow shimmers as it fills."),
+            Choice("Energy bar", Hud.EnergyStyles, () => S.EnergyStyle, v => S.EnergyStyle = v, Saved, "The colour of the energy bar."),
         };
         var updates = new List<Opt>
         {

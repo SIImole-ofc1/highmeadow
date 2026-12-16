@@ -136,6 +136,15 @@ public sealed class Building
 }
 
 /// <summary>A spot where an ore was mined out. It grows back when the days run down.</summary>
+/// <summary>Something put down on the ground (dropped from the backpack), lying there until picked up. Positions are in pixels.</summary>
+public sealed class GroundDrop
+{
+    public string Id { get; set; } = "";
+    public int Count { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
+}
+
 public sealed class OreBed
 {
     public int X { get; set; }
@@ -188,6 +197,12 @@ public sealed class World
 
     /// <summary>Mined-out ore veins, waiting to grow back.</summary>
     public List<OreBed> OreBeds { get; } = new();
+
+    /// <summary>Things lying on the ground, dropped by the farmer.</summary>
+    public List<GroundDrop> Drops { get; } = new();
+
+    /// <summary>The most things kept lying about on one map; past it, the oldest go (into the shipping bin, by GameState).</summary>
+    public const int MaxDrops = 300;
 
     /// <summary>The cleared farmland next to the cabin.</summary>
     public TileRect Farm { get; set; }

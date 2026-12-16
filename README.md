@@ -62,9 +62,11 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | Hold C or E with the watering can | Water every dry patch in reach, one after another |
 | Hold right click | Action wheel: interact, backpack, craft, build, clothes, sit, wave, menu, and your starred items |
 | F in the backpack | Star an item for the action wheel |
+| Z | Drop one of what's in your hand in front of you (Shift and Z: the whole stack). Things dropped bounce and settle on the ground, stay there (in your save too), and are picked up again by walking over them |
+| Delete in the backpack | Throw the stack under the cursor into the **trash** slot (beside the torch hand). Dragging something onto the trash does the same; until something else goes in, a click on the trash takes it back out. A held stack clicked down outside the backpack is dropped on the ground |
 | T | Raise or lower the torch in your other hand |
 | K | Level-up tree: spend skill points on perks |
-| Tab or I | Backpack: your bag, crafting, decorations, building and clothes (1-5 or Q/E switch tabs) |
+| Tab or I | Backpack: your bag, crafting, decorations, building and clothes (1-5 or Q/E switch tabs). It slides up from the bottom of the screen, and only once it's in place does what's inside fade in, slot by slot, with a little burst of sparkles; crafting tables and chests open the same way |
 | 1–0, -, = | Choose a hotbar slot |
 | Q / mouse wheel | Previous / next slot |
 | H | Show or hide the tips |
@@ -81,7 +83,7 @@ The game fills your screen at any size. **Settings → Zoom** makes everything, 
 - **Sound:** master volume, music, music style, now playing, effects, ambient sounds (wind, rain, fire), menu sounds, and whether the game goes quiet when its window isn't in front.
 - **Screen:** fullscreen, zoom, brightness, night light (lifts the dark at night), lighting, vsync, frame rate (30, 60, 120 or no limit), an FPS counter, screen shake (off to strong) and how many particles.
 - **Game:** night monsters, boss entrances, hit pause, always run (Shift then walks), how closely the camera follows, pausing when the window isn't in front, and shorter loading screens.
-- **Interface:** minimap, 24-hour clock, the game's own pointer (a white mitten, with sparks where you click), click sparks, and damage numbers.
+- **Interface:** minimap, 24-hour clock, the game's own pointer (a white mitten, with sparks where you click), click sparks, damage numbers, **bar numbers** (how much energy and mana you have, as numbers under the bars, which hop when they change), a **health number** under the hearts, the **experience bar** colour (meadow green, a flowing **rainbow** with a glint running along it, gold, ocean, ember or amethyst) and the **energy bar** colour (red to green, rainbow or gold).
 - **Updates:** check for and install new versions.
 
 Every list in the game (worlds, shops, crafting, waystones, settings) scrolls smoothly, with a scroll bar on its side you can drag.

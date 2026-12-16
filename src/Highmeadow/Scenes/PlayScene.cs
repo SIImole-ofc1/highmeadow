@@ -472,6 +472,19 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 s.Clock.Minutes = 12 * 60;
                 scene._devFell = d.Frames / 60f - 0.75f;
                 break;
+            case "rainbow": // the rainbow bars and every number on, a level gained, and things lying on the ground
+            {
+                scene._g.Settings.XpStyle = 1;
+                scene._g.Settings.EnergyStyle = 1;
+                scene._g.Settings.HealthNumber = true;
+                scene._s.GainXp(30, scene._player.Tile.X, scene._player.Tile.Y, scene._ev);
+                foreach (var (id, dx) in new[] { ("iron_ore", 20), ("wood", -22), ("diamond", 10) })
+                {
+                    var gd = scene._s.Drop(id, 3, scene._player.Pos.X + dx, scene._player.Pos.Y + 12);
+                    scene._ground.Toss(gd, new Vector2(dx, 30), 9);
+                }
+                break;
+            }
             case "fences": // fences running every way: a pen with a gate, and an L
             {
                 var w = scene._s.Outdoors;
@@ -785,6 +798,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         _levelUp.Update(dt);
         if (_g.Settings.Minimap) _minimap.Update(dt, _s, _player.Pos);
         UpdateTorch(dt);
+        UpdateDrops(dt);
         UpdateAchievements(dt);
         UpdateAudio(dt, sky);
         Prof.Mark("hud+audio");
@@ -1525,6 +1539,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             b =>
             {
                 DrawGroundLeaves(b, cam);
+                DrawDropsGround(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);
             });
 
@@ -1542,6 +1557,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
         DrawAnims(sb, cam);
+        DrawDropsAir(sb, cam);
         DrawNatureOver(sb, cam);
         if (!_s.World.IsInterior || _s.World.IsDungeon)
         {

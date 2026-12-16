@@ -63,6 +63,34 @@ public sealed class GameState
     public Appearance Look { get; set; } = new();
     public HashSet<string> OwnedClothes { get; } = new();
 
+    /// <summary>
+    /// Puts things down on the ground at (x, y), in pixels. Past the most a map keeps, the oldest
+    /// thing lying about goes to the shipping bin rather than vanishing.
+    /// </summary>
+    public GroundDrop Drop(string id, int count, float x, float y)
+    {
+        var d = new GroundDrop { Id = id, Count = count, X = x, Y = y };
+        World.Drops.Add(d);
+        while (World.Drops.Count > World.MaxDrops)
+        {
+            var old = World.Drops[0];
+            Shipped.Add(new ItemStack(old.Id, old.Count));
+            World.Drops.RemoveAt(0);
+        }
+        Bump("dropped", count);
+        return d;
+    }
+
+    /// <summary>Picks up as much of a dropped stack as fits in the bag. Returns how many were taken.</summary>
+    public int PickUp(GroundDrop d)
+    {
+        int left = Inventory.Add(d.Id, d.Count);
+        int took = d.Count - left;
+        d.Count = left;
+        if (left <= 0) World.Drops.Remove(d);
+        return took;
+    }
+
     /// <summary>Items starred in the backpack: they sit round the outside of the action wheel.</summary>
     public List<string> Favourites { get; } = new();
     public const int MaxFavourites = 8;

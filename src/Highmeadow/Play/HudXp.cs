@@ -116,6 +116,17 @@ public sealed partial class Hud
         return new Vector2(r.X + 1 + (r.Width - 2) * k, r.Center.Y);
     }
 
+    /// <summary>The bar's colours for each style: middle, light (top edge and flashes) and dark (bottom edge). Rainbow is drawn on its own.</summary>
+    static readonly (Color Mid, Color Light, Color Dark)[] XpColours =
+    {
+        (Hex(0x6CC83A), Hex(0xC8F77A), Hex(0x3E8A22)),
+        (Hex(0x6CC83A), Hex(0xC8F77A), Hex(0x3E8A22)),
+        (Hex(0xE0A932), Hex(0xFFE58A), Hex(0x9A6A16)),
+        (Hex(0x3C9BE0), Hex(0x9ADCFF), Hex(0x1E5A94)),
+        (Hex(0xE0602E), Hex(0xFFB070), Hex(0x8E2E12)),
+        (Hex(0x9A5CE0), Hex(0xD6A8FF), Hex(0x5A2A94)),
+    };
+
     void DrawXp(SpriteBatch sb, GameState s, float time)
     {
         var r = XpBar;
@@ -129,10 +140,29 @@ public sealed partial class Hud
         int fill = (int)MathF.Round(inner.Width * k);
         if (fill > 0)
         {
-            var green = Color.Lerp(Hex(0x6CC83A), Hex(0xC8F77A), _barFlash * 0.6f + _levelPulse * 0.4f);
-            sb.Fill(new Rectangle(inner.X, inner.Y, fill, inner.Height), green);
-            sb.Fill(new Rectangle(inner.X, inner.Y, fill, 1), Hex(0xD8FF9A));
-            sb.Fill(new Rectangle(inner.X, inner.Bottom - 1, fill, 1), Hex(0x3E8A22));
+            float glow = _barFlash * 0.6f + _levelPulse * 0.4f;
+            int style = Math.Clamp(Settings.Current.XpStyle, 0, XpStyles.Length - 1);
+            if (style == 1)
+            {
+                // Rainbow: the colours flow along the bar, brighter when experience comes in.
+                for (int x = 0; x < fill; x++)
+                {
+                    var c = Hue(x / (float)inner.Width - time * 0.25f, 0.82f - 0.3f * glow, 0.97f);
+                    sb.Fill(new Rectangle(inner.X + x, inner.Y, 1, inner.Height), c);
+                    sb.Fill(new Rectangle(inner.X + x, inner.Y, 1, 1), Color.Lerp(c, Color.White, 0.55f));
+                    sb.Fill(new Rectangle(inner.X + x, inner.Bottom - 1, 1, 1), Color.Lerp(c, Color.Black, 0.35f));
+                }
+                // A glint running along it now and then.
+                float glint = (time * 0.6f % 1.6f) * inner.Width;
+                if (glint < fill) sb.Draw(Gfx.Glow, new Rectangle(inner.X + (int)glint - 5, inner.Y - 3, 10, inner.Height + 6), Color.White * 0.5f);
+            }
+            else
+            {
+                var (mid, light, dark) = XpColours[style];
+                sb.Fill(new Rectangle(inner.X, inner.Y, fill, inner.Height), Color.Lerp(mid, light, glow));
+                sb.Fill(new Rectangle(inner.X, inner.Y, fill, 1), Color.Lerp(light, Color.White, 0.3f));
+                sb.Fill(new Rectangle(inner.X, inner.Bottom - 1, fill, 1), dark);
+            }
         }
         // Notches, ten to the bar.
         for (int i = 1; i < 10; i++)

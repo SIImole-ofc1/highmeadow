@@ -52,15 +52,30 @@ public sealed class Backpack
     // The pack springs up when it opens and drops away when it closes; tabs slide; the slots swell
     // under the mouse like a dock; and a stack that's moved glides from where it was to where it went,
     // landing with a little bounce. The stack on the mouse follows it smoothly.
-    const float OpenTime = 0.3f, CloseTime = 0.2f, FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
+    const float OpenTime = 0.34f, CloseTime = 0.2f, FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
     const float MagPeak = 1.6f, MagSpread = 14f;
     const int Hand = -1;
     float _openT = 1, _closeT, _tabT = 1, _keyNav = 99, _sinceOpen = 99;
     int _tabDir;
     Vector2 _heldPos;
-    readonly float[] _mag = Enumerable.Repeat(1f, TorchIndex + 1).ToArray();
-    readonly float[] _pop = new float[TorchIndex + 1];
-    readonly float[] _fresh = new float[TorchIndex + 1]; // newly picked-up things twinkle for a moment when the bag opens
+    readonly float[] _mag = Enumerable.Repeat(1f, TrashIndex + 1).ToArray();
+    readonly float[] _pop = new float[TrashIndex + 1];
+    readonly float[] _fresh = new float[TrashIndex + 1]; // newly picked-up things twinkle for a moment when the bag opens
+    readonly bool[] _shown = new bool[TrashIndex + 1];   // slots whose picture has faded in since opening (each gets a burst of sparkles)
+    readonly ItemStack?[] _trash = new ItemStack?[1];    // the last thing thrown away, until something else is
+    readonly List<Sparkle> _sparkles = new();
+    readonly Random _rng = new();
+    bool _revealed;
+
+    struct Sparkle
+    {
+        public Vector2 P, V;
+        public float Age, Life;
+        public Color C;
+    }
+
+    /// <summary>Stacks dropped out of the pack (clicked outside it while held): the scene puts them on the ground.</summary>
+    public List<ItemStack> Dropped { get; } = new();
     bool _freshArm;
     readonly List<Flight> _flights = new();
     readonly List<int> _drawOrder = new();
@@ -122,6 +137,9 @@ public sealed class Backpack
         _flights.Clear();
         Array.Fill(_mag, 1f);
         Array.Clear(_pop);
+        Array.Clear(_shown);
+        _sparkles.Clear();
+        _revealed = false;
         Sfx("open", 0.7f);
     }
 
@@ -132,14 +150,17 @@ public sealed class Backpack
     /// <summary>The torch slot's index, after the bag. It shows in the farmer card, so not with a chest open.</summary>
     const int TorchIndex = Inventory.ChestSize + Inventory.Size;
 
+    /// <summary>The trash slot, beside the torch hand.</summary>
+    const int TrashIndex = TorchIndex + 1;
+
     /// <summary>Slot index i: 0..ChestSize-1 are chest slots (when a chest is open), then the bag, then the torch slot.</summary>
     Rectangle SlotRect(int i)
     {
         var inside = Inside;
-        if (i == TorchIndex)
+        if (i == TorchIndex || i == TrashIndex)
         {
             int cardY = SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6;
-            return new Rectangle(inside.X + 60, cardY + 52, SlotSize, SlotSize);
+            return new Rectangle(i == TrashIndex ? inside.Right - 12 - SlotSize : inside.X + 60, cardY + 52, SlotSize, SlotSize);
         }
         int x0 = inside.X + (inside.Width - Cols * Pitch) / 2 + 1;
         if (i < Inventory.ChestSize)
@@ -156,14 +177,18 @@ public sealed class Backpack
     }
 
     (ItemStack?[] Slots, int Index) SlotRef(int i, GameState s) =>
-        i == TorchIndex ? (s.Inventory.TorchSlot, 0) : i < Inventory.ChestSize ? (_chest!, i) : (s.Inventory.Slots, i - Inventory.ChestSize);
+        i == TorchIndex ? (s.Inventory.TorchSlot, 0) : i == TrashIndex ? (_trash, 0) : i < Inventory.ChestSize ? (_chest!, i) : (s.Inventory.Slots, i - Inventory.ChestSize);
 
     IEnumerable<int> AllSlots()
     {
         if (_chest != null)
             for (int i = 0; i < _chest.Length; i++) yield return i;
         for (int i = 0; i < Inventory.Size; i++) yield return Inventory.ChestSize + i;
-        if (_chest == null) yield return TorchIndex;
+        if (_chest == null)
+        {
+            yield return TorchIndex;
+            yield return TrashIndex;
+        }
     }
 
     int SlotUnderMouse()
@@ -194,6 +219,7 @@ public sealed class Backpack
         _openT = Math.Min(1, _openT + dt / OpenTime);
         _sinceOpen += dt;
         _tabT = Math.Min(1, _tabT + dt / TabTime);
+        UpdateReveal(dt, s);
         _keyNav += dt;
         for (int i = 0; i < _pop.Length; i++) _pop[i] = Math.Max(0, _pop[i] - dt);
         for (int i = 0; i < _fresh.Length; i++) _fresh[i] = Math.Max(0, _fresh[i] - dt);
@@ -227,6 +253,15 @@ public sealed class Backpack
             _devCloseAt = -1;
             Close(s);
             return false;
+        }
+        // A held stack clicked down outside the pack is dropped on the ground.
+        if (_held != null && In.LeftPressed && In.MouseInView && !Box.Contains(In.Mouse) && _openT >= 1)
+        {
+            Dropped.Add(_held);
+            Burst(_heldPos, 6, Hex(0xE9D3A6));
+            _held = null;
+            Sfx("swing", 0.45f);
+            return true;
         }
         if (In.Cancel || In.BackpackPressed || (In.RightPressed && !Box.Contains(In.Mouse)))
         {
@@ -320,9 +355,22 @@ public sealed class Backpack
             _tipDef = under.Def;
             _tipSlot = hover;
         }
-        if (arr[idx] is { } st)
+        if (_cursor == TrashIndex)
+            _hoverText = _trash[0] is { } gone
+                ? $"Trash: {gone.Def.Name}" + (gone.Count > 1 ? $" x{gone.Count}" : "") + ". Click to take it back out; anything else put in throws it away for good."
+                : "Trash: put something here to throw it away. Until something else goes in, a click takes it back.";
+        else if (arr[idx] is { } st)
         {
             _hoverText = Describe(st.Def);
+            // Delete throws the stack under the cursor away (into the trash slot, where it can still be fished out).
+            if (_chest == null && _cursor != TorchIndex && (In.Pressed(Keys.Delete) || In.Pressed(Keys.Back)))
+            {
+                _trash[0] = st;
+                arr[idx] = null;
+                Sfx("remove", 0.6f);
+                Burst(SlotRect(TrashIndex).Center.ToVector2(), 7, Hex(0xB8A07A));
+                return;
+            }
             // F stars the item for the outer ring of the action wheel.
             if (In.Pressed(Microsoft.Xna.Framework.Input.Keys.F))
                 Sfx(s.ToggleFavourite(st.Id) ? (s.Favourites.Contains(st.Id) ? "pet" : "menu") : "fail", 0.5f);
@@ -343,7 +391,7 @@ public sealed class Backpack
     /// <summary>What's in every slot (by index) and, last, in the hand.</summary>
     (string? Id, int Count)[] Snapshot(GameState s)
     {
-        var snap = new (string? Id, int Count)[TorchIndex + 2];
+        var snap = new (string? Id, int Count)[TrashIndex + 2];
         foreach (int i in AllSlots())
         {
             var (a, j) = SlotRef(i, s);
@@ -428,15 +476,94 @@ public sealed class Backpack
         }
     }
 
-    bool Shown(int i) => i == TorchIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
+    bool Shown(int i) => i is TorchIndex or TrashIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
 
     /// <summary>How far a slot's picture has popped in since the pack opened: a ripple from the top left.</summary>
     float Appear(int i)
     {
         var r = SlotRect(i);
-        float delay = 0.012f * ((r.Y - Inside.Y) / (float)Pitch) + 0.006f * ((r.X - Inside.X) / (float)Pitch);
-        float k = Math.Clamp((_sinceOpen - delay) / 0.14f, 0, 1);
+        float delay = Arrive + 0.018f * ((r.Y - Inside.Y) / (float)Pitch) + 0.008f * ((r.X - Inside.X) / (float)Pitch);
+        float k = Math.Clamp((_sinceOpen - delay) / 0.2f, 0, 1);
         return k >= 1 ? 1 : EaseOutBack(k);
+    }
+
+    /// <summary>When the pack has arrived and what's in it starts to show, in seconds after opening.</summary>
+    const float Arrive = OpenTime * 0.9f;
+
+    /// <summary>How far the contents have faded in, 0 to 1: nothing shows until the pack is in place.</summary>
+    float Reveal => _closeT > 0 ? 1 : Math.Clamp((_sinceOpen - Arrive) / 0.24f, 0, 1);
+
+    static float EaseOutSoft(float k)
+    {
+        const float c1 = 0.9f, c3 = c1 + 1;
+        float t = k - 1;
+        return 1 + c3 * t * t * t + c1 * t * t;
+    }
+
+    /// <summary>Sparkles burst from each slot as its picture fades in, and across the page on the other tabs.</summary>
+    void UpdateReveal(float dt, GameState s)
+    {
+        for (int i = _sparkles.Count - 1; i >= 0; i--)
+        {
+            var p = _sparkles[i];
+            p.Age += dt;
+            if (p.Age >= p.Life) { _sparkles.RemoveAt(i); continue; }
+            p.P += p.V * dt;
+            p.V *= MathF.Max(0, 1 - dt * 4);
+            p.V.Y -= 14 * dt;
+            _sparkles[i] = p;
+        }
+        if (_closeT > 0 || _sinceOpen < Arrive) return;
+        if (!_revealed)
+        {
+            _revealed = true;
+            if (_tab != Tab.Bag)
+            {
+                var r = Inside;
+                for (int i = 0; i < 26; i++)
+                    Burst(new Vector2(r.X + 8 + (float)_rng.NextDouble() * (r.Width - 16), r.Y + 8 + (float)_rng.NextDouble() * (r.Height - 40)), 1, Hex(0xFFF1B8));
+            }
+        }
+        if (_tab != Tab.Bag) return;
+        foreach (int i in AllSlots())
+        {
+            if (_shown[i] || Appear(i) <= 0.05f) continue;
+            _shown[i] = true;
+            var (arr, idx) = SlotRef(i, s);
+            if (arr[idx] != null) Burst(SlotRect(i).Center.ToVector2(), 3, Hex(0xFFF1B8));
+        }
+    }
+
+    void Burst(Vector2 at, int n, Color c)
+    {
+        if (_sparkles.Count > 400) return;
+        for (int i = 0; i < n; i++)
+        {
+            float a = (float)(_rng.NextDouble() * Math.PI * 2), sp = 18 + (float)_rng.NextDouble() * 30;
+            _sparkles.Add(new Sparkle
+            {
+                P = at + new Vector2(MathF.Cos(a), MathF.Sin(a)) * 3,
+                V = new Vector2(MathF.Cos(a), MathF.Sin(a)) * sp,
+                Life = 0.35f + (float)_rng.NextDouble() * 0.3f,
+                C = Color.Lerp(c, Color.White, (float)_rng.NextDouble() * 0.6f),
+            });
+        }
+    }
+
+    void DrawSparkles(SpriteBatch sb)
+    {
+        foreach (var p in _sparkles)
+        {
+            float k = 1 - p.Age / p.Life;
+            int x = (int)MathF.Round(p.P.X), y = (int)MathF.Round(p.P.Y);
+            sb.Draw(Gfx.Glow, new Rectangle(x - 3, y - 3, 7, 7), p.C * (0.35f * k));
+            if (k > 0.5f)
+            {
+                sb.Fill(new Rectangle(x - 1, y, 3, 1), p.C * k);
+                sb.Fill(new Rectangle(x, y - 1, 1, 3), p.C * k);
+            }
+            else sb.Fill(new Rectangle(x, y, 1, 1), p.C * (k * 2));
+        }
     }
 
     static float EaseOutBack(float k)
@@ -462,10 +589,11 @@ public sealed class Backpack
         }
         else
         {
-            float e = EaseOutBack(_openT);
-            off = (1 - e) * 56;
-            scale = 0.9f + 0.1f * e;
-            dim = Math.Min(1, _openT * 2);
+            // Up from below the bottom of the screen, settling with a small overshoot.
+            float e = EaseOutSoft(_openT);
+            off = (1 - e) * (HighmeadowGame.ViewH - b.Y + 12);
+            scale = 0.97f + 0.03f * Math.Min(1, e);
+            dim = Math.Min(1, _openT * 1.6f);
         }
         var m = Matrix.CreateTranslation(-b.Center.X, -b.Center.Y, 0) * Matrix.CreateScale(scale, scale, 1)
             * Matrix.CreateTranslation(b.Center.X, MathF.Round(b.Center.Y + off), 0);
@@ -475,6 +603,25 @@ public sealed class Backpack
     void Click(GameState s, int slot, bool shift, bool half)
     {
         var (arr, idx) = SlotRef(slot, s);
+        // The trash: what's held goes in (and whatever was there before is gone for good); with
+        // nothing held, the last thing thrown away comes back out.
+        if (slot == TrashIndex)
+        {
+            if (_held != null)
+            {
+                _trash[0] = _held;
+                _held = null;
+                Sfx("remove", 0.6f);
+                Burst(SlotRect(TrashIndex).Center.ToVector2(), 7, Hex(0xB8A07A));
+            }
+            else if (_trash[0] != null)
+            {
+                _held = _trash[0];
+                _trash[0] = null;
+                Sfx("pickup", 0.5f);
+            }
+            return;
+        }
         // Only torches go in the torch slot.
         if (slot == TorchIndex && _held != null && _held.Id != Inventory.TorchId)
         {
@@ -838,13 +985,22 @@ public sealed class Backpack
             sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: motion);
         }
 
+        // Until the pack is in place what's inside stays hidden, then fades in from the lining.
+        float reveal = Reveal;
+        if (reveal < 1)
+        {
+            sb.Fill(new Rectangle(inside.X, inside.Y, inside.Width, inside.Height), Lining * (1 - reveal));
+            for (int y = inside.Y + 3; y < inside.Bottom; y += 6) sb.Fill(new Rectangle(inside.X, y, inside.Width, 1), LiningDark * (0.35f * (1 - reveal)));
+        }
+        DrawSparkles(sb);
+
         // Gold and key hints under the pack.
         var box = Box;
         sb.Draw(Sprites.Coin, new Vector2(box.X + 18, box.Bottom + 4), Color.White);
         Font(sb, $"{s.Gold}g", box.X + 30, box.Bottom + 4);
         var hints = _tab switch
         {
-            Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "to hotbar/bag"), ("F", "star"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "send"), ("F", "star"), ("Del", "trash"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
@@ -956,6 +1112,18 @@ public sealed class Backpack
         if (hotbarSelected && !selected) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0xD9A441));
         var (arr, idx) = SlotRef(i, s);
         if (i == TorchIndex && arr[idx] == null) sb.Draw(Sprites.Icon(Inventory.TorchId), new Vector2(r.X + 1, r.Y + 1), Color.White * 0.25f);
+        if (i == TrashIndex) DrawBin(sb, r, arr[idx] == null ? 0.45f : 0.2f);
+    }
+
+    /// <summary>A little dustbin drawn in the trash slot, faint under whatever was last thrown away.</summary>
+    static void DrawBin(SpriteBatch sb, Rectangle r, float a)
+    {
+        var c = Hex(0x6A5A44) * a;
+        int x = r.X + 5, y = r.Y + 4;
+        sb.Fill(new Rectangle(x + 2, y, 4, 1), c);            // handle
+        sb.Fill(new Rectangle(x - 1, y + 1, 10, 2), c);       // lid
+        sb.Fill(new Rectangle(x, y + 3, 8, 8), c);            // body
+        for (int k = 0; k < 3; k++) sb.Fill(new Rectangle(x + 1 + k * 3, y + 4, 1, 6), Hex(0xE9D3A6) * a);
     }
 
     /// <summary>What's in a slot, swollen by the mouse like a dock, and bouncing when something lands in it.</summary>
@@ -1019,7 +1187,9 @@ public sealed class Backpack
             DrawFarmerCard(sb, s, time, SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6);
             var tr = SlotRect(TorchIndex);
             f.Draw(sb, "Torch hand", new Vector2(tr.Right + 5, tr.Y + 1), Gfx.TextMid);
-            f.Draw(sb, "lit at dusk, T to raise or lower", new Vector2(tr.Right + 5, tr.Y + 10), Ui.Muted);
+            f.Draw(sb, "T to raise or lower", new Vector2(tr.Right + 5, tr.Y + 10), Ui.Muted);
+            var bin = SlotRect(TrashIndex);
+            f.Draw(sb, "Trash", new Vector2(bin.X - f.Measure("Trash") - 4, bin.Y + 5), Gfx.TextMid);
         }
         DrawSlots(sb, s);
     }

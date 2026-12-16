@@ -24,6 +24,7 @@ public sealed class MapData
     public List<Building> Buildings { get; set; } = new();
     public List<SavedChest> Chests { get; set; } = new();
     public List<OreBed> OreBeds { get; set; } = new();
+    public List<GroundDrop> Drops { get; set; } = new();
     public int Theme { get; set; }
     public List<Lair> Lairs { get; set; } = new();
 }
@@ -231,6 +232,7 @@ public static class SaveSystem
             Chests = w.Chests.Where(c => c.Value.Any(st => st != null))
                 .Select(c => new SavedChest(c.Key, c.Value.Select(st => st?.Copy()).ToList())).ToList(),
             OreBeds = w.OreBeds.Select(b => new OreBed { X = b.X, Y = b.Y, Ore = b.Ore, Days = b.Days }).ToList(),
+            Drops = w.Drops.Select(d => new GroundDrop { Id = d.Id, Count = d.Count, X = d.X, Y = d.Y }).ToList(),
             Theme = w.Theme,
             Lairs = w.Lairs.Select(l => new Lair { X = l.X, Y = l.Y, Kind = l.Kind, Guard = l.Guard }).ToList(),
         };
@@ -285,6 +287,7 @@ public static class SaveSystem
             w.Chests[chest.I] = slots;
         }
         w.OreBeds.AddRange(m.OreBeds.Where(b => ItemDb.Exists(b.Ore)));
+        w.Drops.AddRange(m.Drops.Where(d => ItemDb.Exists(d.Id) && d.Count > 0));
         return w;
     }
 
