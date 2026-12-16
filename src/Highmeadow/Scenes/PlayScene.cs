@@ -1605,6 +1605,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 _prints.Draw(b, _s.World, cam);
                 DrawGroundLeaves(b, cam);
                 DrawDropsGround(b, cam);
+                DrawSpinBack(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);
             });
 

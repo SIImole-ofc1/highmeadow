@@ -167,7 +167,11 @@ public sealed partial class PlayScene
 
     void DrawGroundLeaves(SpriteBatch sb, Vector2 cam)
     {
-        _view.ExtraGlow ??= (b, c) => _flames.DrawGlow(b, c);
+        _view.ExtraGlow ??= (b, c) =>
+        {
+            _flames.DrawGlow(b, c);
+            _fire.DrawGlow(b, c);
+        };
         _leaves.DrawGround(sb, cam);
     }
 

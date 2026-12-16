@@ -52,7 +52,9 @@ public sealed class Backpack
     // The pack springs up when it opens and drops away when it closes; tabs slide; the slots swell
     // under the mouse like a dock; and a stack that's moved glides from where it was to where it went,
     // landing with a little bounce. The stack on the mouse follows it smoothly.
-    const float OpenTime = 0.34f, CloseTime = 0.2f, FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
+    // Closing: first what's inside fades away in sparkles (FadeOutTime), then the empty pack drops out of sight.
+    const float FadeOutTime = 0.13f;
+    const float OpenTime = 0.34f, CloseTime = 0.36f, FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
     const float MagPeak = 1.6f, MagSpread = 14f;
     const int Hand = -1;
     float _openT = 1, _closeT, _tabT = 1, _keyNav = 99, _sinceOpen = 99;
@@ -104,7 +106,32 @@ public sealed class Backpack
     public bool Closing => _closeT > 0;
 
     /// <summary>Runs the closing drop on while the scene has moved on.</summary>
-    public void Settle(float dt) => _closeT = Math.Max(0, _closeT - dt);
+    public void Settle(float dt)
+    {
+        _closeT = Math.Max(0, _closeT - dt);
+        UpdateSparkles(dt);
+    }
+
+    /// <summary>Seconds since closing began.</summary>
+    float ClosedFor => CloseTime - _closeT;
+
+    /// <summary>Starts the close: the contents go out in a puff of sparkles, then the pack drops.</summary>
+    void BeginClose()
+    {
+        _closeT = CloseTime;
+        foreach (int i in AllSlots())
+        {
+            if (!Shown(i)) continue;
+            var r = SlotRect(i);
+            Burst(new Vector2(r.Center.X, r.Center.Y), 2, Hex(0xFFF1B8));
+        }
+        if (_tab != Tab.Bag)
+        {
+            var r = Inside;
+            for (int i = 0; i < 22; i++)
+                Burst(new Vector2(r.X + 8 + (float)_rng.NextDouble() * (r.Width - 16), r.Y + 8 + (float)_rng.NextDouble() * (r.Height - 40)), 1, Hex(0xFFF1B8));
+        }
+    }
 
     /// <summary>Set when the farmer picked a building to place; the scene takes it from here.</summary>
     public Blueprint? ChosenBlueprint { get; private set; }
@@ -322,7 +349,7 @@ public sealed class Backpack
     {
         ReturnHeld(s);
         Sfx("open", 0.5f);
-        _closeT = CloseTime;
+        BeginClose();
         _flights.Clear();
         Hud.Fresh.Clear();
     }
@@ -525,7 +552,7 @@ public sealed class Backpack
     const float Arrive = OpenTime * 0.9f;
 
     /// <summary>How far the contents have faded in, 0 to 1: nothing shows until the pack is in place.</summary>
-    float Reveal => _closeT > 0 ? 1 : Math.Clamp((_sinceOpen - Arrive) / 0.24f, 0, 1);
+    float Reveal => _closeT > 0 ? 1 - Math.Clamp(ClosedFor / FadeOutTime, 0, 1) : Math.Clamp((_sinceOpen - Arrive) / 0.24f, 0, 1);
 
     static float EaseOutSoft(float k)
     {
@@ -537,6 +564,13 @@ public sealed class Backpack
     /// <summary>Sparkles burst from each slot as its picture fades in, and across the page on the other tabs.</summary>
     void UpdateReveal(float dt, GameState s)
     {
+        UpdateSparkles(dt);
+        if (_closeT > 0 || _sinceOpen < Arrive) return;
+        RevealStep(s);
+    }
+
+    void UpdateSparkles(float dt)
+    {
         for (int i = _sparkles.Count - 1; i >= 0; i--)
         {
             var p = _sparkles[i];
@@ -547,7 +581,10 @@ public sealed class Backpack
             p.V.Y -= 14 * dt;
             _sparkles[i] = p;
         }
-        if (_closeT > 0 || _sinceOpen < Arrive) return;
+    }
+
+    void RevealStep(GameState s)
+    {
         if (!_revealed)
         {
             _revealed = true;
@@ -615,10 +652,11 @@ public sealed class Backpack
         float off, scale, dim;
         if (_closeT > 0)
         {
-            float k = 1 - _closeT / CloseTime;
+            // Held still while the contents fade, then dropping away faster and faster.
+            float k = Math.Clamp((ClosedFor - FadeOutTime) / (CloseTime - FadeOutTime), 0, 1);
             float e = k * k;
             off = e * (HighmeadowGame.ViewH - b.Y + 16);
-            scale = 1 - 0.08f * e;
+            scale = 1 - 0.06f * e;
             dim = 1 - k;
         }
         else
@@ -906,7 +944,7 @@ public sealed class Backpack
         }
         ChosenBlueprint = bp;
         ReturnHeld(s);
-        _closeT = CloseTime;
+        BeginClose();
         Hud.Fresh.Clear();
         Sfx("menu");
         return true;
