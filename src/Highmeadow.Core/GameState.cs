@@ -1236,6 +1236,7 @@ public sealed class GameState
     public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev, SkeletonType type = SkeletonType.Club)
     {
         Bump(Achievements.Monsters);
+        Bump("beast:" + kind.ToString().ToLowerInvariant());
         int xp = kind switch
         {
             MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6,

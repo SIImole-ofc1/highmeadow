@@ -61,7 +61,7 @@ public class AchievementTests
     public void Gold_on_hand_and_staying_up_late_count_too()
     {
         var s = GameState.NewGame(7);
-        s.Gold = 5000;
+        s.Gold = 100000;
         s.Clock.Minutes = 24 * 60 + 10;
         var got = Achievements.CheckNew(s).Select(a => a.Id).ToList();
         Assert.Contains("nest_egg", got);

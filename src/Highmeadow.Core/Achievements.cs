@@ -34,6 +34,7 @@ public static class Achievements
         // Farming
         new("first_sprout", "First Sprout", "Plant your first seed.", "radish_seeds", s => (s.Counter(Planted), 1)),
         new("green_thumb", "Green Thumb", "Harvest 50 crops.", "carrot", s => (s.Counter(Harvested), 50)),
+        new("bumper", "Bumper Year", "Harvest 2,000 crops.", "pumpkin", s => (s.Counter(Harvested), 2000)),
         new("bountiful", "Bountiful", "Harvest 500 crops.", "pumpkin", s => (s.Counter(Harvested), 500)),
         new("well_watered", "Well Watered", "Water 100 patches of soil.", "watering_can", s => (s.Counter(Watered), 100)),
         new("frost_farmer", "Frost Farmer", "Harvest frost kale in the snow.", "frost_kale", s => (s.Counter("crop:frost_kale"), 1)),
@@ -43,18 +44,25 @@ public static class Achievements
 
         // Gathering
         new("lumberjack", "Lumberjack", "Fell 25 trees.", "axe", s => (s.Counter(Trees), 25)),
+        new("woodsman", "Old Woodsman", "Fell 250 trees.", "iron_axe", s => (s.Counter(Trees), 250)),
+        new("rock_crusher", "Rock Crusher", "Break 500 rocks.", "iron_pickaxe", s => (s.Counter(Rocks), 500)),
+        new("deep_vein", "Deep Vein", "Dig up 200 pieces of ore.", "iron_ore", s => (s.Counter(Ore), 200)),
         new("stonebreaker", "Stonebreaker", "Break 50 rocks.", "pickaxe", s => (s.Counter(Rocks), 50)),
         new("prospector", "Prospector", "Dig up 10 pieces of ore.", "copper_ore", s => (s.Counter(Ore), 10)),
         new("forager", "Forager", "Gather 30 wild things.", "wild_berries", s => (s.Counter(Foraged), 30)),
 
         // Making
         new("handy", "Handy", "Craft 10 things.", "workbench", s => (s.Counter(Crafted), 10)),
+        new("master_crafter", "Master Crafter", "Craft 100 things.", "workbench", s => (s.Counter(Crafted), 100)),
+        new("valley_chef", "Valley Chef", "Cook 50 meals.", "veggie_stew", s => (s.Counter(Cooked), 50)),
         new("home_cook", "Home Cook", "Cook 5 meals.", "veggie_stew", s => (s.Counter(Cooked), 5)),
         new("homesteader", "Homesteader", "Put up a building.", "wheel:3", s => (s.Counter(Built), 1)),
         new("snow_day", "Snow Day", "Build a snowman.", "snowman", s => (s.Counter(Snowmen), 1)),
 
         // Animals and neighbours
         new("animal_friend", "Animal Friend", "Raise 3 animals.", "egg", s => (s.Animals.Count, 3)),
+        new("big_herd", "A Fine Herd", "Raise 12 animals.", "wool", s => (s.Animals.Count, 12)),
+        new("chatterbox", "Chatterbox", "Chat with villagers 100 times.", "berry_tart", s => (s.Counter(Talks), 100)),
         new("pebbles_pal", "Pebble's Best Friend", "Fill all of Pebble's hearts.", "goat_milk", s => (s.GoatHearts, 10)),
         new("neighbourly", "Neighbourly", "Make friends with 5 villagers.", "berry_tart", s => (s.Villagers.Count(v => v.Hearts >= 1), 5)),
         new("kindred", "Kindred Spirits", "Reach 10 hearts with a villager.", "hot_cocoa",
@@ -63,7 +71,11 @@ public static class Achievements
         // Trade and land
         new("first_sale", "Open for Business", "Ship something from the bin.", "potato", s => (s.Counter(Shipped), 1)),
         new("magnate", "Valley Magnate", "Earn 10,000g in all.", "gold_bar", s => (s.TotalEarned, 10000)),
-        new("nest_egg", "Nest Egg", "Have 5,000g at once.", "gold_ore", s => (s.Gold, 5000)),
+        new("pocket_money", "Pocket Money", "Have 1,000g at once.", "copper_ore", s => (s.Gold, 1000)),
+        new("savings", "Rainy Day Fund", "Have 10,000g at once.", "gold_ore", s => (s.Gold, 10000)),
+        new("nest_egg", "Richest in the Valley", "Have 100,000g at once.", "gold_bar", s => (s.Gold, 100000)),
+        new("fortune", "Made a Fortune", "Earn 100,000g in all.", "gold_bar", s => (s.TotalEarned, 100000)),
+        new("big_shipper", "Wagonloads", "Ship 1,000 things from the bin.", "potato", s => (s.Counter(Shipped), 1000)),
         new("landowner", "Landowner", "Buy a plot of land.", "fence", s => (Math.Min(s.LandBought, 1), 1)),
         new("estate", "Estate", "Buy 300 tiles of land.", "lamp_post", s => (s.LandBought, 300)),
 
@@ -84,6 +96,17 @@ public static class Achievements
         new("giantfeller", "Giantfeller", "Topple the stone golem sleeping at the heart of a castle or crypt.", "stone", s => (s.Counter(Golems), 1)),
         new("kingslayer", "Kingslayer", "Bring down the hollow king on the throne of an old castle.", "gold_sword", s => (s.Counter(Kings), 1)),
         new("golem_gardener", "Rock Garden", "Topple three stone golems.", "crystal", s => (s.Counter(Golems), 3)),
+        new("lights_out", "Lights Out", "Swat 15 cave bats out of the night sky.", "shadow_essence", s => (s.Counter("beast:bat"), 15)),
+        new("pack_breaker", "Pack Breaker", "Defeat 10 grey wolves.", "bone", s => (s.Counter("beast:wolf"), 10)),
+        new("laid_to_rest", "Laid to Rest", "Send 10 wailing ghosts on their way.", "crystal", s => (s.Counter("beast:ghost"), 10)),
+        new("spellbreaker", "Spellbreaker", "Defeat 5 hedge mages.", "spark_wand", s => (s.Counter("beast:mage"), 5)),
+        new("monster_hunter", "Monster Hunter", "Defeat 500 night monsters.", "crystal_sword", s => (s.Counter(Monsters), 500)),
+        new("thousand_spells", "Thousand Spells", "Cast 1,000 spells.", "fire_staff", s => (s.Counter(Spells), 1000)),
+        new("big_game", "Big Game", "Hunt 50 wild animals.", "venison", s => (s.Counter(Hunted), 50)),
+        new("dungeon_crawler", "Dungeon Crawler", "Go down into 10 crypts, castles or ruins.", "torch", s => (s.Counter("dungeon_visits"), 10)),
+        new("wayfarer", "Wayfarer", "Travel by waystone 10 times.", "crystal", s => (s.Counter("teleports"), 10)),
+        new("seasoned", "Seasoned", "Reach level 10.", "edelweiss", s => (s.Level, 10)),
+        new("legend", "Legend of the Valley", "Reach level 25.", "gold_sword", s => (s.Level, 25)),
         new("wanderer", "Wanderer", "Visit 5 places in the valley.", "pine_cone", s => (s.Visited.Count, 5)),
         new("explorer", "Explorer", $"Visit {ExplorerVillages} villages and every kind of land.", "crystal",
             s => (Math.Min(ExplorerVillages, s.Visited.Count(k => k.StartsWith("village:")))
@@ -92,6 +115,7 @@ public static class Achievements
         // The seasons
         new("four_seasons", "Through the Seasons", "Reach winter.", "winter_root",
             s => (s.Clock.Year > 1 ? 4 : (int)s.Clock.Season + 1, 4)),
+        new("old_hand", "Old Hand", "Reach your third spring.", "pine_cone", s => (Math.Min(s.Clock.Year, 3), 3)),
         new("a_year", "A Year in the Valley", "Reach your second spring.", "edelweiss", s => (Math.Min(s.Clock.Year, 2), 2)),
         new("a_gift", "A Gift for You", "Find a present under the tree.", "winter_tree", s => (s.PresentYear > 0 ? 1 : 0, 1)),
         new("night_owl", "Night Owl", "Stay up past midnight.", "torch", s => (s.Counter("late"), 1)),

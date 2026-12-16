@@ -57,6 +57,8 @@ public sealed class Backpack
     Vector2 _heldPos;
     readonly float[] _mag = Enumerable.Repeat(1f, TorchIndex + 1).ToArray();
     readonly float[] _pop = new float[TorchIndex + 1];
+    readonly float[] _fresh = new float[TorchIndex + 1]; // newly picked-up things twinkle for a moment when the bag opens
+    bool _freshArm;
     readonly List<Flight> _flights = new();
     readonly List<int> _drawOrder = new();
     static readonly RasterizerState Clip = new() { ScissorTestEnable = true, CullMode = CullMode.None };
@@ -103,6 +105,7 @@ public sealed class Backpack
     {
         _tab = chest != null ? Tab.Bag : tab;
         _chest = chest;
+        _freshArm = true;
         _near = near;
         _canBuild = canBuild;
         _held = null;
@@ -189,6 +192,17 @@ public sealed class Backpack
         _tabT = Math.Min(1, _tabT + dt / TabTime);
         _keyNav += dt;
         for (int i = 0; i < _pop.Length; i++) _pop[i] = Math.Max(0, _pop[i] - dt);
+        for (int i = 0; i < _fresh.Length; i++) _fresh[i] = Math.Max(0, _fresh[i] - dt);
+        if (_freshArm)
+        {
+            _freshArm = false;
+            Array.Clear(_fresh);
+            foreach (int i in AllSlots())
+            {
+                var (arr, idx) = SlotRef(i, s);
+                if (arr[idx] is { } got && Hud.Fresh.Contains(got.Id)) _fresh[i] = Hud.FreshTime;
+            }
+        }
         for (int i = _flights.Count - 1; i >= 0; i--)
         {
             var fl = _flights[i];
@@ -259,6 +273,7 @@ public sealed class Backpack
         Sfx("open", 0.5f);
         _closeT = CloseTime;
         _flights.Clear();
+        Hud.Fresh.Clear();
     }
 
     void ReturnHeld(GameState s)
@@ -652,6 +667,7 @@ public sealed class Backpack
         ChosenBlueprint = bp;
         ReturnHeld(s);
         _closeT = CloseTime;
+        Hud.Fresh.Clear();
         Sfx("menu");
         return true;
     }
@@ -894,6 +910,7 @@ public sealed class Backpack
         int isz = (int)MathF.Round(16 * m * pop * appear);
         int lift = (int)MathF.Round((m - 1) * 7);
         if (m > 1.05f) sb.Draw(Gfx.Glow, new Rectangle(r.X - 2, r.Bottom - 6, r.Width + 4, 6), Color.Black * Math.Min(0.3f, 0.5f * (m - 1)));
+        if (Hud.Fresh.Contains(st.Id) && appear >= 0.7f) Hud.DrawFresh(sb, r, _fresh[i], _time, i);
         if (isz > 0) sb.Draw(Sprites.Icon(st.Id), new Rectangle(r.Center.X - isz / 2, r.Center.Y - isz / 2 - lift, isz, isz), Color.White);
         if (appear < 0.7f) return;
         if (_favs.Contains(st.Id)) Ui.Font.DrawOutlined(sb, "★", new Vector2(r.X + 1, r.Y - lift), Hex(0xF5C842), Hex(0x2B1D14));

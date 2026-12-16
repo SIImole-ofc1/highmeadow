@@ -34,7 +34,8 @@ public abstract class Monster : IActor
     /// <summary>Counts down after a hit: the white flash.</summary>
     protected float Flash;
     /// <summary>How long the health bar stays up after a hit.</summary>
-    float _bar;
+    float _bar, _barShow, _trail = -1, _trailHold;
+    int _seenHp = int.MaxValue;
     /// <summary>0 to 1: fades in on arrival, out at dawn or when beaten.</summary>
     protected float Fade;
     protected Vector2 Shove;
@@ -129,6 +130,17 @@ public abstract class Monster : IActor
         Flash = Math.Max(0, Flash - dt);
         Chill = Math.Max(0, Chill - dt);
         _bar = Math.Max(0, _bar - dt);
+        // The bar shows once it has seen the farmer or been hit, and fades in and out gently.
+        _barShow = MathHelper.Clamp(_barShow + dt * ((Noticed || _bar > 0) && !Lurking && !Dead ? 4 : -3), 0, 1);
+        // Damage taken lingers as a pale strip, then drains away to the new health.
+        if (_trail < Hp) _trail = Hp;
+        if (_seenHp > Hp)
+        {
+            _trailHold = 0.65f;
+            _seenHp = Hp;
+        }
+        if (_trailHold > 0) _trailHold -= dt;
+        else _trail = Math.Max(Hp, _trail - MaxHp * 0.55f * dt);
         Anim += dt;
         if (Dead)
         {
@@ -319,16 +331,43 @@ public abstract class Monster : IActor
         if (kick != 0) Bounce.Kick(kick);
     }
 
-    /// <summary>A little health bar over its head for a while after each hit.</summary>
+    /// <summary>
+    /// A health bar over its head in a forged iron frame with bronze end caps (gold for a champion): red health,
+    /// and after each blow a pale strip of what was lost, which holds for a moment and then drains down to the new
+    /// health. Bosses have their own great bar along the bottom of the screen instead.
+    /// </summary>
     public void DrawBar(SpriteBatch sb, Vector2 cam)
     {
-        if (_bar <= 0 || Dead || Fade <= 0) return;
-        float a = Math.Min(1, _bar * 3) * Fade;
-        int w = Champion ? 20 : 14, x = (int)MathF.Round(Pos.X - cam.X) - w / 2, y = (int)MathF.Round(Pos.Y - Height * Size - 6 - cam.Y);
-        sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 4), new Color(18, 10, 28) * a);
-        int fill = (int)MathF.Ceiling(w * Hp / (float)MaxHp);
-        var col = Hp * 3 <= MaxHp ? new Color(230, 90, 70) : new Color(240, 200, 80);
-        sb.Fill(new Rectangle(x, y, fill, 2), col * a);
+        if (_barShow <= 0 || Fade <= 0 || Kind is MonsterKind.Golem or MonsterKind.King) return;
+        float a = _barShow * Fade;
+        int w = Champion ? 30 : 22;
+        int x = (int)MathF.Round(Pos.X - cam.X) - w / 2, y = (int)MathF.Round(Pos.Y - Height * Size - 9 - cam.Y);
+        var iron = Champion ? new Color(150, 116, 40) : new Color(58, 54, 62);
+        var ironHi = Champion ? new Color(232, 196, 96) : new Color(120, 116, 126);
+        var cap = Champion ? new Color(246, 214, 110) : new Color(176, 120, 64);
+        // The frame: a dark plate with a lighter top edge.
+        sb.Fill(new Rectangle(x - 2, y - 2, w + 4, 7), Color.Black * (0.55f * a));
+        sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 5), iron * a);
+        sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 1), ironHi * a);
+        sb.Fill(new Rectangle(x, y, w, 3), new Color(24, 10, 12) * a);
+        // Lost health, pale and fading, then the red that's left: bright along the top, darker beneath.
+        float hp = Math.Max(0, Hp) / (float)MaxHp, trail = Math.Clamp(_trail, 0, MaxHp) / MaxHp;
+        int fill = Hp > 0 ? Math.Max(1, (int)MathF.Ceiling(w * hp)) : 0, lost = (int)MathF.Ceiling(w * trail);
+        if (lost > fill) sb.Fill(new Rectangle(x + fill, y, lost - fill, 3), new Color(236, 196, 120) * a);
+        if (fill > 0)
+        {
+            sb.Fill(new Rectangle(x, y, fill, 3), new Color(150, 22, 26) * a);
+            sb.Fill(new Rectangle(x, y, fill, 1), new Color(222, 64, 52) * a);
+            sb.Fill(new Rectangle(x, y + 2, fill, 1), new Color(98, 12, 18) * a);
+        }
+        // Rivets along the frame, and pointed end caps like a sword's crossguard.
+        for (int rx = x + 5; rx < x + w - 3; rx += 6) sb.Fill(new Rectangle(rx, y - 1, 1, 1), ironHi * (0.8f * a));
+        foreach (int ex in new[] { x - 3, x + w + 1 })
+        {
+            sb.Fill(new Rectangle(ex, y, 2, 3), cap * a);
+            sb.Fill(new Rectangle(ex + (ex < x ? -1 : 2), y + 1, 1, 1), cap * a);
+            sb.Fill(new Rectangle(ex, y, 2, 1), Color.White * (0.35f * a));
+        }
     }
 }
 

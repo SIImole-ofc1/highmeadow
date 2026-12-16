@@ -205,8 +205,44 @@ public sealed partial class Hud
         _noticeTime = seconds;
     }
 
+    /// <summary>Things picked up since the backpack was last opened: their slots are framed in gold until then.</summary>
+    public static readonly HashSet<string> Fresh = new();
+
+    /// <summary>How long a new arrival twinkles before the frame settles and goes still.</summary>
+    public const float FreshTime = 2f;
+
+    readonly float[] _fresh = new float[Inventory.HotbarSize];
+    float _clock;
+    readonly string?[] _freshSeen = new string?[Inventory.HotbarSize];
+
+    /// <summary>
+    /// The new-item highlight: a soft gold frame round the slot, and while <paramref name="left"/> runs a few
+    /// twinkles that wink in its corners. Once that time is up the frame stays, still, so the eye can find it.
+    /// </summary>
+    public static void DrawFresh(SpriteBatch sb, Rectangle r, float left, float time, int seed)
+    {
+        float k = left > 0 ? Math.Min(1, left / 0.4f) : 0;
+        var gold = Hex(0xF6D46A);
+        sb.Draw(Gfx.Glow, new Rectangle(r.X - 3, r.Y - 3, r.Width + 6, r.Height + 6), gold * (0.12f + 0.22f * k));
+        sb.Border(new Rectangle(r.X, r.Y, r.Width, r.Height), gold * (0.55f + 0.3f * k), 1);
+        if (k <= 0) return;
+        for (int n = 0; n < 3; n++)
+        {
+            float ph = time * 3.2f + n * 2.1f + seed * 0.7f;
+            float tw = MathF.Max(0, MathF.Sin(ph));
+            if (tw < 0.25f) continue;
+            int cycle = (int)MathF.Floor(ph / MathF.Tau);
+            uint h = (uint)(seed * 73856093 ^ n * 19349663 ^ cycle * 83492791);
+            int x = r.X + 2 + (int)(h % (uint)Math.Max(1, r.Width - 4)), y = r.Y + 2 + (int)(h / 7 % (uint)Math.Max(1, r.Height - 4));
+            var c = Color.White * (tw * k);
+            sb.Fill(x, y - 1, 1, 3, c);
+            sb.Fill(x - 1, y, 3, 1, c);
+        }
+    }
+
     public void Pickup(string itemId, int amount)
     {
+        Fresh.Add(itemId);
         var last = _toasts.LastOrDefault();
         if (last != null && last.Item == itemId && last.Time > 1.2f)
         {
@@ -247,6 +283,15 @@ public sealed partial class Hud
         _torchBump = Math.Max(0, _torchBump - dt);
         SpinFlash = Math.Max(0, SpinFlash - dt);
         for (int i = 0; i < _bump.Length; i++) _bump[i] = Math.Max(0, _bump[i] - dt);
+        _clock += dt;
+        for (int i = 0; i < _fresh.Length; i++)
+        {
+            // Something new that walked straight into the hotbar twinkles there too.
+            var here = s.Inventory.Slots[i];
+            if (here != null && Fresh.Contains(here.Id) && _freshSeen[i] != here.Id) { _fresh[i] = FreshTime; _freshSeen[i] = here.Id; }
+            else if (here == null || !Fresh.Contains(here.Id)) _freshSeen[i] = null;
+            _fresh[i] = Math.Max(0, _fresh[i] - dt);
+        }
         for (int i = _flyers.Count - 1; i >= 0; i--)
         {
             var f = _flyers[i];
@@ -255,6 +300,7 @@ public sealed partial class Hud
             int slot = SlotOf(s, f.Item);
             if (IntoTorchSlot(s, f.Item)) _torchBump = BumpTime;
             else if (slot >= 0) _bump[slot] = BumpTime;
+            if (slot >= 0) _fresh[slot] = FreshTime;
             _flyers.RemoveAt(i);
         }
         _toasts.RemoveAll(t => t.Time <= 0);
@@ -575,6 +621,7 @@ public sealed partial class Hud
             if (st == null) continue;
             int hop = _bump[i] > 0 ? (int)MathF.Round(MathF.Sin(_bump[i] / BumpTime * MathF.PI) * 3) : 0;
             int isz = (int)MathF.Round(16 * m);
+            if (_fresh[i] > 0) DrawFresh(sb, r, _fresh[i], _clock, i); // in the hotbar only while it twinkles; the bag keeps the frame
             sb.Draw(Sprites.Icon(st.Id), new Rectangle(r.X + (r.Width - isz) / 2, r.Y + (r.Height - isz) / 2 - hop, isz, isz), Color.White);
             if (st.Count > 1)
             {
