@@ -240,6 +240,11 @@ public sealed partial class PlayScene
         bool clickHeld = In.LeftDown && !MouseOnHud && !clickedHud;
         bool pressed = In.UsePressed || click;
         bool held = In.UseHeld || clickHeld;
+        if (_player.Swimming)
+        {
+            if (pressed) _hud.Info("Not while swimming: get back on the bank first.");
+            return;
+        }
 
         switch (item)
         {

@@ -448,6 +448,28 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 }
                 break;
             }
+            case "puddles": // a rainy afternoon on the farm with the puddles at their widest
+                s.Weather = Weather.Rain;
+                s.Clock.Season = Season.Summer;
+                s.Clock.Minutes = 14 * 60;
+                scene._puddles.Soak();
+                break;
+            case "swim": // out in the middle of the nearest lake, swimming, and a dive off the bank
+            {
+                var w = s.Outdoors;
+                var me = scene._player.Tile;
+                Point? best = null;
+                for (int r = 1; r < 80 && best == null; r++)
+                    for (int dy = -r; dy <= r && best == null; dy++)
+                        for (int dx = -r; dx <= r; dx++)
+                        {
+                            int x = me.X + dx, y = me.Y + dy;
+                            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && w.IsDeep(x, y) && w.IsDeep(x + 1, y) && w.IsDeep(x - 1, y) && w.IsDeep(x, y + 1)) { best = new Point(x, y); break; }
+                        }
+                if (best is { } b) scene._player.PlaceAt(b.X, b.Y, 2);
+                scene._botMove = new Vector2(-0.4f, 0);
+                break;
+            }
             case "storm": // a thunderstorm, caught as the lightning strikes
                 s.Weather = Weather.Rain;
                 s.Clock.Minutes = 15 * 60;
@@ -1538,6 +1560,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             b => DrawOverlay(b, cam, t), (lights, dark) => AddSceneLights(lights, cam, dark, t),
             b =>
             {
+                _puddles.Draw(b, _s.World, cam, _s.Weather == Weather.Rain);
                 DrawGroundLeaves(b, cam);
                 DrawDropsGround(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);

@@ -13,7 +13,11 @@ namespace Highmeadow.Scenes;
 public partial class PlayScene
 {
     Ripples Ripples => _view.Ripples;
-    bool _wasWading;
+    readonly Puddles _puddles = new();
+    float _puddleStep;
+    bool _wasWading, _wasSwimming;
+    float _paddle, _swimTime;
+    int _stroke = 1;
     float _wadeRing, _wakeT;
     readonly Dictionary<object, Vector2> _wakeFrom = new();
 
@@ -25,6 +29,16 @@ public partial class PlayScene
         var w = _s.World;
         bool frozen = _s.Clock.Season == Season.Winter;
         _player.WaterFrozen = frozen;
+        _puddles.Update(dt, w, _s.Weather == Weather.Rain, DrawCam);
+        // Through a puddle: a splash at each step.
+        _puddleStep -= dt;
+        if (_player.Moving && !_player.InAir && !_player.Wading && !_player.Swimming && _puddleStep <= 0 && _puddles.In(w, _player.Pos))
+        {
+            _puddleStep = 0.24f;
+            Parts.Splash(_player.Pos, 4);
+            Ripples.Add(_player.Pos, 7, 0.6f, 0.7f);
+            Sfx("splash", 0.06f, 0.3f);
+        }
         if (w.IsInterior)
         {
             _wasWading = false;
@@ -32,6 +46,40 @@ public partial class PlayScene
         }
 
         var feet = _player.Pos;
+        if (_player.Swimming)
+        {
+            if (!_wasSwimming)
+            {
+                // Out of one's depth: the water closes round the shoulders.
+                Ripples.Splash(feet, 14);
+                Sfx("splash", 0.25f, 0.12f);
+                _s.Bump("swims");
+            }
+            _wadeRing -= dt;
+            _paddle -= dt;
+            if (_wadeRing <= 0)
+            {
+                Ripples.Add(feet + new Vector2(0, -2), _player.Moving ? 14 : 10, _player.Moving ? 1.0f : 1.6f, _player.Moving ? 0.95f : 0.5f);
+                _wadeRing = _player.Moving ? 0.3f : 1.2f;
+            }
+            if (_player.Moving && _paddle <= 0)
+            {
+                // Each stroke throws up a little spray and leaves a ring behind.
+                _paddle = 0.31f;
+                _stroke = -_stroke;
+                var hand = feet + new Vector2(_stroke * 8, -4);
+                Parts.Splash(hand, 3);
+                Ripples.Add(hand, 6, 0.7f, 0.6f);
+                if (_stroke > 0) Sfx("splash", 0.07f, 0.25f);
+            }
+            _swimTime += dt;
+            if (_swimTime >= 10)
+            {
+                _swimTime -= 10;
+                _s.Bump("swim_seconds", 10);
+            }
+        }
+        _wasSwimming = _player.Swimming;
         if (_player.Wading)
         {
             if (!_wasWading)
@@ -87,10 +135,18 @@ public partial class PlayScene
         var t = _player.Tile;
         var w = _s.World;
         if (w.IsInterior || _player.WaterFrozen || w.GroundAt(t.X, t.Y) != Ground.Water || w.HasBridge(t.X, t.Y)) return false;
-        bool big = _player.HighLanding;
-        Parts.Splash(_player.Pos, big ? 22 : 12);
-        Ripples.Splash(_player.Pos, big ? 20 : 14);
-        Sfx("splash", big ? 0.5f : 0.35f, 0.1f);
+        bool deep = w.IsDeep(t.X, t.Y);
+        bool big = _player.HighLanding || deep;
+        // Into deep water from a jump: a proper splash, a column of spray and rings spreading wide.
+        Parts.Splash(_player.Pos, _player.HighLanding && deep ? 34 : big ? 24 : 12);
+        Ripples.Splash(_player.Pos, big ? 22 : 14);
+        if (deep)
+        {
+            Ripples.Add(_player.Pos, 30, 1.6f, 0.8f);
+            Parts.Spray(_player.Pos, _player.HighLanding ? 40 : 26, _player.HighLanding ? 1.3f : 1);
+            _s.Bump("dives");
+        }
+        Sfx("splash", deep ? 0.7f : big ? 0.5f : 0.35f, 0.1f);
         _splashes++;
         _wasWading = true;
         return true;
@@ -101,7 +157,7 @@ public partial class PlayScene
     {
         var w = _s.World;
         var t = _player.Tile;
-        if (_player.InAir || _player.Hopping || _player.Sitting) return;
+        if (_player.InAir || _player.Hopping || _player.Sitting || !_player.WaterFrozen) return;
         if (w.GroundAt(t.X, t.Y) != Ground.Water || w.Walkable(t.X, t.Y)) return;
         for (int r = 1; r <= 6; r++)
             for (int dy = -r; dy <= r; dy++)

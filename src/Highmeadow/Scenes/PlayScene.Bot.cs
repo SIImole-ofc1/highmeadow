@@ -389,6 +389,30 @@ public sealed partial class PlayScene
                     BotCheck(_s.FishCaught == 1, "caught a fish");
                 }
 
+                // Swimming: out in open water the farmer swims (not rescued back to the bank) and can move about.
+                var home = _player.Tile;
+                Point? deep = null;
+                for (int r = 1; r < 90 && deep == null; r++)
+                    for (int dy = -r; dy <= r && deep == null; dy++)
+                        for (int dx = -r; dx <= r; dx++)
+                        {
+                            int x = home.X + dx, y = home.Y + dy;
+                            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && w.IsDeep(x, y) && w.IsDeep(x - 1, y) && w.IsDeep(x + 1, y)) { deep = new Point(x, y); break; }
+                        }
+                if (deep is { } dp)
+                {
+                    _player.PlaceAt(dp.X, dp.Y, 2);
+                    yield return 0.3f;
+                    var at = _player.Pos;
+                    BotCheck(_player.Swimming && _player.Tile == dp, $"swimming in deep water at {dp.X},{dp.Y}");
+                    _botMove = new Vector2(-1, 0);
+                    yield return 0.25f;
+                    _botMove = null;
+                    BotCheck(_player.Pos.X < at.X - 3, $"swam {at.X - _player.Pos.X:0} px across the water");
+                    _player.PlaceAt(home.X, home.Y, 0);
+                    yield return 0.2f;
+                }
+
                 // The pause menu and the controls page.
                 OpenPause();
                 yield return 0.3f;

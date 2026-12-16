@@ -16,6 +16,8 @@ public static class Physics
     {
         public int Level;
         public int Stairs;
+        /// <summary>A swimmer: open water is as good as ground (see <see cref="World.Swimmable"/>).</summary>
+        public bool Swim;
 
         public static Footing At(World w, float x, float y)
         {
@@ -51,7 +53,7 @@ public static class Physics
         int y1 = (int)MathF.Floor((y + HalfHeight - 0.01f) / World.Tile);
         for (int ty = y0; ty <= y1; ty++)
             for (int tx = x0; tx <= x1; tx++)
-                if (!w.CanStand(tx, ty, f.Level, f.Stairs)) return true;
+                if (!w.CanStand(tx, ty, f.Level, f.Stairs) && !(f.Swim && w.Swimmable(tx, ty, f.Level))) return true;
         return false;
     }
 

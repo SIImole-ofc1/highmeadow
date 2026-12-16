@@ -395,6 +395,20 @@ public sealed class World
     /// Stairs join a level to the one above it. <paramref name="stairs"/> is the level of the stairs
     /// the walker is on right now, or -1.
     /// </summary>
+    /// <summary>
+    /// Open water a swimmer can be in: water out past the shallows, with nothing standing in it,
+    /// on the swimmer's own level.
+    /// </summary>
+    public bool Swimmable(int x, int y, int level)
+    {
+        if (!InBounds(x, y)) return false;
+        int i = Idx(x, y);
+        return Ground[i] == Core.Ground.Water && Level[i] == level && !IsSolidObject(Objects[i]) && _buildingAt[i] < 0;
+    }
+
+    /// <summary>Water too deep to wade: away from the bank and with no bridge over it.</summary>
+    public bool IsDeep(int x, int y) => InBounds(x, y) && GroundAt(x, y) == Core.Ground.Water && !IsShallow(x, y) && !HasBridge(x, y);
+
     public bool CanStand(int x, int y, int level, int stairs = -1)
     {
         if (IsSolid(x, y)) return false;

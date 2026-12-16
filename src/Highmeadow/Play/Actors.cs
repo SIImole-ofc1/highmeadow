@@ -104,6 +104,15 @@ public sealed class Player : IActor
 
     public const float WadeSpeed = 0.58f;
 
+    /// <summary>Out past the shallows, head and shoulders above the water: slower still, no tools, no jumping.</summary>
+    public bool Swimming { get; private set; }
+
+    /// <summary>How fast the farmer swims, against walking (the Strong Swimmer perk raises it).</summary>
+    public float SwimSpeed { get; set; } = 0.62f;
+
+    /// <summary>How much of the farmer shows above the water while swimming, in pixels from the top of the head.</summary>
+    const int SwimShow = 18;
+
     /// <summary>How far the legs sink below the water while wading.</summary>
     public const int WadeCut = 8;
 
@@ -163,6 +172,43 @@ public sealed class Player : IActor
             int side = Dir == 2 ? -half - 2 : Dir == 3 ? half : (int)(wob * 3);
             sb.Fill(line.X + side, line.Y - 1, 2, 1, Color.White * 0.85f);
         }
+    }
+
+    /// <summary>
+    /// Swimming: only the head and shoulders show, bobbing; darker water round the body, the
+    /// waterline lapping, and the hands paddling out to either side in turn with little splashes.
+    /// </summary>
+    void DrawSwimming(SpriteBatch sb, Vector2 feet, Appearance look)
+    {
+        float bob = MathF.Round(MathF.Sin(_clock * (Moving ? 5.5f : 2.6f)) * 1.1f);
+        var src = Sprites.FarmerFrame(Dir, Moving ? Frame : 0);
+        src.Height = SwimShow;
+        var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? new Color(255, 150, 150) : Color.White;
+        float line = feet.Y - 3 + bob;
+        // The body under the water, dim and wavering.
+        sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 10, (int)line - 3, 20, 9), new Color(16, 44, 84) * 0.45f);
+        var under = Sprites.FarmerFrame(Dir, Moving ? Frame : 0);
+        under.Y += SwimShow;
+        under.Height = Math.Min(6, under.Height - SwimShow);
+        float sway = MathF.Round(MathF.Sin(_clock * 4) * 0.8f);
+        sb.Draw(Sprites.FarmerSheet(look), new Vector2(feet.X - 8 + sway, line), under, new Color(70, 110, 150) * 0.35f, 0, Vector2.Zero, 1, fx, 0);
+        sb.Draw(Sprites.FarmerSheet(look), new Vector2(feet.X - 8, line - SwimShow), src, tint, 0, Vector2.Zero, 1, fx, 0);
+        if (Moving)
+        {
+            // A stroke each side in turn: a hand breaks the surface and throws up a little spray.
+            int side = (int)(_clock * 3.2f) % 2 == 0 ? -1 : 1;
+            float k = _clock * 3.2f % 1;
+            int reach = (int)MathF.Round(6 + 3 * MathF.Sin(k * MathF.PI));
+            var hand = new Vector2(feet.X + side * reach, line - 1 - MathF.Round(MathF.Sin(k * MathF.PI) * 2));
+            sb.Fill(hand.X, hand.Y, 2, 2, Sprites.SkinTones[Math.Clamp(look.Skin, 0, Sprites.SkinTones.Length - 1)]);
+            if (k > 0.5f)
+            {
+                sb.Fill(hand.X - side, hand.Y - 2, 1, 1, Color.White * 0.9f);
+                sb.Fill(hand.X + side * 2, hand.Y - 3, 1, 1, Color.White * 0.7f);
+            }
+        }
+        DrawWaterline(sb, new Vector2(feet.X, line));
     }
 
     /// <summary>Moves the farmer by a push (a slime's bump), respecting walls and ledges.</summary>
@@ -290,7 +336,7 @@ public sealed class Player : IActor
     /// </summary>
     public bool Roll(Vector2 dir)
     {
-        if (Rolling || _rollRest > 0 || InAir || (Busy && !Slashing)) return false;
+        if (Rolling || _rollRest > 0 || InAir || Swimming || (Busy && !Slashing)) return false;
         if (Sitting) StandUp();
         Posing = Pose.None;
         if (dir.LengthSquared() < 0.01f) dir = DirOffset(Dir).ToVector2();
@@ -307,6 +353,7 @@ public sealed class Player : IActor
     {
         if (Sitting) StandUp();
         if (Busy && !Slashing) return false;
+        if (Swimming) return false; // nothing to push off from
         if (InAir)
         {
             // Once in the air, a second press: a magic jump off nothing, high enough to clear the trees.
@@ -335,8 +382,12 @@ public sealed class Player : IActor
             Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
             _footStale = false;
         }
+        // Open water is no wall to a swimmer, only to a frozen lake.
+        Foot.Swim = !WaterFrozen;
         var feet = Tile;
         Wading = !WaterFrozen && !_hopping && Z <= 0.5f && !Sitting && w.GroundAt(feet.X, feet.Y) == Ground.Water && !w.HasBridge(feet.X, feet.Y);
+        Swimming = Wading && w.IsDeep(feet.X, feet.Y);
+        if (Swimming) Wading = false;
         _clock += dt;
         HopStarted = false;
         DoubleJumped = false;
@@ -442,7 +493,7 @@ public sealed class Player : IActor
         // Mid-slash the farmer keeps facing the blow while their feet carry on.
         if (!slashing) FaceMove(move);
 
-        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * (Wading ? WadeSpeed : 1) * SpeedBoost;
+        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * (Wading ? WadeSpeed : 1) * (Swimming ? SwimSpeed : 1) * SpeedBoost;
         var d = move * speed * dt;
         var was = Pos;
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
@@ -572,7 +623,7 @@ public sealed class Player : IActor
         float shrink = Math.Clamp(Z / 40f, 0, 0.45f);
         int sw = (int)(12 * (1 - shrink)), sh = Math.Max(3, (int)(6 * (1 - shrink)));
         bool wade = Wading && !Rolling && Vanish <= 0;
-        if (Posing is not (Pose.Sit or Pose.Lie) && !wade)
+        if (Posing is not (Pose.Sit or Pose.Lie) && !wade && !Swimming)
         {
             sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - sw / 2, (int)feet.Y - 2, sw, sh), Color.Black * (0.35f - shrink * 0.3f));
             Sun.Smudge(sb, feet, 10 * (1 - shrink), 26, 1 - shrink);
@@ -592,6 +643,12 @@ public sealed class Player : IActor
             var rfx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             float squash = 0.82f + 0.1f * MathF.Abs(MathF.Cos(k * MathHelper.TwoPi));
             sb.Draw(Sprites.FarmerSheet(look), feet - new Vector2(0, 9), rsrc, Color.White, turn, new Vector2(8, 16), new Vector2(0.95f, squash), rfx, 0);
+            return;
+        }
+
+        if (Swimming)
+        {
+            DrawSwimming(sb, feet, look);
             return;
         }
 

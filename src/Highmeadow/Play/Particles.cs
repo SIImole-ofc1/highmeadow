@@ -49,6 +49,21 @@ public sealed class Particles
         }
     }
 
+    /// <summary>A tall column of spray thrown up by something landing in deep water, falling back in drops.</summary>
+    public void Spray(Vector2 at, int count, float power = 1)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float up = R(50, 150) * power;
+            Add(new Particle
+            {
+                Kind = PKind.Splash, Pos = at + new Vector2(R(-4, 4), R(-2, 2)), Vel = new Vector2(R(-28, 28) * power, R(-10, 10)),
+                Z = R(2, 8), VZ = up, Life = R(0.6f, 1.0f), MaxLife = 1.0f,
+                Color = Color.Lerp(new Color(130, 190, 230), Color.White, R(0.2f, 0.8f)), Size = R(0, 1) < 0.35f ? 2 : 1,
+            });
+        }
+    }
+
     public void Splash(Vector2 at, int count)
     {
         for (int i = 0; i < count; i++)
