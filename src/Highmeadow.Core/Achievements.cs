@@ -127,6 +127,26 @@ public static class Achievements
         new("tailor", "Tailor", "Sew 5 pieces of clothing at the loom.", "wool", s => (s.Counter("sewn"), 5)),
         new("dressed_up", "Dressed Up", "Own 10 pieces of clothing.", "wheel:4", s => (s.OwnedClothes.Count, 10)),
         new("take_a_seat", "Take a Seat", "Sit down on a bench or chair.", "wheel:5", s => (s.Counter(Sat), 1)),
+        new("fashion_plate", "Fashion Plate", "Own 40 pieces of clothing.", "wheel:4", s => (s.OwnedClothes.Count, 40)),
+        new("timber_baron", "Timber Baron", "Fell 1,000 trees.", "gold_axe", s => (s.Counter(Trees), 1000)),
+        new("mountain_mover", "Mountain Mover", "Break 2,000 rocks.", "gold_pickaxe", s => (s.Counter(Rocks), 2000)),
+        new("fisher_king", "King of the Lake", "Catch 100 fish.", "moonfish", s => (s.FishCaught, 100)),
+        new("full_barn", "Full Barns", "Raise 20 animals.", "milk", s => (s.Animals.Count, 20)),
+        new("millionaire", "Millionaire", "Earn 1,000,000g in all.", "diamond_ring", s => (s.TotalEarned, 1000000)),
+        new("trade_empire", "Trade Empire", "Ship 10,000 things from the bin.", "gold_bar", s => (s.Counter(Shipped), 10000)),
+        new("jeweller", "Jeweller", "Make a diamond ring.", "diamond_ring", s => (s.Counter("made:diamond_ring"), 1)),
+        new("diamond_edge", "Diamond Edge", "Make a diamond pickaxe.", "diamond_pickaxe", s => (s.Counter("made:diamond_pickaxe"), 1)),
+        new("legendary_blade", "Legendary Blade", "Forge a mithril sword.", "mithril_sword", s => (s.Counter("made:mithril_sword"), 1)),
+        new("night_terror", "Terror of the Night", "Defeat 1,000 night monsters.", "mithril_sword", s => (s.Counter(Monsters), 1000)),
+        new("champion_hunter", "Champion Hunter", "Defeat 10 champions.", "ruby_sword", s => (s.Counter(Champions), 10)),
+        new("slime_sweeper", "Slime Sweeper", "Defeat 250 night slimes.", "shadow_essence", s => (s.SlimesDefeated, 250)),
+        new("ruin_raider", "Ruin Raider", "Go down into 50 crypts, castles or ruins.", "treasure_chest", s => (s.Counter("dungeon_visits"), 50)),
+        new("globetrotter", "Globetrotter", "Travel by waystone 50 times.", "waystone", s => (s.Counter("teleports"), 50)),
+        new("social_butterfly", "Social Butterfly", "Chat with villagers 1,000 times.", "honey_cake", s => (s.Counter(Talks), 1000)),
+        new("best_friends", "Friends for Life", "Reach 10 hearts with 5 villagers.", "strawberry_cake", s => (s.Villagers.Count(v => v.Hearts >= 10), 5)),
+        new("five_years", "Five Winters", "Reach your sixth spring.", "winter_root", s => (Math.Min(s.Clock.Year, 6), 6)),
+        new("grandmaster", "Grandmaster", "Reach level 50.", "crystal_sword", s => (s.Level, 50)),
+        new("master_tailor", "Master Tailor", "Sew 15 pieces of clothing at the loom.", "loom", s => (s.Counter("sewn"), 15)),
         new("hello_there", "Hello There", "Wave to a neighbour.", "wheel:6", s => (s.Counter(Waved), 1)),
     };
 
@@ -163,6 +183,7 @@ public static class Achievements
                     else s.Bump(Foraged);
                     break;
                 case Fx.Craft when e.ItemId != null:
+                    s.Bump("made:" + e.ItemId);
                     s.Bump(ItemDb.Exists(e.ItemId) && ItemDb.Get(e.ItemId).Kind == ItemKind.Food ? Cooked : Crafted);
                     break;
             }

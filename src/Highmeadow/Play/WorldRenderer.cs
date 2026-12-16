@@ -708,7 +708,7 @@ public sealed class WorldRenderer
                 Stand(sb, Sprites.Bush[season][o.Variant % Sprites.BushKinds], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Fence:
-                Stand(sb, Sprites.Fence[season], new Vector2(bx, by - 16), 0, Color.White, by - 2);
+                Stand(sb, Sprites.FenceJoin[season][FenceMask(w, tx, ty)], new Vector2(bx, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Lantern:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx + 2, (int)by - 5, 12, 6), Color.Black * 0.3f);
@@ -733,6 +733,9 @@ public sealed class WorldRenderer
                 Stand(sb, tex, new Vector2(bx + sh, by - tex.Height), 0, Color.White, by - 2);
                 break;
             }
+            case ObjType.Placed when o.Item == "fence":
+                Stand(sb, Sprites.FenceJoin[season][FenceMask(w, tx, ty)], new Vector2(bx, by - 16), 0, Color.White, by - 2);
+                break;
             case ObjType.Placed:
                 DrawPlaced(sb, o, bx, by, season, time, sh);
                 break;
@@ -747,6 +750,17 @@ public sealed class WorldRenderer
         if (player == null || player.Pos.Y >= (ty + 1) * 16 - 2) return 1f;
         var canopy = new Rectangle(tx * 16 + 8 - w / 2, (ty + 1) * 16 - h - 8, w, h);
         return canopy.Intersects(player.Bounds) ? 0.45f : 1f;
+    }
+
+    /// <summary>Which neighbours a fence joins: other fences (built or placed) and gates. A lone post with no
+    /// neighbours still shows its rails, so a fence started on its own looks like a fence.</summary>
+    static int FenceMask(World w, int tx, int ty)
+    {
+        static bool Joins(World w, int x, int y) => w.InBounds(x, y) && w.ObjectAt(x, y) is var o
+            && (o.Type == ObjType.Fence || o.Type == ObjType.Placed && o.Item is "fence" or "gate");
+        int m = (Joins(w, tx, ty - 1) ? 1 : 0) | (Joins(w, tx + 1, ty) ? 2 : 0) | (Joins(w, tx, ty + 1) ? 4 : 0) | (Joins(w, tx - 1, ty) ? 8 : 0);
+        // Only joined up and down: a plank line. Not joined across at all and alone: the usual rails.
+        return m == 0 ? 10 : m;
     }
 
     void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake)

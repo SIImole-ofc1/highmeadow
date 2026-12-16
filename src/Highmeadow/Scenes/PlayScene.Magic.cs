@@ -186,7 +186,8 @@ public sealed partial class PlayScene
                 var hit = _monsters.FirstOrDefault(m => m.Active && Vector2.Distance(m.Center, air) < m.Radius * m.Size + 3);
                 var prey = hit == null ? CritterAt(air) : null;
                 int tx = (int)MathF.Floor(b.Pos.X / 16), ty = (int)MathF.Floor(b.Pos.Y / 16);
-                bool wall = w == null || !w.InBounds(tx, ty) || w.IsSolid(tx, ty);
+                // Spells fly over anything low enough to jump (fences, rocks, bushes, chests) and over water.
+                bool wall = w == null || Physics.StopsMissile(w, tx, ty);
                 if (hit != null || prey != null || wall) Burst(b, hit != null || prey != null);
             }
             if (!b.Done && b.Age >= b.Life) Burst(b, false);

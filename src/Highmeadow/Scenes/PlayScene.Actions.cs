@@ -220,7 +220,7 @@ public sealed partial class PlayScene
         var pt = _player.Tile;
         _target = _player.Facing;
         _mouseAim = false;
-        if (!In.MouseInView || In.MouseIdle > 3f || MouseOnHud) return;
+        if (_bot != null || !In.MouseInView || In.MouseIdle > 3f || MouseOnHud) return;
         var mt = MouseTile();
         if (Reach(mt, pt) <= GameState.Reach)
         {

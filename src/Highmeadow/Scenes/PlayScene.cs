@@ -472,6 +472,19 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 s.Clock.Minutes = 12 * 60;
                 scene._devFell = d.Frames / 60f - 0.75f;
                 break;
+            case "fences": // fences running every way: a pen with a gate, and an L
+            {
+                var w = scene._s.Outdoors;
+                var me = scene._player.Tile;
+                void Put(int x, int y, string id) { if (w.InBounds(x, y)) w.ObjectAt(x, y) = WorldObject.Placed(id); }
+                for (int x = 2; x <= 6; x++) { Put(me.X + x, me.Y - 1, "fence"); Put(me.X + x, me.Y + 3, x == 4 ? "gate" : "fence"); }
+                for (int y = 0; y <= 2; y++) { Put(me.X + 2, me.Y + y, "fence"); Put(me.X + 6, me.Y + y, "fence"); }
+                for (int y = -1; y <= 3; y++) Put(me.X - 3, me.Y + y, "fence");
+                Put(me.X - 4, me.Y + 3, "fence");
+                Put(me.X - 5, me.Y + 3, "fence");
+                s.Clock.Minutes = 12 * 60;
+                break;
+            }
             case "fog": // a misty morning
                 s.Weather = Weather.Sunny;
                 s.Clock.Minutes = 7 * 60;

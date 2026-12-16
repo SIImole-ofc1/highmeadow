@@ -22,6 +22,7 @@ public static partial class Sprites
     public static Sprite[] Twig = null!;      // [variant]
     public static Sprite[][] Flower = null!;  // [season][variant]
     public static Sprite[] Fence = null!;     // [season]
+    public static Sprite[][] FenceJoin = null!; // [season][join mask: 1 north, 2 east, 4 south, 8 west]
     public static Sprite[] Lantern = null!;   // [season] 16x32
     public static Sprite[][] Bush = null!;    // [season][variant]
     public static Sprite[] Bench = null!;     // [season] 32x16
@@ -38,6 +39,7 @@ public static partial class Sprites
         Weed = new Sprite[4][];
         Flower = new Sprite[4][];
         Fence = new Sprite[4];
+        FenceJoin = new Sprite[4][];
         Lantern = new Sprite[4];
         Bush = new Sprite[4][];
         Bench = new Sprite[4];
@@ -50,6 +52,7 @@ public static partial class Sprites
             Weed[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeWeed(s, v), $"weed{s}{v}")).ToArray();
             Flower[s] = Enumerable.Range(0, 8).Select(v => Bake(v < 4 ? MakeFlower(s, v) : MakeFlowerMore(s, v), $"flower{s}{v}")).ToArray();
             Fence[s] = Bake(MakeFence(s), $"fence{s}");
+            FenceJoin[s] = Enumerable.Range(0, 16).Select(m => Bake(MakeFence(s, m), $"fence{s}_{m}")).ToArray();
             Lantern[s] = Bake(MakeLantern(s), $"lantern{s}");
             Bush[s] = Enumerable.Range(0, BushKinds).Select(v => Bake(MakeBush(s, v), $"bush{s}{v}")).ToArray();
             Bench[s] = Bake(MakeBench(s), $"bench{s}");
@@ -478,6 +481,53 @@ public static partial class Sprites
             c.Set(hx, hy - 1, color);
             c.Set(hx, hy + 1, color.Mul(0.8f));
             c.Set(hx, hy, color == Hex(0xF7F4EA) || v == 2 ? Hex(0xF2C14E) : color.Mul(1.2f));
+        }
+        return c;
+    }
+
+    /// <summary>
+    /// A fence post with rails out to the neighbours it joins: two rails left and right, and a plank running
+    /// up or down the screen to a fence above or below, so a fence can turn corners and run any way.
+    /// Mask 10 (east and west) is the plain straight fence.
+    /// </summary>
+    static Canvas MakeFence(int s, int mask)
+    {
+        var c = new Canvas(16, 16);
+        bool n = (mask & 1) != 0, e = (mask & 2) != 0, so = (mask & 4) != 0, wst = (mask & 8) != 0;
+        // Rails along the screen: from the post out to each side that joins.
+        int l = wst ? 0 : 6, r = e ? 15 : 8;
+        if (wst || e)
+        {
+            c.HLine(l, r, 5, WoodLight);
+            c.HLine(l, r, 6, Wood);
+            c.HLine(l, r, 10, WoodLight);
+            c.HLine(l, r, 11, Wood);
+        }
+        // Planks up and down the screen, to a post in the row above or below.
+        if (n)
+        {
+            c.Rect(6, 0, 3, 4, Wood);
+            c.VLine(6, 0, 3, WoodLight);
+            c.VLine(8, 0, 3, WoodDark);
+        }
+        if (so)
+        {
+            c.Rect(6, 13, 3, 3, Wood);
+            c.VLine(6, 13, 15, WoodLight);
+            c.VLine(8, 13, 15, WoodDark);
+            c.HLine(6, 8, 14, WoodDark);
+        }
+        // Post
+        c.Rect(6, 3, 3, 12, Wood);
+        c.VLine(6, 3, 14, WoodHi);
+        c.VLine(8, 3, 14, WoodDark);
+        c.Set(7, 2, WoodLight);
+        c.Outline(Outline);
+        if (Pal[s].Snow)
+        {
+            if (wst || e) c.HLine(l, r, 4, Snow);
+            c.HLine(6, 8, 1, Snow);
+            c.Set(7, 0, Snow);
         }
         return c;
     }
