@@ -332,9 +332,12 @@ public static class SaveSystem
         s.Clock.Day = d.Day;
         s.Clock.Minutes = Math.Clamp(d.Minutes, GameClock.DayStart, GameClock.NightEnd - GameClock.MinutesPerTick);
         RestoreBag(s, d.Slots, d.Selected);
-        if (d.Torch is { Id: Inventory.TorchId, Count: > 0 } torch) s.Inventory.TorchSlot[0] = new ItemStack(torch.Id, Math.Min(torch.Count, torch.Def.MaxStack));
-        // Worlds from before the torch slot: torches in the bag move into it.
-        for (int i = 0; i < s.Inventory.Slots.Length; i++) s.Inventory.StowTorches(i);
+        // Worlds from the days of the torch slot: its torches come back into the bag (or the bin, if it's full).
+        if (d.Torch is { Id: Inventory.TorchId, Count: > 0 } torch)
+        {
+            int left = s.Inventory.Add(torch.Id, torch.Count);
+            if (left > 0) s.Shipped.Add(new ItemStack(torch.Id, left));
+        }
         foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
         foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
         foreach (var f in (d.Favourites ?? new()).Where(ItemDb.Exists).Distinct().Take(GameState.MaxFavourites)) s.Favourites.Add(f);

@@ -158,8 +158,10 @@ public sealed class Particles
             };
             Add(new Particle
             {
-                Kind = PKind.Puff, Pos = at + dir * R(0, spread), Vel = dir * R(speed * 0.5f, speed) + new Vector2(0, R(-6, -2)),
-                Life = R(0.35f, 0.6f), MaxLife = 0.6f, Color = c, Size = vary ? R(0.4f, 1) * R(0.6f, 2.8f) : R(1, 3.5f),
+                // Dust from the feet sits on the ground at the heels and stays small, so it never hides the legs.
+                Kind = PKind.Puff, Pos = at + (vary ? new Vector2(0, 2) : Vector2.Zero) + dir * R(vary ? spread * 0.4f : 0, spread),
+                Vel = dir * R(speed * 0.5f, speed) + new Vector2(0, vary ? R(-3, -1) : R(-6, -2)),
+                Life = R(0.35f, 0.6f), MaxLife = 0.6f, Color = vary ? c * 0.85f : c, Size = vary ? R(0.4f, 1) * R(0.6f, 2.1f) : R(1, 3.5f),
             });
         }
     }

@@ -127,8 +127,11 @@ public sealed class MeadowView
             sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp, transformMatrix: glow);
             if (useMap)
             {
-                foreach (var l in _lights.Items)
-                    if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.32f, l.Color * (l.Halo * 0.42f));
+                // Halos only show once it's getting dark: by day a lamp shouldn't white out what's around it.
+                float haloK = Math.Clamp(dark * 1.3f, 0, 1) * 0.3f;
+                if (haloK > 0.01f)
+                    foreach (var l in _lights.Items)
+                        if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.28f, l.Color * (l.Halo * haloK));
                 WorldRenderer.DrawGlowing(sb, w, cam, light.Night, time);
                 ExtraGlow?.Invoke(sb, cam);
             }

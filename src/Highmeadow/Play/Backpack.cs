@@ -197,11 +197,7 @@ public sealed class Backpack
             for (int i = 0; i < _chest.Length; i++) yield return i;
         for (int i = 0; i < Inventory.HotbarSize; i++) yield return Inventory.ChestSize + i;
         for (int i = PageStart(_page); i < Math.Min(_bagLen, PageStart(_page) + PageSlots); i++) yield return Inventory.ChestSize + i;
-        if (_chest == null)
-        {
-            yield return TorchIndex;
-            yield return TrashIndex;
-        }
+        if (_chest == null) yield return TrashIndex;
     }
 
     int SlotUnderMouse()
@@ -514,7 +510,7 @@ public sealed class Backpack
         }
     }
 
-    bool Shown(int i) => i is TorchIndex or TrashIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
+    bool Shown(int i) => i == TorchIndex ? false : i == TrashIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
 
     /// <summary>How far a slot's picture has popped in since the pack opened: a ripple from the top left.</summary>
     float Appear(int i)
@@ -1242,9 +1238,6 @@ public sealed class Backpack
         {
             f.Draw(sb, "Bag", new Vector2(inside.X + 6, SlotRect(Inventory.ChestSize + Cols).Y - 10), Gfx.TextMid);
             DrawFarmerCard(sb, s, time, SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6);
-            var tr = SlotRect(TorchIndex);
-            f.Draw(sb, "Torch hand", new Vector2(tr.Right + 5, tr.Y + 1), Gfx.TextMid);
-            f.Draw(sb, "T to raise or lower", new Vector2(tr.Right + 5, tr.Y + 10), Ui.Muted);
             var bin = SlotRect(TrashIndex);
             f.Draw(sb, "Trash", new Vector2(bin.X - f.Measure("Trash") - 4, bin.Y + 5), Gfx.TextMid);
         }

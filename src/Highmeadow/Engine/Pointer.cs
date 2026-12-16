@@ -40,6 +40,21 @@ public static class Pointer
         try { Mouse.SetCursor(MouseCursor.Arrow); } catch (InvalidOperationException) { }
     }
 
+    static float _reassertT;
+
+    /// <summary>
+    /// Puts the game's pointer back. The system can quietly swap in its own arrow (a new scene after a
+    /// world loads, the window getting focus back, a resize), so this is called at those moments and
+    /// every couple of seconds besides.
+    /// </summary>
+    public static void Reassert(float dt, bool now)
+    {
+        _reassertT -= dt;
+        if (_cursor == null || _scale < 0 || (!now && _reassertT > 0)) return;
+        _reassertT = 2;
+        try { Mouse.SetCursor(_cursor); } catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { }
+    }
+
     /// <summary>Makes the pointer at this pixel size (only when the size changed).</summary>
     public static void Apply(GraphicsDevice gd, int scale)
     {

@@ -497,11 +497,11 @@ public sealed class WorldShader
             lift = new Vector3(0.025f, 0.010f, 0f) * night;
             shadows = new Vector3(0.010f, 0.002f, -0.004f);
             highs = new Vector3(1.05f, 1.0f, 0.92f);
-            vignette = 0.42f;
-            bloom = 0.42f;
-            threshold = 0.90f;
-            clarity = 0.16f;
-            mist = 0.04f;
+            vignette = 0.30f;
+            bloom = 0.16f;
+            threshold = 0.97f;
+            clarity = 0f;
+            mist = 0f;
         }
         else
         {
@@ -511,19 +511,19 @@ public sealed class WorldShader
             shadows += new Vector3(-0.004f, 0.006f, 0.030f) * night + new Vector3(0.004f, -0.004f, 0.012f) * golden;
             sat += 0.06f * golden - 0.12f * night;
             lift = new Vector3(0.004f, 0.014f, 0.04f) * night;
-            clarity = 0.22f - 0.08f * night;
-            mist = 0.02f + 0.04f * golden + 0.05f * night;
+            // No haze and no local-contrast halos: the picture stays clear, and only real lights glow,
+            // a little, after dark. Snow and bright sand sit below the threshold and never bloom.
+            clarity = 0f;
+            mist = 0f;
             if (weather != Weather.Sunny)
             {
                 sat -= 0.10f;
                 con -= 0.04f;
-                clarity -= 0.08f;
-                mist += 0.03f;
                 vibrance = 0.04f;
             }
-            vignette = 0.22f + 0.25f * night;
-            bloom = MathHelper.Lerp(0.22f, 0.45f, night);
-            threshold = MathHelper.Lerp(0.93f, 0.90f, night);
+            vignette = 0.16f + 0.18f * night;
+            bloom = MathHelper.Lerp(0.04f, 0.22f, night);
+            threshold = MathHelper.Lerp(1.0f, 0.96f, night);
         }
         return new Grade(sat, con, gain, lift, vignette, bloom, threshold)
         {
@@ -531,10 +531,10 @@ public sealed class WorldShader
             Highlights = highs,
             Clarity = clarity,
             Mist = mist,
-            Grain = 0.018f,
+            Grain = 0.006f,
             Vibrance = vibrance,
-            Fringe = 0.0025f,
-            Exposure = 1.02f,
+            Fringe = 0.001f,
+            Exposure = 1.0f,
         };
     }
 

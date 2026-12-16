@@ -14,6 +14,7 @@ public partial class PlayScene
 {
     Ripples Ripples => _view.Ripples;
     readonly Puddles _puddles = new();
+    readonly Footprints _prints = new();
     float _puddleStep;
     bool _wasWading, _wasSwimming;
     float _paddle, _swimTime;
@@ -30,6 +31,7 @@ public partial class PlayScene
         bool frozen = _s.Clock.Season == Season.Winter;
         _player.WaterFrozen = frozen;
         _puddles.Update(dt, w, _s.Weather == Weather.Rain, DrawCam);
+        _prints.Update(dt);
         // Through a puddle: a splash at each step.
         _puddleStep -= dt;
         if (_player.Moving && !_player.InAir && !_player.Wading && !_player.Swimming && _puddleStep <= 0 && _puddles.In(w, _player.Pos))

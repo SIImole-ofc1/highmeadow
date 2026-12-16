@@ -196,7 +196,6 @@ public class ValleyTests
         s.UseSelected(x, y, ev);
         Assert.True(s.World.ObjectAt(x, y).IsEmpty);
         Assert.Equal(torches + 1, s.Inventory.Count("torch"));
-        Assert.Equal(torches + 1, s.Inventory.Torch?.Count);
     }
 
     [Fact]

@@ -268,13 +268,6 @@ public sealed class GameState
             case ItemKind.Seed:
                 Plant(def, x, y, ev);
                 return false;
-            case ItemKind.Placeable when def.Id == Inventory.TorchId:
-                // Torches aren't planted in the ground any more: they go in the torch slot, to be carried.
-                int moved = Inventory.StowTorches(Inventory.Selected);
-                ev.Add(moved > 0
-                    ? new(Fx.Stow, 0, 0, "Torches go in your torch slot now. You'll carry one in your other hand when it gets dark (T to raise or lower it).", def.Id, moved)
-                    : new(Fx.Fail, 0, 0, "Your torch slot is full."));
-                return false;
             case ItemKind.Placeable:
                 Place(def, x, y, ev);
                 return false;
@@ -736,21 +729,23 @@ public sealed class GameState
     /// <summary>Sets one torch from the torch slot down on a tile, where it burns all night.</summary>
     public bool PlaceTorch(int x, int y, List<GameEvent> ev)
     {
-        if (Inventory.Torch is not { } torch)
+        // From wherever torches are in the bag (the hotbar first).
+        int slot = Array.FindIndex(Inventory.Slots, st => st?.Id == Inventory.TorchId);
+        if (slot < 0)
         {
             ev.Add(new(Fx.Fail, x, y, "You have no torches to set down. Make them by hand from wood and fiber."));
             return false;
         }
-        var why = CantPlace(torch.Def, x, y);
+        var def = ItemDb.Get(Inventory.TorchId);
+        var why = CantPlace(def, x, y);
         if (why != null)
         {
             if (why.Length > 0) ev.Add(new(Fx.Fail, x, y, why));
             return false;
         }
-        World.ObjectAt(x, y) = WorldObject.Placed(torch.Def.Id);
-        torch.Count--;
-        if (torch.Count <= 0) Inventory.TorchSlot[0] = null;
-        ev.Add(new(Fx.Place, x, y, ItemId: torch.Def.Id));
+        World.ObjectAt(x, y) = WorldObject.Placed(def.Id);
+        Inventory.RemoveFromSlot(slot, 1);
+        ev.Add(new(Fx.Place, x, y, ItemId: def.Id));
         return true;
     }
 

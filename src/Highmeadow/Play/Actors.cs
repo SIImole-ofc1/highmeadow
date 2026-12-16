@@ -137,6 +137,7 @@ public sealed class Player : IActor
         SwingTimer = 0;
         Moving = false;
         Z = _vz = 0;
+        _vel = Vector2.Zero;
         _hopping = false;
         _doubleUsed = Soaring = false;
         _roll = -1;
@@ -152,6 +153,7 @@ public sealed class Player : IActor
         SwingTimer = 0;
         Moving = false;
         Z = _vz = 0;
+        _vel = Vector2.Zero;
         _hopping = false;
         _doubleUsed = Soaring = false;
         _footStale = true;
@@ -372,6 +374,7 @@ public sealed class Player : IActor
 
     void Landed(Action? onLand)
     {
+        _vel *= 0.6f; // the feet bite as they land
         HighLanding = Soaring;
         _doubleUsed = Soaring = false;
         onLand?.Invoke();
@@ -420,6 +423,7 @@ public sealed class Player : IActor
         if (Sitting)
         {
             Moving = false;
+            _vel = Vector2.Zero;
             return;
         }
         IdleTime = walking || SwingTimer > 0 || InAir || Posing != Pose.None ? 0 : IdleTime + dt;
@@ -427,6 +431,7 @@ public sealed class Player : IActor
         if (_hopping)
         {
             // Carried along the arc; the keys steer again once the feet are down.
+            _vel = (_hopTo - _hopFrom) / Math.Max(0.05f, _hopDur);
             _hopT += dt / _hopDur;
             float t = Math.Min(1, _hopT);
             Pos = Vector2.Lerp(_hopFrom, _hopTo, t);
@@ -436,6 +441,7 @@ public sealed class Player : IActor
             if (t >= 1)
             {
                 _hopping = false;
+                LandSpeed = 4 * _hopPeak / Math.Max(0.05f, _hopDur);
                 Z = _vz = 0;
                 Foot = _hopFoot;
                 Landed(onLand);
@@ -457,6 +463,7 @@ public sealed class Player : IActor
             {
                 _roll = -1;
                 _rollRest = RollRest * RollRestScale;
+                _vel = Vector2.Zero; // the roll covers its distance exactly; walking picks up from here
                 onStep(w.GroundAt(Tile.X, Tile.Y));
             }
             return;
@@ -464,11 +471,16 @@ public sealed class Player : IActor
 
         if (InAir)
         {
-            _vz -= Gravity * dt;
+            // Let go of jump on the way up and the jump is cut short; the way down is a little quicker than the way up.
+            float g = Gravity;
+            if (_vz > 0 && !JumpHeld && !Soaring) g *= 2.6f;
+            else if (_vz < 0) g *= 1.12f;
+            _vz -= g * dt;
             Z += _vz * dt;
             if (Z <= 0)
             {
                 Z = 0;
+                LandSpeed = -_vz;
                 _vz = 0;
                 Landed(onLand);
             }
@@ -481,11 +493,33 @@ public sealed class Player : IActor
             if (_swingTool is not (ToolType.Sword or ToolType.Staff))
             {
                 Moving = false;
+                _vel = Vector2.Zero;
                 return;
             }
             slashing = true;
         }
-        if (move.LengthSquared() < 0.01f)
+
+        // The feet have momentum: speed builds up and runs down rather than switching on and off.
+        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * (Wading ? WadeSpeed : 1) * (Swimming ? SwimSpeed : 1) * SpeedBoost;
+        var want = walking ? move * speed : Vector2.Zero;
+        bool ice = WaterFrozen && !InAir && w.GroundAt(feet.X, feet.Y) == Ground.Water;
+        OnIce = ice;
+        // How quickly the feet catch up: grippy on grass, slow on ice, sluggish in deep water, loose in the air.
+        float grip = ice ? 2.2f : Swimming ? 4f : InAir ? 8f : Wading ? 10f : walking ? 20f : 28f;
+        // Turning hard at a run: the heels dig in, with a skid of dust.
+        Skidded = false;
+        _skidRest = Math.Max(0, _skidRest - dt);
+        if (walking && !InAir && !Swimming && _skidRest <= 0 && _vel.LengthSquared() > Speed * Speed * 1.1f
+            && Vector2.Dot(Vector2.Normalize(_vel), Vector2.Normalize(move)) < -0.2f)
+        {
+            Skidded = true;
+            _skidRest = 0.35f;
+            Bounce.Kick(-1.1f);
+        }
+        _vel = Vector2.Lerp(_vel, want, 1 - MathF.Exp(-grip * dt));
+        if (!walking && _vel.LengthSquared() < 9f) _vel = Vector2.Zero;
+        Running = walking && run && !Swimming;
+        if (_vel == Vector2.Zero)
         {
             Moving = false;
             _anim = 0;
@@ -493,21 +527,27 @@ public sealed class Player : IActor
             return;
         }
         // Mid-slash the farmer keeps facing the blow while their feet carry on.
-        if (!slashing) FaceMove(move);
+        if (walking && !slashing) FaceMove(move);
 
-        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * (Wading ? WadeSpeed : 1) * (Swimming ? SwimSpeed : 1) * SpeedBoost;
-        var d = move * speed * dt;
+        var d = _vel * dt;
         var was = Pos;
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
+        var moved = Pos - was;
         // In the air and stopped by something: if it's low enough (or a ledge), go over it.
-        if (InAir && (Pos - was).LengthSquared() < d.LengthSquared() * 0.25f && TryHop(w, move))
+        if (InAir && moved.LengthSquared() < d.LengthSquared() * 0.25f && TryHop(w, walking ? move : Vector2.Normalize(_vel)))
         {
             Moving = true;
             return;
         }
-        Moving = true;
-        _anim += dt * (run ? 1.45f : 1f);
-        _stepTimer -= dt * (run ? 1.45f : 1f);
+        // Run into something and the speed that way is gone.
+        if (MathF.Abs(moved.X) < MathF.Abs(d.X) * 0.5f) _vel.X = 0;
+        if (MathF.Abs(moved.Y) < MathF.Abs(d.Y) * 0.5f) _vel.Y = 0;
+        Moving = walking;
+        if (!walking) return; // sliding to a stop, on ice or after letting go
+        // The legs keep pace with the ground actually covered.
+        float pace = Math.Clamp(moved.Length() / Math.Max(1e-4f, dt) / Speed, 0.35f, 1.8f);
+        _anim += dt * pace;
+        _stepTimer -= dt * pace;
         if (_stepTimer <= 0 && !InAir)
         {
             _stepTimer = 0.3f;
@@ -544,6 +584,30 @@ public sealed class Player : IActor
     }
 
     float _swingTotal = SwingDuration;
+
+    Vector2 _vel;
+    float _skidRest;
+
+    /// <summary>How fast the farmer's feet are carrying them, in pixels a second.</summary>
+    public Vector2 Velocity => _vel;
+
+    /// <summary>True on the frame the farmer dug their heels in turning hard at a run.</summary>
+    public bool Skidded { get; private set; }
+
+    /// <summary>Running (not just walking) this frame.</summary>
+    public bool Running { get; private set; }
+
+    /// <summary>Standing on a frozen lake: slippery.</summary>
+    public bool OnIce { get; private set; }
+
+    /// <summary>How fast the farmer came down at the last landing, in pixels a second.</summary>
+    public float LandSpeed { get; private set; }
+
+    /// <summary>Whether jump is still held: let go on the way up for a little hop.</summary>
+    public bool JumpHeld { get; set; } = true;
+
+    /// <summary>On the way down from a jump or a hop.</summary>
+    bool Falling => _hopping ? _hopT > 0.55f : _vz < -25f && Z > 3;
 
     /// <summary>How much faster than usual the farmer walks and runs: the Fleet Foot perk.</summary>
     public float SpeedBoost { get; set; } = 1;
@@ -586,11 +650,11 @@ public sealed class Player : IActor
                 case Pose.Reach: return Sprites.PoseWaveA;
                 case Pose.Lie: return Sprites.PoseBlink;
             }
-            int f = InAir ? 1
+            int f = InAir ? (Falling ? Sprites.PoseAir : 1)
                 : !Moving ? (_blink < 0 && SwingTimer <= 0 ? Sprites.PoseBlink : 0)
                 : ((int)(_anim * 7.5f) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
             // From the side, a torch is held out in front.
-            if (TorchShown && Dir >= 2) f = Sprites.PoseTorch + (f == Sprites.PoseBlink ? 0 : f);
+            if (TorchShown && Dir >= 2 && f != Sprites.PoseAir) f = Sprites.PoseTorch + (f == Sprites.PoseBlink ? 0 : f);
             return f;
         }
     }
@@ -656,7 +720,9 @@ public sealed class Player : IActor
 
         // Sitting on the grass, the seat of the pose is the ground itself.
         float lower = Posing == Pose.SitGround ? 3 : 0;
-        var at = new Vector2(feet.X - 8, feet.Y - 25 - MathF.Round(Z) + lower);
+        // Running, both feet leave the ground between strides.
+        float lift = Running && Moving && !InAir && Frame is 0 or Sprites.PoseTorch ? 1 : 0;
+        var at = new Vector2(feet.X - 8, feet.Y - 25 - MathF.Round(Z) + lower - lift);
         bool swinging = SwingTimer > 0 && _swingItem != null;
         string? tool = swinging ? _swingItem : Holding;
         var kind = swinging ? _swingTool : ToolType.FishingRod;

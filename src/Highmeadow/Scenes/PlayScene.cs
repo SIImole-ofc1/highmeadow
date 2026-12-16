@@ -476,6 +476,19 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 Skies.Force = "storm";
                 scene._view.Ambient.DevBoltIn = d.Frames / 60f - 0.02f;
                 break;
+            case "wintermorning" or "winternight": // snow at 7 am (or 9 pm) with a torch in hand and a placed one nearby
+            {
+                s.Clock.Season = Season.Winter;
+                s.Clock.Day = 8;
+                s.Weather = Weather.Sunny;
+                s.Clock.Minutes = d.Menu == "wintermorning" ? 7 * 60 : 21 * 60;
+                var w = scene._s.Outdoors;
+                var me = scene._player.Tile;
+                if (w.InBounds(me.X + 3, me.Y) && w.IsClear(me.X + 3, me.Y)) w.ObjectAt(me.X + 3, me.Y) = WorldObject.Placed("torch");
+                int ts = Array.FindIndex(s.Inventory.Slots, 0, Inventory.HotbarSize, st => st?.Id == "torch");
+                if (ts >= 0) s.Inventory.Selected = ts;
+                break;
+            }
             case "autumn" or "autumnnight": // a windy fall day in the woods: leaves falling and blowing, a campfire and a torch burning
             {
                 s.Clock.Season = Season.Fall;
@@ -561,6 +574,29 @@ public sealed partial class PlayScene : IScene, IHiResScene
                     s.Inventory.Add(id, 1);
                 scene.OpenBackpack(Backpack.Tab.Bag, near);
                 break;
+            case "jumpfall": // a full jump on the spot, caught on the way down (side view)
+                scene._player.Dir = 3;
+                scene._devHoldJump = true;
+                scene._botJump = true;
+                break;
+            case "grassbend": // walking into tall grass, which bends away and wobbles
+            {
+                var w = scene._s.World;
+                var t = scene._player.Tile;
+                Point? found = null;
+                for (int r = 1; r < 60 && found == null; r++)
+                    for (int y = t.Y - r; y <= t.Y + r && found == null; y++)
+                        for (int x = t.X - r; x <= t.X + r; x++)
+                            if (w.InBounds(x - 2, y) && w.InBounds(x + 1, y) && w.ObjectAt(x, y).Type == ObjType.TallGrass
+                                && w.ObjectAt(x + 1, y).Type == ObjType.TallGrass && w.CanStand(x - 2, y, 0) && w.ObjectAt(x - 2, y).Type == ObjType.None)
+                            { found = new Point(x, y); break; }
+                if (found is { } gt)
+                {
+                    scene._player.PlaceAt(gt.X - 2, gt.Y, 3);
+                    scene._botMove = new Vector2(1, 0);
+                }
+                break;
+            }
             case "hop": // jumping over a rock, caught in the air
                 if (scene.BushToJump() is { } rock)
                 {
@@ -807,6 +843,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
         if (worldRuns)
         {
+            _view.Renderer.Feet = _player.Pos;
+            _view.Renderer.FeetVel = _player.Velocity;
+            _view.Renderer.FeetZ = _player.Z;
             _view.Update(dt, _s, BaseCam, _player.Pos - new Vector2(0, 12));
             Prof.Mark("view");
             UpdateLife(dt, hour);
@@ -1563,6 +1602,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             b =>
             {
                 _puddles.Draw(b, _s.World, cam, _s.Weather == Weather.Rain);
+                _prints.Draw(b, _s.World, cam);
                 DrawGroundLeaves(b, cam);
                 DrawDropsGround(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);

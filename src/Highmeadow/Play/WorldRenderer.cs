@@ -30,7 +30,17 @@ public sealed class WorldRenderer
 
     readonly List<Item> _items = new();
     readonly Dictionary<int, float> _shake = new();
-    readonly Dictionary<int, float> _rustle = new(); // tall grass pushed aside by the farmer
+    // Plants the farmer brushes through bend away like little springs, then wobble back upright.
+    readonly Dictionary<int, Vector2> _bend = new();     // X: how far the top leans, in pixels; Y: how fast
+    readonly Dictionary<int, float> _bendTarget = new();
+
+    /// <summary>The farmer's feet, how fast they're moving and how high off the ground (set by the play scene).</summary>
+    public Vector2 Feet, FeetVel;
+    public float FeetZ = 99;
+
+    static bool Bends(ObjType t) => t is ObjType.TallGrass or ObjType.Fern or ObjType.Reed or ObjType.TallFlower or ObjType.Flower or ObjType.BerryBush;
+
+    float Lean(int idx) => _bend.TryGetValue(idx, out var b) ? b.X : 0;
 
     static readonly Color TilledRim = new(60, 38, 24, 140);
     static readonly Color Foam = new(207, 234, 248, 200);
@@ -49,7 +59,7 @@ public sealed class WorldRenderer
         if (_keyedFor != w || _keyedGrowth != w.Growth)
         {
             _shake.Clear();
-            _rustle.Clear();
+            _bend.Clear();
             _keyedFor = w;
             _keyedGrowth = w.Growth;
         }
@@ -58,14 +68,59 @@ public sealed class WorldRenderer
             _shake[k] -= dt;
             if (_shake[k] <= 0) _shake.Remove(k);
         }
-        foreach (var k in _rustle.Keys.ToList())
+        UpdateBend(dt, w);
+    }
+
+    void UpdateBend(float dt, World w)
+    {
+        _bendTarget.Clear();
+        if (FeetZ < 8)
         {
-            _rustle[k] -= dt;
-            if (_rustle[k] <= 0) _rustle.Remove(k);
+            int fx = (int)MathF.Floor(Feet.X / 16), fy = (int)MathF.Floor(Feet.Y / 16);
+            for (int y = fy - 1; y <= fy + 1; y++)
+                for (int x = fx - 1; x <= fx + 1; x++)
+                {
+                    if (!w.InBounds(x, y) || !Bends(w.ObjectAt(x, y).Type)) continue;
+                    bool bush = w.ObjectAt(x, y).Type == ObjType.BerryBush;
+                    float dx = x * 16 + 8 - Feet.X, dy = y * 16 + 12 - Feet.Y, reach = bush ? 14 : 11;
+                    if (MathF.Abs(dx) >= reach || MathF.Abs(dy) >= 9) continue;
+                    // Pushed away from the farmer, harder the closer they are, and dragged along the way they're going.
+                    float side = MathF.Abs(dx) < 1.5f ? (FeetVel.X < 0 ? -1 : 1) : MathF.Sign(dx);
+                    float push = (reach - MathF.Abs(dx)) / reach;
+                    float target = side * push * (bush ? 1.2f : 3.5f) + Math.Clamp(FeetVel.X * 0.015f, -1.5f, 1.5f) * (bush ? 0.3f : 1);
+                    int idx = w.Idx(x, y);
+                    _bendTarget[idx] = target;
+                    // Walking into it gives it a flick.
+                    if (!_bend.ContainsKey(idx)) _bend[idx] = new Vector2(0, FeetVel.X * (bush ? 0.03f : 0.08f));
+                }
         }
-        int tx = (int)MathF.Floor(farmer.X / 16), ty = (int)MathF.Floor(farmer.Y / 16);
-        if (w.InBounds(tx, ty) && w.ObjectAt(tx, ty).Type is ObjType.TallGrass or ObjType.Reed or ObjType.Fern)
-            _rustle[w.Idx(tx, ty)] = 0.5f;
+        if (_bend.Count == 0) return;
+        foreach (var k in _bend.Keys.ToList())
+        {
+            var b = _bend[k];
+            float t = _bendTarget.TryGetValue(k, out float tt) ? tt : 0;
+            float steps = MathF.Ceiling(dt / 0.008f), h = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                b.Y += (170f * (t - b.X) - 7f * b.Y) * h;   // a springy stem, lightly damped
+                b.X = Math.Clamp(b.X + b.Y * h, -5, 5);
+            }
+            if (t == 0 && MathF.Abs(b.X) < 0.05f && MathF.Abs(b.Y) < 0.3f) _bend.Remove(k);
+            else _bend[k] = b;
+        }
+    }
+
+    /// <summary>Draws a plant leaning over by bend pixels at the top, its root staying put, one row at a time.</summary>
+    static void DrawBent(SpriteBatch sb, Sprite s, Vector2 pos, float bend, Color c)
+    {
+        if (MathF.Abs(bend) < 0.5f) { sb.Draw(s, pos, c); return; }
+        int h = s.Height;
+        for (int y = 0; y < h; y++)
+        {
+            float k = 1 - (y + 0.5f) / h;
+            float off = MathF.Round(bend * MathF.Pow(k, 1.3f));
+            sb.Draw(s, new Vector2(pos.X + off, pos.Y + y), new Rectangle(0, y, s.Width, 1), c);
+        }
     }
 
     static (int X0, int Y0, int X1, int Y1) Range(World w, Vector2 cam, int extraBelow)
@@ -667,32 +722,32 @@ public sealed class WorldRenderer
                 sb.Draw(Sprites.Weed[season][o.Variant % 3], new Vector2(bx, by - 16), Color.White);
                 break;
             case ObjType.Flower:
-                sb.Draw(Sprites.Flower[season][o.Variant % Sprites.Flower[season].Length], new Vector2(bx, by - 16), Color.White);
+                DrawBent(sb, Sprites.Flower[season][o.Variant % Sprites.Flower[season].Length], new Vector2(bx, by - 16), Lean(idx), Color.White);
                 break;
             case ObjType.TallFlower:
             {
                 float sway = MathF.Round(MathF.Sin(time * 1.6f + tx * 0.7f + ty) * 0.6f);
-                sb.Draw(Sprites.TallFlower[season][o.Variant % 4], new Vector2(bx + sway, by - 28), Color.White);
+                DrawBent(sb, Sprites.TallFlower[season][o.Variant % 4], new Vector2(bx + sway, by - 28), Lean(idx), Color.White);
                 break;
             }
             case ObjType.TallGrass:
             {
-                bool pushed = _rustle.ContainsKey(idx);
-                int frame = pushed ? 1 : (MathF.Sin(time * 2.1f + tx * 0.9f + ty * 0.4f) > 0.2f ? 1 : 0);
-                sb.Draw(Sprites.TallGrass[season][o.Variant % 3][frame], new Vector2(bx + (pushed ? 1 : 0), by - 20), Color.White);
+                float lean = Lean(idx);
+                int frame = MathF.Abs(lean) > 0.8f ? 1 : (MathF.Sin(time * 2.1f + tx * 0.9f + ty * 0.4f) > 0.2f ? 1 : 0);
+                DrawBent(sb, Sprites.TallGrass[season][o.Variant % 3][frame], new Vector2(bx, by - 20), lean, Color.White);
                 break;
             }
             case ObjType.Fern:
-                sb.Draw(Sprites.Fern[season][o.Variant % 3], new Vector2(bx + (_rustle.ContainsKey(idx) ? 1 : 0), by - 16), Color.White);
+                DrawBent(sb, Sprites.Fern[season][o.Variant % 3], new Vector2(bx, by - 16), Lean(idx), Color.White);
                 break;
             case ObjType.Reed:
             {
                 float sway = MathF.Round(MathF.Sin(time * 1.3f + tx) * 0.7f);
-                sb.Draw(Sprites.Reed[season][o.Variant % 3], new Vector2(bx + sway, by - 24), Color.White);
+                DrawBent(sb, Sprites.Reed[season][o.Variant % 3], new Vector2(bx + sway, by - 24), Lean(idx), Color.White);
                 break;
             }
             case ObjType.BerryBush:
-                Stand(sb, Sprites.BerryBush[season][o.Hp > 0 ? 1 : 0], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
+                Stand(sb, Sprites.BerryBush[season][o.Hp > 0 ? 1 : 0], new Vector2(bx + sh + MathF.Round(Lean(idx) * 0.7f), by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Log:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 6, (int)by - 5, 28, 7), Color.Black * 0.28f);
@@ -1074,9 +1129,12 @@ public sealed class WorldRenderer
     {
         float fade = color.A / 255f;
         if (shadow) Sun.Cast(sb, tex, at, foot, fade);
-        if (depth > 0) Side(sb, tex, at, depth, fade);
+        if (depth > 0 && SideFaces) Side(sb, tex, at, depth, fade);
         sb.Draw(tex, at, color);
     }
+
+    /// <summary>The side walls on houses, castles and crypts: off for now (the buildings are drawn flat).</summary>
+    public static bool SideFaces = false;
 
     void Side(SpriteBatch sb, Sprite tex, Vector2 at, int depth, float fade)
     {

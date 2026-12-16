@@ -117,6 +117,7 @@ public sealed class Input
     public bool UseHeld => Down(Keys.C) || PadDown(Buttons.X);
     public bool UsePressed => Pressed(Keys.C) || PadPressed(Buttons.X);
     public bool JumpPressed => Pressed(Keys.Space) || PadPressed(Buttons.Y);
+    public bool JumpHeld => Down(Keys.Space) || PadDown(Buttons.Y);
     /// <summary>The dodge roll: Ctrl, or Command on a Mac (the right trigger on a gamepad).</summary>
     public bool RollPressed => Pressed(Keys.LeftControl) || Pressed(Keys.RightControl) || Pressed(Keys.LeftWindows)
         || Pressed(Keys.RightWindows) || PadPressed(Buttons.RightTrigger);

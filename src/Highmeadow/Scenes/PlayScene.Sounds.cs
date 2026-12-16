@@ -50,6 +50,10 @@ public sealed partial class PlayScene
             Ground.Tilled => "soil",
             _ => "grass",
         };
+        // Prints where the ground takes them: snow, sand, mud in the rain, and dug soil.
+        Footprints.Kind? print = wading || bridge ? null : snowy ? Footprints.Kind.Snow : g == Ground.Sand ? Footprints.Kind.Sand
+            : g == Ground.Tilled ? Footprints.Kind.Soil : wet && g == Ground.Path ? Footprints.Kind.Mud : null;
+        if (print is { } pk && _player.Z <= 0.5f) _prints.Step(_s.World, _player.Pos, _player.Velocity, pk);
         _stepLeft = !_stepLeft;
         float vol = surface is "grass" or "sand" ? 0.3f : surface == "water" ? 0.4f : 0.34f;
         if (In.RunHeld) vol *= 1.25f;

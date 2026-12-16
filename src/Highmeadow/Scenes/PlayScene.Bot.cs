@@ -45,8 +45,16 @@ public sealed partial class PlayScene
 
     bool BotSelect(string id)
     {
-        int i = Array.FindIndex(_s.Inventory.Slots, st => st?.Id == id);
+        var slots = _s.Inventory.Slots;
+        int i = Array.FindIndex(slots, st => st?.Id == id);
         if (i < 0) return false;
+        if (i >= Inventory.HotbarSize)
+        {
+            // Only the hotbar can be picked: swap it down into the slot in hand, as a player would.
+            int h = _s.Inventory.Selected;
+            (slots[h], slots[i]) = (slots[i], slots[h]);
+            i = h;
+        }
         _s.Inventory.Selected = i;
         return true;
     }
@@ -272,25 +280,29 @@ public sealed partial class PlayScene
                     yield return 0.4f;
                 }
 
-                // Craft torches at hand: they go to the torch slot, and using one from the hotbar stows it there too.
+                // Craft torches at hand: they go in the bag, and using one from the hotbar sets it down.
                 _s.Inventory.Add("fiber", 4);
                 int torches = _s.Inventory.Count("torch");
                 _s.Craft(RecipeDb.All.First(r => r.Output == "torch"), new HashSet<Station> { Station.Hand }, _ev);
                 HandleEvents();
                 BotCheck(_s.Inventory.Count("torch") == torches + 2, "crafted two torches");
-                BotCheck(_s.Inventory.Torch?.Count == torches + 2, "new torches went into the torch slot");
+                BotCheck(_s.Inventory.Torch == null, "new torches went into the bag, not a torch slot");
                 _player.PlaceAt(well.X + 3, well.Y + 3, 3);
-                int free = Array.FindIndex(_s.Inventory.Slots, 0, Inventory.HotbarSize, st => st == null);
-                if (free >= 0)
+                int before = _s.Inventory.Count("torch");
+                if (BotSelect("torch"))
                 {
-                    _s.Inventory.Slots[free] = new ItemStack("torch", 1);
-                    _s.Inventory.Torch!.Count--;
-                    _s.Inventory.Selected = free;
+                    int held = _s.Inventory.Selected;
+                    yield return 0.1f;
+                    BotCheck(_player.TorchLit, "holding torches on the hotbar lights one");
                     _target = _player.Facing;
+                    _s.World.ObjectAt(_target.X, _target.Y) = default;
                     _s.UseSelected(_target.X, _target.Y, _ev);
                     HandleEvents();
-                    BotCheck(_s.Inventory.Slots[free] == null && _s.Inventory.Torch?.Count == torches + 2
-                             && w.ObjectAt(_target.X, _target.Y).Item != "torch", "using a torch stows it instead of placing it");
+                    BotCheck(_s.Inventory.Count("torch") == before - 1 && _s.World.HasPlaced(_target.X, _target.Y, "torch"), "using a torch sets it down");
+                    _s.World.ObjectAt(_target.X, _target.Y) = default;
+                    _s.Inventory.Selected = held + 1;
+                    yield return 0.1f;
+                    BotCheck(!_player.TorchLit || _s.SelectedItem?.Id == "torch", "no torch is held once something else is picked");
                 }
 
                 // Make a waystone at the workbench, set it by the well, and travel to it from the home stone.
@@ -387,6 +399,35 @@ public sealed partial class PlayScene
                     StopFishing();
                     HandleEvents();
                     BotCheck(_s.FishCaught == 1, "caught a fish");
+                }
+
+                // Walking in from the bank: the water lets the farmer in, to wade and then swim.
+                {
+                    var from = _player.Tile;
+                    Point? bank = null;
+                    Point step = default;
+                    for (int r = 1; r < 90 && bank == null; r++)
+                        for (int y = from.Y - r; y <= from.Y + r && bank == null; y++)
+                            for (int x = from.X - r; x <= from.X + r; x++)
+                            {
+                                if (Math.Max(Math.Abs(x - from.X), Math.Abs(y - from.Y)) != r || !w.InBounds(x, y) || w.GroundAt(x, y) == Ground.Water
+                                    || !w.CanStand(x, y, w.LevelAt(x, y)) || !w.ObjectAt(x, y).IsEmpty) continue;
+                                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                                    if (w.InBounds(x + dx * 3, y + dy * 3) && w.IsDeep(x + dx * 3, y + dy * 3) && w.Swimmable(x + dx, y + dy, w.LevelAt(x, y)))
+                                    { bank = new Point(x, y); step = new Point(dx, dy); break; }
+                                if (bank != null) break;
+                            }
+                    if (bank is { } bk)
+                    {
+                        _player.PlaceAt(bk.X, bk.Y, 0);
+                        yield return 0.2f;
+                        _botMove = new Vector2(step.X, step.Y);
+                        yield return 0.9f;
+                        _botMove = null;
+                        BotCheck(_player.Wading || _player.Swimming, $"walked off the bank at {bk.X},{bk.Y} into the water ({(_player.Swimming ? "swimming" : _player.Wading ? "wading" : "still dry")})");
+                        _player.PlaceAt(from.X, from.Y, 0);
+                        yield return 0.2f;
+                    }
                 }
 
                 // Swimming: out in open water the farmer swims (not rescued back to the bank) and can move about.
@@ -846,7 +887,7 @@ public sealed partial class PlayScene
         BotCheck(w.IsDungeon && w.Theme == Dungeons.CryptTheme, $"walked into {(crypt != null ? Dungeons.Name(crypt) : "")}");
         yield return 0.3f;
         BotCheck(_monsters.Count >= w.Lairs.Count / 2 && _monsters.All(m => m.Lurking), $"{_monsters.Count} monsters lie waiting in their lairs");
-        BotCheck(_player.TorchLit || _s.Inventory.Torch == null, "the torch lit itself in the dark");
+        BotCheck(!_player.TorchLit || _s.SelectedItem?.Id == Inventory.TorchId, "no torch lights by itself in the dark");
         _ruinNoise = 0;
         int noises = RuinNoisesHeard;
         yield return 0.2f;

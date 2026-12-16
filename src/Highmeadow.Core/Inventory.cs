@@ -65,23 +65,10 @@ public sealed class Inventory
     public ItemStack?[] TorchSlot { get; } = new ItemStack?[1];
     public ItemStack? Torch => TorchSlot[0];
 
-    /// <summary>Adds items, filling existing stacks first (torches fill the torch slot first). Returns how many did not fit.</summary>
-    public int Add(string id, int count)
-    {
-        if (id == TorchId) count = AddTo(TorchSlot, id, count);
-        return count == 0 ? 0 : AddTo(Slots, id, count);
-    }
+    /// <summary>Adds items, filling existing stacks first. Returns how many did not fit.</summary>
+    public int Add(string id, int count) => count == 0 ? 0 : AddTo(Slots, id, count);
 
-    public bool CanAdd(string id, int count)
-    {
-        if (id == TorchId)
-        {
-            int room = Torch == null ? ItemDb.Get(id).MaxStack : Math.Max(0, Torch.Def.MaxStack - Torch.Count);
-            if (count <= room) return true;
-            count -= room;
-        }
-        return CanAddTo(Slots, id, count);
-    }
+    public bool CanAdd(string id, int count) => CanAddTo(Slots, id, count);
 
     public int Count(string id) => Slots.Where(s => s?.Id == id).Sum(s => s!.Count) + (id == TorchId ? Torch?.Count ?? 0 : 0);
 

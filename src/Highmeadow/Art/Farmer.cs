@@ -21,7 +21,10 @@ public static partial class Sprites
     public const int PoseSit = 3, PoseWaveA = 4, PoseWaveB = 5, PoseCrouch = 6, PoseBlink = 7;
 
     /// <summary>The three walking frames again with an arm held out in front, to carry a torch (side view).</summary>
-    public const int PoseTorch = 8, FarmerFrames = 11;
+    public const int PoseTorch = 8;
+
+    /// <summary>Coming down from a jump: knees drawn up under the body.</summary>
+    public const int PoseAir = 11, FarmerFrames = 12;
 
     /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
     const int Top = 4;
@@ -101,7 +104,7 @@ public static partial class Sprites
         var body = BodyPal(a);
         var skin = body['s'];
         bool sit = frame == PoseSit, crouch = frame == PoseCrouch, wave = frame is PoseWaveA or PoseWaveB;
-        bool torch = frame >= PoseTorch;
+        bool torch = frame is >= PoseTorch and < PoseAir, air = frame == PoseAir;
         int walk = torch ? frame - PoseTorch : frame <= 2 ? frame : 0; // the walking frame the clothes are drawn from
         int drop = sit ? 4 : crouch ? 3 : 0;               // how far the upper body sinks
         int bob = walk == 0 ? 0 : 1;
@@ -128,6 +131,12 @@ public static partial class Sprites
         {
             c.Ascii(BentLegs(CrouchLegs, dir, legStyle), legPal, 0, Top + 20);
             c.Ascii(dir >= 2 ? CrouchShoesSide : CrouchShoesFront, shoePal, 0, Top + 23);
+        }
+        else if (air)
+        {
+            // Tucked: the knees come up and out, and the shoes hang a row higher.
+            c.Ascii(BentLegs(CrouchLegs, dir, legStyle), legPal, 0, Top + 19);
+            c.Ascii(dir >= 2 ? CrouchShoesSide : CrouchShoesFront, shoePal, 0, Top + 22);
         }
         else if (!sit)
         {

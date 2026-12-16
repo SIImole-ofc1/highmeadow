@@ -243,9 +243,10 @@ public sealed class Ambient
         var col = Color.Lerp(new Color(196, 206, 228), new Color(226, 228, 232), Math.Min(1, _mistAmount * 1.5f));
         float top = Math.Max(0, horizonY - cam.Y - 30);
         // A thin haze over everything below the peaks, so the dark feels deep; lamps glow through it.
-        sb.Draw(Gfx.FadeDown, new Rectangle(0, (int)top - 40, ViewW, 80), null, col * (amount * 0.22f), 0, Vector2.Zero,
+        // Kept light, so it never hides what's going on.
+        sb.Draw(Gfx.FadeDown, new Rectangle(0, (int)top - 40, ViewW, 80), null, col * (amount * 0.07f), 0, Vector2.Zero,
             SpriteEffects.FlipVertically, 0);
-        sb.Fill(new Rectangle(0, (int)top + 40, ViewW, ViewH), col * (amount * 0.22f));
+        sb.Fill(new Rectangle(0, (int)top + 40, ViewW, ViewH), col * (amount * 0.07f));
         for (int band = 0; band < 3; band++)
         {
             float speed = 4 + band * 3;
@@ -254,7 +255,7 @@ public sealed class Ambient
             float x0 = -((cam.X * parallax + _fogDrift * speed) % tex.Width);
             if (x0 > 0) x0 -= tex.Width;
             for (float x = x0; x < ViewW; x += tex.Width)
-                sb.Draw(tex, new Rectangle((int)x, (int)bandY, tex.Width, tex.Height * 2), col * (amount * (0.75f + band * 0.15f)));
+                sb.Draw(tex, new Rectangle((int)x, (int)bandY, tex.Width, tex.Height * 2), col * (amount * (0.22f + band * 0.06f)));
         }
     }
 

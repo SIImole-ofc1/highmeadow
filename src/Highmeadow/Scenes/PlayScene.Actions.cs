@@ -42,10 +42,15 @@ public sealed partial class PlayScene
         return new Point((int)MathF.Floor((In.Mouse.X / z + cam.X) / 16f), (int)MathF.Floor((In.Mouse.Y / z + cam.Y) / 16f));
     }
 
+    bool _devHoldJump; // dev shots: jump as if the key were held
+
     /// <summary>The farmer's feet came down from a jump: a thump, and bare tilled soil trodden back to grass.</summary>
     void OnLand()
     {
-        _player.Bounce.Kick(-2.8f);
+        // A harder landing squashes deeper and throws up more dust.
+        float hard = Math.Clamp(_player.LandSpeed / 140f, 0.5f, 1.6f);
+        _player.Bounce.Kick(-2.8f * hard);
+        if (hard > 1.05f && !_player.Wading && !_player.Swimming && !_player.OnIce) Parts.Puff(_player.Pos, (int)(4 * hard), 6, new Color(225, 215, 195), 16, vary: true);
         if (SplashLanding())
         {
             var at = _player.Tile;
@@ -128,7 +133,16 @@ public sealed partial class PlayScene
         _botSpin = false;
         if (spin) TrySpin();
         if (Spinning) move = Vector2.Zero;
+        _player.JumpHeld = _bot != null || _devHoldJump || In.JumpHeld;
         _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
+        if (_player.Skidded)
+        {
+            // Heels dug in: a spray of dust (or ice chips) thrown back the way they were going.
+            var back = -Vector2.Normalize(_player.Velocity);
+            Parts.Dust(_player.Pos + back * 3, _player.OnIce ? new Color(220, 236, 248) : new Color(170, 150, 120), back.X < 0 ? -1 : 1);
+            Parts.Puff(_player.Pos, 3, 5, new Color(225, 215, 195), 10, vary: true);
+            _g.Audio.Play(_player.OnIce ? "step_stone" : "step_dirt", 0.45f, 0.2f);
+        }
         UpdateWater(dt);
         UpdateHurt(dt);
         UpdateSpin(dt);

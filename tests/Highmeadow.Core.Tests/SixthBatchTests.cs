@@ -28,17 +28,17 @@ public class SixthBatchTests
     }
 
     [Fact]
-    public void A_torch_from_the_torch_slot_can_be_set_down()
+    public void A_torch_from_the_bag_can_be_set_down()
     {
         var s = GameState.NewGame(32);
         var door = s.World.Layout.CabinDoorFront;
         int x = door.X + 3, y = door.Y + 2;
         s.World.SetGround(x, y, Ground.Grass);
         s.World.ObjectAt(x, y) = default;
-        int before = s.Inventory.Torch!.Count;
+        int before = s.Inventory.Count("torch");
         Assert.True(s.PlaceTorch(x, y, new List<GameEvent>()));
         Assert.True(s.World.HasPlaced(x, y, "torch"));
-        Assert.Equal(before - 1, s.Inventory.Torch?.Count ?? 0);
+        Assert.Equal(before - 1, s.Inventory.Count("torch"));
     }
 
     [Fact]

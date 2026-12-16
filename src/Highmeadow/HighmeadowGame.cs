@@ -39,6 +39,8 @@ public sealed class HighmeadowGame : Game
     Rectangle _dest;
     int _frame;
     IScene _scene = null!;
+    IScene? _pointerScene;
+    bool _pointerActive;
     IScene? _nextScene;
     bool _resized;
 
@@ -347,6 +349,14 @@ public sealed class HighmeadowGame : Game
         }, IsActive && !_dev.IsShot);
         if (_dev.MousePos is { } fake) Input.FakeMouse(new Point(fake.X, fake.Y));
         Pointer.Update(dt);
+        // Keep the game's pointer: put it back after a scene change, on getting focus back, and now and then.
+        if (!_dev.IsShot && Settings.CustomCursor)
+        {
+            bool fresh = _scene != _pointerScene || IsActive != _pointerActive;
+            _pointerScene = _scene;
+            _pointerActive = IsActive;
+            Pointer.Reassert(dt, fresh);
+        }
         Audio.Unfocused = !IsActive && Settings.MuteUnfocused && !_dev.IsShot && !_dev.Bot;
         if (IsActive && !_dev.IsShot && Settings.ClickSparks && (Input.LeftPressed || Input.RightPressed))
             Pointer.Click(Mouse.GetState().Position.ToVector2(), Math.Clamp(Scale * 2 / 3, 2, 4), Input.RightPressed);
