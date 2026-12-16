@@ -22,8 +22,38 @@ public sealed partial class PlayScene
     /// <summary>0 to 1: how far the fight music has taken over from the ordinary music.</summary>
     float _bossMusic;
 
-    /// <summary>When the fury ends and the VS card comes in, when FIGHT! lands, and when it's all over.</summary>
-    const float IntroAngry = 1.3f, IntroFight = 3.7f, IntroEnd = 4.8f;
+    /// <summary>
+    /// When the fury ends and the VS card comes in, when FIGHT! lands, and when it's all over. With
+    /// cutscenes on, the fury is longer: the camera closes in on the boss and it says its piece.
+    /// </summary>
+    float IntroAngry => _introSpeech ? 3.1f : 1.3f;
+    float IntroFight => IntroAngry + 2.4f;
+    float IntroEnd => IntroAngry + 3.5f;
+    bool _introSpeech;
+
+    /// <summary>What each boss says as it rises.</summary>
+    static string BossLine(Monster m) => m is King
+        ? "Who dares wake the Hollow King? Kneel... or be broken!"
+        : "STONE... WAKES. THIEF... CRUSHED.";
+
+    /// <summary>The boss's face, in world pixels, for the close-up.</summary>
+    static Vector2 BossFace(Monster m) => m.Pos - new Vector2(0, m is King ? 30 : 26);
+
+    Vector2 BossFocus(Monster m) => _introSpeech && _introT < IntroAngry + 0.3f
+        ? Vector2.Lerp(_player.Pos, BossFace(m) + new Vector2(0, 18), 0.75f)
+        : _player.Pos;
+
+    /// <summary>How close the camera is on the boss: in over half a second, out as the VS card comes in.</summary>
+    float BossZoom => !_introSpeech || _introBoss == null ? 1
+        : _introT < IntroAngry ? 1 + 0.9f * EaseOut(_introT / 0.6f)
+        : 1 + 0.9f * (1 - EaseOut((_introT - IntroAngry) / 0.3f));
+
+    void SetBossZoom(Vector2 cam)
+    {
+        if (_mode != Mode.BossIntro || _introBoss is not { } m || BossZoom <= 1.001f) return;
+        WorldShader.CutZoom = BossZoom;
+        WorldShader.CutFocus = (BossFace(m) - cam) * RoomZoom;
+    }
 
     /// <summary>The boss that's up and near the farmer, if there is one.</summary>
     Monster? AwakeBoss() => AwakeBosses().FirstOrDefault();
@@ -38,6 +68,7 @@ public sealed partial class PlayScene
         if (!Settings.Current.BossIntros) return; // straight into the fight
         _introBoss = m;
         _introT = 0;
+        _introSpeech = Settings.Current.Cutscenes;
         _mode = Mode.BossIntro;
         _shake = Math.Max(_shake, 0.5f);
     }
@@ -61,14 +92,35 @@ public sealed partial class PlayScene
             Sfx("fight", 0.9f);
             _shake = Math.Max(_shake, 0.3f);
         }
-        // Past the fury it can be skipped.
-        bool skip = _introT > IntroAngry + 0.4f && _introT < IntroFight && (In.Confirm || In.Cancel || In.InteractPressed);
-        if (skip) _introT = IntroFight - 0.01f;
+        // Past the fury it can be skipped; its speech can be cut short.
+        bool press = In.Confirm || In.Cancel || In.InteractPressed;
+        if (press && _introSpeech && _introT > 0.8f && _introT < IntroAngry) _introT = IntroAngry;
+        else if (press && _introT > IntroAngry + 0.4f && _introT < IntroFight) _introT = IntroFight - 0.01f;
         if (_introT >= IntroEnd)
         {
             _mode = Mode.Playing;
             _introBoss = null;
         }
+    }
+
+    /// <summary>The boss's words, typed out over the bottom bar in red and gold, with a tremor.</summary>
+    void DrawBossSpeech(SpriteBatch sb, Monster m, int vw, int vh, int barH, float k)
+    {
+        if (k < 0.5f) return;
+        string line = BossLine(m);
+        int n = Math.Min(line.Length, (int)((k - 0.5f) * 30));
+        float fade = Math.Min(1, (k - 0.5f) / 0.25f) * Math.Min(1, (IntroAngry - k) / 0.2f + 0.2f);
+        var f = Gfx.Font;
+        string name = ((IBoss)m).Title.ToUpperInvariant();
+        int w = Math.Min(vw - 24, 420), h = 40;
+        var box = new Rectangle(vw / 2 - w / 2, vh - barH - h - 6, w, h);
+        sb.Fill(box, Hex(0x1A0A0E) * (0.9f * fade));
+        sb.Border(box, new Color(200, 40, 30) * fade);
+        f.DrawShadowed(sb, name, new Vector2(box.X + 10, box.Y + 6), Hex(0xFF8A6A) * fade, Color.Black * fade);
+        float jit = (_rng.Next(3) - 1) * 0.6f;
+        var lines = f.Wrap(line[..n], w - 20);
+        for (int i = 0; i < lines.Count && i < 2; i++)
+            f.DrawShadowed(sb, lines[i], new Vector2(box.X + 10 + jit, box.Y + 19 + i * 10), Hex(0xF2D488) * fade, Color.Black * fade);
     }
 
     static float EaseOut(float k) => 1 - (1 - Math.Clamp(k, 0, 1)) * (1 - Math.Clamp(k, 0, 1));
@@ -90,7 +142,11 @@ public sealed partial class PlayScene
         int barH = (int)(vh * 0.12f * bars);
         sb.Fill(new Rectangle(0, 0, vw, barH), Color.Black);
         sb.Fill(new Rectangle(0, vh - barH, vw, barH), Color.Black);
-        if (k < IntroAngry) return;
+        if (k < IntroAngry)
+        {
+            if (_introSpeech) DrawBossSpeech(sb, m, vw, vh, barH, k);
+            return;
+        }
 
         // The card: in fast, held, and out as FIGHT! lands.
         float cin = EaseOut((k - IntroAngry) / 0.3f), cout = EaseOut((IntroFight + 0.25f - k) / 0.25f);
@@ -207,7 +263,7 @@ public sealed partial class PlayScene
 
     /// <summary>
     /// For a look at the king: in the great hall of a castle. "king" has him bracing to charge, "kingsleep"
-    /// slumped on his throne, and "bossintro" catches his entrance at the VS.
+    /// slumped on his throne, "bossintro" catches his entrance at the VS, and "bossspeech" from its start (the close-up as he speaks).
     /// </summary>
     void DevKing(string how)
     {
@@ -217,12 +273,13 @@ public sealed partial class PlayScene
         if (how == "kingsleep") return;
         _player.PlaceAt((int)(k.Pos.X / 16) + 3, (int)(k.Pos.Y / 16) + 2, 2);
         SnapCamera();
-        if (how == "bossintro")
+        if (how is "bossintro" or "bossspeech")
         {
             k.WakeNow();
             _introduced.Add(k);
             _introBoss = k;
-            _introT = IntroAngry + 1.2f;
+            _introSpeech = how == "bossspeech";
+            _introT = _introSpeech ? 0 : IntroAngry + 1.2f;
             _mode = Mode.BossIntro;
             return;
         }

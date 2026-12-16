@@ -461,6 +461,7 @@ public sealed class HighmeadowGame : Game
         GraphicsDevice.SetRenderTarget(_view);
         GraphicsDevice.Clear(Color.Transparent);
         WorldShader.NewFrame();
+        WorldShader.CutZoom = 1;
         _scene.Draw(Batch);
         if (Settings.ShowFps) DrawFps(gameTime);
         GraphicsDevice.SetRenderTarget(null);

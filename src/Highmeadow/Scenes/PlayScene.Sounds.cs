@@ -81,6 +81,7 @@ public sealed partial class PlayScene
             _wild.Populate(w, ViewRect(), _player.Pos, _s.Clock, _s.Weather, hour);
         }
         _wildSound ??= (name, at, vol) => SfxAt(name, at, vol);
+        if (Frozen) return;   // boars and wolves wait too
         _wild.Update(dt, w, ViewRect(), _player.Pos, In.RunHeld && _player.Moving, _s.Clock, _s.Weather, hour, _wildSound);
         UpdateBoars(dt);
     }

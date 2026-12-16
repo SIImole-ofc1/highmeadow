@@ -66,6 +66,10 @@ public sealed class WorldShader
     /// <summary>The world finished this frame, waiting at full resolution to be shown.</summary>
     public static WorldShader? Pending { get; private set; }
 
+    /// <summary>How much bigger the finished world is shown, for a cutscene's close-up (1 for none), and about which point of the view.</summary>
+    public static float CutZoom { get; set; } = 1;
+    public static Vector2 CutFocus { get; set; }
+
     RenderTarget2D? _scene, _lit, _out;
     readonly RenderTarget2D?[] _bloom = new RenderTarget2D?[BloomLevels];
     readonly RenderTarget2D?[] _avg = new RenderTarget2D?[AvgLevels];
@@ -535,7 +539,15 @@ public sealed class WorldShader
         if (Pending is not { _out: { } pic } p) return;
         var r = new Rectangle(view.X + (int)(p._area.X * scale), view.Y + (int)(p._area.Y * scale),
             (int)MathF.Round(p._area.Width * scale), (int)MathF.Round(p._area.Height * scale));
-        sb.Begin(blendState: blend, samplerState: SamplerState.LinearClamp);
+        bool close = CutZoom > 1.001f;
+        if (close)
+        {
+            // A cutscene's close-up: the finished world, bigger, about the speaker's face.
+            float fx = view.X + CutFocus.X * scale, fy = view.Y + CutFocus.Y * scale, z = CutZoom;
+            r = new Rectangle((int)MathF.Round(fx + (r.X - fx) * z), (int)MathF.Round(fy + (r.Y - fy) * z),
+                (int)MathF.Round(r.Width * z), (int)MathF.Round(r.Height * z));
+        }
+        sb.Begin(blendState: blend, samplerState: close ? SamplerState.PointClamp : SamplerState.LinearClamp);
         sb.Draw(pic, r, tint);
         sb.End();
     }

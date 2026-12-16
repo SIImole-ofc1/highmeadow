@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene }
 
     const float ImpactDelay = 0.13f;
 
@@ -292,7 +292,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "golem": scene.DevGolem(asleep: false); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
-            case "king" or "kingsleep" or "kingswing" or "bossintro" or "twobosses": scene.DevKing(d.Menu); break;
+            case "king" or "kingsleep" or "kingswing" or "bossintro" or "bossspeech" or "twobosses": scene.DevKing(d.Menu); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
             case "spin":
                 // The super swing at night, slimes all round, caught as the flames come round.
@@ -329,6 +329,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "cryptvault": scene.DevDungeon(BuildingKind.Crypt, "vault"); break;
             case "decor": scene.DevDecor(); break;
             case "witch" or "witchnight" or "witchshop": scene.DevWitch(d.Menu); break;
+            case "cutwitch" or "cutbruno" or "cutmerchant" or "cutbaker": scene.DevCutscene(d.Menu); break;
             case "waystones": scene.DevWaystones(); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
             case "teleport":
@@ -979,6 +980,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case Mode.Dead:
                 UpdateDead(dt);
                 break;
+            case Mode.Cutscene:
+                UpdateCutscene(dt);
+                break;
             case Mode.BossIntro:
                 UpdateBossIntro(dt);
                 break;
@@ -1436,7 +1440,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
         var w = _s.World;
         var (vw, vh) = WorldView;
         float worldW = w.Width * World.Tile, worldH = w.Height * World.Tile;
-        var focus = _mode switch { Mode.Building => GhostCenter, Mode.Land => LandCenter, _ => _player.Pos };
+        var focus = _mode switch
+        {
+            Mode.Building => GhostCenter,
+            Mode.Land => LandCenter,
+            Mode.Cutscene when _cut != null => CutsceneFocus(_cut),
+            Mode.BossIntro when _introBoss != null => BossFocus(_introBoss),
+            _ => _player.Pos,
+        };
 
         // Down in a castle or crypt the farmer stays in the middle, with the dark beyond the walls.
         if (w.IsDungeon) return new Vector2(MathF.Round(focus.X - vw / 2f), MathF.Round(focus.Y - CenterFromTop(vh)));
@@ -1490,6 +1501,8 @@ public sealed partial class PlayScene : IScene, IHiResScene
         if (_mode != Mode.Summary)
         {
             var cam = DrawCam;
+            SetCutsceneZoom(cam);
+            SetBossZoom(cam);
             CollectActors();
             int zoom = RoomZoom;
             if (zoom > 1)
@@ -1517,7 +1530,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         DrawHurt(sb, vw, vh, t);
-        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro))
+        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene))
         {
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
@@ -1529,7 +1542,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro))
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene))
         {
             DrawPopups(sb);
             DrawBossBar(sb, t);
@@ -1587,6 +1600,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
         DrawBossIntro(sb, vw, vh, t);
+        DrawCutscene(sb, vw, vh, t);
         DrawTeleportFlash(sb);
         float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
         float fade = Math.Max(Math.Max(_fade, _enterFade), door);

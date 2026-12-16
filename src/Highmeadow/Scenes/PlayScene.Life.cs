@@ -93,9 +93,13 @@ public sealed partial class PlayScene
 
         UpdateWitch(dt);
         UpdateVillagers(dt, minutes, inside);
-        UpdateMonsters(dt, minutes, inside);
-        UpdateMagic(dt);
-        UpdateHostile(dt);
+        // A cutscene or a boss's entrance holds every monster, bolt and spell still: nothing attacks meanwhile.
+        if (!Frozen)
+        {
+            UpdateMonsters(dt, minutes, inside);
+            UpdateMagic(dt);
+            UpdateHostile(dt);
+        }
         UpdateBossBar(dt);
         UpdateAnims(dt);
         UpdateBlasts(dt);

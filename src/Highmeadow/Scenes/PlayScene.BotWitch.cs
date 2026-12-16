@@ -31,7 +31,29 @@ public sealed partial class PlayScene
         BotCheck(lifted, "the hut lifts one chicken leg and then the other");
         BotCheck(_s.World.IsSolid(hut.X + 1, hut.Y), "the hut's feet stand solid");
 
-        BotCheck(Interact() && _mode == Mode.Shop, "talking to the witch opens her shop");
+        // The first meeting: a close-up of her, talking, then her shop. A slime right beside the farmer
+        // waits the whole time: the game holds still while she talks.
+        var slime = MakeMonster(MonsterKind.Slime, _player.Pos + new Vector2(14, 2), forceChampion: false);
+        slime.ShowNow();
+        _monsters.Add(slime);
+        int hp = _s.Health;
+        BotCheck(Interact() && _mode == Mode.Cutscene && _cut?.Name == WitchHut.Witch, "meeting Baba Yaga starts her cutscene");
+        var slimeAt = slime.Pos;
+        yield return 0.9f;
+        BotCheck(_cut is { Zoom: > 1.9f }, $"the camera closed in on her (x{_cut?.Zoom:0.00})");
+        yield return 0.6f;
+        BotCheck(_cut is { Shown.Length: > 10 }, $"she speaks: \"{_cut?.Shown}\"");
+        BotCheck(slime.Pos == slimeAt && _s.Health == hp, $"the slime beside the farmer froze and did no harm during the cutscene (health {hp} -> {_s.Health})");
+        _monsters.Remove(slime);
+        for (int i = 0; i < 20 && _cut is { Leaving: false }; i++)
+        {
+            _cut.Next();
+            yield return 0.05f;
+        }
+        for (float t = 0; t < 1.5f && _mode == Mode.Cutscene; t += 0.05f) yield return 0.05f;
+        BotCheck(_mode == Mode.Shop && WorldShader.CutZoom <= 1.001f, "after her last line the camera eased back and her shop opened");
+        _mode = Mode.Playing;
+        BotCheck(Interact() && _mode == Mode.Shop, "the next time, talking to the witch opens her shop straight away");
         _s.Gold += 5000;
         int gold = _s.Gold;
         _s.Buy("mire_boots", 1, _ev);

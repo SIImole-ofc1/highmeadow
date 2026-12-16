@@ -329,6 +329,7 @@ public sealed partial class PlayScene
     /// </summary>
     void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false, Boost ward = Boost.None)
     {
+        if (Frozen) return;   // nobody is hurt during a cutscene
         if (_s.Bonus(Boost.Dodge) > 0 && _rng.NextDouble() < _s.Capped(Boost.Dodge, 0.35f))
         {
             // The Evasion path: a step aside at the last moment, and a breath before the next blow can land.

@@ -375,8 +375,16 @@ public sealed partial class PlayScene
                 var stall = w.FindBuilding(BuildingKind.Stall)!;
                 _player.PlaceAt(stall.X + 1, stall.Y + stall.H, 1);
                 // (A goat or a cow that wanders within reach is petted first, so try again once it has moved on.)
-                for (int i = 0; i < 4 && _mode != Mode.Shop; i++)
+                for (int i = 0; i < 6 && _mode != Mode.Shop; i++)
                 {
+                    if (_mode == Mode.Cutscene)
+                    {
+                        // Meeting Bruno for the first time: he says who he is.
+                        BotCheck(_cut?.Name == "Bruno", $"Bruno introduced himself in a cutscene ({_cut?.Name})");
+                        _cut?.Skip();
+                        yield return 0.6f;
+                        continue;
+                    }
                     BotInteract(new Point(stall.X + 1, stall.Y + stall.H - 1));
                     yield return 0.5f;
                 }
