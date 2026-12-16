@@ -12,6 +12,9 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class MeadowView
 {
+    /// <summary>More things that shine by themselves, drawn in the additive glow pass after the lights (the scene's flames).</summary>
+    public Action<SpriteBatch, Vector2>? ExtraGlow;
+
     public readonly Backdrop Backdrop = new();
     public readonly WorldRenderer Renderer = new();
     public readonly Ambient Ambient = new();
@@ -125,6 +128,7 @@ public sealed class MeadowView
                 foreach (var l in _lights.Items)
                     if (l.Halo > 0) Lights.Glow(sb, l.Pos, l.Radius * 0.32f, l.Color * (l.Halo * 0.42f));
                 WorldRenderer.DrawGlowing(sb, w, cam, light.Night, time);
+                ExtraGlow?.Invoke(sb, cam);
             }
             if (!inside) Ambient.DrawGlowing(sb, cam, time, light.Night);
             sb.End();

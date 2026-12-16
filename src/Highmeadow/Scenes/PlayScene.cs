@@ -454,6 +454,24 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 Skies.Force = "storm";
                 scene._view.Ambient.DevBoltIn = d.Frames / 60f - 0.02f;
                 break;
+            case "autumn" or "autumnnight": // a windy fall day in the woods: leaves falling and blowing, a campfire and a torch burning
+            {
+                s.Clock.Season = Season.Fall;
+                s.Weather = Weather.Sunny;
+                s.Clock.Minutes = d.Menu == "autumn" ? 16 * 60 : 21 * 60;
+                Skies.Force = "wind";
+                var w = scene._s.Outdoors;
+                var me = scene._player.Tile;
+                for (int dx = 2; dx <= 4; dx += 2)
+                    if (w.InBounds(me.X + dx, me.Y) && w.IsClear(me.X + dx, me.Y))
+                        w.ObjectAt(me.X + dx, me.Y) = WorldObject.Placed(dx == 2 ? "torch" : "campfire");
+                break;
+            }
+            case "fell": // a tree going over and a rock bursting apart, caught mid-way
+                s.Clock.Season = Season.Fall;
+                s.Clock.Minutes = 12 * 60;
+                scene._devFell = d.Frames / 60f - 0.75f;
+                break;
             case "fog": // a misty morning
                 s.Weather = Weather.Sunny;
                 s.Clock.Minutes = 7 * 60;
@@ -1489,7 +1507,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
             b => DrawOverlay(b, cam, t), (lights, dark) => AddSceneLights(lights, cam, dark, t),
-            b => { if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t); });
+            b =>
+            {
+                DrawGroundLeaves(b, cam);
+                if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);
+            });
 
     void DrawOverlay(SpriteBatch sb, Vector2 cam, float t)
     {
@@ -1505,6 +1527,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
         DrawAnims(sb, cam);
+        DrawNatureOver(sb, cam);
         if (!_s.World.IsInterior || _s.World.IsDungeon)
         {
             DrawFlying(sb, cam, t);

@@ -517,6 +517,7 @@ public sealed class WorldRenderer
         int season = (int)s.Clock.Season;
         var (x0, y0, x1, y1) = Range(w, cam, 4);
         _items.Clear();
+        Vents.Clear();
         _yardWorld = w;
         _minutes = s.Clock.Minutes;
         _farmer = player?.Pos;
@@ -969,8 +970,17 @@ public sealed class WorldRenderer
         }
     }
 
-    /// <summary>Soft grey puffs curling up from a chimney and drifting off with the breeze.</summary>
-    static void DrawSmoke(SpriteBatch sb, Vector2 top, int seed, float time)
+    /// <summary>The chimneys smoking this frame, in world pixels: the scene breathes smoke out of them (see Flames).</summary>
+    public readonly List<Vector2> Vents = new();
+
+    /// <summary>A chimney that is smoking: noted for the scene's smoke, which rises and leans with the wind.</summary>
+    void DrawSmoke(SpriteBatch sb, Vector2 top, int seed, float time)
+    {
+        if (Vents.Count < 64) Vents.Add(top + _camNow);
+    }
+
+    /// <summary>The old drawn smoke: soft grey puffs curling up from a chimney and drifting off with the breeze.</summary>
+    static void DrawSmokePuffs(SpriteBatch sb, Vector2 top, int seed, float time)
     {
         const int Puffs = 7;
         float phase = Noise.Hash(seed, 3, 972);

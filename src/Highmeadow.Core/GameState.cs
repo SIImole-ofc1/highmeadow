@@ -470,9 +470,10 @@ public sealed class GameState
         {
             case ObjType.Rock:
                 Spend(ToolEnergy);
+                int rockLook = obj.Variant;
                 if (TryGiveAndClear(ref obj, "stone", 1 + (Rng.NextDouble() < 0.5 ? 1 : 0) + (Has("miner") ? 1 : 0) + Lucky(Boost.StoneYield), x, y, ev))
                 {
-                    ev.Add(new(Fx.RockBreak, x, y));
+                    ev.Add(new(Fx.RockBreak, x, y, Amount: rockLook << 8)); // which rock, for the pieces it breaks into
                     GainXp(2, x, y, ev);
                     if (Rng.NextDouble() < 0.12) Give("coal", 1, x, y, ev);
                 }

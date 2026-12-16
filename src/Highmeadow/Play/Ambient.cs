@@ -38,6 +38,12 @@ public sealed class Ambient
 
     /// <summary>Today's sky, from <see cref="Core.Skies"/>: set before each update.</summary>
     public bool Stormy, Foggy, Windy;
+
+    /// <summary>The wind across the valley in pixels a second (it blows to the left): a breath on a still day, a gale in a storm.</summary>
+    public float WindX => -(6 + 46 * _windAmount + 24 * _stormAmount);
+
+    /// <summary>How gusty it is, 0 to 1: gusts strong enough to shift fallen leaves come on windy days.</summary>
+    public float Gustiness => Math.Clamp(0.2f + 0.8f * _windAmount + 0.3f * _stormAmount, 0, 1);
     float _stormAmount, _mistAmount, _windAmount;
     /// <summary>Lightning: time since the last strike, the bolt's jagged path in screen space, and when the next comes.</summary>
     float _boltAge = 99, _boltT = 4;

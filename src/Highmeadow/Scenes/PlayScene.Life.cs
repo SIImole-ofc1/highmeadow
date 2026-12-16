@@ -236,6 +236,7 @@ public sealed partial class PlayScene
                     Sfx("rockbreak", 0.6f, 0.1f);
                     Parts.Splinters(at, Sprites.WoodLight, Sprites.WoodDark, 12, 50, 65);
                     Parts.Crumbs(at, Hex(0x5A3A22), 6);
+                    BreakApart(Sprites.Stump[0], e.X, e.Y, 2, 2, 60);
                     break;
                 case Fx.Mine:
                     Sfx("mine", 1, 0.08f);
@@ -250,6 +251,9 @@ public sealed partial class PlayScene
                     Parts.Pebbles(at - new Vector2(0, 2), Sprites.StoneDark, e.Amount == 1 ? 8 : 4, 50, 70);
                     Parts.Puff(at - new Vector2(0, 4), e.Amount == 1 ? 3 : 2, 6, new Color(215, 210, 200), 20, vary: true);
                     if (e.Amount == 1) _shake = 0.2f;
+                    int season = (int)_s.Clock.Season;
+                    if ((e.Amount & 0xFF) == 1) BreakApart(Sprites.Boulder[season], e.X, e.Y, 3, 2, 110);
+                    else BreakApart(Sprites.Rock[season][(e.Amount >> 8) % 3], e.X, e.Y, 2, 2, 80);
                     break;
                 case Fx.Ore:
                     Sfx("rockbreak", 1, 0.08f);
@@ -258,6 +262,7 @@ public sealed partial class PlayScene
                     Parts.Pebbles(at - new Vector2(0, 2), new Color(230, 180, 90), 5, 50, 80);
                     Parts.Puff(at - new Vector2(0, 4), 2, 6, new Color(215, 210, 200), 20, vary: true);
                     Parts.Sparkle(at - new Vector2(0, 8), new Color(255, 240, 200), 4);
+                    if (e.ItemId != null && Sprites.OreRock.TryGetValue(e.ItemId, out var oreLook)) BreakApart(oreLook[0], e.X, e.Y, 2, 2, 80);
                     break;
                 case Fx.Cut:
                     Sfx("cut", 0.8f, 0.12f);
@@ -477,25 +482,8 @@ public sealed partial class PlayScene
         bool inside = w.IsInterior;
         int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
 
-        if (!inside)
-        {
-            // Smoke curls from the chimneys, thicker on cold mornings and evenings.
-            _smokeTimer -= dt;
-            if (_smokeTimer <= 0)
-            {
-                _smokeTimer = 0.45f;
-                bool cosy = hour < 9 || hour > 17 || _s.Clock.Season == Season.Winter || _s.Weather != Weather.Sunny;
-                foreach (var b in w.Buildings)
-                {
-                    if (b.Kind == BuildingKind.Cabin)
-                        Parts.Smoke(new Vector2(b.X * 16 + 49, (b.Y + b.H) * 16 - 59), cosy ? 1f : 0.5f);
-                    else if (b.Kind == BuildingKind.House)
-                        Parts.Smoke(new Vector2(b.X * 16 + 46, (b.Y + b.H) * 16 - 67), cosy ? 0.9f : 0.4f);
-                    else if (b.Kind == BuildingKind.VillagerHouse && Math.Abs(b.X * 16 - _player.Pos.X) < 500)
-                        Parts.Smoke(new Vector2(b.X * 16 + 46, (b.Y + b.H) * 16 - 60), cosy ? 0.9f : 0.4f);
-                }
-            }
-        }
+        // Chimney smoke, fire on torches and campfires, and leaves on the wind (PlayScene.Nature.cs).
+        UpdateNature(dt);
 
         // Ripe crops twinkle so they are easy to spot.
         _sparkleTimer -= dt;
