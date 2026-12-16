@@ -38,11 +38,34 @@ public static partial class Sprites
     {
         Hex(0x2B2329), Hex(0x6B4226), Hex(0x9A6A3A), Hex(0xD9B45C), Hex(0xC0612E), Hex(0x7E2F28), Hex(0xD3D6DD), Hex(0x6A3F7A),
         Hex(0x3A5A8A), Hex(0xE07A9A), Hex(0x4A7A4A),   // and the dyed: blue, rose and moss green
+        Hex(0xF4EAD0), Hex(0xC8963E), Hex(0x8A8078), Hex(0x8A4A2A),  // platinum, honey, ash, chestnut
+        Hex(0xB3263E), Hex(0x2E8C8C), Hex(0x8ED4B4), Hex(0xB39AE0), Hex(0x7FB8E8), // cherry, teal, mint, lilac, sky
     };
+
+    public static readonly string[] HairColorNames =
+    {
+        "Black", "Dark brown", "Brown", "Blond", "Ginger", "Russet", "Silver", "Plum", "Blue", "Rose", "Moss",
+        "Platinum", "Honey", "Ash", "Chestnut", "Cherry", "Teal", "Mint", "Lilac", "Sky",
+    };
+
+    // Make-up: the first of each is "none" and has no colour.
+    public static readonly string[] LipNames = { "None", "Rose", "Red", "Berry", "Coral", "Plum", "Nude", "Pink gloss" };
+    public static readonly Color[] LipColors =
+        { default, Hex(0xD9607A), Hex(0xC8283A), Hex(0x8E2450), Hex(0xF07A5E), Hex(0x6E3A6A), Hex(0xC98A78), Hex(0xF2A0B8) };
+    public static readonly string[] ShadowNames = { "None", "Lilac", "Sky", "Moss", "Gold", "Smoke", "Rose", "Teal" };
+    public static readonly Color[] ShadowColors =
+        { default, Hex(0x9E7AC8), Hex(0x6FA8DC), Hex(0x6E9A5A), Hex(0xD9B45C), Hex(0x5A5560), Hex(0xD98AA0), Hex(0x3F8F8F) };
+    public static readonly string[] BlushNames = { "None", "Pink", "Peach", "Rose", "Coral" };
+    public static readonly Color[] BlushColors = { default, Hex(0xF29AAE), Hex(0xF2AE8A), Hex(0xE07A8A), Hex(0xF08A70) };
+    public static readonly string[] MarkNames = { "None", "Freckles", "Beauty mark", "Both" };
 
     public static readonly Color[] EyeColors = { Hex(0x2B1D2E), Hex(0x3A6FB8), Hex(0x3E8A4A), Hex(0x8A6A2E), Hex(0x6E7A86) };
 
-    public static readonly string[] HairStyleNames = { "Short", "Long", "Ponytail", "Bun", "Spiky", "Braids", "Curly", "Bob", "Mohawk" };
+    public static readonly string[] HairStyleNames =
+    {
+        "Short", "Long", "Ponytail", "Bun", "Spiky", "Braids", "Curly", "Bob", "Mohawk",
+        "Pixie", "Pigtails", "Wavy", "Very long", "Afro", "Buzz", "Top knot", "Side braid", "Swept", "Space buns", "Bald",
+    };
 
     static readonly Dictionary<string, Sprite> FarmerSheets = new();
 
@@ -154,6 +177,7 @@ public static partial class Sprites
 
         // Upper body.
         c.Ascii(TopRows(dir, walk, topStyle), topPal, 0, Top + 12 + bob + drop);
+        if (a.Female && dir <= 1) Waist(c, topPal, Top + 12 + bob + drop);
         if (longTop && !sit) c.Ascii(TopSkirt(dir, topStyle), topPal, 0, Top + 19 + drop);
         if (sit && dir != 1)
         {
@@ -169,6 +193,7 @@ public static partial class Sprites
         var face = dir switch { 0 => FaceDown, 1 => FaceUp, _ => FaceSide };
         if (frame == PoseBlink) face = face.Select(r => r.Replace('e', 'S')).ToArray();
         c.Ascii(face, body, 0, head);
+        PaintFace(c, a, dir, head, skin);
         var hair = Hair(dir, a.HairStyle);
         if (hat != null)
         {
@@ -205,6 +230,54 @@ public static partial class Sprites
 
         c.Outline(Outline);
         return c;
+    }
+
+    /// <summary>A female farmer's top draws in at the waist: the two body columns above the hips take the shade.</summary>
+    static void Waist(Canvas c, Dictionary<char, Color> top, int shoulders)
+    {
+        Color main = top['m'], shade = top['M'], light = top['l'];
+        for (int y = shoulders + 4; y <= shoulders + 5; y++)
+            foreach (int x in new[] { 4, 11 })
+            {
+                var p = c.Get(x, y);
+                if (p == main || p == light) c.Set(x, y, shade);
+            }
+    }
+
+    /// <summary>
+    /// Lashes on a female farmer, then make-up, freckles and a beauty mark, painted on the face before
+    /// the hair goes over it. From the front the eyes sit at (6, 8) and (9, 8) of the head; from the
+    /// side (facing right) at (12, 8).
+    /// </summary>
+    static void PaintFace(Canvas c, Appearance a, int dir, int head, Color skin)
+    {
+        if (dir == 1) return;
+        var lash = Hex(0x2B1D2E);
+        var freckle = Color.Lerp(skin.Mul(0.7f), Hex(0x8A4A2A), 0.35f);
+        var mole = Color.Lerp(skin.Mul(0.45f), Hex(0x3A2018), 0.5f);
+        void Dot(int x, int y, Color col) { if (c.Get(x, head + y).A > 0) c.Set(x, head + y, col); }
+        int blush = Math.Clamp(a.BlushShown, 0, BlushColors.Length - 1);
+        int shadow = Math.Clamp(a.ShadowShown, 0, ShadowColors.Length - 1);
+        int lips = Math.Clamp(a.LipsShown, 0, LipColors.Length - 1);
+        bool freckles = a.Marks is 1 or 3, beauty = a.Marks is 2 or 3;
+        if (dir == 0)
+        {
+            if (blush > 0) foreach (int x in new[] { 4, 5, 10, 11 }) Dot(x, 9, BlushColors[blush]);
+            if (freckles) foreach (var (x, y) in new[] { (4, 9), (6, 9), (9, 9), (11, 9), (5, 10) }) Dot(x, y, freckle);
+            if (shadow > 0) { Dot(6, 7, ShadowColors[shadow]); Dot(9, 7, ShadowColors[shadow]); }
+            if (a.Female) { Dot(5, 7, lash); Dot(10, 7, lash); }
+            if (lips > 0) { Dot(7, 10, LipColors[lips]); Dot(8, 10, LipColors[lips].Mul(0.85f)); }
+            if (beauty) Dot(10, 10, mole);
+        }
+        else
+        {
+            if (blush > 0) { Dot(9, 9, BlushColors[blush]); Dot(10, 9, BlushColors[blush]); }
+            if (freckles) foreach (var (x, y) in new[] { (9, 9), (11, 9), (10, 8) }) Dot(x, y, freckle);
+            if (shadow > 0) Dot(12, 7, ShadowColors[shadow]);
+            if (a.Female) Dot(11, 7, lash);
+            if (lips > 0) Dot(11, 10, LipColors[lips]);
+            if (beauty) Dot(10, 10, mole);
+        }
     }
 
     /// <summary>Lifts the farmer's arm into a wave: up beside the head from the front or back, forward from the side.</summary>
@@ -337,36 +410,529 @@ public static partial class Sprites
 
     // ───────────────────────── Hair ─────────────────────────
 
-    static string[] Hair(int dir, int style) => (dir, style) switch
+    /// <summary>Each hair style as seen from the front, the back and the side, in the order of <see cref="HairStyleNames"/>.
+    /// Built on first use: static fields fill in the order they are written, and the styles come later in the file.</summary>
+    static string[][][]? _hairSets;
+    static string[][][] HairSets => _hairSets ??= new[]
     {
-        (0, 1) => HairDownLong,
-        (0, 2) => HairDownPony,
-        (0, 3) => HairDownBun,
-        (0, 4) => HairDownSpiky,
-        (0, 5) => HairDownBraids,
-        (0, 6) => HairDownCurly,
-        (0, 7) => HairDownBob,
-        (0, 8) => HairDownMohawk,
-        (0, _) => HairDownShort,
-        (1, 1) => HairUpLong,
-        (1, 2) => HairUpPony,
-        (1, 3) => HairUpBun,
-        (1, 4) => HairUpSpiky,
-        (1, 5) => HairUpBraids,
-        (1, 6) => HairUpCurly,
-        (1, 7) => HairUpBob,
-        (1, 8) => HairUpMohawk,
-        (1, _) => HairUpShort,
-        (_, 1) => HairSideLong,
-        (_, 2) => HairSidePony,
-        (_, 3) => HairSideBun,
-        (_, 4) => HairSideSpiky,
-        (_, 5) => HairSideBraids,
-        (_, 6) => HairSideCurly,
-        (_, 7) => HairSideBob,
-        (_, 8) => HairSideMohawk,
-        _ => HairSideShort,
+        new[] { HairDownShort, HairUpShort, HairSideShort },
+        new[] { HairDownLong, HairUpLong, HairSideLong },
+        new[] { HairDownPony, HairUpPony, HairSidePony },
+        new[] { HairDownBun, HairUpBun, HairSideBun },
+        new[] { HairDownSpiky, HairUpSpiky, HairSideSpiky },
+        new[] { HairDownBraids, HairUpBraids, HairSideBraids },
+        new[] { HairDownCurly, HairUpCurly, HairSideCurly },
+        new[] { HairDownBob, HairUpBob, HairSideBob },
+        new[] { HairDownMohawk, HairUpMohawk, HairSideMohawk },
+        new[] { HairDownPixie, HairUpPixie, HairSidePixie },
+        new[] { HairDownPigtails, HairUpPigtails, HairSidePigtails },
+        new[] { HairDownWavy, HairUpWavy, HairSideWavy },
+        new[] { HairDownVerylong, HairUpVerylong, HairSideVerylong },
+        new[] { HairDownAfro, HairUpAfro, HairSideAfro },
+        new[] { HairDownBuzz, HairUpBuzz, HairSideBuzz },
+        new[] { HairDownTopknot, HairUpTopknot, HairSideTopknot },
+        new[] { HairDownSidebraid, HairUpSidebraid, HairSideSidebraid },
+        new[] { HairDownSwept, HairUpSwept, HairSideSwept },
+        new[] { HairDownSpacebuns, HairUpSpacebuns, HairSideSpacebuns },
+        new[] { HairDownBald, HairUpBald, HairSideBald },
     };
+
+    static string[] Hair(int dir, int style) =>
+        HairSets[Math.Clamp(style, 0, HairSets.Length - 1)][dir switch { 0 => 0, 1 => 1, _ => 2 }];
+
+    static readonly string[] HairDownPixie =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhh..hh...",
+        "...h........h...",
+    };
+
+    static readonly string[] HairUpPixie =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "....hhhhhhhh....",
+    };
+
+    static readonly string[] HairSidePixie =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhhh..",
+        "....hhhhhhhhhh..",
+        "....hhhh...hh...",
+        "....hhh.........",
+        ".....hh.........",
+    };
+
+    static readonly string[] HairDownPigtails =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhh......hhh..",
+        ".hhh........hhh.",
+        ".hH..........Hh.",
+        ".hh..........hh.",
+        ".Hh..........hH.",
+        "..H..........H..",
+    };
+
+    static readonly string[] HairUpPigtails =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        ".hhhhhhhhhhhhhh.",
+        ".hHhhhhhhhhhhHh.",
+        ".hh.hhhhhhhh.hh.",
+        ".Hh..........hH.",
+        "..H..........H..",
+    };
+
+    static readonly string[] HairSidePigtails =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "...hhhhh........",
+        "..hhhhh.........",
+        "..hH.hh.........",
+        "..hh............",
+        "..Hh............",
+        "...H............",
+    };
+
+    static readonly string[] HairDownWavy =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhhh....hhhh..",
+        "..hh........hh..",
+        "...hh......hh...",
+        "..hh........hh..",
+        "...hh......hh...",
+        "..hH........Hh..",
+        "...H........H...",
+    };
+
+    static readonly string[] HairUpWavy =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        "..hhhhHhhhhhhh..",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        "...hhhhhhhhhh...",
+        "..hHhhhhhhhhHh..",
+        "...HhhHhhHhhH...",
+    };
+
+    static readonly string[] HairSideWavy =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "..hhhhhh........",
+        "...hhhh.........",
+        "..hhhh..........",
+        "...hhhh.........",
+        "..hhhh..........",
+        "...hH...........",
+        "..H.............",
+    };
+
+    static readonly string[] HairDownVerylong =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhh......hhh..",
+        "..hh........hh..",
+        "..hh........hh..",
+        "..hhh......hhh..",
+        "..hhh......hhh..",
+        "..hhh......hhh..",
+        "..hhH......Hhh..",
+        "..hhH......Hhh..",
+        "..hH........Hh..",
+        "..hH........Hh..",
+        "..H..........H..",
+    };
+
+    static readonly string[] HairUpVerylong =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        "..hhhHhhhhHhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhHhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hhhhhhhhhhhh..",
+        "..hHhhhhhhhhHh..",
+        "..hhhhhHhhhhhh..",
+        "...HhhhhhhhhH...",
+        ".....HHHHHH.....",
+    };
+
+    static readonly string[] HairSideVerylong =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hhhhh........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhhH.........",
+        "...hhH..........",
+        "...hhH..........",
+        "...hH...........",
+        "....H...........",
+    };
+
+    static readonly string[] HairDownAfro =
+    {
+        "................",
+        ".....hhhhhh.....",
+        "...hhhhhhhhhh...",
+        "..hhhhghhhhhhh..",
+        ".hhhhhhhhhhhhhh.",
+        ".hhhhhhhhhhhhhh.",
+        ".hhhhhhhhhhhhhh.",
+        ".hhhh......hhhh.",
+        ".hhh........hhh.",
+        ".hhh........hhh.",
+        "..hh........hh..",
+        "...h........h...",
+    };
+
+    static readonly string[] HairUpAfro =
+    {
+        "................",
+        ".....hhhhhh.....",
+        "...hhhhhhhhhh...",
+        "..hhhhhhhhhhhh..",
+        ".hhhhhhhhhhhhhh.",
+        ".hhhhhhhhhhhhhh.",
+        ".hhhhHhhhhhhhhh.",
+        ".hhhhhhhhhhHhhh.",
+        ".hhhhhhhhhhhhhh.",
+        ".hhhhhhhhhhhhhh.",
+        "..hhhhhhhhhhhh..",
+        "...hhhhhhhhhh...",
+    };
+
+    static readonly string[] HairSideAfro =
+    {
+        "................",
+        "....hhhhhh......",
+        "..hhhhhhhhhh....",
+        ".hhhhhhhhhhhh...",
+        ".hhhhhhhhhhhhh..",
+        ".hhhhhhhhhhhhh..",
+        ".hhhhhhhhhhhhh..",
+        ".hhhhhhh...hh...",
+        ".hhhhhh.........",
+        ".hhhhhh.........",
+        "..hhhh..........",
+        "...hh...........",
+    };
+
+    static readonly string[] HairDownBuzz =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hHhhhhHh....",
+        "...h........h...",
+    };
+
+    static readonly string[] HairUpBuzz =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....HhhhhhhH....",
+    };
+
+    static readonly string[] HairSideBuzz =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "....hhhhh.......",
+        "....hhh.........",
+        "....hh..........",
+    };
+
+    static readonly string[] HairDownTopknot =
+    {
+        "................",
+        "......hhhh......",
+        "......hghh......",
+        ".......HH.......",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hh......hh...",
+        "...h........h...",
+    };
+
+    static readonly string[] HairUpTopknot =
+    {
+        "................",
+        "......hhhh......",
+        "......hhhh......",
+        ".......HH.......",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+    };
+
+    static readonly string[] HairSideTopknot =
+    {
+        "................",
+        ".....hhhh.......",
+        ".....hghh.......",
+        "......HH........",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "....hhhh........",
+        "....hhh.........",
+        "....hhh.........",
+        ".....hh.........",
+    };
+
+    static readonly string[] HairDownSidebraid =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "..hhh......hh...",
+        "..hh........h...",
+        "..hhh...........",
+        "..hH............",
+        "...Hh...........",
+        "...hH...........",
+        "...Hh...........",
+        "...hH...........",
+        "....H...........",
+    };
+
+    static readonly string[] HairUpSidebraid =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhhhh..",
+        "...........hh...",
+    };
+
+    static readonly string[] HairSideSidebraid =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "....hhhh........",
+        "....hhh.........",
+        "....hhhh........",
+        ".....hhhh.......",
+        "........hH......",
+        "........Hh......",
+        "........hH......",
+        ".........H......",
+    };
+
+    static readonly string[] HairDownSwept =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhgh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhh.hh...",
+        "...hhh......hh..",
+        "...hh.......hh..",
+        "...hh.......hh..",
+        "...hH.......Hh..",
+    };
+
+    static readonly string[] HairUpSwept =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hhhHhhhhhhh..",
+        "...hhhhhhhhhhh..",
+        "...hhhhhhhhhhh..",
+        "...hHhhhhhhhHh..",
+    };
+
+    static readonly string[] HairSideSwept =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....hhhhhh.....",
+        "....hhhhhhhhhh..",
+        "...hhhhhhhhhhh..",
+        "...hhhhh...hh...",
+        "...hhhh.........",
+        "...hhhh.........",
+        "...hhhh.........",
+        "....hH..........",
+    };
+
+    static readonly string[] HairDownSpacebuns =
+    {
+        "................",
+        "...hhh....hhh...",
+        "..hhghh..hhghh..",
+        "..hhhhh..hhhhh..",
+        "...hhhhhhhhhh...",
+        "....hghhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hh......hh...",
+        "...h........h...",
+    };
+
+    static readonly string[] HairUpSpacebuns =
+    {
+        "................",
+        "...hhh....hhh...",
+        "..hhhhh..hhhhh..",
+        "..hhhhh..hhhhh..",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+        "...hhhhhhhhhh...",
+        "...hhhhhhhhhh...",
+        "...hHhhhhhhHh...",
+        "...hhhhhhhhhh...",
+        "....hhhhhhhh....",
+    };
+
+    static readonly string[] HairSideSpacebuns =
+    {
+        "................",
+        "...hhh..hhh.....",
+        "..hhghhhhghh....",
+        "..hhhhhhhhhh....",
+        "...hhhhhhhh.....",
+        "....hhhhhhhhh...",
+        "....hhhhhhhhh...",
+        "....hhhh........",
+        "....hhh.........",
+        "....hhh.........",
+        ".....hh.........",
+    };
+
+    static readonly string[] HairDownBald = Array.Empty<string>();
+
+    static readonly string[] HairUpBald = Array.Empty<string>();
+
+    static readonly string[] HairSideBald = Array.Empty<string>();
 
     static readonly string[] HairDownCurly =
     {

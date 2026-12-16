@@ -35,17 +35,47 @@ public sealed class NewWorldScene : IScene
     float _spin;
 
     static readonly ClothingSlot[] OutfitSlots = { ClothingSlot.Hat, ClothingSlot.Top, ClothingSlot.Bottom, ClothingSlot.Shoes };
-    static readonly string[] FarmerRows = { "Skin", "Hair", "Hair colour", "Eyes", "Hat", "Top", "Bottom", "Shoes", "Welcome", "Surprise me", "Begin", "Back" };
+    /// <summary>The farmer page: the look down the left, the outfit down the right, buttons underneath.</summary>
+    enum FRow { Gender, Skin, Hair, HairColour, Eyes, Marks, Lips, Shadow, Blush, Hat, Top, Bottom, Shoes, Welcome, Surprise, Begin, Back }
 
-    /// <summary>Rows before this one are changed with left and right; the rest are buttons.</summary>
-    const int Pickers = 9, WelcomeRow = 8;
+    static readonly FRow[] LookRows = { FRow.Gender, FRow.Skin, FRow.Hair, FRow.HairColour, FRow.Eyes, FRow.Marks, FRow.Lips, FRow.Shadow, FRow.Blush };
+    static readonly FRow[] OutfitRows = { FRow.Hat, FRow.Top, FRow.Bottom, FRow.Shoes, FRow.Welcome };
+    static readonly FRow[] ButtonRows = { FRow.Surprise, FRow.Begin, FRow.Back };
+
+    static bool IsMakeUp(FRow r) => r is FRow.Lips or FRow.Shadow or FRow.Blush;
+    static bool IsButton(FRow r) => r >= FRow.Surprise;
+
+    /// <summary>The rows shown now, in the order Up and Down step through them. Make-up shows for a female farmer.</summary>
+    List<FRow> Rows => LookRows.Where(r => _look.Female || !IsMakeUp(r)).Concat(OutfitRows).Concat(ButtonRows).ToList();
+
+    static string Label(FRow r) => r switch
+    {
+        FRow.HairColour => "Hair colour",
+        FRow.Lips => "Lipstick",
+        FRow.Shadow => "Eye shadow",
+        FRow.Surprise => "Surprise me",
+        _ => r.ToString(),
+    };
 
     public NewWorldScene(HighmeadowGame g, TitleBackdrop bg)
     {
         _g = g;
         _bg = bg;
         _seed = _rng.Next(100000, 999999).ToString();
-        if (g.Dev.Menu == "creator") _page = Page.Farmer;
+        if (g.Dev.Menu is "creator" or "creator2") _page = Page.Farmer;
+        if (g.Dev.Menu == "creator2")
+        {
+            // A female farmer in make-up, for checking the face and the extra rows.
+            _look.Body = 1;
+            _look.HairStyle = 10;
+            _look.HairColor = 13;
+            _look.Lips = 2;
+            _look.Shadow = 1;
+            _look.Blush = 1;
+            _look.Marks = 1;
+            _look.Hat = "";
+            _focus = 6;
+        }
         if (g.Dev.Menu is "valley" or "valley2")
         {
             _page = Page.Valley;
@@ -69,6 +99,7 @@ public sealed class NewWorldScene : IScene
 
     static int Cx => HighmeadowGame.ViewW / 2;
     static Rectangle Box => Ui.Center(310, 228);
+    static Rectangle FarmerBox => Ui.Center(468, 236);
 
     // ───────────────────────── Page one: the world ─────────────────────────
 
@@ -276,7 +307,19 @@ public sealed class NewWorldScene : IScene
 
     // ───────────────────────── Page three: the farmer ─────────────────────────
 
-    static Rectangle FarmerRow(int i) => new(Box.X + 128, Box.Y + 30 + i * 15, Box.Width - 142, 14);
+    Rectangle FarmerRow(FRow row)
+    {
+        var box = FarmerBox;
+        if (IsButton(row))
+        {
+            int b = Array.IndexOf(ButtonRows, row);
+            return new Rectangle(box.X + 124 + b * 115, box.Y + 190, 100, 16);
+        }
+        int k = Array.IndexOf(OutfitRows, row);
+        if (k >= 0) return new Rectangle(box.X + 292, box.Y + 30 + k * 15, 162, 14);
+        k = LookRows.Where(r => _look.Female || !IsMakeUp(r)).ToList().IndexOf(row);
+        return new Rectangle(box.X + 124, box.Y + 30 + k * 15, 162, 14);
+    }
 
     public void Update(float dt)
     {
@@ -434,14 +477,16 @@ public sealed class NewWorldScene : IScene
             Back();
             return;
         }
-        int count = FarmerRows.Length;
+        var rows = Rows;
+        int count = rows.Count;
+        _focus = Math.Clamp(_focus, 0, count - 1);
         if (input.MenuUp) Move(-1, count);
         if (input.MenuDown) Move(1, count);
         int change = (input.MenuLeft ? -1 : 0) + (input.MenuRight ? 1 : 0);
 
         for (int i = 0; i < count; i++)
         {
-            var r = FarmerRow(i);
+            var r = FarmerRow(rows[i]);
             if (!r.Contains(input.Mouse)) continue;
             if (input.MouseIdle < 0.1f && _focus != i)
             {
@@ -450,31 +495,49 @@ public sealed class NewWorldScene : IScene
             }
             if (input.LeftPressed)
             {
-                if (i < Pickers) change = input.Mouse.X < r.Center.X + 14 ? -1 : 1;
-                else Pick(i);
+                if (!IsButton(rows[i])) change = input.Mouse.X < r.Center.X + 14 ? -1 : 1;
+                else Pick(rows[i]);
             }
         }
-        if (change != 0 && _focus < Pickers)
+        var focused = rows[_focus];
+        if (change != 0)
         {
-            Change(_focus, change);
-            _g.Audio.Play("select", 0.6f);
+            if (IsButton(focused))
+            {
+                // Left and right step along the buttons.
+                int b = Math.Clamp(Array.IndexOf(ButtonRows, focused) + change, 0, ButtonRows.Length - 1);
+                if (ButtonRows[b] != focused) Refocus(ButtonRows[b], true);
+            }
+            else
+            {
+                Change(focused, change);
+                _g.Audio.Play("select", 0.6f);
+            }
         }
-        if ((input.Confirm || input.InteractPressed) && _focus >= Pickers) Pick(_focus);
+        if ((input.Confirm || input.InteractPressed) && IsButton(rows[_focus])) Pick(rows[_focus]);
     }
 
-    void Pick(int row)
+    /// <summary>Puts the focus back on a row after the list of rows has changed shape.</summary>
+    void Refocus(FRow row, bool sound = false)
+    {
+        _focus = Math.Max(0, Rows.IndexOf(row));
+        if (sound) _g.Audio.Play("select", 0.5f);
+    }
+
+    void Pick(FRow row)
     {
         switch (row)
         {
-            case Pickers:
+            case FRow.Surprise:
                 Surprise();
+                Refocus(FRow.Surprise);
                 _g.Audio.Play("wear");
                 break;
-            case Pickers + 1:
+            case FRow.Begin:
                 _g.Audio.Play("morning");
                 _fadeOut = 0;
                 break;
-            case Pickers + 2:
+            case FRow.Back:
                 Back();
                 break;
         }
@@ -482,20 +545,28 @@ public sealed class NewWorldScene : IScene
 
     static int Wrap(int v, int n) => ((v % n) + n) % n;
 
-    void Change(int row, int d)
+    void Change(FRow row, int d)
     {
         switch (row)
         {
-            case 0: _look.Skin = Wrap(_look.Skin + d, Appearance.SkinCount); break;
-            case 1: _look.HairStyle = Wrap(_look.HairStyle + d, Appearance.HairStyleCount); break;
-            case 2: _look.HairColor = Wrap(_look.HairColor + d, Appearance.HairColorCount); break;
-            case 3: _look.Eyes = Wrap(_look.Eyes + d, Appearance.EyeCount); break;
-            case WelcomeRow:
+            case FRow.Gender:
+                _look.Body = Wrap(_look.Body + d, 2);
+                Refocus(FRow.Gender);
+                break;
+            case FRow.Skin: _look.Skin = Wrap(_look.Skin + d, Appearance.SkinCount); break;
+            case FRow.Hair: _look.HairStyle = Wrap(_look.HairStyle + d, Appearance.HairStyleCount); break;
+            case FRow.HairColour: _look.HairColor = Wrap(_look.HairColor + d, Appearance.HairColorCount); break;
+            case FRow.Eyes: _look.Eyes = Wrap(_look.Eyes + d, Appearance.EyeCount); break;
+            case FRow.Marks: _look.Marks = Wrap(_look.Marks + d, Appearance.MarkCount); break;
+            case FRow.Lips: _look.Lips = Wrap(_look.Lips + d, Appearance.LipCount); break;
+            case FRow.Shadow: _look.Shadow = Wrap(_look.Shadow + d, Appearance.ShadowCount); break;
+            case FRow.Blush: _look.Blush = Wrap(_look.Blush + d, Appearance.BlushCount); break;
+            case FRow.Welcome:
                 _g.Settings.WelcomeLetter = !_g.Settings.WelcomeLetter;
                 _g.SaveSettings();
                 break;
             default:
-                var slot = OutfitSlots[row - 4];
+                var slot = OutfitSlots[row - FRow.Hat];
                 var options = Choices(slot);
                 int at = options.IndexOf(_look.Worn(slot));
                 _look.Wear(slot, options[Wrap(at + d, options.Count)]);
@@ -513,10 +584,16 @@ public sealed class NewWorldScene : IScene
 
     void Surprise()
     {
+        _look.Body = _rng.Next(2);
         _look.Skin = _rng.Next(Appearance.SkinCount);
         _look.HairStyle = _rng.Next(Appearance.HairStyleCount);
         _look.HairColor = _rng.Next(Appearance.HairColorCount);
         _look.Eyes = _rng.Next(Appearance.EyeCount);
+        _look.Marks = _rng.NextDouble() < 0.3 ? 1 + _rng.Next(Appearance.MarkCount - 1) : 0;
+        int MakeUp(int count) => _rng.NextDouble() < 0.6 ? 1 + _rng.Next(count - 1) : 0;
+        _look.Lips = MakeUp(Appearance.LipCount);
+        _look.Shadow = MakeUp(Appearance.ShadowCount);
+        _look.Blush = MakeUp(Appearance.BlushCount);
         foreach (var slot in OutfitSlots)
         {
             var options = Choices(slot);
@@ -524,14 +601,31 @@ public sealed class NewWorldScene : IScene
         }
     }
 
-    string ValueText(int row) => row switch
+    string ValueText(FRow row) => row switch
     {
-        0 => $"Tone {_look.Skin + 1}",
-        1 => Sprites.HairStyleNames[_look.HairStyle],
-        2 => $"Shade {_look.HairColor + 1}",
-        3 => $"Colour {_look.Eyes + 1}",
-        WelcomeRow => _g.Settings.WelcomeLetter ? "Read the letter" : "Skip it",
-        _ => ClothingDb.Get(_look.Worn(OutfitSlots[row - 4]))?.Name ?? "None",
+        FRow.Gender => _look.Female ? "Female" : "Male",
+        FRow.Skin => $"Tone {_look.Skin + 1}",
+        FRow.Hair => Sprites.HairStyleNames[_look.HairStyle],
+        FRow.HairColour => Sprites.HairColorNames[_look.HairColor],
+        FRow.Eyes => $"Colour {_look.Eyes + 1}",
+        FRow.Marks => Sprites.MarkNames[_look.Marks],
+        FRow.Lips => Sprites.LipNames[_look.Lips],
+        FRow.Shadow => Sprites.ShadowNames[_look.Shadow],
+        FRow.Blush => Sprites.BlushNames[_look.Blush],
+        FRow.Welcome => _g.Settings.WelcomeLetter ? "Read the letter" : "Skip it",
+        _ => ClothingDb.Get(_look.Worn(OutfitSlots[row - FRow.Hat]))?.Name ?? "None",
+    };
+
+    /// <summary>A little patch of the chosen colour beside a row, where the row picks one.</summary>
+    Color? Swatch(FRow row) => row switch
+    {
+        FRow.Skin => Sprites.SkinTones[_look.Skin],
+        FRow.HairColour => Sprites.HairColors[_look.HairColor],
+        FRow.Eyes => Sprites.EyeColors[_look.Eyes],
+        FRow.Lips when _look.Lips > 0 => Sprites.LipColors[_look.Lips],
+        FRow.Shadow when _look.Shadow > 0 => Sprites.ShadowColors[_look.Shadow],
+        FRow.Blush when _look.Blush > 0 => Sprites.BlushColors[_look.Blush],
+        _ => null,
     };
 
     // ───────────────────────── Drawing ─────────────────────────
@@ -590,13 +684,13 @@ public sealed class NewWorldScene : IScene
     void DrawFarmerPage(SpriteBatch sb, float t)
     {
         var f = Gfx.Font;
-        var box = Box;
+        var box = FarmerBox;
         sb.Panel(box);
         f.DrawCentered(sb, "Your farmer", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
         Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         // The farmer turns slowly on a little patch of grass, walking on the spot.
-        var stage = new Rectangle(box.X + 18, box.Y + 34, 100, 150);
+        var stage = new Rectangle(box.X + 14, box.Y + 32, 100, 150);
         sb.Fill(stage, Hex(0xBFD9A8));
         sb.Fill(new Rectangle(stage.X, stage.Y + 110, stage.Width, 40), Hex(0x8DBA6A));
         sb.Border(stage, Hex(0x7A5636));
@@ -610,27 +704,34 @@ public sealed class NewWorldScene : IScene
         sb.Draw(Sprites.FarmerSheet(_look), at, src, Color.White, 0, Vector2.Zero, scale, fx, 0);
         f.DrawCentered(sb, _name.Trim(), new Vector2(stage.Center.X, stage.Bottom - 14), Gfx.TextDark);
 
-        for (int i = 0; i < FarmerRows.Length; i++)
+        var rows = Rows;
+        for (int i = 0; i < rows.Count; i++)
         {
-            var r = FarmerRow(i);
+            var row = rows[i];
+            var r = FarmerRow(row);
             bool sel = i == _focus;
+            if (IsButton(row))
+            {
+                var color = row == FRow.Begin ? Hex(0x2E6B2A) : Gfx.TextDark;
+                sb.Fill(r, sel ? Hex(0xFFE7A8) : Gfx.ParchmentDark);
+                sb.Border(r, sel ? Hex(0xD9502F) : Hex(0x7A5636));
+                f.DrawCentered(sb, Label(row), new Vector2(r.Center.X, r.Y + 4), color);
+                continue;
+            }
             if (sel) sb.Fill(r, Hex(0xFFE7A8));
-            if (i < Pickers)
+            if (row == FRow.Welcome) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
+            bool look = Array.IndexOf(LookRows, row) >= 0;
+            f.Draw(sb, Label(row), new Vector2(r.X + 4, r.Y + 3), IsMakeUp(row) ? Hex(0x9A4A6A) : Gfx.TextMid);
+            int vx = r.X + (look ? 78 : 60);
+            f.Draw(sb, "◄", new Vector2(vx - 12, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
+            f.Draw(sb, ValueText(row), new Vector2(vx, r.Y + 3), Gfx.TextDark);
+            if (Swatch(row) is Color sw)
             {
-                if (i == WelcomeRow) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
-                f.Draw(sb, FarmerRows[i], new Vector2(r.X + 4, r.Y + 3), Gfx.TextMid);
-                string v = ValueText(i);
-                int vx = r.X + 74;
-                f.Draw(sb, "◄", new Vector2(vx - 12, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
-                f.Draw(sb, v, new Vector2(vx, r.Y + 3), Gfx.TextDark);
-                f.Draw(sb, "►", new Vector2(r.Right - 10, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
+                var patch = new Rectangle(r.Right - 22, r.Y + 3, 8, 8);
+                sb.Fill(patch, sw);
+                sb.Border(patch, Hex(0x5A4030));
             }
-            else
-            {
-                if (i == Pickers) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
-                var color = i == Pickers + 1 ? Hex(0x2E6B2A) : Gfx.TextDark;
-                f.DrawCentered(sb, FarmerRows[i], new Vector2(r.Center.X, r.Y + 3), color);
-            }
+            f.Draw(sb, "►", new Vector2(r.Right - 10, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
         }
         f.DrawCentered(sb, "More clothes are sold by merchants on the road.", new Vector2(box.Center.X, box.Bottom - 14), Ui.Muted);
         Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("◄►", "Change"), ("Enter", "Choose"), ("Esc", "Back"));

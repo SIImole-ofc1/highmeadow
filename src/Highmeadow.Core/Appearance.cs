@@ -161,7 +161,19 @@ public static class ClothingDb
 /// <summary>How the farmer looks: body, hair and the clothes they wear.</summary>
 public sealed class Appearance
 {
-    public const int SkinCount = 6, HairStyleCount = 9, HairColorCount = 11, EyeCount = 5;
+    public const int SkinCount = 6, HairStyleCount = 20, HairColorCount = 20, EyeCount = 5;
+
+    /// <summary>Make-up and marks. The first choice of each is "none".</summary>
+    public const int LipCount = 8, ShadowCount = 8, BlushCount = 5, MarkCount = 4;
+
+    /// <summary>0 male, 1 female. A female farmer has lashes and a waist, and may wear make-up.</summary>
+    public int Body { get; set; }
+    public bool Female => Body == 1;
+    public int Lips { get; set; }
+    public int Shadow { get; set; }
+    public int Blush { get; set; }
+    /// <summary>0 none, 1 freckles, 2 a beauty mark, 3 both.</summary>
+    public int Marks { get; set; }
 
     public int Skin { get; set; } = 1;
     public int HairStyle { get; set; }
@@ -197,9 +209,17 @@ public sealed class Appearance
     }
 
     /// <summary>A short code that changes whenever the look changes, so pictures can be cached.</summary>
-    public string Key => $"{Skin}.{HairStyle}.{HairColor}.{Eyes}.{Hat}.{Top}.{Bottom}.{Shoes}.{Cloak}";
+    public string Key => $"{Body}.{Skin}.{HairStyle}.{HairColor}.{Eyes}.{Lips}.{Shadow}.{Blush}.{Marks}.{Hat}.{Top}.{Bottom}.{Shoes}.{Cloak}";
 
-    /// <summary>Makes a random look, for the merchants on the road.</summary>
+    /// <summary>Make-up shows only on a female farmer; freckles and a beauty mark on anyone.</summary>
+    public int LipsShown => Female ? Lips : 0;
+    public int ShadowShown => Female ? Shadow : 0;
+    public int BlushShown => Female ? Blush : 0;
+
+    /// <summary>
+    /// Makes a random look, for the merchants on the road and the villagers. Every draw stays as it
+    /// was before the newer hair and faces came, so the people already in a valley keep their looks.
+    /// </summary>
     public static Appearance Random(Random rng)
     {
         var a = new Appearance
@@ -220,8 +240,8 @@ public sealed class Appearance
         a.Shoes = Pick(ClothingSlot.Shoes);
         a.Cloak = rng.NextDouble() < 0.5 ? Pick(ClothingSlot.Cloak) : "";
         // The newer hair (curls, a bob, a mohawk) and dyed colours, drawn last so older looks keep their clothes.
-        if (rng.NextDouble() < 0.35) a.HairStyle = 6 + rng.Next(HairStyleCount - 6);
-        if (rng.NextDouble() < 0.12) a.HairColor = 8 + rng.Next(HairColorCount - 8);
+        if (rng.NextDouble() < 0.35) a.HairStyle = 6 + rng.Next(3);
+        if (rng.NextDouble() < 0.12) a.HairColor = 8 + rng.Next(3);
         return a;
     }
 }

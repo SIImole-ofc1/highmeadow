@@ -43,6 +43,27 @@ public static class SpriteSheetDump
             scale = 3;
             pageH = 1200;
         }
+        if (names != null && names.Contains("hair2"))
+        {
+            // The newer hair styles bare and under a few hats, and the faces: lashes, make-up, freckles.
+            string?[] hats = { null, "cap_red", "straw_hat", "star_hat", "owl_hood", "silver_circlet" };
+            hats = hats.Where(h => h == null || Core.ClothingDb.Get(h) != null).ToArray();
+            var list = new List<string>();
+            for (int style = 9; style < Core.Appearance.HairStyleCount; style++)
+                foreach (var h in hats)
+                {
+                    string n = $"{Sprites.HairStyleNames[style]}/{h ?? "none"}";
+                    sprites.Add((n, Sprites.FarmerPreview(new Core.Appearance
+                    {
+                        HairStyle = style, HairColor = 9 + style % 11, Hat = h ?? "", Body = style % 2,
+                        Lips = style % 8, Shadow = (style + 3) % 8, Blush = style % 5, Marks = style % 4,
+                    })));
+                    list.Add(n);
+                }
+            names = list.ToArray();
+            scale = 6;
+            pageH = 1000;
+        }
         if (names != null && names.Contains("outfits"))
         {
             // The newer clothes, one look each, with all their poses.
