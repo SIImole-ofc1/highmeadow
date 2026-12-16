@@ -334,7 +334,33 @@ public sealed class TitleScene : IScene, IHiResScene
     static Rectangle CropHead(Rectangle frame) => new(frame.X, frame.Y, frame.Width, Math.Min(frame.Height, 20));
 
     /// <summary>Nothing extra at full resolution: the logo is the game's icon now, and the top shelf holds keepsakes.</summary>
-    public void DrawHiRes(SpriteBatch sb, Rectangle view) { }
+    /// <summary>
+    /// The game's name on the top shelf, in the old title's colours: cream letters, a dark outline and a soft navy
+    /// shadow. It tilts slowly from side to side and now and then swells and settles, drawn at full resolution with
+    /// crisp pixels. It fades while a panel is open over the shelf.
+    /// </summary>
+    public void DrawHiRes(SpriteBatch sb, Rectangle view)
+    {
+        float a = _logoA * (1 - Math.Min(1, Math.Max(_fadeIn, Math.Max(0, _fadeOut))));
+        if (a <= 0.01f) return;
+        const string name = "Highmeadow";
+        var area = TitleRoom.TitleArea;
+        var f = Gfx.Font;
+        float sx = view.Width / (float)HighmeadowGame.ViewW, sy = view.Height / (float)HighmeadowGame.ViewH;
+        // As big as the shelf allows, in view pixels per font pixel.
+        float fit = Math.Min(area.Width * 0.88f / f.Measure(name), (area.Height - 16) / 9f);
+        float t = _bg.Time;
+        float turn = MathF.Sin(t * 0.55f) * 0.06f;
+        float zoom = 1 + 0.05f * MathF.Sin(t * 0.31f) + 0.03f * MathF.Sin(t * 0.83f + 1);
+        var mid = new Vector2(view.X + (area.X + area.Width / 2f) * sx, view.Y + (area.Y + (area.Height - 12) / 2f + 1) * sy);
+        float scale = fit * zoom * sx;
+        sb.End();
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        f.DrawTurned(sb, name, mid + new Vector2(2, 3) * fit * sx * 0.5f, scale, turn, new Color(20, 30, 60) * (0.45f * a));
+        f.DrawTurned(sb, name, mid, scale, turn, Hex(0xFFF6DE) * a, Hex(0x3A2A3A) * a);
+        sb.End();
+        sb.Begin(samplerState: SamplerState.LinearClamp);
+    }
 
     void Button(SpriteBatch sb, Rectangle r, string text, Color color)
     {

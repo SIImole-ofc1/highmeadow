@@ -21,15 +21,20 @@ public static class TitleRoom
     /// <summary>The window's glass, where the valley shows through.</summary>
     public static Rectangle Window => new(ShelfRight + 22, 12, W - ShelfRight - 22 - 16, H - 12 - 66);
 
-    /// <summary>The shelf height for the menu books: the whole bookcase is theirs, with a row of spines left at the foot.</summary>
-    const int ShelfTop = 12, FootRoom = 30;
-    static int RowH(int books) => Math.Min(58, (H - ShelfTop - FootRoom) / Math.Max(1, books));
+    /// <summary>The top shelf, where the game's name stands, with its line underneath.</summary>
+    public static Rectangle TitleArea => new(ShelfX + 6, 6, ShelfRight - ShelfX - 12, Math.Clamp(H / 5, 44, 64));
+    public const string Subtitle = "a cozy farm in the mountains";
+
+    /// <summary>Compact shelves for the menu books under the title, with a row of spines at the foot.</summary>
+    const int FootRoom = 24;
+    static int BooksTop => TitleArea.Bottom + 8;
+    static int RowH(int books) => Math.Min(27, (H - BooksTop - FootRoom) / Math.Max(1, books));
 
     /// <summary>Book i of the menu, lying on its own shelf.</summary>
     public static Rectangle Book(int i, int books)
     {
         int rh = RowH(books);
-        int top = ShelfTop + (H - ShelfTop - FootRoom - rh * books) / 2;
+        int top = BooksTop;
         return new Rectangle(ShelfX + 6, top + i * rh, (int)((ShelfRight - ShelfX - 12) * 0.88f), rh - 5);
     }
 
@@ -95,6 +100,10 @@ public static class TitleRoom
         sb.Fill(new Rectangle(sx + 2, 0, sw - 4, H), Hex(0x1A100B));
         sb.Fill(new Rectangle(sx + sw + 3, 0, 4, H), Color.Black * 0.35f);
         int books = labels.Count;
+        // The title's shelf: the name itself is drawn at full resolution, so it can tilt; its line stays put.
+        var title = TitleArea;
+        Gfx.Font.DrawOutlined(sb, Subtitle, new Vector2(title.X + (title.Width - Gfx.Font.Measure(Subtitle)) / 2, title.Bottom - 10),
+            Hex(0xFFE7A8), Hex(0x3A2A3A));
         Board(sb, Book(0, books).Y - 4, sx, sw);
         for (int i = 0; i < books; i++)
         {
@@ -103,8 +112,15 @@ public static class TitleRoom
             DrawBook(sb, r, labels[i], BookCols[i % BookCols.Length], i == sel && active, pull[i], t, TextScale(labels, r));
             Board(sb, r.Bottom + 1, sx, sw);
         }
-        // Below the last shelf, a last row of spines down to the floor.
+        // Below the menu, ordinary shelves of books fill the rest of the case.
         int last = Book(books - 1, books).Bottom + 5;
+        int rowH = RowH(books) + 6;
+        for (int row = 0; last + rowH < H - 6; row++)
+        {
+            Spines(sb, sx + 4, sx + sw - 4, last + rowH - 4, rowH - 8, 40 + row * 11);
+            Board(sb, last + rowH - 3, sx, sw);
+            last += rowH;
+        }
         if (H - last > 10) Spines(sb, sx + 4, sx + sw - 4, H - 2, Math.Min(22, H - last - 4), 99);
 
         // A little darkness in the far corners, and candle warmth.

@@ -202,6 +202,38 @@ public sealed class PixelFont
         Draw(sb, text, pos, color, scale);
     }
 
+    /// <summary>
+    /// One line of text turned and scaled about its centre, for a title that tilts and breathes. Each pixel of the
+    /// font becomes <paramref name="scale"/> screen pixels; draw it with point sampling to keep the pixels crisp.
+    /// An outline goes round it when <paramref name="outline"/> is given.
+    /// </summary>
+    public void DrawTurned(SpriteBatch sb, string text, Vector2 center, float scale, float turn, Color color, Color? outline = null)
+    {
+        float w = Measure(text), h = 7;
+        var right = new Vector2(MathF.Cos(turn), MathF.Sin(turn));
+        var down = new Vector2(-right.Y, right.X);
+        void Pass(Vector2 nudge, Color col)
+        {
+            float x = 0;
+            foreach (char c in text)
+            {
+                if (c != ' ')
+                {
+                    var src = _src.TryGetValue(c, out var r) ? r : _src['?'];
+                    var local = new Vector2(x - w / 2, -h / 2) + nudge;
+                    var at = center + (right * local.X + down * local.Y) * scale;
+                    sb.Draw(_atlas, at, src, col, turn, Vector2.Zero, scale, SpriteEffects.None, 0);
+                }
+                x += Advance(c);
+            }
+        }
+        if (outline is { } o)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (dx != 0 || dy != 0) Pass(new Vector2(dx, dy), o);
+        Pass(Vector2.Zero, color);
+    }
+
     public void DrawCentered(SpriteBatch sb, string text, Vector2 center, Color color, int scale = 1)
     {
         int w = Measure(text) * scale;
