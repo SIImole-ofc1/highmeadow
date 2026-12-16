@@ -64,6 +64,29 @@ public static class SpriteSheetDump
             scale = 6;
             pageH = 1000;
         }
+        if (names != null && (names.Contains("acc") || names.Contains("capes")))
+        {
+            // acc: every accessory, front, back and side. capes: each kind of cape with all its frames.
+            bool capes = names.Contains("capes");
+            var list = new List<string>();
+            foreach (var d in Core.ClothingDb.All.Where(c => c.Accessory))
+            {
+                if (capes && (d.Slot != Core.ClothingSlot.Cloak || list.Any(n => Core.ClothingDb.Get(n)?.Style == d.Style))) continue;
+                var look = new Core.Appearance { HairStyle = 1, HairColor = 2, Hat = "" };
+                look.Wear(d.Slot, d.Id);
+                sprites.Add((d.Id, capes ? Sprites.FarmerSheet(look) : Sprites.FarmerPreview(look)));
+                list.Add(d.Id);
+            }
+            if (capes)
+            {
+                var plain = new Core.Appearance { HairStyle = 1, HairColor = 2, Hat = "", Cloak = "cloak_red" };
+                sprites.Add(("cloak_red", Sprites.FarmerSheet(plain)));
+                list.Add("cloak_red");
+            }
+            names = list.ToArray();
+            scale = capes ? 4 : 4;
+            pageH = 1000;
+        }
         if (names != null && names.Contains("outfits"))
         {
             // The newer clothes, one look each, with all their poses.

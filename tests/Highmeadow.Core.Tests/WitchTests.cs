@@ -87,7 +87,7 @@ public class WitchTests
     public void Only_the_witch_sells_magic_clothes()
     {
         var magic = ClothingDb.Witch.ToList();
-        Assert.Equal(9, magic.Count);
+        Assert.Equal(19, magic.Count); // 9 clothes and 10 magic accessories
         foreach (var c in magic)
         {
             Assert.False(c.Starter);

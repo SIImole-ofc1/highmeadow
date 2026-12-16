@@ -34,12 +34,17 @@ public sealed class NewWorldScene : IScene
     float _fadeOut = -1;
     float _spin;
 
-    static readonly ClothingSlot[] OutfitSlots = { ClothingSlot.Hat, ClothingSlot.Top, ClothingSlot.Bottom, ClothingSlot.Shoes };
+    static readonly ClothingSlot[] OutfitSlots =
+    {
+        ClothingSlot.Hat, ClothingSlot.Top, ClothingSlot.Bottom, ClothingSlot.Shoes,
+        ClothingSlot.Cloak, ClothingSlot.Glasses, ClothingSlot.Neck, ClothingSlot.Wrist, ClothingSlot.Back,
+    };
     /// <summary>The farmer page: the look down the left, the outfit down the right, buttons underneath.</summary>
-    enum FRow { Gender, Skin, Hair, HairColour, Eyes, Marks, Lips, Shadow, Blush, Hat, Top, Bottom, Shoes, Welcome, Surprise, Begin, Back }
+    enum FRow { Gender, Skin, Hair, HairColour, Eyes, Marks, Lips, Shadow, Blush, Hat, Top, Bottom, Shoes, Cape, Glasses, Neck, Wrist, Pack, Welcome, Surprise, Begin, Back }
 
     static readonly FRow[] LookRows = { FRow.Gender, FRow.Skin, FRow.Hair, FRow.HairColour, FRow.Eyes, FRow.Marks, FRow.Lips, FRow.Shadow, FRow.Blush };
-    static readonly FRow[] OutfitRows = { FRow.Hat, FRow.Top, FRow.Bottom, FRow.Shoes, FRow.Welcome };
+    static readonly FRow[] OutfitRows =
+        { FRow.Hat, FRow.Top, FRow.Bottom, FRow.Shoes, FRow.Cape, FRow.Glasses, FRow.Neck, FRow.Wrist, FRow.Pack, FRow.Welcome };
     static readonly FRow[] ButtonRows = { FRow.Surprise, FRow.Begin, FRow.Back };
 
     static bool IsMakeUp(FRow r) => r is FRow.Lips or FRow.Shadow or FRow.Blush;
@@ -54,6 +59,7 @@ public sealed class NewWorldScene : IScene
         FRow.Lips => "Lipstick",
         FRow.Shadow => "Eye shadow",
         FRow.Surprise => "Surprise me",
+        FRow.Pack => "Back",
         _ => r.ToString(),
     };
 
@@ -74,6 +80,11 @@ public sealed class NewWorldScene : IScene
             _look.Blush = 1;
             _look.Marks = 1;
             _look.Hat = "";
+            _look.Cloak = "cape_short_green";
+            _look.Glasses = "glasses_round";
+            _look.Neck = "chain_silver";
+            _look.Wrist = "watch_leather";
+            _look.Back = "satchel_brown";
             _focus = 6;
         }
         if (g.Dev.Menu is "valley" or "valley2")
@@ -574,11 +585,11 @@ public sealed class NewWorldScene : IScene
         }
     }
 
-    /// <summary>The starting clothes for a slot. A hat is optional.</summary>
+    /// <summary>The starting clothes for a slot. A hat, a cape and the accessories are optional.</summary>
     static List<string> Choices(ClothingSlot slot)
     {
         var list = ClothingDb.Starters(slot).Select(c => c.Id).ToList();
-        if (slot == ClothingSlot.Hat) list.Insert(0, "");
+        if (slot is not (ClothingSlot.Top or ClothingSlot.Bottom or ClothingSlot.Shoes)) list.Insert(0, "");
         return list;
     }
 
@@ -597,7 +608,9 @@ public sealed class NewWorldScene : IScene
         foreach (var slot in OutfitSlots)
         {
             var options = Choices(slot);
-            _look.Wear(slot, options[_rng.Next(options.Count)]);
+            // The extras turn up now and then, not on everyone.
+            bool extra = slot >= ClothingSlot.Cloak;
+            _look.Wear(slot, extra && _rng.NextDouble() < 0.55 ? "" : options[_rng.Next(options.Count)]);
         }
     }
 
@@ -733,7 +746,7 @@ public sealed class NewWorldScene : IScene
             }
             f.Draw(sb, "►", new Vector2(r.Right - 10, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
         }
-        f.DrawCentered(sb, "More clothes are sold by merchants on the road.", new Vector2(box.Center.X, box.Bottom - 14), Ui.Muted);
+        f.DrawCentered(sb, "Glasses, jewellery, capes and packs are also sold, sewn and found in the valley.", new Vector2(box.Center.X, box.Bottom - 14), Ui.Muted);
         Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("◄►", "Change"), ("Enter", "Choose"), ("Esc", "Back"));
     }
 }

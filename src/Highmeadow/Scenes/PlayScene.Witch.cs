@@ -77,10 +77,14 @@ public sealed partial class PlayScene
         var worn = Enum.GetValues<ClothingSlot>().Select(slot => ClothingDb.Get(_s.Look.Worn(slot))).Where(c => c is { Magic: true }).ToList();
         if (worn.Count == 0) return;
         var c = worn[Random.Shared.Next(worn.Count)]!;
-        float y = c.Slot switch { ClothingSlot.Hat => 22, ClothingSlot.Top or ClothingSlot.Cloak => 14, ClothingSlot.Bottom => 8, _ => 2 };
+        float y = c.Slot switch
+        {
+            ClothingSlot.Hat => 22, ClothingSlot.Glasses => 18, ClothingSlot.Neck => 14,
+            ClothingSlot.Top or ClothingSlot.Cloak or ClothingSlot.Back => 14, ClothingSlot.Wrist => 10, ClothingSlot.Bottom => 8, _ => 2,
+        };
         var trim = new Color((byte)(c.Trim >> 16), (byte)(c.Trim >> 8), (byte)c.Trim);
         Parts.Sparkle(_player.Pos + new Vector2(Random.Shared.Next(-6, 7), -y - _player.Z), trim);
-        // The Feather Mantle sheds a feather as it glides.
+        // The Feather Mantle sheds a feather as it glides (and the dragonfly wings shimmer).
         if (_player.Gliding) Parts.Mote(_player.Pos - new Vector2(Random.Shared.Next(-6, 7), 18 + _player.Z), new Color(240, 236, 226), rising: false);
     }
 

@@ -146,13 +146,18 @@ public static partial class Sprites
         var bottom = ClothingDb.Get(a.Bottom);
         var shoes = ClothingDb.Get(a.Shoes);
         var cloak = ClothingDb.Get(a.Cloak);
+        var glasses = ClothingDb.Get(a.Glasses);
+        var neck = ClothingDb.Get(a.Neck);
+        var wrist = ClothingDb.Get(a.Wrist);
+        var pack = ClothingDb.Get(a.Back);
+        int shoulders = Top + 12 + bob + drop;
         var topPal = ClothPal(top, skin);
         int topStyle = top?.Style ?? ClothingDb.Tunic;
         bool longTop = topStyle is ClothingDb.Robe or ClothingDb.Dress;
 
-        // Behind everything: the cloak hanging down the back (seen from the front and side).
-        if (cloak != null && dir != 1)
-            c.Ascii(dir == 0 ? CloakFront : CloakSide, ClothPal(cloak, skin), 0, Top + 12 + bob + drop);
+        // Behind everything: the cloak hanging down the back (seen from the front and side), and a pack.
+        if (cloak != null && dir != 1) PaintCape(c, cloak, dir, walk, air, shoulders, over: false);
+        if (pack != null) PaintBack(c, pack, dir, shoulders, behind: true);
 
         // Legs and shoes. Sitting, the knees come forward over the lap, so they're drawn after the top.
         var legPal = ClothPal(bottom, skin);
@@ -186,8 +191,9 @@ public static partial class Sprites
             c.Ascii(dir >= 2 ? SitShoesSide : SitShoesFront, shoePal, 0, Top + 23);
         }
 
-        // The cloak covers the back when walking away.
-        if (cloak != null && dir == 1) c.Ascii(CloakBack, ClothPal(cloak, skin), 0, Top + 12 + bob + drop);
+        // The cloak covers the back when walking away, and a pack sits over it.
+        if (cloak != null && dir == 1) PaintCape(c, cloak, dir, walk, air, shoulders, over: false);
+        if (neck != null && !(sit && dir == 1)) PaintNeck(c, neck, dir, shoulders);
 
         // Head, hair, hat.
         var face = dir switch { 0 => FaceDown, 1 => FaceUp, _ => FaceSide };
@@ -195,27 +201,26 @@ public static partial class Sprites
         c.Ascii(face, body, 0, head);
         PaintFace(c, a, dir, head, skin);
         var hair = Hair(dir, a.HairStyle);
+        string[]? hatRows = null;
+        int hatY = 0;
         if (hat != null)
         {
-            var (rows, y0) = HatRows(dir, hat.Style);
+            (hatRows, hatY) = HatRows(dir, hat.Style);
             // A hat that covers the head pushes the hair down under it: nothing above its brim may
             // poke out over the crown or past the sides (spikes, a bun, a mohawk). Bands like a
             // circlet or a wreath sit on the hair, so it shows round them.
             if (hat.Style is not (ClothingDb.Circlet or ClothingDb.Wreath))
             {
-                int brim = y0 + rows.Length - 1;
+                int brim = hatY + hatRows.Length - 1;
                 hair = hair.Select((r, i) => i <= brim ? new string('.', r.Length) : r).ToArray();
             }
-            c.Ascii(hair, body, 0, head);
-            c.Ascii(rows, ClothPal(hat, skin), 0, head + y0);
         }
-        else c.Ascii(hair, body, 0, head);
-        if (cloak != null && dir == 0)
-        {
-            var clasp = ClothPal(cloak, skin)['n'];
-            c.Set(7, Top + 12 + bob + drop, clasp);
-            c.Set(8, Top + 12 + bob + drop, clasp);
-        }
+        c.Ascii(hair, body, 0, head);
+        if (glasses != null) PaintGlasses(c, glasses, dir, head);
+        // Over the hair: a pack on the back (or its straps), a hood lying at the nape, a fur collar, a clasp.
+        if (pack != null) PaintBack(c, pack, dir, shoulders, behind: false);
+        if (cloak != null) PaintCape(c, cloak, dir, walk, air, shoulders, over: true);
+        if (hatRows != null) c.Ascii(hatRows, ClothPal(hat!, skin), 0, head + hatY);
 
         if (wave) RaiseArm(c, dir, frame == PoseWaveB, topPal, skin);
         if (torch && dir >= 2) HoldOut(c, topPal, skin, bob);
@@ -226,6 +231,11 @@ public static partial class Sprites
             c.Set(11, Top + 18, topPal['m']);
             c.Set(12, Top + 19, skin);
             c.Set(12, Top + 20, skin);
+        }
+        if (wrist != null)
+        {
+            int pose = dir < 2 ? (sit || crouch ? 3 : 0) : torch ? 1 : wave ? 2 : crouch || sit ? 3 : 0;
+            PaintWrist(c, wrist, dir, shoulders, pose);
         }
 
         c.Outline(Outline);
@@ -2118,8 +2128,11 @@ public static partial class Sprites
                     if (def.Style == ClothingDb.FurBoots) c.Ascii(new[] { "....nnn..nnn...." }, pal, 0, 6);
                     if (def.Style == ClothingDb.Clogs) c.Ascii(new[] { "...llll.llll...." }, pal, 0, 8);
                     break;
-                default:
+                case ClothingSlot.Cloak when def.Style == ClothingDb.Cloak:
                     c.Ascii(CloakBack, pal, 0, 3);
+                    break;
+                default:
+                    AccessoryIcon(c, def, pal);
                     break;
             }
         }

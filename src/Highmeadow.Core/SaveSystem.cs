@@ -346,6 +346,12 @@ public static class SaveSystem
             for (int i = 0; i < s.Inventory.Slots.Length; i++) s.Inventory.StowTorches(i);
             s.Bump("torchbox");
         }
+        // Worlds from before the accessories (1.0.77): the wardrobe gets the starter ones, once.
+        if (s.Counter("accessories") == 0)
+        {
+            foreach (var c in ClothingDb.All.Where(c => c.Starter && c.Accessory)) s.OwnedClothes.Add(c.Id);
+            s.Bump("accessories");
+        }
         foreach (var (k, day) in d.Achieved ?? new()) if (Achievements.Get(k) != null) s.Achieved[k] = day;
         foreach (var v in d.Visited ?? new()) s.Visited.Add(v);
         s.Level = Math.Max(0, d.Level);

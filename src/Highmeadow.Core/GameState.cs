@@ -153,8 +153,9 @@ public sealed class GameState
         s.Clock.Season = rules.StartSeason;
         rules.StartDay = s.Clock.TotalDays;
         if (look != null) s.Look = look.Clone();
-        foreach (var c in new[] { s.Look.Hat, s.Look.Top, s.Look.Bottom, s.Look.Shoes, s.Look.Cloak })
-            if (!string.IsNullOrEmpty(c)) s.OwnedClothes.Add(c);
+        foreach (var slot in Enum.GetValues<ClothingSlot>())
+            if (s.Look.Worn(slot) is { Length: > 0 } c) s.OwnedClothes.Add(c);
+        s.Bump("accessories");
 
         foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
             s.Inventory.Add(rules.HandyStart ? id switch { "hoe" => "copper_hoe", "watering_can" => "copper_can", _ => id } : id, 1);
@@ -1485,7 +1486,16 @@ public sealed class GameState
         bool great = chest.Variant >= 2;
         bool castle = Inside?.Kind == BuildingKind.Castle;
         GainXp(great ? 30 : 10, x, y, ev);
-        if (!great) return;
+        if (!great)
+        {
+            // Now and then an ordinary chest holds a trinket: a watch, a necklace, a pair of glasses.
+            if (Dungeons.Finds(castle).FirstOrDefault(c => !OwnedClothes.Contains(c)) is { } find && Rng.NextDouble() < 0.25)
+            {
+                OwnedClothes.Add(find);
+                ev.Add(new(Fx.Twinkle, x, y, $"Tucked in the corner of the chest: the {ItemDb.Get(find).Name}. Wear it from the Clothes tab.", find, 1));
+            }
+            return;
+        }
         Bump(castle ? Achievements.CastleChests : Achievements.CryptChests);
         var clothes = castle ? Dungeons.CastleClothes : Dungeons.CryptClothes;
         var prize = clothes.FirstOrDefault(c => !OwnedClothes.Contains(c) && ItemDb.Exists(c));
@@ -2003,8 +2013,10 @@ public sealed class GameState
     {
         var c = ClothingDb.Get(clothingId);
         if (c == null || !OwnedClothes.Contains(clothingId)) return;
-        bool off = Look.Worn(c.Slot) == clothingId && c.Slot is ClothingSlot.Hat or ClothingSlot.Cloak;
+        // Hats, cloaks and the accessories come off again; tops, bottoms and shoes are only swapped.
+        bool off = Look.Worn(c.Slot) == clothingId && c.Slot is not (ClothingSlot.Top or ClothingSlot.Bottom or ClothingSlot.Shoes);
         Look.Wear(c.Slot, off ? "" : clothingId);
+        if (c.Powers.Any(p => p.Boost == Boost.BagRows)) SyncBag();
         ev.Add(new(Fx.Wear, 0, 0, ItemId: clothingId));
     }
 

@@ -1,6 +1,6 @@
 namespace Highmeadow.Core;
 
-public enum ClothingSlot { Hat, Top, Bottom, Shoes, Cloak }
+public enum ClothingSlot { Hat, Top, Bottom, Shoes, Cloak, Glasses, Neck, Wrist, Back }
 
 /// <summary>
 /// A piece of clothing. Style picks the shape (a cap or a straw hat, a tunic or a robe);
@@ -24,6 +24,10 @@ public sealed record ClothingDef(
     public (Boost Boost, float Amount)[] Powers { get; init; } = Array.Empty<(Boost, float)>();
     /// <summary>The power in plain words, for the shop and the backpack.</summary>
     public string Gift { get; init; } = "";
+    /// <summary>Only found in the chests of castles and crypts: no merchant carries it.</summary>
+    public bool Found { get; init; }
+    /// <summary>One of the accessories (glasses, jewellery, watches, packs and the newer capes).</summary>
+    public bool Accessory => Slot >= ClothingSlot.Glasses || (Slot == ClothingSlot.Cloak && Style > 0);
     /// <summary>Stitched with spells: sold only at the witch's hut in the marsh.</summary>
     public bool Magic => Powers.Length > 0;
 }
@@ -39,6 +43,16 @@ public static class ClothingDb
     public const int Trousers = 0, Shorts = 1, Skirt = 2, LongSkirt = 3;
     // Shoe styles
     public const int Boots = 0, FurBoots = 1, Clogs = 2;
+    // Cloak styles: the plain cloak, then the capes
+    public const int Cloak = 0, ShortCape = 1, LongCape = 2, HoodedCape = 3, FurMantle = 4, Tattered = 5;
+    // Glasses
+    public const int RoundGlasses = 0, SquareGlasses = 1, Shades = 2, Monocle = 3, Goggles = 4, HalfMoon = 5, StarGlasses = 6;
+    // At the neck
+    public const int Chain = 0, Pendant = 1, Pearls = 2, Amulet = 3, Torc = 4, Scarf = 5, Beads = 6, Locket = 7;
+    // On the wrist
+    public const int Watch = 0, Bracelet = 1, Bangles = 2, Charm = 3, Cuff = 4;
+    // On the back
+    public const int Rucksack = 0, Satchel = 1, Basket = 2, Bedroll = 3, Quiver = 4, Wings = 5, Lute = 6;
 
     public static readonly IReadOnlyList<ClothingDef> All = new ClothingDef[]
     {
@@ -148,6 +162,77 @@ public static class ClothingDb
             { Powers = new[] { (Boost.WaterWalk, 1f) }, Gift = "Walk on water: lakes, rivers and the deep marsh hold you up." },
         new("feather_mantle", "Feather Mantle", ClothingSlot.Cloak, 0, 0xE8E0D0, 0x7A7A9A, 3400, false, "Grey goose and white swan, sewn by moonlight.")
             { Powers = new[] { (Boost.JumpPower, 0.6f), (Boost.Glide, 1f) }, Gift = "Jump far higher, and hold Space while falling to glide down slowly." },
+        // Accessories: glasses, jewellery and scarves, watches and bracelets, packs, and capes that swing.
+        new("glasses_round", "Round Spectacles", ClothingSlot.Glasses, RoundGlasses, 0xB08A3A, 0xCFE6F2, 0, true, "Brass rims, for reading the almanac."),
+        new("glasses_square", "Square Glasses", ClothingSlot.Glasses, SquareGlasses, 0x2B2329, 0xCFE6F2, 0, true, "Thick black frames. Very serious."),
+        new("glasses_tortoise", "Tortoiseshell Glasses", ClothingSlot.Glasses, RoundGlasses, 0x8A5A2A, 0xD8ECF4, 180, false, "Mottled brown, like a forest floor."),
+        new("glasses_shades", "Dark Shades", ClothingSlot.Glasses, Shades, 0x1E1A22, 0x2E2A3A, 240, false, "For noon in high summer, or looking mysterious."),
+        new("glasses_rose", "Rose-tinted Glasses", ClothingSlot.Glasses, RoundGlasses, 0xC9A0A8, 0xF2B8C8, 260, false, "Everything looks a little nicer."),
+        new("glasses_green", "Green Shades", ClothingSlot.Glasses, Shades, 0x2E5A3A, 0x3A6A4A, 260, false, "Bottle-green lenses that make the meadow glow."),
+        new("glasses_halfmoon", "Half-moon Readers", ClothingSlot.Glasses, HalfMoon, 0x6E7A86, 0xD8ECF4, 160, false, "Perched low, for peering over at people."),
+        new("glasses_star", "Star Glasses", ClothingSlot.Glasses, StarGlasses, 0xE07A9A, 0xF2E06E, 200, false, "For harvest festivals. And Tuesdays."),
+        new("goggles_brass", "Brass Goggles", ClothingSlot.Glasses, Goggles, 0xB08A3A, 0x7FB8C8, 420, false, "Keeps the sawdust and the sparks out."),
+        new("goggles_snow", "Snow Goggles", ClothingSlot.Glasses, Goggles, 0x6E5A44, 0x2B2329, 300, false, "Wool and fibre round slits of dark glass, for the bright winter snow.") { Sewn = true },
+        new("glasses_gold", "Gold-rimmed Glasses", ClothingSlot.Glasses, SquareGlasses, 0xF2C14E, 0xD8ECF4, 600, false, "Found in a castle library, folded on an open book.") { Found = true },
+        new("monocle", "Monocle", ClothingSlot.Glasses, Monocle, 0xF2C14E, 0xD8ECF4, 700, false, "A gold monocle on a fine chain. Quite distinguished.") { Found = true },
+        new("owl_specs", "Owl-eye Spectacles", ClothingSlot.Glasses, RoundGlasses, 0x8A6A3A, 0xF2C14E, 1600, false, "Round as an owl's eyes, and they see as far in the dark.") { Powers = new[] { (Boost.NightSight, 1f), (Boost.ForageYield, 0.2f) }, Gift = "See in the dark, and spot more to forage." },
+        new("seer_monocle", "Seer's Monocle", ClothingSlot.Glasses, Monocle, 0x9E7AC8, 0xB39AE0, 2200, false, "A violet lens that shows what's hidden.") { Powers = new[] { (Boost.TreasureGold, 0.5f), (Boost.LootLuck, 0.25f) }, Gift = "Treasure shows itself: more gold in old chests, luckier loot." },
+        new("chain_silver", "Silver Chain", ClothingSlot.Neck, Chain, 0xC9D3DD, 0x8E959C, 0, true, "A thin silver chain."),
+        new("beads_wood", "Wooden Beads", ClothingSlot.Neck, Beads, 0x8A5A2A, 0xC9922E, 0, true, "Carved beads on a leather cord."),
+        new("pendant_heart", "Heart Pendant", ClothingSlot.Neck, Pendant, 0xC9D3DD, 0xD9435E, 240, false, "A little red heart on a silver chain."),
+        new("locket", "Silver Locket", ClothingSlot.Neck, Locket, 0xC9D3DD, 0x8E959C, 380, false, "It opens. What's inside is your business."),
+        new("beads_glass", "Glass Beads", ClothingSlot.Neck, Beads, 0x3F8F8F, 0x7FD1F2, 220, false, "Blue-green glass, like a mountain lake."),
+        new("pendant_amber", "Amber Pendant", ClothingSlot.Neck, Pendant, 0xB07A3A, 0xF2A03A, 420, false, "A drop of old sunlight, set in bronze."),
+        new("scarf_red", "Red Neckerchief", ClothingSlot.Neck, Scarf, 0xC0392B, 0xF2D04E, 120, false, "Knotted at the throat, the way drovers wear them."),
+        new("scarf_blue", "Blue Neckerchief", ClothingSlot.Neck, Scarf, 0x3E5A9A, 0xF2ECE2, 120, false, "Washed soft by a hundred rivers."),
+        new("scarf_wool", "Knitted Scarf", ClothingSlot.Neck, Scarf, 0x6E8AB8, 0xF2ECE2, 200, false, "Long, soft and slightly lopsided.") { Sewn = true },
+        new("scarf_striped", "Striped Scarf", ClothingSlot.Neck, Scarf, 0xB23A32, 0xF0E6D2, 220, false, "Red and cream stripes, dyed with beetroot.") { Sewn = true },
+        new("daisy_chain", "Daisy Chain", ClothingSlot.Neck, Beads, 0xF4F0E6, 0xF2C14E, 150, false, "Woven from meadow daisies. Wilts never, somehow.") { Sewn = true },
+        new("pearls", "Pearl Necklace", ClothingSlot.Neck, Pearls, 0xF4F0E6, 0xD8D0C0, 900, false, "Found in a castle chest, still gleaming.") { Found = true },
+        new("chain_gold", "Gold Chain", ClothingSlot.Neck, Chain, 0xF2C14E, 0xB08A3A, 800, false, "Heavy gold links from some old lord's hoard.") { Found = true },
+        new("torc_bronze", "Bronze Torc", ClothingSlot.Neck, Torc, 0xB07A3A, 0x8A5A22, 600, false, "A twisted bronze neck-ring from a barrow.") { Found = true },
+        new("moon_amulet", "Moon Amulet", ClothingSlot.Neck, Amulet, 0xC9D3DD, 0xB39AE0, 2000, false, "A pale moonstone that glows a little at night.") { Powers = new[] { (Boost.ManaRegen, 0.8f), (Boost.MaxMana, 20f) }, Gift = "More mana, and it flows back quicker." },
+        new("witch_amber", "Witch's Amber", ClothingSlot.Neck, Amulet, 0x8A5A22, 0xF2A03A, 2400, false, "A fly sealed in amber. It hums when you're hurt.") { Powers = new[] { (Boost.HealthRegen, 5f), (Boost.Lifesteal, 1f) }, Gift = "Wounds mend by themselves, and your blows heal you a little." },
+        new("watch_leather", "Leather Watch", ClothingSlot.Wrist, Watch, 0x8A5A2A, 0xF4F0E6, 0, true, "Ticks quietly. Always five minutes slow."),
+        new("bracelet_copper", "Copper Bracelet", ClothingSlot.Wrist, Bracelet, 0xC07A4A, 0x8A5A22, 0, true, "Said to help with stiff joints after harvest."),
+        new("watch_silver", "Silver Watch", ClothingSlot.Wrist, Watch, 0xC9D3DD, 0xF4F0E6, 520, false, "A fine silver watch with a white face."),
+        new("watch_blue", "Blue-strap Watch", ClothingSlot.Wrist, Watch, 0x3E5A9A, 0xF4F0E6, 380, false, "A cheerful blue strap."),
+        new("bangles", "Clinking Bangles", ClothingSlot.Wrist, Bangles, 0xF2C14E, 0xC9D3DD, 300, false, "Gold and silver rings that clink as you work."),
+        new("charm_bracelet", "Charm Bracelet", ClothingSlot.Wrist, Charm, 0xC9D3DD, 0xD9435E, 340, false, "Tiny charms: a hen, a boot, a heart."),
+        new("cuff_leather", "Leather Cuff", ClothingSlot.Wrist, Cuff, 0x6E4A2A, 0xB07A3A, 180, false, "A wide cuff that saves your wrist from the hoe."),
+        new("friendship_band", "Friendship Band", ClothingSlot.Wrist, Bracelet, 0xD9435E, 0x6A8FE0, 120, false, "Braided from fibre dyed with blueberries.") { Sewn = true },
+        new("watch_gold", "Gold Watch", ClothingSlot.Wrist, Watch, 0xF2C14E, 0xF4F0E6, 1100, false, "Engraved on the back with a name nobody remembers.") { Found = true },
+        new("cuff_silver", "Silver Cuff", ClothingSlot.Wrist, Cuff, 0xC9D3DD, 0x7FD1F2, 700, false, "Old silver set with a sky-blue stone.") { Found = true },
+        new("hourglass_watch", "Hourglass Watch", ClothingSlot.Wrist, Watch, 0x6A3F7A, 0xF2C14E, 2200, false, "Sand runs through it, upwards.") { Powers = new[] { (Boost.EnergySaver, 0.3f), (Boost.RollRest, 0.3f) }, Gift = "Time stretches: work tires you less, and you roll again sooner." },
+        new("rune_bracelet", "Rune Bracelet", ClothingSlot.Wrist, Bracelet, 0x3F8F8F, 0x7FD1F2, 2000, false, "Carved runes that warm when you cast.") { Powers = new[] { (Boost.SpellPower, 2f), (Boost.ManaSaver, 0.2f) }, Gift = "Spells hit harder and cost less mana." },
+        new("pack_canvas", "Canvas Rucksack", ClothingSlot.Back, Rucksack, 0x9A8A60, 0x6E5A44, 0, true, "Patched, faded and always half full of seeds."),
+        new("satchel_brown", "Leather Satchel", ClothingSlot.Back, Satchel, 0x8A5A2A, 0xC9922E, 0, true, "Worn across the body, for letters and lunch."),
+        new("pack_green", "Ranger's Pack", ClothingSlot.Back, Rucksack, 0x4A6A3A, 0x8A5A2A, 420, false, "Green as the pine woods, with a dozen pockets."),
+        new("pack_red", "Red Rucksack", ClothingSlot.Back, Rucksack, 0xB23A32, 0xF0E6D2, 360, false, "Easy to spot from the far side of the valley."),
+        new("pack_plum", "Plum Rucksack", ClothingSlot.Back, Rucksack, 0x6B3A6E, 0xF2C14E, 380, false, "Deep purple, with brass buckles."),
+        new("satchel_blue", "Postman's Satchel", ClothingSlot.Back, Satchel, 0x3E5A9A, 0xF2C14E, 300, false, "A blue satchel with a gold horn on the flap."),
+        new("bedroll_pack", "Bedroll Pack", ClothingSlot.Back, Bedroll, 0x6E5A44, 0x3E5E34, 480, false, "A pack with a blanket rolled on top, for nights under the stars."),
+        new("quiver", "Hunter's Quiver", ClothingSlot.Back, Quiver, 0x8A5A2A, 0xE8E0CF, 520, false, "Arrows with goose-feather flights. No bow, but it looks the part."),
+        new("basket_pack", "Wicker Basket", ClothingSlot.Back, Basket, 0xC9922E, 0x8A5A22, 260, false, "Woven from fibre, for carrying the harvest home.") { Sewn = true },
+        new("wool_pack", "Woolly Pack", ClothingSlot.Back, Rucksack, 0xE8E4DA, 0x6E6A60, 380, false, "Soft as a sheep and twice as warm.") { Sewn = true },
+        new("lute", "Travelling Lute", ClothingSlot.Back, Lute, 0xC9922E, 0x6E4A2A, 900, false, "Found in a castle's music room, still in tune.") { Found = true },
+        new("explorer_pack", "Explorer's Pack", ClothingSlot.Back, Bedroll, 0x8A6A3A, 0xB23A32, 800, false, "Left in a crypt by someone who went deeper.") { Found = true },
+        new("dragonfly_wings", "Dragonfly Wings", ClothingSlot.Back, Wings, 0x8ED4B4, 0xB39AE0, 3000, false, "Thin as soap bubbles. They hum when you jump.") { Powers = new[] { (Boost.Glide, 1f), (Boost.JumpPower, 0.4f) }, Gift = "Jump higher, and hold Space while falling to glide." },
+        new("frog_satchel", "Frog-skin Satchel", ClothingSlot.Back, Satchel, 0x4A7A4A, 0xF2C14E, 2600, false, "Bigger on the inside. It croaks when full.") { Powers = new[] { (Boost.BagRows, 1f) }, Gift = "Your bag grows a row, and keeps it." },
+        new("cape_short_brown", "Short Brown Cape", ClothingSlot.Cloak, ShortCape, 0x8A5A2A, 0xC9922E, 0, true, "Keeps the drizzle off your shoulders."),
+        new("cape_short_green", "Short Green Cape", ClothingSlot.Cloak, ShortCape, 0x3E5E34, 0xE8E0CF, 0, true, "A ranger's cape, light enough to run in."),
+        new("cape_sky", "Sky-blue Cape", ClothingSlot.Cloak, ShortCape, 0x7FB8E8, 0xF4F0E6, 420, false, "Light as a spring morning."),
+        new("cape_long_red", "Long Red Cape", ClothingSlot.Cloak, LongCape, 0xA8322A, 0xF2C14E, 700, false, "Sweeps the ground and swirls when you turn."),
+        new("cape_long_black", "Long Black Cape", ClothingSlot.Cloak, LongCape, 0x1E1A22, 0xA8322A, 760, false, "Black outside, red-lined within."),
+        new("cape_long_violet", "Violet Long Cape", ClothingSlot.Cloak, LongCape, 0x6A3F7A, 0xC9D3DD, 760, false, "Violet wool trimmed with silver thread."),
+        new("cape_hooded_green", "Woodland Hooded Cape", ClothingSlot.Cloak, HoodedCape, 0x4A6A3A, 0x2A4224, 640, false, "Hood down for sunshine, up for rain."),
+        new("cape_hooded_grey", "Grey Hooded Cape", ClothingSlot.Cloak, HoodedCape, 0x6E6A60, 0x4A4640, 600, false, "Your own sheep's wool, felted thick.") { Sewn = true },
+        new("cape_sun", "Sunrise Cape", ClothingSlot.Cloak, LongCape, 0xE8913A, 0xF2C14E, 640, false, "Dyed with sunflowers, the colour of morning.") { Sewn = true },
+        new("mantle_fur", "Fur Mantle", ClothingSlot.Cloak, FurMantle, 0x6E4A2A, 0xE8E0D0, 980, false, "A short brown mantle with a thick fur collar."),
+        new("mantle_ermine", "Ermine Mantle", ClothingSlot.Cloak, FurMantle, 0xB23A32, 0xF4F0E6, 1600, false, "A king's red mantle, found folded in a castle chest.") { Found = true },
+        new("cape_tattered", "Tattered Cape", ClothingSlot.Cloak, Tattered, 0x4A4640, 0x2B2329, 300, false, "Ragged and torn, from a crypt. It's seen things.") { Found = true },
+        new("raven_cape", "Raven Cape", ClothingSlot.Cloak, Tattered, 0x2B2433, 0x4A3D57, 2800, false, "Black feathers that rustle without wind.") { Powers = new[] { (Boost.MoveSpeed, 0.3f), (Boost.Dodge, 0.15f) }, Gift = "Swift as a raven: run faster and dodge more blows." },
+        new("ember_cape", "Ember Cape", ClothingSlot.Cloak, LongCape, 0xC0392B, 0xF2A03A, 2800, false, "The hem smoulders but never burns.") { Powers = new[] { (Boost.FireWard, 1f), (Boost.MeleeDamage, 1f) }, Gift = "Fire can't burn you, and your blows hit harder." },
     };
 
     /// <summary>What the witch sells: the magic clothes.</summary>
@@ -184,6 +269,10 @@ public sealed class Appearance
     public string Bottom { get; set; } = "trousers_brown";
     public string Shoes { get; set; } = "boots_brown";
     public string Cloak { get; set; } = "";
+    public string Glasses { get; set; } = "";
+    public string Neck { get; set; } = "";
+    public string Wrist { get; set; } = "";
+    public string Back { get; set; } = "";
 
     public Appearance Clone() => (Appearance)MemberwiseClone();
 
@@ -193,6 +282,10 @@ public sealed class Appearance
         ClothingSlot.Top => Top,
         ClothingSlot.Bottom => Bottom,
         ClothingSlot.Shoes => Shoes,
+        ClothingSlot.Glasses => Glasses,
+        ClothingSlot.Neck => Neck,
+        ClothingSlot.Wrist => Wrist,
+        ClothingSlot.Back => Back,
         _ => Cloak,
     };
 
@@ -204,12 +297,16 @@ public sealed class Appearance
             case ClothingSlot.Top: Top = id; break;
             case ClothingSlot.Bottom: Bottom = id; break;
             case ClothingSlot.Shoes: Shoes = id; break;
+            case ClothingSlot.Glasses: Glasses = id; break;
+            case ClothingSlot.Neck: Neck = id; break;
+            case ClothingSlot.Wrist: Wrist = id; break;
+            case ClothingSlot.Back: Back = id; break;
             default: Cloak = id; break;
         }
     }
 
     /// <summary>A short code that changes whenever the look changes, so pictures can be cached.</summary>
-    public string Key => $"{Body}.{Skin}.{HairStyle}.{HairColor}.{Eyes}.{Lips}.{Shadow}.{Blush}.{Marks}.{Hat}.{Top}.{Bottom}.{Shoes}.{Cloak}";
+    public string Key => $"{Body}.{Skin}.{HairStyle}.{HairColor}.{Eyes}.{Lips}.{Shadow}.{Blush}.{Marks}.{Hat}.{Top}.{Bottom}.{Shoes}.{Cloak}.{Glasses}.{Neck}.{Wrist}.{Back}";
 
     /// <summary>Make-up shows only on a female farmer; freckles and a beauty mark on anyone.</summary>
     public int LipsShown => Female ? Lips : 0;
@@ -231,7 +328,13 @@ public sealed class Appearance
         };
         string Pick(ClothingSlot slot)
         {
-            var list = ClothingDb.All.Where(c => c.Slot == slot && !c.Magic).ToList();
+            // The accessories came later: leaving them out keeps the older picks as they were.
+            var list = ClothingDb.All.Where(c => c.Slot == slot && !c.Magic && !c.Accessory).ToList();
+            return list[rng.Next(list.Count)].Id;
+        }
+        string Trinket(ClothingSlot slot)
+        {
+            var list = ClothingDb.All.Where(c => c.Slot == slot && !c.Magic && !c.Found && c.Accessory).ToList();
             return list[rng.Next(list.Count)].Id;
         }
         a.Hat = rng.NextDouble() < 0.75 ? Pick(ClothingSlot.Hat) : "";
@@ -242,6 +345,12 @@ public sealed class Appearance
         // The newer hair (curls, a bob, a mohawk) and dyed colours, drawn last so older looks keep their clothes.
         if (rng.NextDouble() < 0.35) a.HairStyle = 6 + rng.Next(3);
         if (rng.NextDouble() < 0.12) a.HairColor = 8 + rng.Next(3);
+        // Then the odd pair of glasses, a necklace or scarf, a watch, a pack: drawn after everything
+        // else, so these only add to how people looked.
+        if (rng.NextDouble() < 0.2) a.Glasses = Trinket(ClothingSlot.Glasses);
+        if (rng.NextDouble() < 0.25) a.Neck = Trinket(ClothingSlot.Neck);
+        if (rng.NextDouble() < 0.15) a.Wrist = Trinket(ClothingSlot.Wrist);
+        if (rng.NextDouble() < 0.12) a.Back = Trinket(ClothingSlot.Back);
         return a;
     }
 }

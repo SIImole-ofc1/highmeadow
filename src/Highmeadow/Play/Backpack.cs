@@ -949,7 +949,6 @@ public sealed class Backpack
 
     // ───────────────────────── Clothes ─────────────────────────
 
-    static readonly ClothingSlot[] Kinds = { ClothingSlot.Hat, ClothingSlot.Top, ClothingSlot.Bottom, ClothingSlot.Shoes, ClothingSlot.Cloak };
 
     List<ClothingDef> Owned(GameState s) =>
         ClothingDb.All.Where(c => s.OwnedClothes.Contains(c.Id)).OrderBy(c => c.Slot).ThenBy(c => c.Name).ToList();
@@ -1481,7 +1480,7 @@ public sealed class Backpack
         // A hint about where more come from, while the wardrobe is still small enough to leave room for it.
         if (rows <= 4)
         {
-            var more = f.Wrap("Travelling merchants sell more clothes. Watch the road for their wagon.", inside.Right - (inside.X + 78) - 8);
+            var more = f.Wrap("Merchants on the road sell more clothes and trinkets, the loom sews some, and old chests in castles and crypts hide the rest.", inside.Right - (inside.X + 78) - 8);
             for (int i = 0; i < more.Count && i < 3; i++)
                 f.Draw(sb, more[i], new Vector2(inside.X + 78, inside.Y + 104 + i * 10), Ui.Muted);
         }

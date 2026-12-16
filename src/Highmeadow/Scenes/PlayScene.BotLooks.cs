@@ -37,5 +37,36 @@ public sealed partial class PlayScene
             "every look choice has a name");
         _s.Look = own;
         _player.Look = own;
+
+        // Every accessory, worn for a frame and taken off again, walking so the capes swing.
+        var accessories = ClothingDb.All.Where(c => c.Accessory).ToList();
+        int tried = 0;
+        foreach (var acc in accessories)
+        {
+            bool had = _s.OwnedClothes.Contains(acc.Id);
+            _s.OwnedClothes.Add(acc.Id);
+            _s.Wear(acc.Id, _ev);
+            _player.Look = _s.Look;
+            if (_s.Look.Worn(acc.Slot) == acc.Id) tried++;
+            yield return 0.02f;
+            _s.Wear(acc.Id, _ev);
+            if (!had) _s.OwnedClothes.Remove(acc.Id);
+        }
+        HandleEvents();
+        _player.Look = _s.Look;
+        BotCheck(tried == accessories.Count && _s.Look.Key == own.Key, $"tried on all {accessories.Count} accessories ({tried}) and took them off");
+
+        // Two of the witch's: the owl spectacles light the dark, the dragonfly wings glide.
+        _s.OwnedClothes.Add("owl_specs");
+        _s.OwnedClothes.Add("dragonfly_wings");
+        _s.Wear("owl_specs", _ev);
+        _s.Wear("dragonfly_wings", _ev);
+        BotCheck(_s.Gear(Boost.NightSight) > 0 && _s.Gear(Boost.Glide) > 0, "owl spectacles and dragonfly wings work");
+        _s.Wear("owl_specs", _ev);
+        _s.Wear("dragonfly_wings", _ev);
+        _s.OwnedClothes.Remove("owl_specs");
+        _s.OwnedClothes.Remove("dragonfly_wings");
+        _player.Look = _s.Look;
+        HandleEvents();
     }
 }

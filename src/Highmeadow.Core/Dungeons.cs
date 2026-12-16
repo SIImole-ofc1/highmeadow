@@ -524,8 +524,13 @@ public static class Dungeons
     }
 
     /// <summary>Rare clothes kept in the great chests, one at a time until the farmer has them all.</summary>
-    public static readonly string[] CastleClothes = { "silver_circlet", "wizard_hat", "feather_cap" };
-    public static readonly string[] CryptClothes = { "horned_helm", "hood_shadow" };
+    public static readonly string[] CastleClothes =
+        { "silver_circlet", "monocle", "wizard_hat", "pearls", "feather_cap", "glasses_gold", "chain_gold", "watch_gold", "lute", "mantle_ermine" };
+    public static readonly string[] CryptClothes = { "horned_helm", "cape_tattered", "hood_shadow", "torc_bronze", "cuff_silver", "explorer_pack" };
+
+    /// <summary>What an ordinary chest may hold besides its loot: the accessories found nowhere else.</summary>
+    public static IEnumerable<string> Finds(bool castle) =>
+        (castle ? CastleClothes : CryptClothes).Where(id => ClothingDb.Get(id) is { Found: true });
 
     /// <summary>Gold in a pile on the floor: bigger in castles and far from home.</summary>
     public static int GoldIn(Random rng, bool castle, int big, int tier) =>
