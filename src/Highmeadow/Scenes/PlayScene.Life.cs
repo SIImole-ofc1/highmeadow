@@ -431,7 +431,8 @@ public sealed partial class PlayScene
                     _hud.XpOrbs(e.Amount, ToScreen(at - new Vector2(0, 8)));
                     break;
                 case Fx.LevelUp:
-                    _levelUp.Start(e.Amount, _s.SkillPoints);
+                    _levelUp.Start(e.Amount, _s.SkillPoints, e.Text);
+                    _hud.SnapGold(_s.Gold);
                     break;
             }
         }

@@ -109,6 +109,8 @@ public sealed class Player : IActor
 
     /// <summary>How fast the farmer swims, against walking (the Strong Swimmer perk raises it).</summary>
     public float SwimSpeed { get; set; } = 0.62f;
+    /// <summary>How much higher than plain the farmer jumps (the Leaping perks).</summary>
+    public float JumpBoost { get; set; } = 1;
 
     /// <summary>How much of the farmer shows above the water while swimming, in pixels from the top of the head.</summary>
     const int SwimShow = 18;
@@ -364,7 +366,7 @@ public sealed class Player : IActor
             _vz = DoubleJumpSpeed;
             return true;
         }
-        _vz = JumpSpeed;
+        _vz = JumpSpeed * JumpBoost;
         return true;
     }
 

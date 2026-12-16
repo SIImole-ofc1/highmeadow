@@ -39,7 +39,7 @@ public class BigTreeTests
             if (p.Boost != Boost.None) Assert.True(p.Amount > 0, p.Id);
             Assert.Equal(p.Tier == Skills.Tiers - 1, p.Capstone);
         }
-        Assert.Equal(40, Skills.All.Count(p => p.Capstone));
+        Assert.Equal(44, Skills.All.Count(p => p.Capstone));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class BigTreeTests
         for (int l = 0; l < 10; l++) xp += Skills.XpToNext(l);
         s.GainXp(xp, 0, 0, ev);
         Assert.Equal(10, s.Level);
-        Assert.Equal(12, s.SkillPoints);
+        Assert.Equal(13, s.SkillPoints); // 12 from levels, and one more from the level 10 gift
     }
 
     [Fact]

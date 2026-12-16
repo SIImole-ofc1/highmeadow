@@ -27,6 +27,8 @@ public enum Boost
     SellPrice, Discount, Friendship, GoldFind, LootLuck,
     // Explorer
     XpGain, NightSight, TreasureGold,
+    // Adventure
+    BagRows, SwimSpeed, PrizeBonus, JumpPower,
 }
 
 /// <summary>One step on the level-up tree, bought with a skill point.</summary>
@@ -52,11 +54,11 @@ public static class Skills
     public const int Paths = 4, Tiers = 5;
 
     public static readonly string[] Branches =
-        { "Farming", "Crafting", "Gathering", "Vitality", "Magic", "Combat", "Defence", "Country", "Trade", "Explorer" };
+        { "Farming", "Crafting", "Gathering", "Vitality", "Magic", "Combat", "Defence", "Country", "Trade", "Explorer", "Adventure" };
 
     /// <summary>The picture on each branch's tab.</summary>
     public static readonly string[] BranchIcons =
-        { "watering_can", "workbench", "axe", "hot_cocoa", "fire_staff", "iron_sword", "horned_helm", "fishing_rod", "gold_bar", "waystone" };
+        { "watering_can", "workbench", "axe", "hot_cocoa", "fire_staff", "iron_sword", "horned_helm", "fishing_rod", "gold_bar", "waystone", "chest" };
 
     /// <summary>The name over each path, branch by branch.</summary>
     public static readonly string[][] PathNames =
@@ -71,6 +73,7 @@ public static class Skills
         new[] { "Angling", "Reeling", "Herding", "Outdoors" },
         new[] { "Selling", "Bargains", "Friends", "Fortune" },
         new[] { "Scholar", "Torchlight", "Treasure", "Wayfarer" },
+        new[] { "Pockets", "Swimming", "Prizes", "Leaping" },
     };
 
     // One perk on a path: its tier is its place in the list.
@@ -443,6 +446,42 @@ public static class Skills
                 S("wanderers_heart", "Wanderer's Heart", "alpine_hat_grey", Boost.MaxHealth, 10),
             },
         },
+        // ───────────── Adventure ─────────────
+        new[]
+        {
+            new[]
+            {
+                S("deep_pockets", "Deep Pockets", "wool", Boost.BagRows, 1),
+                S("roomy_pack", "Roomy Pack", "chest", Boost.BagRows, 1),
+                S("saddlebags", "Saddlebags", "iron_bar", Boost.BagRows, 1),
+                S("packrat", "Packrat", "gold_bar", Boost.BagRows, 1),
+                S("bottomless_bag", "Bottomless Bag", "diamond", Boost.BagRows, 2),
+            },
+            new[]
+            {
+                S("paddler", "Paddler", "catfish", Boost.SwimSpeed, 0.08f),
+                S("strong_swimmer", "Strong Swimmer", "moonfish", Boost.SwimSpeed, 0.08f),
+                S("otter", "Otter", "grilled_fish", Boost.SwimSpeed, 0.10f),
+                S("lake_crosser", "Lake Crosser", "fish_soup", Boost.SwimSpeed, 0.10f),
+                S("river_spirit", "River Spirit", "fishing_rod", Boost.SwimSpeed, 0.16f),
+            },
+            new[]
+            {
+                S("proud", "Proud", "silver_ring", Boost.PrizeBonus, 0.10f),
+                S("trophy_case", "Trophy Case", "gold_ring", Boost.PrizeBonus, 0.10f),
+                S("medallist", "Medallist", "amethyst_pendant", Boost.PrizeBonus, 0.15f),
+                S("laurels", "Laurels", "ruby_amulet", Boost.PrizeBonus, 0.15f),
+                S("hall_of_fame", "Hall of Fame", "diamond_ring", Boost.PrizeBonus, 0.30f),
+            },
+            new[]
+            {
+                S("spring_step", "Spring Step", "boots_green", Boost.JumpPower, 0.05f),
+                S("light_feet", "Light Feet", "feather_cap", Boost.JumpPower, 0.05f),
+                S("high_jumper", "High Jumper", "boots_red", Boost.JumpPower, 0.06f),
+                S("grasshopper", "Grasshopper", "boots_black", Boost.JumpPower, 0.06f),
+                S("sky_leaper", "Sky Leaper", "felt_boots", Boost.JumpPower, 0.10f),
+            },
+        },
     };
 
     public static readonly IReadOnlyList<Perk> All = Build();
@@ -533,6 +572,10 @@ public static class Skills
         Boost.XpGain => $"{Pct(a)} more XP from everything.",
         Boost.NightSight => $"Your torch lights {Pct(a)} further.",
         Boost.TreasureGold => $"Old coins in ruins are worth {Pct(a)} more.",
+        Boost.BagRows => $"{a * Inventory.HotbarSize:0} more slots in the backpack: {(a > 1 ? $"{a:0} more rows" : "another row")} (on the bag's next page once the first is full).",
+        Boost.SwimSpeed => $"Swim {Pct(a)} faster.",
+        Boost.PrizeBonus => $"Achievement prizes give {Pct(a)} more gold and XP.",
+        Boost.JumpPower => $"Jump {Pct(a)} higher, and so a little further.",
         _ => "",
     };
 

@@ -128,6 +128,7 @@ public sealed class Backpack
         _canBuild = canBuild;
         _held = null;
         _cursor = chest != null ? 0 : Inventory.ChestSize;
+        _page = 0;
         _listSel = _listScroll = 0; _listScrollF = 0;
         ChosenBlueprint = null;
         _openT = 0;
@@ -148,7 +149,18 @@ public sealed class Backpack
     int ChestCount => _chest?.Length ?? 0;
 
     /// <summary>The torch slot's index, after the bag. It shows in the farmer card, so not with a chest open.</summary>
-    const int TorchIndex = Inventory.ChestSize + Inventory.Size;
+    const int TorchIndex = Inventory.ChestSize + Inventory.MaxSize;
+
+    /// <summary>How many slots the bag has now (it grows with the Deep Pockets perks), and which page of it is showing.</summary>
+    int _bagLen = Inventory.Size, _page;
+
+    /// <summary>Two rows of the bag to a page, under the hotbar.</summary>
+    const int PageSlots = 2 * Inventory.HotbarSize;
+
+    int Pages => Math.Max(1, (_bagLen - Inventory.HotbarSize + PageSlots - 1) / PageSlots);
+
+    /// <summary>The bag slot (index into the bag) that page p starts at.</summary>
+    static int PageStart(int p) => Inventory.HotbarSize + p * PageSlots;
 
     /// <summary>The trash slot, beside the torch hand.</summary>
     const int TrashIndex = TorchIndex + 1;
@@ -169,7 +181,7 @@ public sealed class Backpack
             return new Rectangle(x0 + c * Pitch, inside.Y + 14 + r * Pitch, SlotSize, SlotSize);
         }
         int b = i - Inventory.ChestSize;
-        int row = b / Cols, col = b % Cols;
+        int row = b < Inventory.HotbarSize ? 0 : (b - Inventory.HotbarSize) % PageSlots / Cols + 1, col = b % Cols;
         int top = _chest != null ? inside.Y + 76 : inside.Y + 16;
         // The hotbar row sits a little apart from the rest of the bag.
         int y = top + (row == 0 ? 0 : 11) + row * Pitch;
@@ -183,7 +195,8 @@ public sealed class Backpack
     {
         if (_chest != null)
             for (int i = 0; i < _chest.Length; i++) yield return i;
-        for (int i = 0; i < Inventory.Size; i++) yield return Inventory.ChestSize + i;
+        for (int i = 0; i < Inventory.HotbarSize; i++) yield return Inventory.ChestSize + i;
+        for (int i = PageStart(_page); i < Math.Min(_bagLen, PageStart(_page) + PageSlots); i++) yield return Inventory.ChestSize + i;
         if (_chest == null)
         {
             yield return TorchIndex;
@@ -218,6 +231,8 @@ public sealed class Backpack
         Scroller.Ease(ref _listScrollF, _listScroll, dt);
         _openT = Math.Min(1, _openT + dt / OpenTime);
         _sinceOpen += dt;
+        _bagLen = s.Inventory.Slots.Length;
+        _page = Math.Clamp(_page, 0, Pages - 1);
         _tabT = Math.Min(1, _tabT + dt / TabTime);
         UpdateReveal(dt, s);
         _keyNav += dt;
@@ -325,8 +340,31 @@ public sealed class Backpack
         _held = null;
     }
 
+    /// <summary>The arrows that turn the bag's pages, beside the hotbar's label.</summary>
+    Rectangle PageArrow(int dir)
+    {
+        var inside = Inside;
+        int y = SlotRect(Inventory.ChestSize).Y - 11;
+        return dir < 0 ? new Rectangle(inside.Right - 66, y, 10, 10) : new Rectangle(inside.Right - 16, y, 10, 10);
+    }
+
+    void TurnPage(int dir)
+    {
+        int to = Math.Clamp(_page + dir, 0, Pages - 1);
+        if (to == _page) return;
+        _page = to;
+        Sfx("page", 0.6f);
+        for (int i = PageStart(_page); i < Math.Min(_bagLen, PageStart(_page) + PageSlots); i++) _pop[Inventory.ChestSize + i] = PopTime * 0.6f;
+        if (_cursor - Inventory.ChestSize >= Inventory.HotbarSize && _cursor < TorchIndex) _cursor = Inventory.ChestSize + PageStart(_page);
+    }
+
     void UpdateBag(GameState s)
     {
+        if (Pages > 1)
+        {
+            if (In.Pressed(Keys.PageUp) || In.Pressed(Keys.OemOpenBrackets) || In.LeftPressed && PageArrow(-1).Contains(In.Mouse)) TurnPage(-1);
+            if (In.Pressed(Keys.PageDown) || In.Pressed(Keys.OemCloseBrackets) || In.LeftPressed && PageArrow(1).Contains(In.Mouse)) TurnPage(1);
+        }
         // Keyboard and gamepad move a cursor over the slots.
         var slots = AllSlots().ToList();
         int at = Math.Max(0, slots.IndexOf(_cursor));
@@ -645,7 +683,7 @@ public sealed class Backpack
             if (_chest != null) moved = slot < Inventory.ChestSize ? Inventory.Transfer(arr, idx, s.Inventory.Slots) : Inventory.Transfer(arr, idx, _chest);
             else
             {
-                var target = new ItemStack?[idx < Inventory.HotbarSize ? Inventory.Size - Inventory.HotbarSize : Inventory.HotbarSize];
+                var target = new ItemStack?[idx < Inventory.HotbarSize ? s.Inventory.Slots.Length - Inventory.HotbarSize : Inventory.HotbarSize];
                 int offset = idx < Inventory.HotbarSize ? Inventory.HotbarSize : 0;
                 Array.Copy(s.Inventory.Slots, offset, target, 0, target.Length);
                 moved = Inventory.Transfer(arr, idx, target);
@@ -1000,6 +1038,7 @@ public sealed class Backpack
         Font(sb, $"{s.Gold}g", box.X + 30, box.Bottom + 4);
         var hints = _tab switch
         {
+            Tab.Bag when Pages > 1 && _chest == null => new[] { ("Click", "move"), ("Shift", "send"), ("Del", "trash"), ("PgUp PgDn", "pages"), ("Tab", "close") },
             Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "send"), ("F", "star"), ("Del", "trash"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
@@ -1181,6 +1220,24 @@ public sealed class Backpack
         }
         int bagTop = SlotRect(Inventory.ChestSize).Y;
         f.Draw(sb, "Hotbar", new Vector2(inside.X + 6, bagTop - 10), Gfx.TextMid);
+        if (Pages > 1)
+        {
+            // The bag's pages: arrows either side of which one is showing.
+            var prev = PageArrow(-1);
+            var next = PageArrow(1);
+            string label = $"Bag {_page + 1}/{Pages}";
+            f.Draw(sb, label, new Vector2((prev.Right + next.X) / 2 - f.Measure(label) / 2, prev.Y + 1), Gfx.TextDark);
+            bool hp = prev.Contains(In.Mouse), hn = next.Contains(In.Mouse);
+            f.Draw(sb, "◄", new Vector2(prev.X + 1, prev.Y + 1), _page > 0 ? (hp ? Hex(0xB5822A) : Gfx.TextDark) : Ui.Muted * 0.5f);
+            f.Draw(sb, "►", new Vector2(next.X + 1, next.Y + 1), _page < Pages - 1 ? (hn ? Hex(0xB5822A) : Gfx.TextDark) : Ui.Muted * 0.5f);
+            // Slots on this page not yet unlocked.
+            for (int b = Math.Max(_bagLen, PageStart(_page)); b < PageStart(_page) + PageSlots; b++)
+            {
+                var r = SlotRect(Inventory.ChestSize + b);
+                sb.Fill(r, LiningDark * 0.35f);
+                sb.Border(r, LiningDark * 0.5f);
+            }
+        }
         if (_chest == null)
         {
             f.Draw(sb, "Bag", new Vector2(inside.X + 6, SlotRect(Inventory.ChestSize + Cols).Y - 10), Gfx.TextMid);

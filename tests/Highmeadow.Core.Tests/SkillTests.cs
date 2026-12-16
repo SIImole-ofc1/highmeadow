@@ -69,13 +69,13 @@ public class SkillTests
     }
 
     [Fact]
-    public void The_tree_has_ten_branches_of_four_paths_of_five_and_each_perk_needs_the_one_above()
+    public void The_tree_has_eleven_branches_of_four_paths_of_five_and_each_perk_needs_the_one_above()
     {
-        Assert.Equal(10, Skills.Branches.Length);
-        Assert.Equal(200, Skills.All.Count);
-        Assert.Equal(200, Skills.All.Select(p => p.Id).Distinct().Count());
-        Assert.Equal(200, Skills.All.Select(p => p.Name).Distinct().Count());
-        for (int b = 0; b < 10; b++)
+        Assert.Equal(11, Skills.Branches.Length);
+        Assert.Equal(220, Skills.All.Count);
+        Assert.Equal(220, Skills.All.Select(p => p.Id).Distinct().Count());
+        Assert.Equal(220, Skills.All.Select(p => p.Name).Distinct().Count());
+        for (int b = 0; b < 11; b++)
             for (int path = 0; path < Skills.Paths; path++)
                 for (int t = 0; t < Skills.Tiers; t++)
                 {

@@ -343,7 +343,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "achieve":
                 scene._achFirstCheck = false;
-                scene._achToast.Add(Achievements.Get("green_thumb")!);
+                scene._achToast.Add(Achievements.Get("green_thumb")!, Achievements.PrizeFor("green_thumb").Text);
                 break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "skills":
@@ -357,7 +357,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 else
                 {
                     scene._hud.XpOrbs(12, new Vector2(HighmeadowGame.ViewW / 2, HighmeadowGame.ViewH / 2 - 20));
-                    scene._levelUp.Start(s.Level, s.SkillPoints);
+                    scene._levelUp.Start(5, s.SkillPoints, Achievements.GiftFor(5).Text);
                 }
                 break;
             case "skills2":
@@ -554,7 +554,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 scene.OpenBackpack(Backpack.Tab.Bag, near);
                 break;
             case "treasures": // the new ores, gems, bars, jewellery and tools in the bag
-                for (int i = 0; i < Inventory.Size; i++) s.Inventory.Slots[i] = null;
+                for (int i = 0; i < s.Inventory.Slots.Length; i++) s.Inventory.Slots[i] = null;
                 foreach (var id in new[] { "diamond_sword", "diamond_pickaxe", "mithril_pickaxe", "mithril_sword", "gold_can", "diamond_scythe", "ruby_sword", "obsidian_blade", "silver_sword", "mithril_axe",
                     "tin_ore", "silver_ore", "mithril_ore", "quartz", "amethyst", "topaz", "jade", "ruby", "sapphire", "emerald", "diamond", "obsidian",
                     "bronze_bar", "silver_bar", "mithril_bar", "diamond_ring", "ruby_amulet", "sapphire_brooch", "emerald_circlet", "amethyst_pendant", "loom", "gem_lamp", "candelabra", "wool" })
@@ -997,6 +997,8 @@ public sealed partial class PlayScene : IScene, IHiResScene
         _s.Facing = _player.Dir;
         _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + Math.Min(0.25f, _s.Bonus(Boost.MoveSpeed)));
         _player.RollRestScale = 1 - Math.Min(0.6f, _s.Bonus(Boost.RollRest));
+        _player.SwimSpeed = 0.62f + Math.Min(0.6f, _s.Bonus(Boost.SwimSpeed));
+        _player.JumpBoost = 1 + Math.Min(0.4f, _s.Bonus(Boost.JumpPower));
 
         if (!AdvanceClock(dt)) return;
         // The endless valley: more of it grows ahead whenever the farmer nears an end.

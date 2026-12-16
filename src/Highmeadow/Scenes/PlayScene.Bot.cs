@@ -421,6 +421,13 @@ public sealed partial class PlayScene
                 OpenAchievements();
                 BotCheck(_s.Achieved.ContainsKey("first_sprout"), "earned First Sprout for planting");
                 yield return 0.3f;
+                BotCheck(_s.PrizeClaimed("first_sprout"), "First Sprout's prize was given");
+
+                // The Adventure branch: Deep Pockets makes the bag bigger.
+                int bagWas = _s.Inventory.Slots.Length;
+                _s.SkillPoints++;
+                bool pockets = _s.Learn("deep_pockets");
+                BotCheck(pockets && _s.Inventory.Slots.Length > bagWas, $"Deep Pockets grew the bag from {bagWas} to {_s.Inventory.Slots.Length} slots");
 
                 // The level-up tree: a day's work earns XP, and a point is spent if there is one.
                 BotCheck(_s.Level > 0 || _s.Xp > 0, "earned XP from the day's work");

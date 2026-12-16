@@ -334,7 +334,7 @@ public static class SaveSystem
         RestoreBag(s, d.Slots, d.Selected);
         if (d.Torch is { Id: Inventory.TorchId, Count: > 0 } torch) s.Inventory.TorchSlot[0] = new ItemStack(torch.Id, Math.Min(torch.Count, torch.Def.MaxStack));
         // Worlds from before the torch slot: torches in the bag move into it.
-        for (int i = 0; i < Inventory.Size; i++) s.Inventory.StowTorches(i);
+        for (int i = 0; i < s.Inventory.Slots.Length; i++) s.Inventory.StowTorches(i);
         foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
         foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
         foreach (var f in (d.Favourites ?? new()).Where(ItemDb.Exists).Distinct().Take(GameState.MaxFavourites)) s.Favourites.Add(f);
@@ -345,6 +345,7 @@ public static class SaveSystem
         s.Xp = Math.Max(0, d.Xp);
         s.SkillPoints = Math.Max(0, d.SkillPoints);
         foreach (var p in d.Perks ?? new()) if (Skills.Get(p) != null) s.Perks.Add(p);
+        s.SyncBag();
         s.Mana = d.Mana < 0 ? s.MaxMana : Math.Min(d.Mana, s.MaxMana); // after the perks: Deep Well holds more
         if (d.Rules is { } rules)
         {
@@ -385,7 +386,8 @@ public static class SaveSystem
 
     static void RestoreBag(GameState s, List<ItemStack?> slots, int selected)
     {
-        for (int i = 0; i < Inventory.Size && i < slots.Count; i++)
+        s.Inventory.Grow(slots.Count);
+        for (int i = 0; i < s.Inventory.Slots.Length && i < slots.Count; i++)
         {
             var slot = slots[i];
             if (slot != null && ItemDb.Exists(slot.Id) && slot.Count > 0)

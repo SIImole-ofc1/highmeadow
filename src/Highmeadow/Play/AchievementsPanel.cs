@@ -201,15 +201,15 @@ public sealed class AchievementToast
     const float Show = 4.2f, In = 0.35f, Out = 0.4f;
     static readonly Color Gold = Hex(0xE8B83E), Ink = Hex(0x2A1E22);
 
-    readonly Queue<(string Title, string Name, string Icon)> _queue = new();
-    (string Title, string Name, string Icon)? _now;
+    readonly Queue<(string Title, string Name, string Icon, string? Prize)> _queue = new();
+    (string Title, string Name, string Icon, string? Prize)? _now;
     float _t;
 
     public bool Busy => _now != null || _queue.Count > 0;
 
-    public void Add(Achievement a) => _queue.Enqueue(("Achievement!", a.Name, a.Icon));
+    public void Add(Achievement a, string? prize = null) => _queue.Enqueue(("Achievement!", a.Name, a.Icon, prize));
 
-    public void AddNote(string title, string text, string icon) => _queue.Enqueue((title, text, icon));
+    public void AddNote(string title, string text, string icon, string? prize = null) => _queue.Enqueue((title, text, icon, prize));
 
     /// <summary>Moves the banner along. Returns true on the frame a new one appears, for its sound.</summary>
     public bool Update(float dt)
@@ -230,7 +230,8 @@ public sealed class AchievementToast
     {
         if (_now is not { } n) return;
         var f = Gfx.Font;
-        int w = Math.Max(118, Math.Max(f.Measure(n.Name), f.Measure(n.Title)) + 40), h = 30;
+        string? prize = n.Prize != null ? "Prize: " + n.Prize : null;
+        int w = Math.Max(118, Math.Max(Math.Max(f.Measure(n.Name), f.Measure(n.Title)), prize != null ? f.Measure(prize) : 0) + 40), h = prize != null ? 41 : 30;
         float slide = _t < In ? 1 - EaseOut(_t / In) : _t > Show - Out ? EaseIn((_t - (Show - Out)) / Out) : 0;
         int x = HighmeadowGame.ViewW - 4 - w + (int)MathF.Round(slide * (w + 8)), y = Hud.StackTop; // under the clock, the gold and the hearts
         var r = new Rectangle(x, y, w, h);
@@ -252,6 +253,7 @@ public sealed class AchievementToast
         AchievementsPanel.DrawBadge(sb, new Rectangle(r.X + 5, r.Y + 4, 22, 22), n.Icon, true, time);
         f.Draw(sb, n.Title, new Vector2(r.X + 31, r.Y + 5), Gold);
         f.Draw(sb, n.Name, new Vector2(r.X + 31, r.Y + 16), Hex(0xFFF3D6));
+        if (prize != null) f.Draw(sb, prize, new Vector2(r.X + 31, r.Y + 27), Hex(0x9BE27A));
     }
 
     static float EaseOut(float t) => 1 - (1 - t) * (1 - t) * (1 - t);

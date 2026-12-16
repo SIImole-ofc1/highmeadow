@@ -17,8 +17,76 @@ public sealed record Achievement(string Id, string Name, string Description, str
 /// The achievements. Every world has the same list, and each world keeps its own progress,
 /// so a fresh valley starts from nothing.
 /// </summary>
+/// <summary>What an achievement gives when it's reached: gold, experience, sometimes a thing or a skill point.</summary>
+public readonly record struct Prize(int Gold, int Xp, string? Item, int Count, int Points)
+{
+    /// <summary>"300g, 60 XP, 3 iron bars and a skill point".</summary>
+    public string Text
+    {
+        get
+        {
+            var parts = new List<string> { $"{Gold:N0}g" };
+            if (Xp > 0) parts.Add($"{Xp} XP");
+            if (Item != null && ItemDb.Exists(Item)) parts.Add(Count > 1 ? $"{Count} {ItemDb.Get(Item).Name.ToLowerInvariant()}s" : $"a {ItemDb.Get(Item).Name.ToLowerInvariant()}");
+            if (Points > 0) parts.Add(Points > 1 ? $"{Points} skill points" : "a skill point");
+            return parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
+        }
+    }
+}
+
 public static class Achievements
 {
+    // ───────────────────────── Prizes ─────────────────────────
+    // Four sizes of prize, by how much an achievement asks. The big ones give a skill point too.
+
+    static readonly HashSet<string> Epic = new()
+    {
+        "every_crop", "gem_hoard", "true_silver", "master_angler", "giantfeller", "kingslayer", "golem_gardener", "legend",
+        "grandmaster", "five_years", "millionaire", "night_terror", "legendary_blade", "best_friends", "champion_hunter",
+    };
+
+    static readonly HashSet<string> Large = new()
+    {
+        "bumper", "woodsman", "rock_crusher", "diamond_rough", "deep_vein", "master_crafter", "valley_chef", "big_herd", "kindred",
+        "pebbles_pal", "fortune", "nest_egg", "big_shipper", "estate", "crypt_delver", "castle_lord", "champion_bane",
+        "monster_hunter", "thousand_spells", "big_game", "dungeon_crawler", "seasoned", "old_hand", "fashion_plate", "timber_baron",
+        "mountain_mover", "fisher_king", "full_barn", "trade_empire", "jeweller", "diamond_edge", "slime_sweeper", "ruin_raider",
+        "globetrotter", "social_butterfly", "master_tailor", "a_year",
+    };
+
+    static readonly HashSet<string> Small = new()
+    {
+        "first_sprout", "snow_day", "first_sale", "pocket_money", "a_gift", "night_owl", "take_a_seat", "hello_there", "home_cook",
+    };
+
+    /// <summary>How big an achievement's prize is: 0 small, 1 medium, 2 large, 3 the biggest.</summary>
+    public static int PrizeTier(string id) => Epic.Contains(id) ? 3 : Large.Contains(id) ? 2 : Small.Contains(id) ? 0 : 1;
+
+    /// <summary>
+    /// The gift for reaching a level: some gold every time, gold bars every fifth level, and
+    /// diamonds with a spare skill point every tenth.
+    /// </summary>
+    public static Prize GiftFor(int level)
+    {
+        int gold = 25 * level;
+        if (level % 10 == 0) return new Prize(gold, 0, "diamond", Math.Min(level / 10, 5), 1);
+        if (level % 5 == 0) return new Prize(gold, 0, "gold_bar", 3, 0);
+        return new Prize(gold, 0, null, 0, 0);
+    }
+
+    /// <summary>The prize for an achievement, with the Prizes perks' bonus on the gold and XP.</summary>
+    public static Prize PrizeFor(string id, float bonus = 0)
+    {
+        var p = PrizeTier(id) switch
+        {
+            3 => new Prize(2000, 300, "diamond", 1, 1),
+            2 => new Prize(800, 150, "gold_bar", 2, 0),
+            1 => new Prize(300, 60, "iron_bar", 3, 0),
+            _ => new Prize(100, 25, null, 0, 0),
+        };
+        return p with { Gold = (int)MathF.Round(p.Gold * (1 + bonus)), Xp = (int)MathF.Round(p.Xp * (1 + bonus)) };
+    }
+
     // Counter names, bumped from game events (and a few by the scene).
     public const string Planted = "planted", Harvested = "harvested", Foraged = "foraged", Watered = "watered";
     public const string Trees = "trees", Rocks = "rocks", Ore = "ore", Crafted = "crafted", Cooked = "cooked";

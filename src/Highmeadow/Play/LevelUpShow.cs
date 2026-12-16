@@ -51,6 +51,7 @@ public sealed class LevelUpShow
     readonly Random _rng = new();
     float _t = End, _nextRocket;
     int _rocketsLeft, _level, _points;
+    string? _gift;
 
     const float Delay = 0.45f, Hold = 4.4f, End = 5.2f;
 
@@ -61,11 +62,12 @@ public sealed class LevelUpShow
     public bool Busy => _t < End || _sparks.Count > 0 || _rockets.Count > 0 || _confetti.Count > 0 || _flashes.Count > 0;
 
     /// <summary>Starts the show for a level just reached, with this many skill points waiting.</summary>
-    public void Start(int level, int points)
+    public void Start(int level, int points, string? gift = null)
     {
         bool running = _t > -Delay && _t < Hold - 1;
         _level = level;
         _points = points;
+        _gift = gift;
         if (!running) _t = -Delay;   // a second level at once just changes the number on the ribbon
         _rocketsLeft = Math.Min(_rocketsLeft + 7, 12);
         _nextRocket = Math.Min(_nextRocket, Delay + 0.1f);
@@ -285,8 +287,9 @@ public sealed class LevelUpShow
         if (plateIn <= 0) return;
         string line1 = $"You reached level {_level}";
         string line2 = _points > 1 ? $"{_points} skill points to spend" : "A skill point to spend";
-        int pw = Math.Max(f.Measure(line1), f.Measure(line2) + 6 + Gfx.KeyCapWidth("K") + 4) + 20;
-        var plate = new Rectangle(cx - pw / 2, band.Bottom + 2 - (int)((1 - plateIn) * 8), pw, 30);
+        string? line3 = _gift != null ? "Gift: " + _gift : null;
+        int pw = Math.Max(Math.Max(f.Measure(line1), f.Measure(line2) + 6 + Gfx.KeyCapWidth("K") + 4), line3 != null ? f.Measure(line3) : 0) + 20;
+        var plate = new Rectangle(cx - pw / 2, band.Bottom + 2 - (int)((1 - plateIn) * 8), pw, line3 != null ? 41 : 30);
         if (plateIn * fade > 0.5f)
         {
             sb.Panel(plate);
@@ -295,6 +298,7 @@ public sealed class LevelUpShow
             int lx = cx - lw / 2;
             f.Draw(sb, line2, new Vector2(lx, plate.Y + 17), Gfx.TextMid);
             sb.KeyCap(new Vector2(lx + f.Measure(line2) + 4, plate.Y + 15), "K");
+            if (line3 != null) f.DrawCentered(sb, line3, new Vector2(cx, plate.Y + 28), Hex(0x2E7D32));
         }
 
         // Little stars twinkling around the ribbon.

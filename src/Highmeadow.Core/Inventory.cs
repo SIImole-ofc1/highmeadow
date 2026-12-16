@@ -30,7 +30,20 @@ public sealed class Inventory
     public const int ChestSize = 24;
     public const int MaxStack = 99;
 
-    public ItemStack?[] Slots { get; } = new ItemStack?[Size];
+    public ItemStack?[] Slots { get; private set; } = new ItemStack?[Size];
+
+    /// <summary>The biggest the bag gets, with every Deep Pockets perk: six more rows.</summary>
+    public const int MaxSize = Size + 6 * HotbarSize;
+
+    /// <summary>Makes the bag hold n slots (between its first size and the most), never fewer than now.</summary>
+    public void Grow(int n)
+    {
+        n = Math.Clamp(n, Size, MaxSize);
+        if (n <= Slots.Length) return;
+        var bigger = new ItemStack?[n];
+        Array.Copy(Slots, bigger, Slots.Length);
+        Slots = bigger;
+    }
 
     int _selected;
 
@@ -95,7 +108,7 @@ public sealed class Inventory
     {
         if (Count(need) < need.Count) return false;
         int left = need.Count;
-        for (int i = Size - 1; i >= 0 && left > 0; i--)
+        for (int i = Slots.Length - 1; i >= 0 && left > 0; i--)
         {
             var s = Slots[i];
             if (s == null || !need.Matches(s.Def)) continue;

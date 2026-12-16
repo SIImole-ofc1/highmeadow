@@ -1590,9 +1590,43 @@ public sealed class GameState
             Xp -= Skills.XpToNext(Level);
             Level++;
             SkillPoints += Skills.PointsFor(Level);
-            ev.Add(new(Fx.LevelUp, 0, 0, $"Level {Level}!", Amount: Level));
+            var gift = Achievements.GiftFor(Level);
+            Give(gift);
+            ev.Add(new(Fx.LevelUp, 0, 0, gift.Text, Amount: Level));
         }
     }
+
+    /// <summary>True once an achievement's prize has been given.</summary>
+    public bool PrizeClaimed(string id) => Counter("prize:" + id) > 0;
+
+    /// <summary>
+    /// Gives an achievement's prize: the gold, the experience, the thing (into the bag, or to the
+    /// shipping bin when the bag is full) and any skill point. Each prize is given once.
+    /// </summary>
+    public Prize ClaimPrize(Achievement a, List<GameEvent> ev)
+    {
+        var p = Achievements.PrizeFor(a.Id, Bonus(Boost.PrizeBonus));
+        if (PrizeClaimed(a.Id)) return p;
+        Counters["prize:" + a.Id] = 1;
+        Give(p);
+        GainXp(p.Xp, -1, -1, ev);
+        return p;
+    }
+
+    /// <summary>Hands over a prize's gold, thing and skill points (not its XP).</summary>
+    void Give(Prize p)
+    {
+        Gold += p.Gold;
+        if (p.Item != null && p.Count > 0)
+        {
+            int left = Inventory.Add(p.Item, p.Count);
+            if (left > 0) Shipped.Add(new ItemStack(p.Item, left));
+        }
+        SkillPoints += p.Points;
+    }
+
+    /// <summary>Makes the bag as big as the Deep Pockets perks learned say.</summary>
+    public void SyncBag() => Inventory.Grow(Inventory.Size + Inventory.HotbarSize * (int)MathF.Round(Bonus(Boost.BagRows)));
 
     public bool CanLearn(Perk p) => SkillPoints > 0 && !Has(p.Id) && (Skills.Before(p) is not { } before || Has(before.Id));
 
@@ -1620,6 +1654,9 @@ public sealed class GameState
         int more = (int)p.Amount;
         switch (p.Boost)
         {
+            case Boost.BagRows:
+                SyncBag();
+                break;
             case Boost.WaterCan:
                 CanCapacity += more;
                 Water += more;
