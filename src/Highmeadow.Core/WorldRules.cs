@@ -15,6 +15,12 @@ public enum Rainfall { Dry, Normal, Wet }
 /// </summary>
 public sealed class WorldRules
 {
+    /// <summary>
+    /// Creative: everything is free and never runs out, the farmer can't be hurt, and a cheat window
+    /// gives any item, any speed, flight, the time and the weather.
+    /// </summary>
+    public bool Creative { get; set; }
+
     public Season StartSeason { get; set; } = Season.Spring;
     public int StartGold { get; set; } = 500;
     public Difficulty Difficulty { get; set; } = Difficulty.Normal;

@@ -491,7 +491,7 @@ public sealed partial class Hud
         var g = GoldBox;
         sb.Panel(g);
         sb.Draw(Sprites.Coin, new Vector2(g.X + 7, g.Y + 5), Color.White);
-        string gold = $"{(int)MathF.Round(_goldShown):N0}g";
+        string gold = s.IsCreative ? "Endless" : $"{(int)MathF.Round(_goldShown):N0}g";
         Font.Draw(sb, gold, new Vector2(g.Right - 8 - Font.Measure(gold), g.Y + 5), Gfx.TextDark);
     }
 

@@ -51,7 +51,8 @@ public sealed partial class PlayScene
             yield return 0.05f;
         }
         for (float t = 0; t < 1.5f && _mode == Mode.Cutscene; t += 0.05f) yield return 0.05f;
-        BotCheck(_mode == Mode.Shop && WorldShader.CutZoom <= 1.001f, "after her last line the camera eased back and her shop opened");
+        yield return 0.05f; // a frame drawn since, so the picture's zoom is the shop's, not the cutscene's last
+        BotCheck(_mode == Mode.Shop && WorldShader.CutZoom <= 1.001f, $"after her last line the camera eased back and her shop opened (mode {_mode}, zoom x{WorldShader.CutZoom:0.000})");
         _mode = Mode.Playing;
         BotCheck(Interact() && _mode == Mode.Shop, "the next time, talking to the witch opens her shop straight away");
         _s.Gold += 5000;

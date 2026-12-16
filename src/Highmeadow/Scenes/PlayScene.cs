@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats }
 
     const float ImpactDelay = 0.13f;
 
@@ -332,6 +332,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "witch" or "witchnight" or "witchshop": scene.DevWitch(d.Menu); break;
             case "cutwitch" or "cutbruno" or "cutmerchant" or "cutbaker": scene.DevCutscene(d.Menu); break;
             case "waystones": scene.DevWaystones(); break;
+            case "cheats" or "cheatsplayer" or "cheatsworld" or "cheatssearch": scene.DevCheats(d.Menu); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
             case "teleport":
             case "arrive":
@@ -963,6 +964,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case Mode.Settings:
                 if (!_settings.Update(dt)) OpenPause(4);
                 break;
+            case Mode.Cheats:
+                UpdateCheats(dt);
+                break;
             case Mode.SleepConfirm:
                 Idle(dt);
                 int c = _choice.Update(In, Sfx);
@@ -1042,6 +1046,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
             OpenTree(fromPause: false);
             return;
         }
+        if (CheatKey)
+        {
+            OpenCheats();
+            return;
+        }
         _s.Facing = _player.Dir;
         _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + _s.Capped(Boost.MoveSpeed, 0.25f));
         _player.RollRestScale = Math.Max(0.15f, 1 - _s.Capped(Boost.RollRest, 0.6f));
@@ -1050,6 +1059,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         // The witch's magic clothes.
         _player.WaterWalk = _s.Gear(Boost.WaterWalk) > 0;
         _player.Glide = _s.Gear(Boost.Glide) > 0;
+        UpdateCreative();
 
         if (!AdvanceClock(dt)) return;
         // The endless valley: more of it grows ahead whenever the farmer nears an end.
@@ -1064,7 +1074,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     /// <summary>Runs the clock and the late-night warnings. Returns false when the farmer passes out.</summary>
     bool AdvanceClock(float dt)
     {
-        _s.Clock.Advance(dt);
+        if (!(_s.IsCreative && _s.Cheats.StopClock)) _s.Clock.Advance(dt);
         int m = _s.Clock.Minutes;
         if (m >= 24 * 60 && !_warnedLate)
         {
@@ -1621,6 +1631,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case Mode.SleepConfirm:
                 _choice.Draw(sb, t, 0.25f);
+                break;
+            case Mode.Cheats:
+                _cheatWin.Draw(sb, _s, In, t);
                 break;
         }
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight

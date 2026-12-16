@@ -292,7 +292,7 @@ public sealed class ShopMenu
         // Footer.
         int fy = Box.Bottom - 20;
         sb.Draw(Sprites.Coin, new Vector2(Box.X + 12, fy + 2), Color.White);
-        f.Draw(sb, $"{s.Gold}g", new Vector2(Box.X + 24, fy + 2), Gfx.TextDark);
+        f.Draw(sb, s.IsCreative ? "Endless gold" : $"{s.Gold}g", new Vector2(Box.X + 24, fy + 2), Gfx.TextDark);
         Ui.Hints(sb, Box.Right - 10, fy, ("Enter", _selling ? "sell" : "buy"), ("Shift", "x5"), ("Esc", "leave"));
     }
 
@@ -468,8 +468,8 @@ public static class ControlsPanel
         ("Hold C or E", "Water each dry patch once"),
         ("Hold right click", "Action wheel: sit, wave, more"),
         ("F", "Super swing (in the bag: star)"),
-        ("T", "Raise or lower your torch"),
-        ("G", "Set a torch down where you aim"),
+        ("T / G", "Raise or lower torch / set one down"),
+        ("/", "Cheat window (creative worlds)"),
         ("Z", "Drop one of what you hold (Shift: the stack)"),
         ("K", "Level-up tree and perks"),
         ("Tab / I", "Backpack, crafting, building"),

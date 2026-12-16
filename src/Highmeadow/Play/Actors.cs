@@ -104,6 +104,9 @@ public sealed class Player : IActor
 
     /// <summary>The Mire-Walker Boots: water holds the farmer up like a floor.</summary>
     public bool WaterWalk { get; set; }
+
+    /// <summary>Creative flying: nothing stops the farmer, and water, cliffs and walls are passed over.</summary>
+    public bool Ghost { get; set; }
     /// <summary>Standing or walking on top of open water, in the Mire-Walker Boots.</summary>
     public bool OnWater { get; private set; }
 
@@ -402,7 +405,7 @@ public sealed class Player : IActor
         var feet = Tile;
         bool water = w.GroundAt(feet.X, feet.Y) == Ground.Water && !w.HasBridge(feet.X, feet.Y);
         OnWater = WaterWalk && !WaterFrozen && water && Z <= 0.5f && !Sitting;
-        Wading = !WaterFrozen && !WaterWalk && !_hopping && Z <= 0.5f && !Sitting && water;
+        Wading = !WaterFrozen && !WaterWalk && !Ghost && !_hopping && Z <= 0.5f && !Sitting && water;
         Swimming = Wading && w.IsDeep(feet.X, feet.Y);
         if (Swimming) Wading = false;
         _clock += dt;
@@ -547,6 +550,16 @@ public sealed class Player : IActor
 
         var d = _vel * dt;
         var was = Pos;
+        if (Ghost)
+        {
+            // Flying: straight there, kept inside the map, standing on whatever level is below.
+            Pos.X = Math.Clamp(Pos.X + d.X, w.MinX * World.Tile + 4, w.Width * World.Tile - 4);
+            Pos.Y = Math.Clamp(Pos.Y + d.Y, 4, w.Height * World.Tile - 4);
+            Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
+            Moving = true;
+            _anim += dt * 1.2f;
+            return;
+        }
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X, d.Y, ref Foot);
         var moved = Pos - was;
         // In the air and stopped by something: if it's low enough (or a ledge), go over it.

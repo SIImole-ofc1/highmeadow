@@ -518,6 +518,7 @@ public sealed partial class PlayScene
                 foreach (var x in BotDepth()) yield return x;
                 foreach (var x in BotMoves()) yield return x;
                 foreach (var x in BotWitch()) yield return x;
+                foreach (var x in BotCreative()) yield return x;
                 foreach (var x in BotCrypt()) yield return x;
                 BotLands();
                 foreach (var x in BotKing()) yield return x;
@@ -536,6 +537,8 @@ public sealed partial class PlayScene
                 upHealth = _s.Health;
                 upAt = _player.Pos;
                 _s.Clock.Minutes = GameClock.NightEnd - 10;
+                // Past 5 am no more come out; the night's last ones are sent off so their blows can't shove the farmer about.
+                _monsters.Clear();
             }
             else if (days == 3)
             {

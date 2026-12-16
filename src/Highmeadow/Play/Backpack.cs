@@ -1066,7 +1066,7 @@ public sealed class Backpack
         // Gold and key hints under the pack.
         var box = Box;
         sb.Draw(Sprites.Coin, new Vector2(box.X + 18, box.Bottom + 4), Color.White);
-        Font(sb, $"{s.Gold}g", box.X + 30, box.Bottom + 4);
+        Font(sb, s.IsCreative ? "Endless gold" : $"{s.Gold}g", box.X + 30, box.Bottom + 4);
         var hints = _tab switch
         {
             Tab.Bag when Pages > 1 && _chest == null => new[] { ("Click", "move"), ("Shift", "send"), ("Del", "trash"), ("PgUp PgDn", "pages"), ("Tab", "close") },

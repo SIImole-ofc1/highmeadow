@@ -183,9 +183,17 @@ public sealed class GameState
         {
             _rules = value;
             Clock.Pace = value.ClockPace;
+            Inventory.Endless = value.Creative;
+            if (value.Creative) Gold = Math.Max(Gold, Creative.Gold);
         }
     }
     WorldRules _rules = new();
+
+    /// <summary>A creative world: everything is free and never runs out (see <see cref="Cheats"/>).</summary>
+    public bool IsCreative => _rules.Creative;
+
+    /// <summary>The cheat window's switches, for a creative world.</summary>
+    public Cheats Cheats { get; set; } = new();
 
     /// <summary>How many days this world has run, counting the first as 1, whatever season it began in.</summary>
     public int DaysPlayed => Math.Max(1, Clock.TotalDays - Rules.StartDay + 1);
@@ -225,7 +233,11 @@ public sealed class GameState
 
     public bool MerchantHere => Merchant != null && Clock.Minutes >= MerchantVisit.Arrives && Clock.Minutes < MerchantVisit.Leaves;
 
-    void Spend(float energy) => Energy = Math.Max(0, Energy - energy * Rules.Tiring * (1 - Capped(Boost.EnergySaver, 0.5f)));
+    void Spend(float energy)
+    {
+        if (IsCreative) return;
+        Energy = Math.Max(0, Energy - energy * Rules.Tiring * (1 - Capped(Boost.EnergySaver, 0.5f)));
+    }
 
     // ───────────────────────── Going in and out ─────────────────────────
 
@@ -361,7 +373,7 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, x, y, "You're too tired. Have a snack or head to bed."));
             return;
         }
-        Water--;
+        if (!IsCreative) Water--;
         if (!Has("swift_can")) Spend(1);
         World.Watered[World.Idx(x, y)] = true;
         ev.Add(new(Fx.Water, x, y));
@@ -374,7 +386,7 @@ public sealed class GameState
         foreach (var (sx, sy) in more)
         {
             if (Water <= 0 || !NeedsWater(sx, sy)) continue;
-            Water--;
+            if (!IsCreative) Water--;
             World.Watered[World.Idx(sx, sy)] = true;
             ev.Add(new(Fx.Water, sx, sy));
         }
@@ -1096,10 +1108,10 @@ public sealed class GameState
         return set;
     }
 
-    public bool HasIngredients(Recipe r) => r.Needs.All(n => Inventory.Count(n) >= n.Count);
+    public bool HasIngredients(Recipe r) => IsCreative || r.Needs.All(n => Inventory.Count(n) >= n.Count);
 
     /// <summary>Whether the farmer knows how to make this: some workbench things need plans from the level-up tree.</summary>
-    public bool Knows(Recipe r) => !Skills.PlansFor.TryGetValue(r.Output, out var plans) || Has(plans);
+    public bool Knows(Recipe r) => IsCreative || !Skills.PlansFor.TryGetValue(r.Output, out var plans) || Has(plans);
 
     public bool Craft(Recipe r, ISet<Station> near, List<GameEvent> ev)
     {
@@ -1168,7 +1180,7 @@ public sealed class GameState
         }
     }
 
-    public bool CanAfford(Blueprint bp) => Gold >= bp.Gold && bp.Needs.All(n => Inventory.Count(n) >= n.Count);
+    public bool CanAfford(Blueprint bp) => IsCreative || Gold >= bp.Gold && bp.Needs.All(n => Inventory.Count(n) >= n.Count);
 
     /// <summary>Why a building can't go with its top-left corner here, or null if it can.</summary>
     public string? CantBuild(Blueprint bp, int x, int y)
@@ -1378,6 +1390,7 @@ public sealed class GameState
     /// <summary>A monster's blow, softer or harder with the world's difficulty. Returns true if the farmer faints.</summary>
     public bool Hurt(int damage)
     {
+        if (IsCreative && Cheats.Unhurt) return false;
         int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage * (1 - Capped(Boost.Armor, 0.5f))));
         Health = Math.Max(0, Health - felt);
         return Health <= 0;
@@ -1425,6 +1438,7 @@ public sealed class GameState
     public bool SpendMana(SpellDef spell)
     {
         int cost = ManaCost(spell);
+        if (IsCreative) cost = 0;
         if (Mana < cost) return false;
         Mana -= cost;
         Bump(Achievements.Spells);

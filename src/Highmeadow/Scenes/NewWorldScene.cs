@@ -58,7 +58,7 @@ public sealed class NewWorldScene : IScene
             _page = Page.Rules;
             if (g.Dev.Menu == "rules2")
             {
-                _focus = 2;
+                _focus = 3;
                 _rules.Difficulty = Difficulty.Hard;
                 _rules.KeepItems = false;
                 _rules.StartSeason = Season.Winter;
@@ -80,10 +80,10 @@ public sealed class NewWorldScene : IScene
 
     // ───────────── Pages two and three: how the world plays, and the valley itself ─────────────
 
-    const int FirstPageRows = 4;
+    const int FirstPageRows = 5;
     static readonly string[] RuleNames =
     {
-        "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint",
+        "Game mode", "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint",
         "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you",
     };
     /// <summary>The rows on this page (then Next, then Back), and the first of them in <see cref="RuleNames"/>.</summary>
@@ -140,7 +140,12 @@ public sealed class NewWorldScene : IScene
 
     void ChangeRule(int row, int d)
     {
-        switch (row)
+        if (row == 0)
+        {
+            _rules.Creative = !_rules.Creative;
+            return;
+        }
+        switch (row - 1)
         {
             case 0: _rules.StartSeason = (Season)Wrap((int)_rules.StartSeason + d, 4); break;
             case 1:
@@ -168,7 +173,9 @@ public sealed class NewWorldScene : IScene
         return choices[Math.Clamp(at + d, 0, choices.Length - 1)];
     }
 
-    string RuleValue(int row) => row switch
+    string RuleValue(int row) => row == 0 ? (_rules.Creative ? "Creative" : "Survival") : RuleValueOf(row - 1);
+
+    string RuleValueOf(int row) => row switch
     {
         0 => _rules.StartSeason.ToString(),
         1 => $"{_rules.StartGold:N0}g",
@@ -182,7 +189,17 @@ public sealed class NewWorldScene : IScene
         _ => _rules.GrowingMonsters ? "On" : "Off",
     };
 
-    string RuleNote(int row) => (row < RuleRows ? RuleBase + row : 99) switch
+    string RuleNote(int row)
+    {
+        int key = row < RuleRows ? RuleBase + row : 99;
+        if (key == 0)
+            return _rules.Creative
+                ? "Creative: everything is free and never runs out, nothing can hurt you, and / opens a cheat window: any item, any speed, flying, time, weather and more."
+                : "Survival: earn your gold, gather and craft what you need, and mind your hearts.";
+        return RuleNoteOf(key == 99 ? 99 : key - 1);
+    }
+
+    string RuleNoteOf(int key) => key switch
     {
         0 => _rules.StartSeason switch
         {

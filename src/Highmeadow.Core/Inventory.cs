@@ -104,8 +104,12 @@ public sealed class Inventory
     /// <summary>Removes items of a kind from anywhere in the bag. Fails without change if there are too few.</summary>
     public bool Remove(string id, int count) => Remove(new Need(id, count));
 
+    /// <summary>A creative world's bag: what's used up is never taken out of it.</summary>
+    public bool Endless { get; set; }
+
     public bool Remove(Need need)
     {
+        if (Endless) return true;
         if (Count(need) < need.Count) return false;
         int left = need.Count;
         for (int i = Slots.Length - 1; i >= 0 && left > 0; i--)
@@ -128,6 +132,7 @@ public sealed class Inventory
 
     public void RemoveFromSlot(int slot, int count)
     {
+        if (Endless) return;
         var s = Slots[slot];
         if (s == null) return;
         s.Count -= count;

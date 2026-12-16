@@ -266,6 +266,8 @@ public static class Achievements
     {
         if (s.Clock.Minutes >= 24 * 60 && s.Counter("late") == 0) s.Bump("late");
         var got = new List<Achievement>();
+        // A creative world can have anything at once, so it earns no achievements.
+        if (s.IsCreative) return got;
         foreach (var a in All)
         {
             if (s.Achieved.ContainsKey(a.Id) || !a.Met(s)) continue;

@@ -27,7 +27,7 @@ public sealed partial class PlayScene
     /// <summary>How far slimes keep from a torch in the farmer's hand.</summary>
     const float TorchFear = 52;
 
-    bool MonsterTime(int minutes) => _g.Settings.NightCreatures && (minutes >= _s.Rules.MonsterHourIn(_s.Clock.Season) || minutes < 5 * 60);
+    bool MonsterTime(int minutes) => _g.Settings.NightCreatures && !(_s.IsCreative && _s.Cheats.NoMonsters) && (minutes >= _s.Rules.MonsterHourIn(_s.Clock.Season) || minutes < 5 * 60);
 
     /// <summary>The map the monsters in the list belong to.</summary>
     World? _monsterWorld;
@@ -330,6 +330,7 @@ public sealed partial class PlayScene
     void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false, Boost ward = Boost.None)
     {
         if (Frozen) return;   // nobody is hurt during a cutscene
+        if (_s.IsCreative && _s.Cheats.Unhurt) return;
         if (_s.Bonus(Boost.Dodge) > 0 && _rng.NextDouble() < _s.Capped(Boost.Dodge, 0.35f))
         {
             // The Evasion path: a step aside at the last moment, and a breath before the next blow can land.
