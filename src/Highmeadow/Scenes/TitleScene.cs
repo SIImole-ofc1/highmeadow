@@ -333,18 +333,8 @@ public sealed class TitleScene : IScene, IHiResScene
 
     static Rectangle CropHead(Rectangle frame) => new(frame.X, frame.Y, frame.Width, Math.Min(frame.Height, 20));
 
-    /// <summary>The logo at full resolution, standing on the top shelf (faded while a panel is open over it).</summary>
-    public void DrawHiRes(SpriteBatch sb, Rectangle view)
-    {
-        float a = _logoA * (1 - Math.Min(1, Math.Max(_fadeIn, Math.Max(0, _fadeOut))));
-        if (a <= 0.01f) return;
-        var r = TitleRoom.Logo(_options.Count);
-        float sx = view.Width / (float)HighmeadowGame.ViewW, sy = view.Height / (float)HighmeadowGame.ViewH;
-        float bob = MathF.Sin(_bg.Time * 1.2f) * 0.6f;
-        var dest = new Rectangle(view.X + (int)MathF.Round(r.X * sx), view.Y + (int)MathF.Round((r.Y + bob) * sy),
-            (int)MathF.Round(r.Width * sx), (int)MathF.Round(r.Height * sy));
-        sb.Draw(TitleRoom.LogoTexture(sb.GraphicsDevice), dest, Color.White * a);
-    }
+    /// <summary>Nothing extra at full resolution: the logo is the game's icon now, and the top shelf holds keepsakes.</summary>
+    public void DrawHiRes(SpriteBatch sb, Rectangle view) { }
 
     void Button(SpriteBatch sb, Rectangle r, string text, Color color)
     {

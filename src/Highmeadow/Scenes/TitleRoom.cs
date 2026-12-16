@@ -1,3 +1,4 @@
+using Highmeadow.Art;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -20,7 +21,7 @@ public static class TitleRoom
     /// <summary>The window's glass, where the valley shows through.</summary>
     public static Rectangle Window => new(ShelfRight + 22, 12, W - ShelfRight - 22 - 16, H - 12 - 66);
 
-    /// <summary>The logo's square, standing on the top shelf.</summary>
+    /// <summary>The top shelves, where things from the valley stand on show.</summary>
     public static Rectangle Logo(int books)
     {
         int colW = ShelfRight - ShelfX - 12;
@@ -100,6 +101,7 @@ public static class TitleRoom
         sb.Fill(new Rectangle(sx + sw + 3, 0, 4, H), Color.Black * 0.35f);
         int books = labels.Count;
         var logo = Logo(books);
+        Curios(sb, logo, sx, sw, t);
         Board(sb, logo.Bottom + 3, sx, sw);
         for (int i = 0; i < books; i++)
         {
@@ -214,6 +216,69 @@ public static class TitleRoom
         if (r.Bottom > hole.Bottom) sb.Fill(new Rectangle(r.X, hole.Bottom, r.Width, r.Bottom - hole.Bottom), c);
         if (r.X < hole.X) sb.Fill(new Rectangle(r.X, Math.Max(r.Y, hole.Y), Math.Min(r.Right, hole.X) - r.X, Math.Min(r.Bottom, hole.Bottom) - Math.Max(r.Y, hole.Y)), c);
         if (r.Right > hole.Right) sb.Fill(new Rectangle(Math.Max(r.X, hole.Right), Math.Max(r.Y, hole.Y), r.Right - Math.Max(r.X, hole.Right), Math.Min(r.Bottom, hole.Bottom) - Math.Max(r.Y, hole.Y)), c);
+    }
+
+    /// <summary>
+    /// Two shelves of keepsakes from the valley above the menu: an axe, a pickaxe and a spark wand that glints now
+    /// and then, a pot of honey; below, a little cow that shifts about, a loaf, a pumpkin pie and a honey cake.
+    /// </summary>
+    static void Curios(SpriteBatch sb, Rectangle area, int sx, int sw, float t)
+    {
+        int mid = area.Y + area.Height / 2;
+        Board(sb, mid, sx, sw);
+        var cowSize = Sprites.AnimalSize[2][0];
+        int frame = (int)(t / 1.3f) % 2;
+        var top = new List<(Sprite Tex, Rectangle? Src, float Tilt)>
+        {
+            (Sprites.Icon("iron_axe"), null, -0.12f),
+            (Sprites.Icon("spark_wand"), null, 0.1f),
+            (Sprites.Icon("iron_pickaxe"), null, 0.08f),
+            (Sprites.Icon("honey"), null, 0),
+        };
+        var low = new List<(Sprite Tex, Rectangle? Src, float Tilt)>
+        {
+            (Sprites.Animal[2][0], new Rectangle(frame * cowSize.X, 0, cowSize.X, cowSize.Y), 0),
+            (Sprites.Icon("bread"), null, 0),
+            (Sprites.Icon("pumpkin_pie"), null, 0),
+            (Sprites.Icon("honey_cake"), null, 0),
+        };
+        static int Wide(List<(Sprite Tex, Rectangle? Src, float Tilt)> l) => l.Sum(th => th.Src?.Width ?? th.Tex.Width);
+        // One whole-pixel scale for both shelves: as big as the shelf height allows, as long as every row fits across.
+        int want = Math.Clamp((area.Height / 2 - 8) / 18, 1, 4);
+        int Fit(List<(Sprite Tex, Rectangle? Src, float Tilt)> l) => Math.Max(1, (area.Width - 6 * (l.Count + 1)) / Math.Max(1, Wide(l)));
+        while (Fit(low) < Math.Min(want, 2) && low.Count > 3) low.RemoveAt(low.Count - 1);
+        while (Fit(top) < Math.Min(want, 2) && top.Count > 3) top.RemoveAt(top.Count - 1);
+        int scale = Math.Min(want, Math.Min(Fit(top), Fit(low)));
+
+        List<Rectangle> Row(int bottom, List<(Sprite Tex, Rectangle? Src, float Tilt)> things)
+        {
+            var spots = new List<Rectangle>();
+            int gap = Math.Max(2, (area.Width - Wide(things) * scale) / (things.Count + 1));
+            int x = area.X + gap;
+            foreach (var (tex, src, tilt) in things)
+            {
+                int w = (src?.Width ?? tex.Width) * scale, h = (src?.Height ?? tex.Height) * scale;
+                sb.Draw(Gfx.Glow, new Rectangle(x - 2, bottom - 3, w + 4, 5), Color.Black * 0.45f); // its shadow on the board
+                if (tilt == 0) sb.Draw(tex, new Rectangle(x, bottom - h, w, h), src, Color.White);
+                else sb.Draw(tex, new Vector2(x + w / 2f, bottom), src, Color.White, tilt,
+                    new Vector2((src?.Width ?? tex.Width) / 2f, src?.Height ?? tex.Height), scale, SpriteEffects.None, 0);
+                spots.Add(new Rectangle(x, bottom - h, w, h));
+                x += w + gap;
+            }
+            return spots;
+        }
+        var upper = Row(mid, top);
+        Row(area.Bottom, low);
+        // The wand's tip catches the light every few seconds.
+        float glint = (t * 0.4f) % 1f;
+        if (glint < 0.12f && upper.Count > 1)
+        {
+            var wand = upper[1];
+            float k = 1 - MathF.Abs(glint - 0.06f) / 0.06f;
+            var tip = new Vector2(wand.X + wand.Width * 0.75f, wand.Y + wand.Height * 0.2f);
+            int r = 5 * scale;
+            sb.Draw(Gfx.Glow, new Rectangle((int)tip.X - r, (int)tip.Y - r, r * 2, r * 2), new Color(255, 240, 180) * (0.7f * k));
+        }
     }
 
     static void Board(SpriteBatch sb, int y, int sx, int sw)

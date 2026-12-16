@@ -474,8 +474,9 @@ public sealed partial class PlayScene
             yield return 0.8f;
             if (days == 2)
             {
-                BotCheck(!_s.World.IsInterior && Vector2.Distance(_player.Pos, upAt) < 1 && _s.Clock.Minutes == GameClock.DayStart,
-                    "dawn turned the day over where the farmer stood");
+                // (Within two tiles: a night monster may have knocked the farmer about a little; being sent home would be far further.)
+                BotCheck(!_s.World.IsInterior && Vector2.Distance(_player.Pos, upAt) < 32 && _s.Clock.Minutes == GameClock.DayStart,
+                    $"dawn turned the day over where the farmer stood (moved {Vector2.Distance(_player.Pos, upAt):0.0}, at {_s.Clock.Minutes}, inside {_s.World.IsInterior})");
                 BotCheck(_s.Health <= upHealth && _s.Energy >= _s.MaxEnergy / 2, "no sleep, so no hearts mended (energy back to half)");
             }
             else
