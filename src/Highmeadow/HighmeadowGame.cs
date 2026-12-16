@@ -201,6 +201,21 @@ public sealed class HighmeadowGame : Game
         Audio.Style = (Audio.Music.StylePick)Settings.MusicStyle;
     }
 
+    /// <summary>
+    /// The finished picture: black, then the world at full resolution when the shaders made it,
+    /// then the view (everything else: the HUD, menus, and the world itself without shaders).
+    /// </summary>
+    void DrawPicture(Rectangle dest, float scale)
+    {
+        Batch.Begin(samplerState: SamplerState.PointClamp);
+        Batch.Draw(Gfx.Pixel, dest, Color.Black);
+        Batch.End();
+        WorldShader.DrawPending(Batch, dest, scale, Color.White, BlendState.Opaque);
+        Batch.Begin(samplerState: SamplerState.PointClamp);
+        Batch.Draw(_view, dest, Color.White);
+        Batch.End();
+    }
+
     /// <summary>Brighter: the picture added over itself; darker: a veil of black.</summary>
     void DrawBrightness()
     {
@@ -208,6 +223,7 @@ public sealed class HighmeadowGame : Game
         if (b == 100 || _dev.IsShot) return;
         if (b > 100)
         {
+            WorldShader.DrawPending(Batch, _dest, Scale, Color.White * ((b - 100) / 100f), BlendState.Additive);
             Batch.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp);
             Batch.Draw(_view, _dest, Color.White * ((b - 100) / 100f));
         }
@@ -430,16 +446,17 @@ public sealed class HighmeadowGame : Game
     {
         if (_scene == null) return;
         if (_dev.Perf > 0) _perfWatch.Restart();
+        // The view starts clear: when the shaders finish the world at full resolution, it waits
+        // to be shown under the view instead of inside it.
         GraphicsDevice.SetRenderTarget(_view);
-        GraphicsDevice.Clear(Color.Black);
+        GraphicsDevice.Clear(Color.Transparent);
+        WorldShader.NewFrame();
         _scene.Draw(Batch);
         if (Settings.ShowFps) DrawFps(gameTime);
         GraphicsDevice.SetRenderTarget(null);
 
         GraphicsDevice.Clear(new Color(12, 10, 16));
-        Batch.Begin(samplerState: SamplerState.PointClamp);
-        Batch.Draw(_view, _dest, Color.White);
-        Batch.End();
+        DrawPicture(_dest, Scale);
         DrawBrightness();
         if (_scene is IHiResScene hi)
         {
@@ -459,9 +476,7 @@ public sealed class HighmeadowGame : Game
                 using var big = new RenderTarget2D(GraphicsDevice, ViewW * 2, ViewH * 2);
                 GraphicsDevice.SetRenderTarget(big);
                 var whole = new Rectangle(0, 0, ViewW * 2, ViewH * 2);
-                Batch.Begin(samplerState: SamplerState.PointClamp);
-                Batch.Draw(_view, whole, Color.White);
-                Batch.End();
+                DrawPicture(whole, 2);
                 Batch.Begin(samplerState: SamplerState.LinearClamp);
                 shotHi.DrawHiRes(Batch, whole);
                 Batch.End();
@@ -470,7 +485,14 @@ public sealed class HighmeadowGame : Game
                 big.SaveAsPng(fs, big.Width, big.Height);
             }
             else
-                using (var fs = File.Create(_dev.ShotPath!)) _view.SaveAsPng(fs, ViewW, ViewH);
+            {
+                using var pic = new RenderTarget2D(GraphicsDevice, ViewW, ViewH);
+                GraphicsDevice.SetRenderTarget(pic);
+                DrawPicture(new Rectangle(0, 0, ViewW, ViewH), 1);
+                GraphicsDevice.SetRenderTarget(null);
+                using var fs = File.Create(_dev.ShotPath!);
+                pic.SaveAsPng(fs, ViewW, ViewH);
+            }
             Console.WriteLine("screenshot: " + _dev.ShotPath);
             Exit();
         }

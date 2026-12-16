@@ -1423,7 +1423,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 }
                 gd.SetRenderTarget(_roomTarget);
                 gd.Clear(new Color(16, 11, 12));
+                WorldShader.Zoom = zoom;
                 DrawWorld(sb, cam, t);
+                WorldShader.Zoom = 1;
                 gd.SetRenderTarget(_g.ViewTarget);
                 sb.Begin(samplerState: SamplerState.PointClamp);
                 sb.Draw(_roomTarget, new Rectangle(0, 0, rw * zoom, rh * zoom), Color.White);

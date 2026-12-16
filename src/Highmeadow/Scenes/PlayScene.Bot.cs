@@ -349,8 +349,12 @@ public sealed partial class PlayScene
                 // Visit Bruno and buy potatoes.
                 var stall = w.FindBuilding(BuildingKind.Stall)!;
                 _player.PlaceAt(stall.X + 1, stall.Y + stall.H, 1);
-                BotInteract(new Point(stall.X + 1, stall.Y + stall.H - 1));
-                yield return 0.5f;
+                // (A goat or a cow that wanders within reach is petted first, so try again once it has moved on.)
+                for (int i = 0; i < 4 && _mode != Mode.Shop; i++)
+                {
+                    BotInteract(new Point(stall.X + 1, stall.Y + stall.H - 1));
+                    yield return 0.5f;
+                }
                 BotCheck(_mode == Mode.Shop, $"Bruno's shop opened ({_mode} at {_s.Clock.Minutes / 60}:{_s.Clock.Minutes % 60:00}, stall open {_s.StallOpen})");
                 _s.Buy("potato_seeds", 3, _ev);
                 HandleEvents();

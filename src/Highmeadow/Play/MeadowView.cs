@@ -120,9 +120,11 @@ public sealed class MeadowView
 
         // ...then a soft glow around flames and lamps, the things that shine by themselves,
         // and sunbeams by day.
+        // With shaders the lit picture is at full screen size, so the glows are scaled up to it.
+        Matrix? glow = shade ? _shader.GlowMatrix : null;
         if (useMap || !inside)
         {
-            sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
+            sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp, transformMatrix: glow);
             if (useMap)
             {
                 foreach (var l in _lights.Items)
@@ -136,7 +138,7 @@ public sealed class MeadowView
 
         if (!inside && Ambient.BeamsOn)
         {
-            sb.Begin(blendState: Gfx.AddSoft, samplerState: SamplerState.LinearClamp);
+            sb.Begin(blendState: Gfx.AddSoft, samplerState: SamplerState.LinearClamp, transformMatrix: glow);
             Ambient.DrawSunBeams(sb, cam, time, light.Night);
             sb.End();
         }
