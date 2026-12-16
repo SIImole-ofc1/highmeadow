@@ -28,7 +28,7 @@ public class SixthBatchTests
     }
 
     [Fact]
-    public void A_torch_from_the_bag_can_be_set_down()
+    public void A_torch_from_the_torch_box_can_be_set_down()
     {
         var s = GameState.NewGame(32);
         var door = s.World.Layout.CabinDoorFront;

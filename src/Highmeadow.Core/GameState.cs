@@ -160,7 +160,8 @@ public sealed class GameState
             s.Inventory.Add(rules.HandyStart ? id switch { "hoe" => "copper_hoe", "watering_can" => "copper_can", _ => id } : id, 1);
         var (seeds, count) = WorldRules.StarterSeeds(rules.StartSeason);
         s.Inventory.Add(seeds, count);
-        s.Inventory.Add("torch", 5);
+        s.Inventory.Add("torch", 5); // into the torch box
+        s.Bump("torchbox");
         s.Inventory.Add("hot_cocoa", 2);
         if (rules.HandyStart)
         {
@@ -726,12 +727,11 @@ public sealed class GameState
 
     string? _shipAsked;
 
-    /// <summary>Sets one torch from the torch slot down on a tile, where it burns all night.</summary>
+    /// <summary>Sets one torch down on a tile, where it burns all night: from the torch box first, then the bag.</summary>
     public bool PlaceTorch(int x, int y, List<GameEvent> ev)
     {
-        // From wherever torches are in the bag (the hotbar first).
         int slot = Array.FindIndex(Inventory.Slots, st => st?.Id == Inventory.TorchId);
-        if (slot < 0)
+        if (Inventory.Torch == null && slot < 0)
         {
             ev.Add(new(Fx.Fail, x, y, "You have no torches to set down. Make them by hand from wood and fiber."));
             return false;
@@ -744,7 +744,12 @@ public sealed class GameState
             return false;
         }
         World.ObjectAt(x, y) = WorldObject.Placed(def.Id);
-        Inventory.RemoveFromSlot(slot, 1);
+        if (Inventory.Torch is { } box)
+        {
+            box.Count--;
+            if (box.Count <= 0) Inventory.TorchSlot[0] = null;
+        }
+        else Inventory.RemoveFromSlot(slot, 1);
         ev.Add(new(Fx.Place, x, y, ItemId: def.Id));
         return true;
     }

@@ -224,7 +224,11 @@ public sealed class Backpack
             for (int i = 0; i < _chest.Length; i++) yield return i;
         for (int i = 0; i < Inventory.HotbarSize; i++) yield return Inventory.ChestSize + i;
         for (int i = PageStart(_page); i < Math.Min(_bagLen, PageStart(_page) + PageSlots); i++) yield return Inventory.ChestSize + i;
-        if (_chest == null) yield return TrashIndex;
+        if (_chest == null)
+        {
+            yield return TorchIndex;
+            yield return TrashIndex;
+        }
     }
 
     int SlotUnderMouse()
@@ -537,7 +541,7 @@ public sealed class Backpack
         }
     }
 
-    bool Shown(int i) => i == TorchIndex ? false : i == TrashIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
+    bool Shown(int i) => i is TorchIndex or TrashIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
 
     /// <summary>How far a slot's picture has popped in since the pack opened: a ripple from the top left.</summary>
     float Appear(int i)
@@ -553,13 +557,6 @@ public sealed class Backpack
 
     /// <summary>How far the contents have faded in, 0 to 1: nothing shows until the pack is in place.</summary>
     float Reveal => _closeT > 0 ? 1 - Math.Clamp(ClosedFor / FadeOutTime, 0, 1) : Math.Clamp((_sinceOpen - Arrive) / 0.24f, 0, 1);
-
-    static float EaseOutSoft(float k)
-    {
-        const float c1 = 0.9f, c3 = c1 + 1;
-        float t = k - 1;
-        return 1 + c3 * t * t * t + c1 * t * t;
-    }
 
     /// <summary>Sparkles burst from each slot as its picture fades in, and across the page on the other tabs.</summary>
     void UpdateReveal(float dt, GameState s)
@@ -649,26 +646,26 @@ public sealed class Backpack
     {
         if (_openT >= 1 && _closeT <= 0) return (1, Matrix.Identity);
         var b = Box;
-        float off, scale, dim;
+        // Slid only, never scaled: a scaled pixel font breaks up into garbled letters on the way.
+        float off, dim;
         if (_closeT > 0)
         {
             // Held still while the contents fade, then dropping away faster and faster.
             float k = Math.Clamp((ClosedFor - FadeOutTime) / (CloseTime - FadeOutTime), 0, 1);
             float e = k * k;
             off = e * (HighmeadowGame.ViewH - b.Y + 16);
-            scale = 1 - 0.06f * e;
             dim = 1 - k;
         }
         else
         {
-            // Up from below the bottom of the screen, settling with a small overshoot.
-            float e = EaseOutSoft(_openT);
+            // Up from below the bottom of the screen, slowing smoothly into place: never past it,
+            // so the top of the pack doesn't leave the screen.
+            float t = 1 - _openT;
+            float e = 1 - t * t * t * t;
             off = (1 - e) * (HighmeadowGame.ViewH - b.Y + 12);
-            scale = 0.97f + 0.03f * Math.Min(1, e);
             dim = Math.Min(1, _openT * 1.6f);
         }
-        var m = Matrix.CreateTranslation(-b.Center.X, -b.Center.Y, 0) * Matrix.CreateScale(scale, scale, 1)
-            * Matrix.CreateTranslation(b.Center.X, MathF.Round(b.Center.Y + off), 0);
+        var m = Matrix.CreateTranslation(0, MathF.Round(off), 0);
         return (dim, m);
     }
 
@@ -1278,6 +1275,9 @@ public sealed class Backpack
             DrawFarmerCard(sb, s, time, SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6);
             var bin = SlotRect(TrashIndex);
             f.Draw(sb, "Trash", new Vector2(bin.X - f.Measure("Trash") - 4, bin.Y + 5), Gfx.TextMid);
+            var tr = SlotRect(TorchIndex);
+            f.Draw(sb, "Torch box", new Vector2(tr.Right + 5, tr.Y + 1), Gfx.TextMid);
+            f.Draw(sb, "lit in the dark (T)", new Vector2(tr.Right + 5, tr.Y + 10), Ui.Muted);
         }
         DrawSlots(sb, s);
     }

@@ -185,7 +185,9 @@ public sealed partial class PlayScene
         {
             float flicker = 1 + 0.06f * MathF.Sin(t * 13) + 0.04f * MathF.Sin(t * 29 + 1);
             var at = _player.TorchShown ? _player.TorchFlame - cam : p + new Vector2(_player.Dir == 2 ? -6 : 6, -4);
-            lights.Add(at, 96 * flicker * (1 + _s.PerkBonus(Boost.NightSight)), new Color(255, 186, 110), 0.6f * dark);
+            // Only as strong as the dark needs: at dusk and dawn a soft warm glow, never a pale wash.
+            float k = Math.Clamp(dark * 1.15f, 0.2f, 1);
+            lights.Add(at, 96 * flicker * (1 + _s.PerkBonus(Boost.NightSight)), new Color(255, 186, 110) * k, 0.22f * dark);
         }
         else if (dark > 0.2f && _s.Gear(Boost.NightSight) > 0)
         {

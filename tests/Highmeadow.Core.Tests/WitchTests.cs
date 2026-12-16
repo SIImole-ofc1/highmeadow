@@ -117,4 +117,47 @@ public class WitchTests
         Assert.Contains("star_hat", s.OwnedClothes);
         Assert.Equal(5000 - 2400, s.Gold);
     }
+
+    [Fact]
+    public void Only_about_half_the_marshes_have_a_witch()
+    {
+        // Every world's first witch is certain; after that, each marsh is a coin toss.
+        int runs = 0, huts = 0;
+        foreach (int seed in Enumerable.Range(1, 16).Select(i => i * 37))
+        {
+            var w = GameState.NewGame(seed).Outdoors;
+            for (int i = 0; i < 8; i++) WorldGen.Extend(w, seed, east: true);
+            var all = Huts(w);
+            var first = all.OrderBy(b => Math.Abs(b.X - w.Layout.CabinDoorX)).FirstOrDefault();
+            for (int x = w.MinX; x < w.Width;)
+            {
+                if (w.Layout.BiomeAt(x) != Biome.Marsh) { x++; continue; }
+                int a = x;
+                while (x < w.Width && w.Layout.BiomeAt(x) == Biome.Marsh) x++;
+                bool In(Building b) => b.X + WitchHut.W / 2 >= a && b.X + WitchHut.W / 2 < x;
+                if (x - a < 14 || first != null && In(first)) continue;
+                // Too close to another witch to have one anyway.
+                if (all.Any(b => !In(b) && Math.Abs(b.X - (a + x) / 2) < 160)) continue;
+                runs++;
+                if (all.Any(In)) huts++;
+            }
+        }
+        Assert.True(runs >= 8, $"only {runs} marshes to look at");
+        Assert.InRange(huts / (double)runs, 0.2, 0.8);
+    }
+
+    [Fact]
+    public void Each_witch_sells_her_own_handful_of_magic_things()
+    {
+        var stocks = Enumerable.Range(0, 12).Select(i => WitchHut.Stock(41, new Building { X = 100 + i * 200, Kind = BuildingKind.WitchHut })).ToList();
+        foreach (var st in stocks)
+        {
+            Assert.Equal(WitchHut.StockSize, st.Count);
+            Assert.Equal(st.Count, st.Distinct().Count());
+            Assert.All(st, id => Assert.True(ClothingDb.Get(id) is { Magic: true } || ItemDb.Exists(id)));
+        }
+        Assert.True(stocks.Select(st => string.Join(",", st.OrderBy(x => x))).Distinct().Count() >= 6, "the witches all sell the same things");
+        // The same hut always has the same wares.
+        Assert.Equal(stocks[3], WitchHut.Stock(41, new Building { X = 700, Kind = BuildingKind.WitchHut }));
+    }
 }

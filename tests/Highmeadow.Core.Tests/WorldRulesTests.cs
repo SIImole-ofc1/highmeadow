@@ -89,7 +89,7 @@ public class WorldRulesTests
     {
         var s = GameState.NewGame(77, rules: new WorldRules { KeepItems = false });
         for (int i = 0; i < 30; i++) s.Inventory.Add(i % 2 == 0 ? "wood" : "stone", 99);
-        int carried = s.Inventory.Slots.Count(st => st != null); // torches are in the bag with everything else
+        int carried = s.Inventory.Slots.Count(st => st != null) + 1; // and the torch box
         var (x, y) = ClearGrass(s);
 
         var spots = s.DropSatchels(x, y);

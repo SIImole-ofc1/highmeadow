@@ -332,16 +332,17 @@ public static class SaveSystem
         s.Clock.Day = d.Day;
         s.Clock.Minutes = Math.Clamp(d.Minutes, GameClock.DayStart, GameClock.NightEnd - GameClock.MinutesPerTick);
         RestoreBag(s, d.Slots, d.Selected);
-        // Worlds from the days of the torch slot: its torches come back into the bag (or the bin, if it's full).
-        if (d.Torch is { Id: Inventory.TorchId, Count: > 0 } torch)
-        {
-            int left = s.Inventory.Add(torch.Id, torch.Count);
-            if (left > 0) s.Shipped.Add(new ItemStack(torch.Id, left));
-        }
+        if (d.Torch is { Id: Inventory.TorchId, Count: > 0 } torch) s.Inventory.TorchSlot[0] = new ItemStack(torch.Id, Math.Min(torch.Count, torch.Def.MaxStack));
         foreach (var st in d.Shipped.Where(st => ItemDb.Exists(st.Id))) s.Shipped.Add(st.Copy());
         foreach (var c in d.OwnedClothes.Where(c => ClothingDb.Get(c) != null)) s.OwnedClothes.Add(c);
         foreach (var f in (d.Favourites ?? new()).Where(ItemDb.Exists).Distinct().Take(GameState.MaxFavourites)) s.Favourites.Add(f);
         foreach (var (k, n) in d.Counters ?? new()) if (n > 0) s.Counters[k] = n;
+        // Worlds from the days without the torch box (1.0.69 to 1.0.73): torches in the bag move into it, once.
+        if (s.Counter("torchbox") == 0)
+        {
+            for (int i = 0; i < s.Inventory.Slots.Length; i++) s.Inventory.StowTorches(i);
+            s.Bump("torchbox");
+        }
         foreach (var (k, day) in d.Achieved ?? new()) if (Achievements.Get(k) != null) s.Achieved[k] = day;
         foreach (var v in d.Visited ?? new()) s.Visited.Add(v);
         s.Level = Math.Max(0, d.Level);

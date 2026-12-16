@@ -419,6 +419,7 @@ public sealed partial class Hud
         if (s.KnowsMagic) DrawMana(sb, s, time);
         DrawXp(sb, s, time);
         DrawHotbar(sb, s);
+        DrawTorchSlot(sb, s, time);
         DrawSpinButton(sb, time);
         DrawFlyers(sb, s);
         DrawOrbs(sb, time);
@@ -730,7 +731,7 @@ public sealed partial class Hud
     {
         ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
         ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "item (Q: previous)"),
-        ("RMB", "hold for actions"), ("G", "set a torch down"), ("Z", "drop item (Shift: all)"), ("K", "level-up tree"), ("Esc", "menu"), ("H", "hide tips"),
+        ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("G", "set a torch down"), ("Z", "drop item (Shift: all)"), ("K", "level-up tree"), ("Esc", "menu"), ("H", "hide tips"),
     };
 
     const int TipRowH = 12;

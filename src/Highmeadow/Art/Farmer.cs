@@ -53,6 +53,14 @@ public static partial class Sprites
         return new Rectangle(frame * FarmerW, row * FarmerH, FarmerW, FarmerH);
     }
 
+    /// <summary>For checking looks: the farmer standing, facing down, up and sideways, side by side.</summary>
+    public static Sprite FarmerPreview(Appearance look)
+    {
+        var c = new Canvas(FarmerW * 3, FarmerH);
+        for (int dir = 0; dir < 3; dir++) c.Blit(PaintFarmer(look, dir, 0), dir * FarmerW, 0);
+        return c.ToTexture(_gd);
+    }
+
     public static Sprite FarmerSheet(Appearance look)
     {
         if (FarmerSheets.TryGetValue(look.Key, out var tex)) return tex;
@@ -161,12 +169,22 @@ public static partial class Sprites
         var face = dir switch { 0 => FaceDown, 1 => FaceUp, _ => FaceSide };
         if (frame == PoseBlink) face = face.Select(r => r.Replace('e', 'S')).ToArray();
         c.Ascii(face, body, 0, head);
-        c.Ascii(Hair(dir, a.HairStyle), body, 0, head);
+        var hair = Hair(dir, a.HairStyle);
         if (hat != null)
         {
             var (rows, y0) = HatRows(dir, hat.Style);
+            // A hat that covers the head pushes the hair down under it: nothing above its brim may
+            // poke out over the crown or past the sides (spikes, a bun, a mohawk). Bands like a
+            // circlet or a wreath sit on the hair, so it shows round them.
+            if (hat.Style is not (ClothingDb.Circlet or ClothingDb.Wreath))
+            {
+                int brim = y0 + rows.Length - 1;
+                hair = hair.Select((r, i) => i <= brim ? new string('.', r.Length) : r).ToArray();
+            }
+            c.Ascii(hair, body, 0, head);
             c.Ascii(rows, ClothPal(hat, skin), 0, head + y0);
         }
+        else c.Ascii(hair, body, 0, head);
         if (cloak != null && dir == 0)
         {
             var clasp = ClothPal(cloak, skin)['n'];

@@ -90,7 +90,8 @@ public static class Tips
         "Wild animals stagger when struck: stars go round their heads, then they run.",
         // Torches and light
         "Set torches down around the farm to light it at night: they keep monsters back too.",
-        "Pick torches on the hotbar to carry one lit, for castles, crypts and dark nights; G sets one down where you aim.",
+        "Keep torches in your torch box: the farmer lights one at dusk and puts it away at dawn.",
+        "Press T to raise or lower the torch in your other hand; G sets one down where you aim.",
         "Down in castles and crypts it's dark at any hour, so your torch lights itself.",
         // Dungeons and bosses
         "Castles and crypts stand along the valley, well away from home. Go in if you dare.",

@@ -17,23 +17,51 @@ public static class WitchHut
 
     static bool Forest(Biome b) => b is Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.MapleWood or Biome.Lakeland;
 
+    /// <summary>How many things each witch has for sale, out of everything magic.</summary>
+    public const int StockSize = 5;
+
     /// <summary>
-    /// Puts a hut in each stretch of marsh between columns x0 and x1 (one is plenty: none within 160 columns
-    /// of another). With <paramref name="anyWoods"/> and no marsh at all, the deep woods do instead, so a
-    /// valley always has its witch. Returns how many went up.
+    /// What this hut's witch sells: her own handful of magic things, picked for her hut, so each witch
+    /// up the valley has something different. Cheapest first.
+    /// </summary>
+    public static List<string> Stock(int seed, Building hut)
+    {
+        var rng = new Random(Seeds.Mix(seed, hut.X, 909));
+        var pool = ClothingDb.Witch.Select(c => c.Id).Where(ItemDb.Exists).OrderBy(_ => rng.Next()).ToList();
+        return pool.Take(StockSize).OrderBy(id => ItemDb.Get(id).SellPrice).ToList();
+    }
+
+    /// <summary>
+    /// Whether a stretch of marsh has a witch: a coin toss, the same every time for that stretch (keyed by
+    /// where it really starts, even when only part of it is being made). The very first hut a valley gets
+    /// is never left to chance, so every world has its witch somewhere.
+    /// </summary>
+    static bool CoinSaysYes(World w, int seed, int a, Func<Biome, bool> want)
+    {
+        int start = a;
+        while (start > w.MinX && want(w.Layout.BiomeAt(start - 1))) start--;
+        return (Seeds.Mix(seed, start, 808) & 1) == 0;
+    }
+
+    /// <summary>
+    /// Puts a hut in some stretches of marsh between columns x0 and x1: half of them, by a coin toss, and
+    /// never two within 160 columns. The first hut a world gets is always made. With
+    /// <paramref name="anyWoods"/> and no marsh at all, the deep woods do instead, so a valley always has
+    /// its witch. Returns how many went up.
     /// </summary>
     public static int Place(World w, int seed, int x0, int x1, bool intoOldWorld = false, bool anyWoods = false, int? keepClear = null)
     {
         var rng = new Random(Seeds.Mix(seed, x0, 707));
         int home = w.Layout.CabinDoorX, made = 0;
         int from = Math.Max(x0, w.MinX), to = Math.Min(x1, w.Width);
-        made += Try(Runs(w, from, to, b => b == Biome.Marsh), stopAtOne: false);
+        Func<Biome, bool> marsh = b => b == Biome.Marsh;
+        made += Try(Runs(w, from, to, marsh), stopAtOne: false, coin: true);
         // No marsh, or no dry spot in it: the deep woods will do, so the valley still has its witch.
         if (anyWoods && !w.Buildings.Any(b => b.Kind == BuildingKind.WitchHut))
-            made += Try(Runs(w, from, to, Forest), stopAtOne: true);
+            made += Try(Runs(w, from, to, Forest), stopAtOne: true, coin: false);
         return made;
 
-        int Try(List<(int A, int B)> runs, bool stopAtOne)
+        int Try(List<(int A, int B)> runs, bool stopAtOne, bool coin)
         {
             int n = 0;
             // Nearest home first, but never right on the farm's doorstep.
@@ -41,6 +69,8 @@ public static class WitchHut
             {
                 int mid = (a + b) / 2;
                 if (w.Buildings.Any(o => o.Kind == BuildingKind.WitchHut && Math.Abs(o.X - mid) < 160)) continue;
+                bool first = !w.Buildings.Any(o => o.Kind == BuildingKind.WitchHut);
+                if (coin && !first && !CoinSaysYes(w, seed, a, marsh)) continue;
                 if (TryRun(w, rng, a, b, intoOldWorld, keepClear, home)) n++;
                 if (stopAtOne && n > 0) break;
             }

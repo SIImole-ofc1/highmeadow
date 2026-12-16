@@ -62,6 +62,8 @@ public sealed class Settings
     public bool BossIntros { get; set; } = true;
     /// <summary>Close-ups when first meeting a shopkeeper, the witch or a boss.</summary>
     public bool Cutscenes { get; set; } = true;
+    /// <summary>The welcome letter on the door when a new world starts.</summary>
+    public bool WelcomeLetter { get; set; } = true;
     /// <summary>The split-second freeze when a big blow lands.</summary>
     public bool HitPause { get; set; } = true;
     /// <summary>Run without holding Shift (hold it to walk).</summary>

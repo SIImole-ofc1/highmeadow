@@ -59,10 +59,11 @@ public sealed class ShopMenu
     Villager? _villager;
     bool _selling;
     bool _witch;
+    List<string> _witchStock = new();
 
     IReadOnlyList<ItemDef> Stock(GameState s)
     {
-        if (_witch) return ClothingDb.Witch.Where(c => ItemDb.Exists(c.Id)).Select(c => ItemDb.Get(c.Id)).ToList();
+        if (_witch) return _witchStock.Where(ItemDb.Exists).Select(ItemDb.Get).ToList();
         if (_villager != null)
         {
             if (!_selling) return VillagerDb.Stock(_villager, s.Clock.Season, s.Clock.TotalDays);
@@ -99,11 +100,12 @@ public sealed class ShopMenu
                 : $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.";
     }
 
-    /// <summary>Opens Baba Yaga's shop of magic clothes, by her cauldron.</summary>
-    public void OpenWitch(GameState s)
+    /// <summary>Opens Baba Yaga's shop of magic clothes, by her cauldron: each hut's witch has her own wares.</summary>
+    public void OpenWitch(GameState s, Building hut)
     {
         Open(s);
         _witch = true;
+        _witchStock = WitchHut.Stock(s.Seed, hut);
         _merchantLook = WitchActor.Look;
         bool night = s.Clock.Minutes >= 20 * 60 || s.Clock.Minutes < 5 * 60;
         _greeting = s.OwnedClothes.Any(id => ClothingDb.Get(id) is { Magic: true })
@@ -401,6 +403,14 @@ public sealed class DialogueBox
         _shown = Math.Min(_text.Length, _shown + dt * 55);
         if ((int)_shown / 3 != before / 3 && (int)_shown < _text.Length && _text[(int)_shown] != ' ')
             sound("blip");
+        if (input.Cancel && _pages.Count > 0)
+        {
+            // Esc skips the rest of a long letter or talk in one go.
+            sound("menu");
+            _pages.Clear();
+            Next();
+            return Active;
+        }
         if (input.Confirm || input.InteractPressed || input.LeftPressed || input.Cancel)
         {
             if (_shown < _text.Length) _shown = _text.Length;
@@ -440,6 +450,7 @@ public sealed class DialogueBox
             string mark = _pages.Count > 0 ? "►" : "×";
             f.Draw(sb, mark, new Vector2(Box.Right - 16, Box.Bottom - 15 + bob), Hex(0xD9502F));
         }
+        if (_pages.Count > 0) f.Draw(sb, "Esc  skip", new Vector2(Box.Right - 22 - f.Measure("Esc  skip"), Box.Bottom - 15), Ui.Muted);
     }
 }
 
@@ -457,7 +468,8 @@ public static class ControlsPanel
         ("Hold C or E", "Water each dry patch once"),
         ("Hold right click", "Action wheel: sit, wave, more"),
         ("F", "Super swing (in the bag: star)"),
-        ("G", "Set a torch down where you aim (or select torches: hold one lit)"),
+        ("T", "Raise or lower your torch"),
+        ("G", "Set a torch down where you aim"),
         ("Z", "Drop one of what you hold (Shift: the stack)"),
         ("K", "Level-up tree and perks"),
         ("Tab / I", "Backpack, crafting, building"),

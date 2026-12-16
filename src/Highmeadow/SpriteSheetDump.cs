@@ -26,6 +26,23 @@ public static class SpriteSheetDump
             })));
             names = names.Append("farmer2").ToArray();
         }
+        if (names != null && names.Contains("hats"))
+        {
+            // Every hair style under every kind of hat, to see that no hair pokes through.
+            string?[] hats = { null, "cap_red", "beanie_blue", "straw_hat", "star_hat", "owl_hood", "beret_red", "horned_helm", "flower_wreath", "headscarf_red", "alpine_hat", "feather_cap", "silver_circlet" };
+            hats = hats.Where(h => h == null || Core.ClothingDb.Get(h) != null).ToArray();
+            var list = new List<string>();
+            for (int style = 0; style < Core.Appearance.HairStyleCount; style++)
+                foreach (var h in hats)
+                {
+                    string n = $"{Sprites.HairStyleNames[style]}/{h ?? "none"}";
+                    sprites.Add((n, Sprites.FarmerPreview(new Core.Appearance { HairStyle = style, HairColor = 2 + style % 5, Hat = h ?? "" })));
+                    list.Add(n);
+                }
+            names = list.ToArray();
+            scale = 3;
+            pageH = 1200;
+        }
         if (names != null && names.Contains("outfits"))
         {
             // The newer clothes, one look each, with all their poses.

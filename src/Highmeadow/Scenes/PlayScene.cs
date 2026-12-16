@@ -116,6 +116,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             }
         }
         var scene = new PlayScene(g, s, id, null);
+        if (!g.Settings.WelcomeLetter) return scene;
         scene._dialogue.Show("A letter on the door",
             $"Welcome to {name}! The little cabin under the peaks is yours now, along with the meadow around it.",
             "The soil next to the cabin is already tilled. Plant your radish seeds there, then hold E or C with the watering can to water every patch that's dry.",
@@ -856,6 +857,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             Prof.Mark("ambient");
         }
         if (_mode != Mode.Backpack) _backpack.Settle(dt);
+        // The HUD eases away when a big panel opens and eases back once it has gone, instead of snapping.
+        bool hudWanted = !HudHidden && !_backpack.Closing;
+        _hudShow = Math.Clamp(_hudShow + (hudWanted ? dt / 0.3f : -dt / 0.14f), 0, 1);
         _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(dt, _s);
         _levelUp.Update(dt);
@@ -1530,8 +1534,23 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         DrawHurt(sb, vw, vh, t);
-        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene))
+        if (_hudShow > 0 && _mode is not (Mode.Summary or Mode.Dead))
         {
+            // Part-way faded: drawn on a layer of its own, then laid over the picture see-through.
+            bool layered = _hudShow < 1;
+            if (layered)
+            {
+                sb.End();
+                var gd = sb.GraphicsDevice;
+                if (_hudLayer == null || _hudLayer.Width != vw || _hudLayer.Height != vh)
+                {
+                    _hudLayer?.Dispose();
+                    _hudLayer = new RenderTarget2D(gd, vw, vh);
+                }
+                gd.SetRenderTarget(_hudLayer);
+                gd.Clear(Color.Transparent);
+                sb.Begin(samplerState: SamplerState.PointClamp);
+            }
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
             if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Wheel) _hud.ShowTips = false;
@@ -1541,6 +1560,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
             _hud.Draw(sb, _s, t);
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             _hud.ShowTips = tips;
+            if (layered)
+            {
+                sb.End();
+                sb.GraphicsDevice.SetRenderTarget(_g.ViewTarget);
+                sb.Begin(samplerState: SamplerState.PointClamp);
+                float a = _hudShow * _hudShow * (3 - 2 * _hudShow);
+                sb.Draw(_hudLayer!, Vector2.Zero, Color.White * a);
+            }
         }
         if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene))
         {
@@ -1613,6 +1640,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
     }
 
     RenderTarget2D? _roomTarget;
+    RenderTarget2D? _hudLayer;
+    float _hudShow = 1;
+
+    /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,

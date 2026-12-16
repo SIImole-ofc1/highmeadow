@@ -280,14 +280,21 @@ public sealed partial class PlayScene
                     yield return 0.4f;
                 }
 
-                // Craft torches at hand: they go in the bag, and using one from the hotbar sets it down.
+                // Craft torches at hand: they go in the torch box; one put on the hotbar is held lit, and using it sets it down.
                 _s.Inventory.Add("fiber", 4);
                 int torches = _s.Inventory.Count("torch");
+                int boxed = _s.Inventory.Torch?.Count ?? 0;
                 _s.Craft(RecipeDb.All.First(r => r.Output == "torch"), new HashSet<Station> { Station.Hand }, _ev);
                 HandleEvents();
                 BotCheck(_s.Inventory.Count("torch") == torches + 2, "crafted two torches");
-                BotCheck(_s.Inventory.Torch == null, "new torches went into the bag, not a torch slot");
+                BotCheck(_s.Inventory.Torch?.Count == boxed + 2, "new torches went into the torch box");
                 _player.PlaceAt(well.X + 3, well.Y + 3, 3);
+                int free = Array.FindIndex(_s.Inventory.Slots, Inventory.HotbarSize, st => st == null);
+                if (free >= 0 && _s.Inventory.Torch is { Count: > 1 } box)
+                {
+                    _s.Inventory.Slots[free] = new ItemStack(Inventory.TorchId, 1);
+                    box.Count--;
+                }
                 int before = _s.Inventory.Count("torch");
                 if (BotSelect("torch"))
                 {
@@ -896,7 +903,7 @@ public sealed partial class PlayScene
         BotCheck(w.IsDungeon && w.Theme == Dungeons.CryptTheme, $"walked into {(crypt != null ? Dungeons.Name(crypt) : "")}");
         yield return 0.3f;
         BotCheck(_monsters.Count >= w.Lairs.Count / 2 && _monsters.All(m => m.Lurking), $"{_monsters.Count} monsters lie waiting in their lairs");
-        BotCheck(!_player.TorchLit || _s.SelectedItem?.Id == Inventory.TorchId, "no torch lights by itself in the dark");
+        BotCheck(_player.TorchLit == (_s.Inventory.Torch != null || _s.SelectedItem?.Id == Inventory.TorchId), "the torch from the torch box lights itself down in the dark");
         _ruinNoise = 0;
         int noises = RuinNoisesHeard;
         yield return 0.2f;

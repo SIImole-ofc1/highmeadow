@@ -35,7 +35,10 @@ public sealed class NewWorldScene : IScene
     float _spin;
 
     static readonly ClothingSlot[] OutfitSlots = { ClothingSlot.Hat, ClothingSlot.Top, ClothingSlot.Bottom, ClothingSlot.Shoes };
-    static readonly string[] FarmerRows = { "Skin", "Hair", "Hair colour", "Eyes", "Hat", "Top", "Bottom", "Shoes", "Surprise me", "Begin", "Back" };
+    static readonly string[] FarmerRows = { "Skin", "Hair", "Hair colour", "Eyes", "Hat", "Top", "Bottom", "Shoes", "Welcome", "Surprise me", "Begin", "Back" };
+
+    /// <summary>Rows before this one are changed with left and right; the rest are buttons.</summary>
+    const int Pickers = 9, WelcomeRow = 8;
 
     public NewWorldScene(HighmeadowGame g, TitleBackdrop bg)
     {
@@ -65,7 +68,7 @@ public sealed class NewWorldScene : IScene
     }
 
     static int Cx => HighmeadowGame.ViewW / 2;
-    static Rectangle Box => Ui.Center(310, 212);
+    static Rectangle Box => Ui.Center(310, 228);
 
     // ───────────────────────── Page one: the world ─────────────────────────
 
@@ -430,31 +433,31 @@ public sealed class NewWorldScene : IScene
             }
             if (input.LeftPressed)
             {
-                if (i < 8) change = input.Mouse.X < r.Center.X + 14 ? -1 : 1;
+                if (i < Pickers) change = input.Mouse.X < r.Center.X + 14 ? -1 : 1;
                 else Pick(i);
             }
         }
-        if (change != 0 && _focus < 8)
+        if (change != 0 && _focus < Pickers)
         {
             Change(_focus, change);
             _g.Audio.Play("select", 0.6f);
         }
-        if ((input.Confirm || input.InteractPressed) && _focus >= 8) Pick(_focus);
+        if ((input.Confirm || input.InteractPressed) && _focus >= Pickers) Pick(_focus);
     }
 
     void Pick(int row)
     {
         switch (row)
         {
-            case 8:
+            case Pickers:
                 Surprise();
                 _g.Audio.Play("wear");
                 break;
-            case 9:
+            case Pickers + 1:
                 _g.Audio.Play("morning");
                 _fadeOut = 0;
                 break;
-            case 10:
+            case Pickers + 2:
                 Back();
                 break;
         }
@@ -470,6 +473,10 @@ public sealed class NewWorldScene : IScene
             case 1: _look.HairStyle = Wrap(_look.HairStyle + d, Appearance.HairStyleCount); break;
             case 2: _look.HairColor = Wrap(_look.HairColor + d, Appearance.HairColorCount); break;
             case 3: _look.Eyes = Wrap(_look.Eyes + d, Appearance.EyeCount); break;
+            case WelcomeRow:
+                _g.Settings.WelcomeLetter = !_g.Settings.WelcomeLetter;
+                _g.SaveSettings();
+                break;
             default:
                 var slot = OutfitSlots[row - 4];
                 var options = Choices(slot);
@@ -506,6 +513,7 @@ public sealed class NewWorldScene : IScene
         1 => Sprites.HairStyleNames[_look.HairStyle],
         2 => $"Shade {_look.HairColor + 1}",
         3 => $"Colour {_look.Eyes + 1}",
+        WelcomeRow => _g.Settings.WelcomeLetter ? "Read the letter" : "Skip it",
         _ => ClothingDb.Get(_look.Worn(OutfitSlots[row - 4]))?.Name ?? "None",
     };
 
@@ -590,8 +598,9 @@ public sealed class NewWorldScene : IScene
             var r = FarmerRow(i);
             bool sel = i == _focus;
             if (sel) sb.Fill(r, Hex(0xFFE7A8));
-            if (i < 8)
+            if (i < Pickers)
             {
+                if (i == WelcomeRow) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
                 f.Draw(sb, FarmerRows[i], new Vector2(r.X + 4, r.Y + 3), Gfx.TextMid);
                 string v = ValueText(i);
                 int vx = r.X + 74;
@@ -601,8 +610,8 @@ public sealed class NewWorldScene : IScene
             }
             else
             {
-                if (i == 8) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
-                var color = i == 9 ? Hex(0x2E6B2A) : Gfx.TextDark;
+                if (i == Pickers) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
+                var color = i == Pickers + 1 ? Hex(0x2E6B2A) : Gfx.TextDark;
                 f.DrawCentered(sb, FarmerRows[i], new Vector2(r.Center.X, r.Y + 3), color);
             }
         }

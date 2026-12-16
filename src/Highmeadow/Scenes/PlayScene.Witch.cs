@@ -88,7 +88,8 @@ public sealed partial class PlayScene
 
     void OpenWitchShop()
     {
-        _shop.OpenWitch(_s);
+        if (_hut == null) return;
+        _shop.OpenWitch(_s, _hut);
         _mode = Mode.Shop;
         Sfx("bloom", 0.5f);
         _s.Bump("witch_visits");
