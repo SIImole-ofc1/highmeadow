@@ -21,20 +21,15 @@ public static class TitleRoom
     /// <summary>The window's glass, where the valley shows through.</summary>
     public static Rectangle Window => new(ShelfRight + 22, 12, W - ShelfRight - 22 - 16, H - 12 - 66);
 
-    /// <summary>The top shelves, where things from the valley stand on show.</summary>
-    public static Rectangle Logo(int books)
-    {
-        int colW = ShelfRight - ShelfX - 12;
-        int size = Math.Max(60, Math.Min(colW, H - 24 - 8 - books * 24 - 14));
-        return new Rectangle(ShelfX + 6 + (colW - size) / 2, 8, size, size);
-    }
-
-    static int RowH(int books) => Math.Min(30, (H - 24 - (Logo(books).Bottom + 10)) / Math.Max(1, books));
+    /// <summary>The shelf height for the menu books: the whole bookcase is theirs, with a row of spines left at the foot.</summary>
+    const int ShelfTop = 12, FootRoom = 30;
+    static int RowH(int books) => Math.Min(58, (H - ShelfTop - FootRoom) / Math.Max(1, books));
 
     /// <summary>Book i of the menu, lying on its own shelf.</summary>
     public static Rectangle Book(int i, int books)
     {
-        int top = Logo(books).Bottom + 10, rh = RowH(books);
+        int rh = RowH(books);
+        int top = ShelfTop + (H - ShelfTop - FootRoom - rh * books) / 2;
         return new Rectangle(ShelfX + 6, top + i * rh, (int)((ShelfRight - ShelfX - 12) * 0.88f), rh - 5);
     }
 
@@ -100,14 +95,12 @@ public static class TitleRoom
         sb.Fill(new Rectangle(sx + 2, 0, sw - 4, H), Hex(0x1A100B));
         sb.Fill(new Rectangle(sx + sw + 3, 0, 4, H), Color.Black * 0.35f);
         int books = labels.Count;
-        var logo = Logo(books);
-        Curios(sb, logo, sx, sw, t);
-        Board(sb, logo.Bottom + 3, sx, sw);
+        Board(sb, Book(0, books).Y - 4, sx, sw);
         for (int i = 0; i < books; i++)
         {
             var r = Book(i, books);
             Spines(sb, r.Right + 10, sx + sw - 4, r.Bottom, r.Height + 2, i * 7 + 3);
-            DrawBook(sb, r, labels[i], BookCols[i % BookCols.Length], i == sel && active, pull[i], t);
+            DrawBook(sb, r, labels[i], BookCols[i % BookCols.Length], i == sel && active, pull[i], t, TextScale(labels, r));
             Board(sb, r.Bottom + 1, sx, sw);
         }
         // Below the last shelf, a last row of spines down to the floor.
@@ -218,69 +211,6 @@ public static class TitleRoom
         if (r.Right > hole.Right) sb.Fill(new Rectangle(Math.Max(r.X, hole.Right), Math.Max(r.Y, hole.Y), r.Right - Math.Max(r.X, hole.Right), Math.Min(r.Bottom, hole.Bottom) - Math.Max(r.Y, hole.Y)), c);
     }
 
-    /// <summary>
-    /// Two shelves of keepsakes from the valley above the menu: an axe, a pickaxe and a spark wand that glints now
-    /// and then, a pot of honey; below, a little cow that shifts about, a loaf, a pumpkin pie and a honey cake.
-    /// </summary>
-    static void Curios(SpriteBatch sb, Rectangle area, int sx, int sw, float t)
-    {
-        int mid = area.Y + area.Height / 2;
-        Board(sb, mid, sx, sw);
-        var cowSize = Sprites.AnimalSize[2][0];
-        int frame = (int)(t / 1.3f) % 2;
-        var top = new List<(Sprite Tex, Rectangle? Src, float Tilt)>
-        {
-            (Sprites.Icon("iron_axe"), null, -0.12f),
-            (Sprites.Icon("spark_wand"), null, 0.1f),
-            (Sprites.Icon("iron_pickaxe"), null, 0.08f),
-            (Sprites.Icon("honey"), null, 0),
-        };
-        var low = new List<(Sprite Tex, Rectangle? Src, float Tilt)>
-        {
-            (Sprites.Animal[2][0], new Rectangle(frame * cowSize.X, 0, cowSize.X, cowSize.Y), 0),
-            (Sprites.Icon("bread"), null, 0),
-            (Sprites.Icon("pumpkin_pie"), null, 0),
-            (Sprites.Icon("honey_cake"), null, 0),
-        };
-        static int Wide(List<(Sprite Tex, Rectangle? Src, float Tilt)> l) => l.Sum(th => th.Src?.Width ?? th.Tex.Width);
-        // One whole-pixel scale for both shelves: as big as the shelf height allows, as long as every row fits across.
-        int want = Math.Clamp((area.Height / 2 - 8) / 18, 1, 4);
-        int Fit(List<(Sprite Tex, Rectangle? Src, float Tilt)> l) => Math.Max(1, (area.Width - 6 * (l.Count + 1)) / Math.Max(1, Wide(l)));
-        while (Fit(low) < Math.Min(want, 2) && low.Count > 3) low.RemoveAt(low.Count - 1);
-        while (Fit(top) < Math.Min(want, 2) && top.Count > 3) top.RemoveAt(top.Count - 1);
-        int scale = Math.Min(want, Math.Min(Fit(top), Fit(low)));
-
-        List<Rectangle> Row(int bottom, List<(Sprite Tex, Rectangle? Src, float Tilt)> things)
-        {
-            var spots = new List<Rectangle>();
-            int gap = Math.Max(2, (area.Width - Wide(things) * scale) / (things.Count + 1));
-            int x = area.X + gap;
-            foreach (var (tex, src, tilt) in things)
-            {
-                int w = (src?.Width ?? tex.Width) * scale, h = (src?.Height ?? tex.Height) * scale;
-                sb.Draw(Gfx.Glow, new Rectangle(x - 2, bottom - 3, w + 4, 5), Color.Black * 0.45f); // its shadow on the board
-                if (tilt == 0) sb.Draw(tex, new Rectangle(x, bottom - h, w, h), src, Color.White);
-                else sb.Draw(tex, new Vector2(x + w / 2f, bottom), src, Color.White, tilt,
-                    new Vector2((src?.Width ?? tex.Width) / 2f, src?.Height ?? tex.Height), scale, SpriteEffects.None, 0);
-                spots.Add(new Rectangle(x, bottom - h, w, h));
-                x += w + gap;
-            }
-            return spots;
-        }
-        var upper = Row(mid, top);
-        Row(area.Bottom, low);
-        // The wand's tip catches the light every few seconds.
-        float glint = (t * 0.4f) % 1f;
-        if (glint < 0.12f && upper.Count > 1)
-        {
-            var wand = upper[1];
-            float k = 1 - MathF.Abs(glint - 0.06f) / 0.06f;
-            var tip = new Vector2(wand.X + wand.Width * 0.75f, wand.Y + wand.Height * 0.2f);
-            int r = 5 * scale;
-            sb.Draw(Gfx.Glow, new Rectangle((int)tip.X - r, (int)tip.Y - r, r * 2, r * 2), new Color(255, 240, 180) * (0.7f * k));
-        }
-    }
-
     static void Board(SpriteBatch sb, int y, int sx, int sw)
     {
         sb.Fill(new Rectangle(sx - 1, y, sw + 2, 4), Hex(0x5A3A22));
@@ -317,7 +247,16 @@ public static class TitleRoom
     }
 
     /// <summary>A big book lying on its shelf, its title on the spine; picked, it slides out and its title glows.</summary>
-    static void DrawBook(SpriteBatch sb, Rectangle r, string label, uint hex, bool picked, float pull, float t)
+    /// <summary>One size for every title on the shelf: the biggest the longest of them fits across its spine, and the spine's height allows.</summary>
+    static int TextScale(IReadOnlyList<string> labels, Rectangle r)
+    {
+        int widest = labels.Max(l => Gfx.Font.Measure(l));
+        for (int k = 4; k > 1; k--)
+            if (widest * k <= r.Width - 18 && 7 * k <= r.Height - 6) return k;
+        return 1;
+    }
+
+    static void DrawBook(SpriteBatch sb, Rectangle r, string label, uint hex, bool picked, float pull, float t, int scale)
     {
         var f = Gfx.Font;
         int dx = (int)MathF.Round(pull * 7), dy = -(int)MathF.Round(pull * 1);
@@ -336,9 +275,8 @@ public static class TitleRoom
             sb.Fill(new Rectangle(bx, r.Y, 2, r.Height), Hex(0xC8A050));
             sb.Fill(new Rectangle(bx, r.Y, 1, r.Height), Hex(0xF0D890));
         }
-        int scale = f.Measure(label) * 2 <= r.Width - 18 ? 2 : 1;
         int tw = f.Measure(label) * scale, th = 7 * scale;
-        var at = new Vector2(r.X + 8 + (r.Width - 20 - tw) / 2, r.Y + (r.Height - th) / 2 + (scale == 2 ? 0 : 1));
+        var at = new Vector2(r.X + 8 + (r.Width - 20 - tw) / 2, r.Y + (r.Height - th) / 2 + (scale >= 2 ? 0 : 1));
         if (picked) sb.Draw(Gfx.Glow, new Rectangle((int)at.X - 10, (int)at.Y - 8, tw + 20, th + 16), Hex(0xFFD870) * (0.35f + 0.1f * MathF.Sin(t * 4)));
         f.Draw(sb, label, at + new Vector2(1, 1), Color.Black * 0.5f, scale);
         f.Draw(sb, label, at, picked ? Hex(0xFFE08A) : Hex(0xF2E4C4), scale);
