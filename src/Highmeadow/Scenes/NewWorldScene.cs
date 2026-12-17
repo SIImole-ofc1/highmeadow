@@ -108,6 +108,21 @@ public sealed class NewWorldScene : IScene
         }
     }
 
+    // Multiplayer: making a farmer to join a friend's world. Only the farmer page shows.
+    readonly Action<Appearance>? _guestBegin;
+    readonly Action? _guestBack;
+    readonly string? _guestWorld;
+
+    /// <summary>The farmer page alone, for a friend joining someone's world as a new farmer.</summary>
+    public NewWorldScene(HighmeadowGame g, TitleBackdrop bg, string worldName, Action<Appearance> begin, Action back) : this(g, bg)
+    {
+        _page = Page.Farmer;
+        _focus = 0;
+        _guestWorld = worldName;
+        _guestBegin = begin;
+        _guestBack = back;
+    }
+
     static int Cx => HighmeadowGame.ViewW / 2;
     static Rectangle Box => Ui.Center(310, 228);
     static Rectangle FarmerBox => Ui.Center(468, 236);
@@ -346,6 +361,11 @@ public sealed class NewWorldScene : IScene
             if (_fadeOut >= 1)
             {
                 _fadeOut = -1;
+                if (_guestBegin != null)
+                {
+                    _guestBegin(_look.Clone());
+                    return;
+                }
                 _g.SwitchTo(LoadingScene.Showing(_g, PlayScene.NewWorld(_g, _name.Trim(), SeedNumber(_seed), _look, _rules)));
             }
             return;
@@ -449,6 +469,11 @@ public sealed class NewWorldScene : IScene
     {
         _g.Typing = false;
         _g.Audio.Play("menu");
+        if (_guestBack != null)
+        {
+            _guestBack();
+            return;
+        }
         if (_page == Page.Farmer)
         {
             _page = Page.Valley;
@@ -699,7 +724,7 @@ public sealed class NewWorldScene : IScene
         var f = Gfx.Font;
         var box = FarmerBox;
         sb.Panel(box);
-        f.DrawCentered(sb, "Your farmer", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        f.DrawCentered(sb, _guestWorld != null ? $"Your farmer for {_guestWorld}" : "Your farmer", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
         Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         // The farmer turns slowly on a little patch of grass, walking on the spot.

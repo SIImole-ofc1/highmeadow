@@ -27,6 +27,7 @@ echo "==> Running the tests"
 dotnet test --project tests/Highmeadow.Core.Tests
 
 scripts/build-mac.sh "$VERSION"
+scripts/build-windows.sh "$VERSION"
 
 echo "==> Uploading the code"
 git push -q origin HEAD
@@ -46,7 +47,8 @@ gh release create "$TAG" \
     --title "Highmeadow $VERSION" \
     --notes "$NOTES" \
     "build/Highmeadow-$VERSION.dmg" \
-    "build/Highmeadow-mac-arm64.zip"
+    "build/Highmeadow-mac-arm64.zip" \
+    "build/Highmeadow-Windows-Setup.exe"
 git fetch -q --tags origin
 
 echo

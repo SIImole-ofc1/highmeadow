@@ -41,9 +41,23 @@ public sealed class Updater
 
     public static string VersionText(Version v) => $"{v.Major}.{v.Minor}.{v.Build}";
 
-    /// <summary>The download made for this kind of Mac.</summary>
-    public static string AssetName =>
+    /// <summary>The Windows installer, which also does updates when run quietly.</summary>
+    public const string WindowsSetup = "Highmeadow-Windows-Setup.exe";
+
+    /// <summary>The download made for this computer: the Windows installer, or the zip for this kind of Mac.</summary>
+    public static string AssetName => OperatingSystem.IsWindows() ? WindowsSetup :
         $"Highmeadow-mac-{(RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64")}.zip";
+
+    /// <summary>On Windows, the folder the installer put the game in, or null (started from the code, say).</summary>
+    public static string? WindowsInstallDir
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            var dir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+            return File.Exists(Path.Combine(dir, "Uninstall Highmeadow.exe")) ? dir : null;
+        }
+    }
 
     /// <summary>The Highmeadow.app the game is running from, or null (for example when started with dotnet run).</summary>
     public static string? AppBundlePath
@@ -125,7 +139,7 @@ public sealed class Updater
             if (!ReleaseFeed.IsNewer(info.Version, current))
                 Set(UpdateStage.UpToDate, $"You have the newest version ({VersionText(current)}).");
             else if (info.DownloadUrl == null)
-                Fail($"Version {VersionText(info.Version)} is out, but there's no download for this kind of Mac.");
+                Fail($"Version {VersionText(info.Version)} is out, but there's no download for this computer yet.");
             else
                 Set(UpdateStage.Available, $"Version {VersionText(info.Version)} is ready to install.");
         }
@@ -148,6 +162,10 @@ public sealed class Updater
     /// <summary>Why the update can't be installed into this copy of the game, or null if it can.</summary>
     public static string? CantInstallReason()
     {
+        if (OperatingSystem.IsWindows())
+            return WindowsInstallDir == null
+                ? "Updates install into a copy of Highmeadow put there by its installer. Download the installer from the releases page."
+                : null;
         var app = AppBundlePath;
         if (app == null)
             return "Updates install into the Highmeadow app. This copy was started from the code, so it can't update itself.";
@@ -183,13 +201,12 @@ public sealed class Updater
 
     async Task InstallAsync(ReleaseInfo info)
     {
-        var app = AppBundlePath!;
         var work = Path.Combine(Path.GetTempPath(), $"highmeadow-update-{VersionText(info.Version)}");
         try
         {
             if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
             Directory.CreateDirectory(work);
-            var zip = Path.Combine(work, "update.zip");
+            var zip = Path.Combine(work, OperatingSystem.IsWindows() ? WindowsSetup : "update.zip");
 
             // Download, with progress.
             using (var resp = await Http.GetAsync(info.DownloadUrl, HttpCompletionOption.ResponseHeadersRead))
@@ -222,6 +239,14 @@ public sealed class Updater
                 }
             }
 
+            if (OperatingSystem.IsWindows())
+            {
+                StartWindowsSetup(zip);
+                Set(UpdateStage.Restarting, $"Restarting into version {VersionText(info.Version)}...", 1);
+                return;
+            }
+
+            var app = AppBundlePath!;
             Set(UpdateStage.Installing, "Unpacking...", 1);
             var unpacked = Path.Combine(work, "unpacked");
             if (Run("/usr/bin/ditto", "-x", "-k", zip, unpacked) != 0)
@@ -251,6 +276,23 @@ public sealed class Updater
         {
             Set(UpdateStage.Failed, "The download didn't finish. Check your connection and try again.");
         }
+    }
+
+    /// <summary>
+    /// Once the game has quit, runs the new installer quietly over this copy (/S), and it starts the new
+    /// version when it's done (/RUN). PowerShell waits for the game, in a hidden window.
+    /// </summary>
+    static void StartWindowsSetup(string setup)
+    {
+        static string Quote(string s) => "'" + s.Replace("'", "''") + "'";
+        // The installer finds this copy's folder in the registry, where it noted it last time.
+        var command =
+            $"Wait-Process -Id {Environment.ProcessId} -Timeout 60 -ErrorAction SilentlyContinue; " +
+            $"Start-Process -FilePath {Quote(setup)} -ArgumentList '/S','/RUN'";
+        var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", command })
+            psi.ArgumentList.Add(a);
+        Process.Start(psi);
     }
 
     const string SwapScript = """

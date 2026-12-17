@@ -27,6 +27,15 @@ public sealed class DevOptions
     public string? HoldItem;
     public bool Bot;
     public string? IconPath;
+    /// <summary>--installer-art folder: paints the installers' pictures there and quits.</summary>
+    public string? InstallerArt;
+    /// <summary>--host CODE: the test world opens to friends at once, asking for that code.</summary>
+    public string? HostCode;
+    /// <summary>--join CODE: joins a friend's world straight away (with --name).</summary>
+    public string? JoinCode;
+    public string? Name;
+    /// <summary>--seconds N: the screenshot waits this long (real time), for multiplayer tests.</summary>
+    public float ShotSeconds;
     public bool Farm, Merchant, Inside, Dragon, Slimes, Monsters, Flat;
     /// <summary>Health to start with, for a look at the hearts.</summary>
     public int? Health;
@@ -73,6 +82,11 @@ public sealed class DevOptions
                 case "--hold": o.HoldItem = Next(); break;
                 case "--bot": o.Bot = true; o.Silent = true; break;
                 case "--icon": o.IconPath = Next(); o.Silent = true; break;
+                case "--installer-art": o.InstallerArt = Next(); o.Silent = true; break;
+                case "--host": o.HostCode = Next(); break;
+                case "--join": o.JoinCode = Next(); o.Scene = "join"; break;
+                case "--name": o.Name = Next(); break;
+                case "--seconds": o.ShotSeconds = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--farm": o.Farm = true; break;
                 case "--merchant": o.Merchant = true; break;
                 case "--inside": o.Inside = true; break;

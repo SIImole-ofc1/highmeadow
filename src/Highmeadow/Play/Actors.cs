@@ -44,6 +44,10 @@ public sealed class Player : IActor
 
     string? _swingItem;
     ToolType _swingTool;
+
+    /// <summary>What's being swung now, and as what (for other players to see).</summary>
+    public string? SwingItem => SwingTimer > 0 ? _swingItem : null;
+    public ToolType SwingTool => _swingTool;
     float _anim;
     float _stepTimer;
 

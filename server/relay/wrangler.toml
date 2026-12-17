@@ -1,0 +1,13 @@
+# Highmeadow's multiplayer relay, a Cloudflare Worker. Deploy with: npx wrangler deploy
+# Try it on this computer with: npx wrangler dev   (then start the game with HIGHMEADOW_RELAY=ws://localhost:8787)
+name = "highmeadow-relay"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

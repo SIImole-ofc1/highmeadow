@@ -334,6 +334,15 @@ public sealed class World
                 if (InBounds(x, y)) _buildingAt[Idx(x, y)] = index;
     }
 
+    /// <summary>Puts a whole new list of buildings in place of the old one, keeping their ids (multiplayer sync).</summary>
+    public void SetBuildings(IEnumerable<Building> buildings)
+    {
+        var list = buildings.ToList();
+        Buildings.Clear();
+        Array.Fill(_buildingAt, -1);
+        foreach (var b in list) AddBuilding(b);
+    }
+
     public Building? FindBuilding(BuildingKind kind) => Buildings.FirstOrDefault(b => b.Kind == kind);
     public Building? BuildingById(int id) => Buildings.FirstOrDefault(b => b.Id == id);
 

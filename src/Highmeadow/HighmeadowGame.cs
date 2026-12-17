@@ -52,6 +52,16 @@ public sealed class HighmeadowGame : Game
     public Settings Settings { get; }
     public Updater Updater { get; } = new();
 
+    /// <summary>The multiplayer connection, while playing together (closed when the game quits).</summary>
+    public Highmeadow.Net.NetSession? Net { get; set; }
+
+    protected override void OnExiting(object sender, Microsoft.Xna.Framework.ExitingEventArgs args)
+    {
+        Net?.Dispose();
+        Net = null;
+        base.OnExiting(sender, args);
+    }
+
     /// <summary>Set by a scene while a text field has focus, so typing doesn't trigger shortcuts like M for mute.</summary>
     public bool Typing { get; set; }
 
@@ -64,7 +74,7 @@ public sealed class HighmeadowGame : Game
     public HighmeadowGame(DevOptions dev)
     {
         _dev = dev;
-        _fixedView = dev.IsShot || dev.IconPath != null || dev.SheetPath != null;
+        _fixedView = dev.IsShot || dev.IconPath != null || dev.InstallerArt != null || dev.SheetPath != null;
         Settings = dev.IsShot || dev.Bot || dev.Perf > 0 ? new Settings { Fullscreen = false } : Settings.Load();
         Settings.Current = Settings;
         _gdm = new GraphicsDeviceManager(this)
@@ -113,7 +123,7 @@ public sealed class HighmeadowGame : Game
         WorldShader.Init(GraphicsDevice);
         WorldShader.Enabled = Settings.Shaders && !_dev.Flat;
         // A real start shows a loading screen while the art is painted; test runs paint it all at once.
-        bool loadingScreen = !_dev.IsShot && !_dev.Bot && _dev.Perf == 0 && _dev.MapPath == null && _dev.IconPath == null
+        bool loadingScreen = !_dev.IsShot && !_dev.Bot && _dev.Perf == 0 && _dev.MapPath == null && _dev.IconPath == null && _dev.InstallerArt == null
             && _dev.SheetPath == null && _dev.Scene == "title";
         if (!loadingScreen) Sprites.Build(GraphicsDevice);
         ApplyAudioSettings();
@@ -131,6 +141,12 @@ public sealed class HighmeadowGame : Game
         if (_dev.IconPath != null)
         {
             IconMaker.Write(GraphicsDevice, Batch, _dev.IconPath);
+            Exit();
+            return;
+        }
+        if (_dev.InstallerArt != null)
+        {
+            InstallerArt.Write(GraphicsDevice, Batch, _dev.InstallerArt);
             Exit();
             return;
         }
@@ -160,6 +176,7 @@ public sealed class HighmeadowGame : Game
             "loading" => new LoadingScene(this, FakeSteps(), 40, () => new TitleScene(this), _dev.Menu is { } m && int.TryParse(m, out int art) ? art : null),
             "play" => PlayScene.ForDev(this),
             "newworld" => new NewWorldScene(this, new TitleBackdrop(this)),
+            "join" => new JoinScene(this, new TitleBackdrop(this), _dev.JoinCode),
             _ => new TitleScene(this),
         };
     }
@@ -239,6 +256,7 @@ public sealed class HighmeadowGame : Game
 
     readonly System.Diagnostics.Stopwatch _fpsClock = System.Diagnostics.Stopwatch.StartNew();
     int _fpsFrames, _fps;
+    readonly System.Diagnostics.Stopwatch _shotClock = System.Diagnostics.Stopwatch.StartNew();
 
     void DrawFps(GameTime gameTime)
     {
@@ -479,7 +497,7 @@ public sealed class HighmeadowGame : Game
 
         _frame++;
         if (_dev.Perf > 0) PerfRecord(_perfWatch.Elapsed.TotalMilliseconds);
-        if (_dev.IsShot && _frame >= _dev.Frames)
+        if (_dev.IsShot && _frame >= _dev.Frames && (_dev.ShotSeconds <= 0 || _shotClock.Elapsed.TotalSeconds >= _dev.ShotSeconds))
         {
             if (_scene is IHiResScene shotHi)
             {

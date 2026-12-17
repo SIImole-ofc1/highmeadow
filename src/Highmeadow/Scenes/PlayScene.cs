@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite }
 
     const float ImpactDelay = 0.13f;
 
@@ -843,6 +843,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         // backpack before it has (left behind, it kept the whole screen dim for the rest of the session).
         if (_fade > 0 && _mode is not (Mode.FadeOut or Mode.Summary or Mode.FadeIn)) _fade = Math.Max(0, _fade - dt / 1.2f);
         UpdateBot(dt);
+        UpdateNet(dt);
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
         bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills);
 
@@ -944,29 +945,38 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
                 {
                     Sfx("menu");
-                    OpenPause(5);
+                    OpenPause(6);
                 }
                 break;
             case Mode.Achievements:
                 if (!_achPanel.Update(dt, In, Sfx))
                 {
                     Sfx("menu");
-                    OpenPause(2);
+                    OpenPause(3);
                 }
                 break;
             case Mode.Skills:
                 if (!_tree.Update(dt, In, _s, Sfx))
                 {
                     Sfx("menu");
-                    if (_treeFromPause) OpenPause(3);
+                    if (_treeFromPause) OpenPause(4);
                     else _mode = Mode.Playing;
                 }
                 break;
             case Mode.Settings:
-                if (!_settings.Update(dt)) OpenPause(4);
+                if (!_settings.Update(dt)) OpenPause(5);
                 break;
             case Mode.Cheats:
                 UpdateCheats(dt);
+                break;
+            case Mode.SleepWait:
+                UpdateSleepWait(dt);
+                break;
+            case Mode.Chat:
+                UpdateChat(dt);
+                break;
+            case Mode.Invite:
+                UpdateInvite(dt);
                 break;
             case Mode.SleepConfirm:
                 Idle(dt);
@@ -978,7 +988,8 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 Idle(dt);
                 _s.Clock.Advance(dt);
                 _doorT += dt * 3.6f;
-                if (_doorAction != null && _doorT >= DoorIn)
+                if (_doorAction != null && _doorT >= DoorIn && WaitingForRoom(dt)) _doorT = DoorIn;
+                else if (_doorAction != null && _doorT >= DoorIn)
                 {
                     _doorAction();
                     _doorAction = null;
@@ -1052,6 +1063,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
             OpenCheats();
             return;
         }
+        if (_net != null && (In.Pressed(Keys.Enter) || In.Pressed(Keys.T)))
+        {
+            OpenChat();
+            return;
+        }
         _s.Facing = _player.Dir;
         _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + _s.Capped(Boost.MoveSpeed, 0.25f));
         _player.RollRestScale = Math.Max(0.15f, 1 - _s.Capped(Boost.RollRest, 0.6f));
@@ -1064,7 +1080,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
         if (!AdvanceClock(dt)) return;
         // The endless valley: more of it grows ahead whenever the farmer nears an end.
-        if (!_s.World.IsInterior) _s.GrowValleyNear(_player.Tile.X);
+        if (!_s.World.IsInterior) GrowValleyAt(_player.Tile.X);
         UpdatePlaceName(dt);
         UpdateActions(dt);
         HandleEvents();
@@ -1076,6 +1092,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     bool AdvanceClock(float dt)
     {
         if (!(_s.IsCreative && _s.Cheats.StopClock)) _s.Clock.Advance(dt);
+        _clockRan = true;
         int m = _s.Clock.Minutes;
         if (m >= 24 * 60 && !_warnedLate)
         {
@@ -1089,11 +1106,12 @@ public sealed partial class PlayScene : IScene, IHiResScene
         }
         if (_s.Clock.NightOver)
         {
+            if (IsGuest) return true;   // the host's dawn message turns the day
             StartDawn();
             return false;
         }
         // Away from the game for a couple of minutes at night: the farmer nods off and sleeps till morning.
-        if (In.Idle >= DozeAfter && _s.Clock.IsNight && _bot == null && !_g.Dev.IsShot && _g.Dev.Perf == 0)
+        if (In.Idle >= DozeAfter && _s.Clock.IsNight && _bot == null && !Together && !_g.Dev.IsShot && _g.Dev.Perf == 0)
         {
             _dozed = true;
             StartSleep(passedOut: false);
@@ -1117,6 +1135,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     void EnterBuilding(Building b)
     {
         if (!b.HasInterior) return;
+        AskForRoom(b);
         DoorTransition(() =>
         {
             _s.Enter(b);
@@ -1184,10 +1203,16 @@ public sealed partial class PlayScene : IScene, IHiResScene
         _mode = Mode.Backpack;
     }
 
+    string[] _pauseItems = Array.Empty<string>();
+
     void OpenPause(int selected = 0)
     {
         string tree = _s.SkillPoints > 0 ? $"Level-up tree ({_s.SkillPoints})" : "Level-up tree";
-        _choice.Open("Paused", selected, "Resume", "Save game", "Achievements", tree, "Settings", "Controls", "Save and quit to title", "Save and quit game");
+        string friends = IsGuest ? $"Farmers here ({_farmers.Count + 1})" : _net != null ? $"Friends ({ReadyFarmers.Count() + 1}/{Core.Net.Wire.MaxPlayers})" : "Invite friends";
+        _pauseItems = IsGuest
+            ? new[] { "Resume", friends, "Save my farmer", "Achievements", tree, "Settings", "Controls", "Leave and go to title", "Leave and quit game" }
+            : new[] { "Resume", friends, "Save game", "Achievements", tree, "Settings", "Controls", "Save and quit to title", "Save and quit game" };
+        _choice.Open(Together ? "Menu (the world keeps going)" : "Paused", selected, _pauseItems);
         _mode = Mode.Pause;
         if (selected == 0)
         {
@@ -1198,36 +1223,44 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
     void UpdatePause()
     {
-        switch (_choice.Update(In, Sfx))
+        int c = _choice.Update(In, Sfx);
+        if (c == -1) return;
+        if (c == -2 || c == 0)
         {
-            case -2:
-            case 0:
-                _mode = Mode.Playing;
-                break;
+            _mode = Mode.Playing;
+            return;
+        }
+        switch (c)
+        {
             case 1:
-                _pauseNote = SaveNow() ?? "Game saved.";
-                _mode = Mode.Pause;
-                Sfx(_pauseNote == "Game saved." ? "coin" : "fail", 0.6f);
+                OpenInvite(fromPause: true);
                 break;
             case 2:
-                OpenAchievements();
+                _pauseNote = SaveNow() ?? "Game saved.";
+                _mode = Mode.Pause;
+                Sfx(_pauseNote is "Game saved." || IsGuest ? "coin" : "fail", 0.6f);
                 break;
             case 3:
-                OpenTree(fromPause: true);
+                OpenAchievements();
                 break;
             case 4:
+                OpenTree(fromPause: true);
+                break;
+            case 5:
                 _settings.Open();
                 _mode = Mode.Settings;
                 break;
-            case 5:
-                _mode = Mode.Controls;
-                break;
             case 6:
-                SaveNow();
-                _g.SwitchTo(new TitleScene(_g));
+                _mode = Mode.Controls;
                 break;
             case 7:
                 SaveNow();
+                StopNet(null);
+                _g.SwitchTo(new TitleScene(_g));
+                break;
+            case 8:
+                SaveNow();
+                StopNet(null);
                 _g.Exit();
                 break;
         }
@@ -1246,6 +1279,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
     /// <summary>Saves the world where the farmer stands. Returns why it couldn't, or null when it worked.</summary>
     string? SaveNow()
     {
+        if (IsGuest)
+        {
+            SendProfile();
+            return $"Your farmer is kept in {_hostName}'s world.";
+        }
         if (!CanSave) return "This is a test run, so nothing is saved.";
         try
         {
@@ -1280,6 +1318,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
     {
         _dead!.Update(dt, In, HighmeadowGame.ViewW, HighmeadowGame.ViewH, (n, v) => Sfx(n, v));
         if (!_dead.Done) return;
+        if (Together)
+        {
+            ComeRoundAtHome();
+            return;
+        }
         // Mended: the picture is already dark, so straight on to the night's end.
         _dead = null;
         _passedOut = true;
@@ -1302,6 +1345,13 @@ public sealed partial class PlayScene : IScene, IHiResScene
         _passedOut = passedOut;
         if (!passedOut && !_dozed && _bedTile is { } bed) _player.LieDown(bed.X, bed.Y);
         _bedTile = null;
+        if (!passedOut && Together)
+        {
+            StopFishing();
+            Sfx("sleep");
+            WaitInBed();
+            return;
+        }
         _mode = Mode.FadeOut;
         _fade = 0;
         _impact = -1;
@@ -1325,7 +1375,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
     void EndDay()
     {
-        var report = DayCycle.EndDay(_s, _passedOut, _fainted, _stayedUp);
+        var report = DayCycle.EndDay(_s, _passedOut, _fainted, _stayedUp, IsGuest ? _hostDawn : null);
+        _hostDawn = null;
+        ShareDawn();
         _fainted = false;
         _warnedHurt = false;
         if (_stayedUp)
@@ -1342,6 +1394,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
         _stayedUp = false;
         string? note = null;
         if (CanSave) note = SaveNow() ?? "Game saved.";
+        if (IsGuest)
+        {
+            SendProfile();
+            note = $"Your farmer is kept in {_hostName}'s world.";
+        }
         _summary.Show(report, note);
         _mode = Mode.Summary;
     }
@@ -1615,7 +1672,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case Mode.Pause:
                 _choice.Draw(sb, t, 0.5f);
-                string note = _pauseNote ?? (CanSave ? "Your world saves each night, and whenever you save here." : "Test run: nothing is saved.");
+                string note = _pauseNote ?? (IsGuest ? $"Your farmer is kept in {_hostName}'s world." : CanSave ? "Your world saves each night, and whenever you save here." : "Test run: nothing is saved.");
                 Gfx.Font.DrawOutlined(sb, note, new Vector2(vw / 2 - Gfx.Font.Measure(note) / 2, vh / 2 + 72), Hex(0xFFF3D6), Hex(0x2A1E22));
                 break;
             case Mode.Controls:
@@ -1636,7 +1693,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case Mode.Cheats:
                 _cheatWin.Draw(sb, _s, In, t);
                 break;
+            case Mode.Invite:
+                DrawInvite(sb, t);
+                break;
         }
+        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.Invite or Mode.Pause)) DrawChat(sb, vw, vh);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
@@ -1689,6 +1750,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         DrawAnims(sb, cam);
         DrawDropsAir(sb, cam);
         DrawNatureOver(sb, cam);
+        DrawFarmerNames(sb, cam);
         if (!_s.World.IsInterior || _s.World.IsDungeon)
         {
             DrawFlying(sb, cam, t);

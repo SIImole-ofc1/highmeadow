@@ -40,13 +40,22 @@ sed "s/__VERSION__/$VERSION/g" packaging/Info.plist > "$APP/Contents/Info.plist"
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
+echo "==> Painting the installer window"
+"$OUT/publish/Highmeadow" --installer-art "$OUT/installer" >/dev/null
+tiffutil -cathidpicheck "$OUT/installer/dmg-background.png" "$OUT/installer/dmg-background@2x.png" \
+    -out "$OUT/installer/dmg-background.tiff" 2>/dev/null
+
 echo "==> Making the installer"
-mkdir -p "$OUT/dmg"
-ditto "$APP" "$OUT/dmg/Highmeadow.app"
-ln -s /Applications "$OUT/dmg/Applications"
+# dmgbuild lays out the installer window (background, where the icons sit) without needing Finder.
+VENV="$OUT/tools/venv"
+if [ ! -x "$VENV/bin/dmgbuild" ]; then
+    python3 -m venv "$VENV"
+    "$VENV/bin/pip" install -q dmgbuild
+fi
 rm -f "$OUT"/Highmeadow-*.dmg
-hdiutil create -quiet -volname "Highmeadow" -srcfolder "$OUT/dmg" -ov -format UDZO "$OUT/Highmeadow-$VERSION.dmg"
-rm -rf "$OUT/dmg"
+"$VENV/bin/dmgbuild" -s packaging/dmg-settings.py \
+    -D app="$APP" -D background="$OUT/installer/dmg-background.tiff" -D volume_icon="$OUT/Highmeadow.icns" \
+    "Highmeadow" "$OUT/Highmeadow-$VERSION.dmg" >/dev/null
 
 echo "==> Packing the update download"
 rm -f "$OUT/Highmeadow-mac-$ARCH.zip"

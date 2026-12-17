@@ -113,7 +113,7 @@ public readonly record struct SavedSpot(int Location, float X, float Y);
 /// <summary>Saves a world as JSON.</summary>
 public static class SaveSystem
 {
-    static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
+    public static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
 
     /// <summary>The game's folder for saves and settings.</summary>
     public static string AppDir =>
@@ -214,7 +214,7 @@ public static class SaveSystem
         return d;
     }
 
-    static MapData ToMap(World w)
+    public static MapData ToMap(World w)
     {
         var m = new MapData
         {
@@ -251,7 +251,7 @@ public static class SaveSystem
         return m;
     }
 
-    static World FromMap(MapData m)
+    public static World FromMap(MapData m)
     {
         var w = new World(m.Width, m.Height, m.Horizon, m.MinX) { Farm = m.Farm, BuildingId = m.BuildingId, Theme = m.Theme };
         w.Lairs.AddRange(m.Lairs);

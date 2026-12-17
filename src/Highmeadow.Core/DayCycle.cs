@@ -26,6 +26,12 @@ public sealed record DayReport(
     public bool StayedUp { get; init; }
 }
 
+/// <summary>
+/// Multiplayer: the new day as the host's world made it, for a friend's copy, which doesn't grow crops,
+/// roll weather or send merchants itself.
+/// </summary>
+public sealed record HostDawn(int Year, Season Season, int Day, Weather Weather, MerchantVisit? Merchant, int DaysSinceMerchant);
+
 /// <summary>What happens overnight: sales, crop growth, weather, animals, and the valley slowly growing back.</summary>
 public static class DayCycle
 {
@@ -34,7 +40,9 @@ public static class DayCycle
 
     /// <param name="fainted">Passed out because their hearts ran out (so <paramref name="passedOut"/> too).</param>
     /// <param name="stayedUp">Never slept: hearts don't mend, and energy only comes back to half if it was lower.</param>
-    public static DayReport EndDay(GameState s, bool passedOut, bool fainted = false, bool stayedUp = false)
+    /// <param name="host">On a friend's copy in multiplayer: the host's new day. Only the farmer's own night
+    /// happens here (sales, energy, hearts); the world's comes from the host.</param>
+    public static DayReport EndDay(GameState s, bool passedOut, bool fainted = false, bool stayedUp = false, HostDawn? host = null)
     {
         passedOut |= fainted;
         var w = s.Outdoors;
@@ -57,6 +65,18 @@ public static class DayCycle
 
         // Crops grow if they were watered today; soil dries overnight.
         var rng = new Random(Seeds.Mix(s.Seed, s.Clock.TotalDays, 31));
+        int produce = 0;
+        bool newSeason;
+        if (host != null)
+        {
+            newSeason = host.Season != s.Clock.Season;
+            s.Clock.SetTo(host.Year, host.Season, host.Day, GameClock.DayStart, 0);
+            s.Weather = host.Weather;
+            s.Merchant = host.Merchant;
+            s.DaysSinceMerchant = host.DaysSinceMerchant;
+            if (newSeason) ApplySeasonDecor(s);
+            goto farmer;
+        }
         for (int i = 0; i < w.Ground.Length; i++)
         {
             var crop = w.Crops[i];
@@ -77,10 +97,10 @@ public static class DayCycle
             w.Watered[i] = false;
         }
 
-        int produce = AnimalsOvernight(s);
+        produce = AnimalsOvernight(s);
         BeesOvernight(s);
 
-        bool newSeason = s.Clock.NextDay();
+        newSeason = s.Clock.NextDay();
         if (newSeason) WitherOutOfSeasonCrops(s);
         ApplySeasonDecor(s);
 
@@ -96,6 +116,7 @@ public static class DayCycle
         s.Merchant = MerchantVisit.Roll(rng, s.DaysSinceMerchant, s.OwnedClothes, s.Clock.Season);
         if (s.Merchant != null) s.DaysSinceMerchant = 0;
 
+        farmer:
         if (stayedUp)
             s.Energy = Math.Max(s.Energy, s.MaxEnergy / 2f);
         else

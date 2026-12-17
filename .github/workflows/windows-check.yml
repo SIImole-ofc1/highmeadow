@@ -1,0 +1,72 @@
+# Tries each new Windows installer on a real Windows machine: installs it quietly, checks the files,
+# Start menu shortcut and uninstall entry, starts the game and has it draw its title screen, then
+# uninstalls it. The title screen picture is kept with the run, to look at.
+name: Windows check
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to try, such as v1.0.79 (leave empty for the newest)"
+        required: false
+
+jobs:
+  install:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Download the installer
+        run: |
+          if ($env:TAG) { gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p Highmeadow-Windows-Setup.exe }
+          else { gh release download -R $env:GITHUB_REPOSITORY -p Highmeadow-Windows-Setup.exe }
+
+      - name: Install quietly
+        run: |
+          Start-Process .\Highmeadow-Windows-Setup.exe -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA\Programs\Highmeadow"
+          foreach ($f in 'Highmeadow.exe', 'SDL2.dll', 'openal.dll', 'Uninstall Highmeadow.exe') {
+            if (-not (Test-Path "$dir\$f")) { throw "The installer didn't put $f in $dir" }
+          }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Highmeadow.lnk")) { throw "No Start menu shortcut" }
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Highmeadow |
+            Format-List DisplayName, DisplayVersion, InstallLocation, EstimatedSize
+
+      - name: Start the game and draw the title screen
+        run: |
+          # These machines have no graphics card, so Mesa draws OpenGL on the processor instead.
+          gh release download -R pal1000/mesa-dist-win -p 'mesa3d-*-release-msvc.7z' -D mesa
+          7z x (Get-Item mesa\*.7z).FullName -omesa\x -y | Out-Null
+          $dir = "$env:LOCALAPPDATA\Programs\Highmeadow"
+          Copy-Item mesa\x\x64\*.dll $dir
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          $p = Start-Process "$dir\Highmeadow.exe" -ArgumentList '--shot', "$pwd\title.png" -PassThru `
+            -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "The game didn't finish within 4 minutes" }
+          Get-Content out.txt, err.txt
+          if (-not (Test-Path title.png)) { throw "The game didn't draw its title screen (exit code $($p.ExitCode))" }
+
+      - name: Keep the title screen picture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-title-screen
+          path: |
+            title.png
+            out.txt
+            err.txt
+          if-no-files-found: ignore
+
+      - name: Uninstall
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\Highmeadow"
+          Start-Process "$dir\Uninstall Highmeadow.exe" -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 10
+          if (Test-Path "$dir\Highmeadow.exe") { throw "The uninstaller left the game behind" }
+          if (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Highmeadow) { throw "The uninstall entry is still there" }

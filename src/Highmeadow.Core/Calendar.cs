@@ -153,6 +153,19 @@ public sealed class GameClock
     }
 
     /// <summary>Advances the clock by real seconds. Returns how many 10-minute ticks passed.</summary>
+    /// <summary>How far into the current ten minutes the clock is, in seconds.</summary>
+    public double Partial => _accumulator;
+
+    /// <summary>Sets the clock to exactly another one's time (a multiplayer guest follows the host's clock).</summary>
+    public void SetTo(int year, Season season, int day, int minutes, double partial)
+    {
+        Year = year;
+        Season = season;
+        Day = day;
+        Minutes = minutes;
+        _accumulator = partial;
+    }
+
     public int Advance(double seconds)
     {
         if (Minutes >= NightEnd) return 0;

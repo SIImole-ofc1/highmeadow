@@ -1,0 +1,364 @@
+using System.Text.Json;
+using Highmeadow.Core;
+using Highmeadow.Core.Net;
+using Highmeadow.Engine;
+using Highmeadow.Net;
+using Highmeadow.Play;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace Highmeadow.Scenes;
+
+/// <summary>
+/// "Join a friend": type your name and your friend's code, and walk into their world. The first time,
+/// you make a new farmer for it; after that your farmer is waiting there.
+/// </summary>
+public sealed class JoinScene : IScene
+{
+    enum Step { Form, Connecting, Waiting, Creating, Loading, Failed }
+
+    const int MaxName = 16;
+
+    readonly HighmeadowGame _g;
+    readonly TitleBackdrop _bg;
+    Step _step = Step.Form;
+    string _name, _code;
+    int _focus;          // 0 name, 1 code, 2 join, 3 back
+    float _caret, _t;
+    string? _error;
+    NetSession? _net;
+    readonly BlobAssembler _blobs = new();
+    string _worldName = "", _hostName = "";
+    SaveData? _farmer;
+    Appearance? _look;
+
+    public JoinScene(HighmeadowGame g, TitleBackdrop bg, string? code = null, string? error = null)
+    {
+        _g = g;
+        _bg = bg;
+        _name = g.Dev.Name ?? g.Settings.PlayerName;
+        _code = code ?? g.Settings.LastCode;
+        _focus = _name.Length == 0 ? 0 : 1;
+        if (error != null)
+        {
+            _error = error;
+            _step = Step.Failed;
+        }
+        else if (code != null && _name.Length > 0) Join();
+    }
+
+    /// <summary>Test runs use their name as the id and never touch the real settings.</summary>
+    string ClientId => _g.IsDevRun || _g.Dev.JoinCode != null ? "dev-" + _name.Trim() : _g.Settings.EnsureClientId();
+
+    static Rectangle Box => Ui.Center(300, 196);
+    static Rectangle NameField => new(Box.X + 30, Box.Y + 52, Box.Width - 60, 16);
+    static Rectangle CodeField => new(Box.X + 30, Box.Y + 96, Box.Width - 60, 16);
+    static Rectangle JoinButton => new(Box.Right - 100, Box.Bottom - 30, 76, 16);
+    static Rectangle BackButton => new(Box.X + 24, Box.Bottom - 30, 76, 16);
+
+    public void Update(float dt)
+    {
+        _bg.Update(dt, 1);
+        _caret += dt;
+        _t += dt;
+        Poll();
+        var input = _g.Input;
+        switch (_step)
+        {
+            case Step.Form:
+                UpdateForm(input);
+                break;
+            case Step.Failed:
+                if (input.Cancel || input.Confirm || input.LeftPressed || input.Pressed(Keys.Enter))
+                {
+                    _g.Audio.Play("menu");
+                    _step = Step.Form;
+                }
+                break;
+            case Step.Connecting or Step.Waiting or Step.Loading:
+                if (input.Cancel)
+                {
+                    Stop(null);
+                    _g.Audio.Play("menu");
+                }
+                break;
+        }
+    }
+
+    void UpdateForm(Input input)
+    {
+        _g.Typing = _focus <= 1;
+        if (input.Cancel)
+        {
+            Back();
+            return;
+        }
+        if (input.Pressed(Keys.Up) || (input.Pressed(Keys.Tab) && input.Shift)) Move(-1);
+        else if (input.Pressed(Keys.Down) || input.Pressed(Keys.Tab)) Move(1);
+        else if (_focus > 1 && (input.MenuLeft || input.MenuRight)) Move(input.MenuLeft ? -1 : 1);
+
+        if (_focus <= 1)
+            foreach (char c in input.Typed)
+            {
+                _caret = 0;
+                if (c == '\b')
+                {
+                    if (_focus == 0 && _name.Length > 0) _name = _name[..^1];
+                    if (_focus == 1 && _code.Length > 0) _code = _code[..^1];
+                    continue;
+                }
+                if (char.IsControl(c) || !Gfx.Font.Has(c)) continue;
+                if (_focus == 0 && _name.Length < MaxName && (char.IsLetterOrDigit(c) || c is ' ' or '-' or '\'')) _name += c;
+                if (_focus == 1 && _code.Length < 8 && (char.IsLetterOrDigit(c) || c == '-')) _code += char.ToUpperInvariant(c);
+            }
+
+        if (input.LeftPressed)
+        {
+            if (NameField.Contains(input.Mouse)) Focus(0);
+            else if (CodeField.Contains(input.Mouse)) Focus(1);
+            else if (JoinButton.Contains(input.Mouse)) Join();
+            else if (BackButton.Contains(input.Mouse)) Back();
+        }
+        if (input.Pressed(Keys.Enter) || (_focus > 1 && (input.Pressed(Keys.Space) || input.InteractPressed)))
+        {
+            if (_focus == 0) Move(1);
+            else if (_focus == 3) Back();
+            else Join();
+        }
+    }
+
+    void Focus(int f)
+    {
+        _focus = f;
+        _caret = 0;
+        _g.Audio.Play("select", 0.5f);
+    }
+
+    void Move(int d)
+    {
+        _focus = (_focus + d + 4) % 4;
+        _caret = 0;
+        _g.Audio.Play("select", 0.5f);
+    }
+
+    void Back()
+    {
+        _g.Typing = false;
+        _g.Audio.Play("menu");
+        _g.SwitchTo(new TitleScene(_g, _bg));
+    }
+
+    // ───────────────────────── Joining ─────────────────────────
+
+    void Join()
+    {
+        var name = _name.Trim();
+        if (name.Length == 0)
+        {
+            _g.Audio.Play("fail");
+            Focus(0);
+            return;
+        }
+        var code = JoinCode.Clean(_code);
+        if (code == null)
+        {
+            _g.Audio.Play("fail");
+            _error = $"A code is {JoinCode.Length} letters and numbers, like {JoinCode.Pretty("K7MQX2")}.";
+            Focus(1);
+            return;
+        }
+        _g.Typing = false;
+        _g.Settings.PlayerName = name;
+        _g.Settings.LastCode = code;
+        if (_g.Dev.JoinCode == null) _g.Settings.Save();
+        _error = null;
+        _net = NetSession.Join(code);
+        _step = Step.Connecting;
+        _g.Audio.Play("menu");
+    }
+
+    void Stop(string? why)
+    {
+        _net?.Dispose();
+        _net = null;
+        _error = why;
+        _step = why == null ? Step.Form : Step.Failed;
+        if (why != null) _g.Audio.Play("fail");
+    }
+
+    void Poll()
+    {
+        // While the farmer is being made, the world isn't wanted yet: anything sent meanwhile is old news.
+        while (_net != null && _net.TryNext(out var e))
+        {
+            switch (e.Kind)
+            {
+                case NetEvent.Kinds.Joined:
+                    _step = Step.Waiting;
+                    _net.Send(Wire.Message(Op.Hello, w =>
+                    {
+                        w.Write(Wire.Protocol);
+                        w.Write(Updater.VersionText(Updater.CurrentVersion));
+                        w.Write(_name.Trim());
+                        w.Write(ClientId);
+                    }));
+                    break;
+                case NetEvent.Kinds.Closed:
+                    Stop(e.Text ?? "The connection closed.");
+                    return;
+                case NetEvent.Kinds.Message when e.Data is { Length: > 0 } data:
+                    if (Handle(data)) return;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>A message from the host. Returns true once the world is in and the game has started.</summary>
+    bool Handle(byte[] data)
+    {
+        using var r = new BinaryReader(new MemoryStream(data));
+        var op = (Op)r.ReadByte();
+        switch (op)
+        {
+            case Op.Reject:
+                Stop(r.ReadString());
+                return true;
+            case Op.Accept when _step == Step.Waiting:
+                _worldName = r.ReadString();
+                _hostName = r.ReadString();
+                var profile = r.ReadStr();
+                _farmer = profile == null ? null : JsonSerializer.Deserialize<SaveData>(profile, SaveSystem.Options);
+                if (_farmer != null)
+                {
+                    _look = _farmer.Look;
+                    SendReady();
+                }
+                else if (_g.Dev.JoinCode != null)
+                {
+                    // A test run skips the creator.
+                    _look = Appearance.Random(new Random(_name.GetHashCode()));
+                    SendReady();
+                }
+                else
+                {
+                    // A new farmer for this world: the creator, then back here to load the world.
+                    _step = Step.Creating;
+                    _g.SwitchTo(new NewWorldScene(_g, _bg, _worldName, look =>
+                    {
+                        _look = look;
+                        SendReady();
+                        _g.SwitchTo(this);
+                    }, () =>
+                    {
+                        Stop(null);
+                        _g.SwitchTo(this);
+                    }));
+                }
+                return false;
+            case Op.Blob when _step == Step.Loading:
+                if (_blobs.Add(r) is { Kind: BlobKind.World } world)
+                {
+                    StartPlaying(world.Text);
+                    return true;
+                }
+                return false;
+        }
+        return false;
+    }
+
+    void SendReady()
+    {
+        _step = Step.Loading;
+        _net?.Send(Wire.Message(Op.Ready, w =>
+        {
+            w.Write(_name.Trim());
+            w.Write(JsonSerializer.Serialize(_look ?? new Appearance(), SaveSystem.Options));
+        }));
+    }
+
+    void StartPlaying(string worldJson)
+    {
+        try
+        {
+            var rules = JsonSerializer.Deserialize<SaveData>(worldJson, SaveSystem.Options)?.Rules ?? new WorldRules();
+            var farmer = _farmer ?? Farmhands.NewFarmer(rules, _look ?? new Appearance());
+            var state = Farmhands.GuestGame(worldJson, farmer, out var spot);
+            var scene = PlayScene.ForGuest(_g, state, _net!, spot, _worldName, _hostName, _farmer == null);
+            _net = null;   // the game has it now
+            // A test run goes straight in; a real one shows the loading painting while the world settles.
+            _g.SwitchTo(_g.Dev.JoinCode != null ? scene : LoadingScene.Showing(_g, scene));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException)
+        {
+            Stop("The world didn't arrive whole. Try joining again.");
+        }
+    }
+
+    // ───────────────────────── Drawing ─────────────────────────
+
+    public void Draw(SpriteBatch sb)
+    {
+        _bg.Draw(sb);
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        Ui.Dim(sb, 0.2f);
+        var f = Gfx.Font;
+        var box = Box;
+        sb.Panel(box);
+        f.DrawCentered(sb, "Join a friend", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
+
+        if (_step is Step.Form or Step.Failed)
+        {
+            f.Draw(sb, "Your name", new Vector2(NameField.X, NameField.Y - 12), Gfx.TextMid);
+            DrawField(sb, NameField, _name, _focus == 0 && _step == Step.Form);
+            f.Draw(sb, "Your friend's code", new Vector2(CodeField.X, CodeField.Y - 12), Gfx.TextMid);
+            DrawField(sb, CodeField, _code, _focus == 1 && _step == Step.Form);
+            var note = _error ?? "Your friend opens their world from its pause menu (Invite friends) and tells you the code. Up to 8 farmers, on Mac or Windows.";
+            int y = box.Y + 120;
+            foreach (var line in f.Wrap(note, box.Width - 40))
+            {
+                f.DrawCentered(sb, line, new Vector2(box.Center.X, y), _error != null ? ColorX.Hex(0xB0402A) : Ui.Muted);
+                y += 11;
+            }
+            DrawButton(sb, BackButton, "Back", _focus == 3);
+            DrawButton(sb, JoinButton, "Join ►", _focus == 2);
+            Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Tab", "Next field"), ("Enter", "Join"), ("Esc", "Back"));
+        }
+        else
+        {
+            string what = _step switch
+            {
+                Step.Connecting => "Knocking at the gate...",
+                Step.Waiting => "Waiting for the host to let you in...",
+                Step.Creating => "Making your farmer...",
+                _ => $"Walking over to {(_worldName.Length > 0 ? _worldName : "the valley")}...",
+            };
+            f.DrawCentered(sb, what, new Vector2(box.Center.X, box.Y + 70), Gfx.TextDark);
+            if (_hostName.Length > 0)
+                f.DrawCentered(sb, $"{_hostName} is the host.", new Vector2(box.Center.X, box.Y + 86), Ui.Muted);
+            // A little farmer walking on the spot.
+            int dots = (int)(_t * 3) % 4;
+            f.DrawCentered(sb, new string('.', dots).PadRight(3), new Vector2(box.Center.X, box.Y + 104), Gfx.TextMid);
+            Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Esc", "Stop"));
+        }
+        sb.End();
+    }
+
+    void DrawField(SpriteBatch sb, Rectangle r, string text, bool focused)
+    {
+        sb.Fill(r, focused ? ColorX.Hex(0xFFF9EC) : Gfx.ParchmentDark);
+        sb.Border(r, focused ? ColorX.Hex(0xD9502F) : ColorX.Hex(0x9C8466));
+        var f = Gfx.Font;
+        f.Draw(sb, text, new Vector2(r.X + 5, r.Y + 4), Gfx.TextDark);
+        if (focused && (_caret % 1f) < 0.55f)
+            sb.Fill(new Rectangle(r.X + 6 + f.Measure(text), r.Y + 3, 1, 10), Gfx.TextDark);
+    }
+
+    static void DrawButton(SpriteBatch sb, Rectangle r, string text, bool focused)
+    {
+        sb.Fill(r, focused ? ColorX.Hex(0xFFE7A8) : Gfx.ParchmentDark);
+        sb.Border(r, focused ? ColorX.Hex(0xD9502F) : ColorX.Hex(0x7A5636));
+        Gfx.Font.DrawCentered(sb, text, new Vector2(r.Center.X, r.Y + 4), Gfx.TextDark);
+    }
+}

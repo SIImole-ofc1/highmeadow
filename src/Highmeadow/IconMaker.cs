@@ -17,6 +17,17 @@ public static class IconMaker
 
     public static void Write(GraphicsDevice gd, SpriteBatch sb, string path)
     {
+        var output = Render(gd);
+        using var tex = new Texture2D(gd, Size, Size);
+        tex.SetData(output);
+        using var fs = File.Create(path);
+        tex.SaveAsPng(fs, Size, Size);
+        Console.WriteLine("icon: " + path);
+    }
+
+    /// <summary>The icon, 1024x1024, in plain (not premultiplied) colour.</summary>
+    public static Color[] Render(GraphicsDevice gd)
+    {
         using var stream = typeof(IconMaker).Assembly.GetManifestResourceStream("Highmeadow.logo.png")!;
         using var logo = Texture2D.FromStream(gd, stream);
         int lw = logo.Width, lh = logo.Height;
@@ -60,12 +71,7 @@ public static class IconMaker
                     c = new Color((byte)Math.Min(255, c.R * 255 / c.A), (byte)Math.Min(255, c.G * 255 / c.A), (byte)Math.Min(255, c.B * 255 / c.A), c.A);
                 output[y * Size + x] = c;
             }
-
-        using var tex = new Texture2D(gd, Size, Size);
-        tex.SetData(output);
-        using var fs = File.Create(path);
-        tex.SaveAsPng(fs, Size, Size);
-        Console.WriteLine("icon: " + path);
+        return output;
     }
 
     /// <summary>Distance outside the rounded square (negative inside), in output pixels.</summary>

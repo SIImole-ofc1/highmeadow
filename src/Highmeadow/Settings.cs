@@ -68,6 +68,25 @@ public sealed class Settings
     public bool HitPause { get; set; } = true;
     /// <summary>Run without holding Shift (hold it to walk).</summary>
     public bool AlwaysRun { get; set; }
+
+    // Multiplayer.
+    /// <summary>The name other farmers see over your head.</summary>
+    public string PlayerName { get; set; } = "";
+    /// <summary>This computer's id in multiplayer, so a host knows a friend coming back and keeps their farmer.</summary>
+    public string ClientId { get; set; } = "";
+    /// <summary>The last code typed to join a friend.</summary>
+    public string LastCode { get; set; } = "";
+
+    /// <summary>The id for multiplayer, made the first time it's needed.</summary>
+    public string EnsureClientId()
+    {
+        if (ClientId.Length == 0)
+        {
+            ClientId = Guid.NewGuid().ToString("N");
+            Save();
+        }
+        return ClientId;
+    }
     /// <summary>How the camera follows: 0 snappy, 1 smooth, 2 floaty.</summary>
     public int Camera { get; set; } = 1;
     /// <summary>Pause the farm while the game window isn't the one in front.</summary>

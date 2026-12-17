@@ -141,39 +141,46 @@ public sealed class GameState
     public static GameState NewGame(int seed, string name = "Highmeadow", Appearance? look = null, WorldRules? rules = null)
     {
         rules = rules?.Clone() ?? new WorldRules();
-        var s = new GameState(WorldGen.Create(seed), seed)
-        {
-            Name = name,
-            Gold = rules.StartGold,
-            Energy = 100,
-            Health = 100,
-            Water = 40,
-            Rules = rules,
-        };
+        var s = new GameState(WorldGen.Create(seed), seed) { Name = name };
         s.Clock.Season = rules.StartSeason;
         rules.StartDay = s.Clock.TotalDays;
-        if (look != null) s.Look = look.Clone();
-        foreach (var slot in Enum.GetValues<ClothingSlot>())
-            if (s.Look.Worn(slot) is { Length: > 0 } c) s.OwnedClothes.Add(c);
-        s.Bump("accessories");
-
-        foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
-            s.Inventory.Add(rules.HandyStart ? id switch { "hoe" => "copper_hoe", "watering_can" => "copper_can", _ => id } : id, 1);
-        var (seeds, count) = WorldRules.StarterSeeds(rules.StartSeason);
-        s.Inventory.Add(seeds, count);
-        s.Inventory.Add("torch", 5); // into the torch box
-        s.Bump("torchbox");
-        s.Inventory.Add("hot_cocoa", 2);
-        if (rules.HandyStart)
-        {
-            s.Inventory.Add("wood", 30);
-            s.Inventory.Add("stone", 30);
-        }
+        s.GiveStarterKit(rules, look);
         s.Villagers.AddRange(VillagerDb.Create(s.Outdoors, seed));
         Core.Waystones.PlaceHome(s);
         if (rules.StartSeason != Season.Spring) DayCycle.ApplySeasonDecor(s);
         s.ReseedRng();
         return s;
+    }
+
+    /// <summary>
+    /// What a new farmer starts with: the world's starting gold, full energy and hearts, their clothes and
+    /// the starter tools, seeds, torches and cocoa. Also used for a friend's new farmer in multiplayer.
+    /// </summary>
+    public void GiveStarterKit(WorldRules rules, Appearance? look)
+    {
+        Rules = rules;
+        Gold = rules.StartGold;
+        Energy = 100;
+        Health = 100;
+        Water = 40;
+        if (rules.Creative) Gold = Math.Max(Gold, Creative.Gold);
+        if (look != null) Look = look.Clone();
+        foreach (var slot in Enum.GetValues<ClothingSlot>())
+            if (Look.Worn(slot) is { Length: > 0 } c) OwnedClothes.Add(c);
+        Bump("accessories");
+
+        foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
+            Inventory.Add(rules.HandyStart ? id switch { "hoe" => "copper_hoe", "watering_can" => "copper_can", _ => id } : id, 1);
+        var (seeds, count) = WorldRules.StarterSeeds(rules.StartSeason);
+        Inventory.Add(seeds, count);
+        Inventory.Add("torch", 5); // into the torch box
+        Bump("torchbox");
+        Inventory.Add("hot_cocoa", 2);
+        if (rules.HandyStart)
+        {
+            Inventory.Add("wood", 30);
+            Inventory.Add("stone", 30);
+        }
     }
 
     /// <summary>The choices made when this world began: its season, gold, difficulty and what fainting costs.</summary>
@@ -221,6 +228,16 @@ public sealed class GameState
     /// </summary>
     public static bool CanGrow(World w) =>
         w.Layout is { Villages.Count: > 0 } && w.Height == WorldGen.Height && w.Horizon == WorldGen.Horizon;
+
+    /// <summary>
+    /// Multiplayer: a friend's copy grows the valley only when the host's did, the same stretches in the
+    /// same order, so buildings and villagers get the same ids.
+    /// </summary>
+    public void GrowValleyAsHost(bool east, int times = 1)
+    {
+        if (!CanGrow(Outdoors)) return;
+        for (int i = 0; i < times; i++) GrowValley(east);
+    }
 
     void GrowValley(bool east)
     {

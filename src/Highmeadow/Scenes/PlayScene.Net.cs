@@ -1,0 +1,1213 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Highmeadow.Core;
+using Highmeadow.Core.Net;
+using Highmeadow.Engine;
+using Highmeadow.Net;
+using Highmeadow.Play;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Scenes;
+
+/// <summary>
+/// Multiplayer: up to eight farmers in one world, joined by a code through the relay. The host's game
+/// runs the world (time, weather, nights, growth); each farmer has their own bag, gold and level. Every
+/// game shares what changed on the land (soil, crops, trees, rocks, placed things, chests, things on the
+/// ground, buildings) and where its farmer is; the host passes friends' news on to the others.
+/// Night monsters, animals and villagers are still each farmer's own.
+/// </summary>
+public sealed partial class PlayScene
+{
+    /// <summary>Another farmer in the world, as this game sees them.</summary>
+    sealed class Farmhand
+    {
+        public byte Id;
+        public string Name = "";
+        public string ClientId = "";
+        public Appearance Look = new();
+        public PlayerState State;
+        /// <summary>Host: the farmer is made and the world has been sent. Guest: always.</summary>
+        public bool Ready;
+        public bool InBed;
+        public readonly Player Actor = new();
+        public bool Placed;
+        public byte LastSwing;
+        public string? Said;
+        public float SaidT;
+    }
+
+    sealed class ChatLine
+    {
+        public string Name = "", Text = "";
+        public float Age;
+        public bool System;
+    }
+
+    NetSession? _net;
+    readonly WorldSync _sync = new();
+    readonly Dictionary<byte, Farmhand> _farmers = new();
+    readonly List<ChatLine> _chat = new();
+    float _netPlayersT, _netTilesT, _netSlowT, _netClockT, _netProfileT;
+    bool _clockRan;
+    byte _swingCount;
+    bool _wasSwinging;
+    string? _guestWorld, _hostName;
+    int _bedCount, _bedTotal;
+    HostDawn? _hostDawn;
+    int _roomWanted;
+    float _roomWaitT;
+    string? _chatText;          // being typed; null when the chat line is closed
+    string? _inviteNote;
+    int _inviteFocus;
+    bool _inviteFromPause;
+    float _codeCopiedT;
+
+    bool IsGuest => _net is { IsHost: false };
+    bool IsHosting => _net is { IsHost: true };
+
+    /// <summary>Other farmers are here (or this is someone else's world): the world doesn't wait for one of them.</summary>
+    bool Together => IsGuest || (IsHosting && _farmers.Values.Any(f => f.Ready));
+
+    string MyName => _g.Settings.PlayerName is { Length: > 0 } n ? n : IsGuest ? "Friend" : "Host";
+
+    IEnumerable<Farmhand> ReadyFarmers => _farmers.Values.Where(f => f.Ready);
+
+    // ───────────────────────── Starting ─────────────────────────
+
+    /// <summary>A friend's game in someone else's world, straight from the join screen.</summary>
+    public static PlayScene ForGuest(HighmeadowGame g, GameState s, NetSession net, SavedSpot? spot, string world, string host, bool newFarmer)
+    {
+        // A friend always arrives outdoors: rooms come from the host when they walk in.
+        if (spot is { Location: not 0 }) spot = null;
+        var scene = new PlayScene(g, s, null, spot);
+        scene._net = net;
+        g.Net = net;
+        scene._guestWorld = world;
+        scene._hostName = host;
+        scene._sync.Reset(s.Outdoors);
+        if (spot == null) scene.StepAsideFromDoor(net.MyId);
+        scene.SayToChat(newFarmer ? $"Welcome to {world}, {host}'s valley!" : $"Welcome back to {world}!", system: true);
+        scene._hud.Notice(newFarmer
+            ? $"Welcome to {world}! Your bag, gold and level are your own; the land is shared with {host}."
+            : $"Welcome back to {world}!", 5);
+        return scene;
+    }
+
+    /// <summary>Friends arrive by the cabin door, each on a spot of their own.</summary>
+    void StepAsideFromDoor(int n)
+    {
+        var door = _s.Outdoors.Layout.CabinDoorFront;
+        var spots = new[] { (1, 1), (-1, 1), (2, 2), (-2, 2), (0, 2), (1, 3), (-1, 3), (0, 3) };
+        for (int k = 0; k < spots.Length; k++)
+        {
+            var (dx, dy) = spots[(n + k) % spots.Length];
+            int x = door.X + dx, y = door.Y + dy;
+            if (_s.Outdoors.CanStand(x, y, _s.Outdoors.LevelAt(door.X, door.Y)) && _s.Outdoors.IsClear(x, y))
+            {
+                _player.PlaceAt(x, y, 0);
+                SnapCamera();
+                return;
+            }
+        }
+    }
+
+    /// <summary>Opens this world to friends: a code comes back from the relay.</summary>
+    void StartHosting()
+    {
+        if (_net != null) return;
+        _net = NetSession.Host(_s.Counter(CodeKey) is > 0 and var n ? JoinCode.FromNumber(n) : _g.Dev.HostCode);
+        _g.Net = _net;
+        _sync.Reset(_s.Outdoors);
+        foreach (var room in _s.Interiors.Values) _sync.Reset(room);
+        _inviteNote = null;
+    }
+
+    const string CodeKey = "join_code";
+
+    void StopNet(string? why)
+    {
+        if (_net == null) return;
+        if (IsGuest) SendProfile();
+        _net.Dispose();
+        if (_g.Net == _net) _g.Net = null;
+        _net = null;
+        _farmers.Clear();
+        _minimap.Friends.Clear();
+        _bedCount = _bedTotal = 0;
+        if (why != null) _hud.Notice(why, 5);
+    }
+
+    // ───────────────────────── Every frame ─────────────────────────
+
+    bool _devHosted;
+
+    void UpdateNet(float dt)
+    {
+        if (_net == null && _g.Dev.HostCode != null && !_devHosted)
+        {
+            _devHosted = true;
+            StartHosting();
+        }
+        if (_net == null) return;
+        while (_net != null && _net.TryNext(out var e))
+        {
+            switch (e.Kind)
+            {
+                case NetEvent.Kinds.Opened:
+                    _s.Counters[CodeKey] = JoinCode.ToNumber(e.Text!);
+                    SayToChat($"Your world is open. Friends join with the code {JoinCode.Pretty(e.Text!)}.", system: true);
+                    break;
+                case NetEvent.Kinds.FriendCame:
+                    break;     // they say hello next
+                case NetEvent.Kinds.FriendLeft:
+                    FriendLeft(e.Id);
+                    break;
+                case NetEvent.Kinds.Message when e.Data is { Length: > 0 }:
+                    try
+                    {
+                        Handle(e.Id, e.Data);
+                    }
+                    catch (Exception ex) when (ex is EndOfStreamException or IOException or JsonException or ArgumentException or InvalidDataException)
+                    {
+                        Console.WriteLine("A multiplayer message couldn't be read: " + ex.Message);
+                    }
+                    break;
+                case NetEvent.Kinds.Closed:
+                    Closed(e.Text);
+                    return;
+            }
+        }
+        if (_net == null) return;
+
+        // A new swing is counted the moment it starts, so others see every one.
+        bool swinging = _player.SwingTimer > 0;
+        if (swinging && !_wasSwinging) _swingCount++;
+        _wasSwinging = swinging;
+
+        DevGuestWork(dt);
+        UpdateFarmers(dt);
+        _minimap.Friends.Clear();
+        foreach (var f in _farmers.Values)
+            if (f.Ready && Here(f)) _minimap.Friends.Add(new Vector2(f.State.X, f.State.Y));
+        if (IsHosting) HostTick(dt);
+        else GuestTick(dt);
+
+        // Away from the world in a menu, the clock still runs for everyone.
+        if (Together && !_clockRan && _mode is not (Mode.FadeOut or Mode.Summary or Mode.FadeIn or Mode.Dead) &&
+            !(_s.IsCreative && _s.Cheats.StopClock))
+        {
+            _s.Clock.Advance(dt);
+            // The host can't hold back the dawn by sitting in a menu.
+            if (IsHosting && _s.Clock.NightOver && _mode is not (Mode.Door or Mode.SleepWait))
+            {
+                _mode = Mode.Playing;
+                StartDawn();
+            }
+        }
+        _clockRan = false;
+
+        foreach (var line in _chat) line.Age += dt;
+        _codeCopiedT = Math.Max(0, _codeCopiedT - dt);
+    }
+
+    void Closed(string? why)
+    {
+        if (IsGuest)
+        {
+            _net?.Dispose();
+            _g.Net = null;
+            _net = null;
+            _g.SwitchTo(new JoinScene(_g, new TitleBackdrop(_g), error: why ?? "The connection closed."));
+            return;
+        }
+        StopNet(why != null ? "Friends can't join any more: " + why : null);
+        _minimap.Friends.Clear();
+        _inviteNote = why;
+    }
+
+    PlayerState MyState() => new()
+    {
+        Location = _s.World.BuildingId,
+        X = _player.Pos.X,
+        Y = _player.Pos.Y,
+        Dir = (byte)_player.Dir,
+        Flags = (_player.Moving ? PlayerState.Bits.Moving : 0)
+            | (_player.Running ? PlayerState.Bits.Running : 0)
+            | (_player.InAir ? PlayerState.Bits.InAir : 0)
+            | (_player.Rolling ? PlayerState.Bits.Rolling : 0)
+            | (_player.TorchShown ? PlayerState.Bits.TorchLit : 0)
+            | (_player.Sitting ? PlayerState.Bits.Sitting : 0)
+            | (_player.Posing == Player.Pose.Lie ? PlayerState.Bits.Lying : 0)
+            | (_player.HurtFlash > 0 ? PlayerState.Bits.Hurt : 0),
+        Holding = _player.Carrying,
+        SwingCount = _swingCount,
+        SwingItem = _player.SwingItem,
+        SwingTool = (byte)_player.SwingTool,
+        Health = (byte)Math.Clamp(_s.Health / 2, 0, 255),
+        MaxHealth = (byte)Math.Clamp(_s.MaxHealth / 2, 0, 255),
+    };
+
+    float _devT;
+
+    /// <summary>A test friend (--join) tills and plants a patch beside them after a few seconds, to see it reach the host.</summary>
+    void DevGuestWork(float dt)
+    {
+        if (!IsGuest || _g.Dev.JoinCode == null || _devT < 0) return;
+        _devT += dt;
+        if (_devT < 4) return;
+        _devT = -1;
+        var t = _player.Tile;
+        var w = _s.Outdoors;
+        for (int dy = 2; dy <= 3; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int x = t.X + dx, y = t.Y + dy;
+                if (!w.IsClear(x, y)) continue;
+                w.SetGround(x, y, Ground.Tilled);
+                w.Watered[w.Idx(x, y)] = true;
+                w.Crops[w.Idx(x, y)] = new Crop("radish") { Stage = 2 };
+            }
+        SayToChat("Planted some radishes!", MyName);
+        _net!.Send(Wire.Message(Op.Chat, m => { m.Write(_net.MyId); m.Write("Planted some radishes!"); }));
+    }
+
+    // ───────────────────────── The host ─────────────────────────
+
+    void HostTick(float dt)
+    {
+        var net = _net!;
+        // The valley grows ahead of friends exploring, too.
+        if (_mode != Mode.Summary)
+            foreach (var f in ReadyFarmers)
+                if (f.State.Location == 0) GrowValleyAt((int)MathF.Floor(f.State.X / World.Tile));
+
+        _netPlayersT += dt;
+        if (_netPlayersT >= 1 / 12f && ReadyFarmers.Any())
+        {
+            _netPlayersT = 0;
+            var all = ReadyFarmers.Select(f => (f.Id, f.State)).Prepend(((byte)0, MyState())).ToList();
+            net.Broadcast(Wire.Message(Op.Players, w =>
+            {
+                w.Write((byte)all.Count);
+                foreach (var (id, st) in all)
+                {
+                    w.Write(id);
+                    st.Write(w);
+                }
+            }));
+        }
+
+        _netTilesT += dt;
+        if (_netTilesT >= 0.1f)
+        {
+            _netTilesT = 0;
+            ShareTiles(0, null);
+        }
+        _netSlowT += dt;
+        if (_netSlowT >= 0.5f)
+        {
+            _netSlowT = 0;
+            ShareThings(0);
+        }
+        _netClockT += dt;
+        if (_netClockT >= 1)
+        {
+            _netClockT = 0;
+            if (ReadyFarmers.Any()) net.Broadcast(ClockMessage());
+            SendBedCount();
+        }
+        // Everyone in bed: the night is over.
+        if (_mode == Mode.SleepWait && ReadyFarmers.All(f => f.InBed)) FallAsleep();
+    }
+
+    /// <summary>The worlds where farmers are now: the valley always, and any room someone is in.</summary>
+    IEnumerable<World> Occupied()
+    {
+        yield return _s.Outdoors;
+        var rooms = ReadyFarmers.Select(f => f.State.Location).Append(_s.World.BuildingId).Where(l => l != 0).Distinct();
+        foreach (var id in rooms)
+            if (_s.Interiors.TryGetValue(id, out var room)) yield return room;
+    }
+
+    /// <summary>
+    /// Sends the tiles that changed. The host shares every map someone is on, everywhere on it; a friend
+    /// shares only the map they're on, near themselves (the host's game runs the rest of the world).
+    /// </summary>
+    void ShareTiles(byte origin, (int, int, int, int)? area)
+    {
+        var worlds = IsHosting ? Occupied().ToList() : new List<World> { _s.World };
+        foreach (var w in worlds)
+        {
+            var changes = _sync.TileChanges(w, area);
+            for (int at = 0; at < changes.Count; at += 3000)
+                Send(WorldSync.TilesMessage(origin, w.BuildingId, changes.GetRange(at, Math.Min(3000, changes.Count - at))));
+        }
+    }
+
+    void ShareThings(byte origin)
+    {
+        var worlds = IsHosting ? Occupied().ToList() : new List<World> { _s.World };
+        foreach (var w in worlds)
+        {
+            foreach (var (x, y, json) in _sync.ChestChanges(w))
+                Send(Wire.Message(Op.Chest, m =>
+                {
+                    m.Write(origin);
+                    m.Write(w.BuildingId);
+                    m.Write(x);
+                    m.Write(y);
+                    m.WriteStr(json);
+                }));
+            if (_sync.DropsChange(w) is { } drops)
+                Send(Wire.Message(Op.Drops, m =>
+                {
+                    m.Write(origin);
+                    m.Write(w.BuildingId);
+                    m.Write(drops);
+                }));
+        }
+        if (_sync.BuildingsChange(_s.Outdoors) is { } built)
+            Send(Wire.Message(Op.Buildings, m =>
+            {
+                m.Write(origin);
+                m.Write(built);
+            }));
+    }
+
+    /// <summary>To everyone else: from the host to all friends, from a friend to the host.</summary>
+    void Send(byte[] msg)
+    {
+        if (IsHosting) _net!.Broadcast(msg);
+        else _net?.Send(msg);
+    }
+
+    byte[] ClockMessage() => Wire.Message(Op.Clock, w =>
+    {
+        var c = _s.Clock;
+        w.Write(c.Year);
+        w.Write((byte)c.Season);
+        w.Write(c.Day);
+        w.Write(c.Minutes);
+        w.Write(c.Partial);
+        w.Write((byte)_s.Weather);
+    });
+
+    void SendBedCount()
+    {
+        if (!IsHosting || !ReadyFarmers.Any()) return;
+        int inBed = ReadyFarmers.Count(f => f.InBed) + (_mode == Mode.SleepWait ? 1 : 0);
+        int total = ReadyFarmers.Count() + 1;
+        if (inBed == _bedCount && total == _bedTotal) return;
+        _bedCount = inBed;
+        _bedTotal = total;
+        _net!.Broadcast(Wire.Message(Op.SleepCount, w =>
+        {
+            w.Write((byte)inBed);
+            w.Write((byte)total);
+        }));
+    }
+
+    /// <summary>The valley grows near x, and if this is the host's world, friends grow theirs the same way.</summary>
+    bool GrowValleyAt(int x)
+    {
+        if (IsGuest) return false;
+        var w = _s.Outdoors;
+        int minX = w.MinX, width = w.Width;
+        if (!_s.GrowValleyNear(x)) return false;
+        if (IsHosting)
+        {
+            // East first, then west: the order the valley grew in, so friends' copies match to the last id.
+            for (int i = 0; i < (w.Width - width) / WorldGen.Stretch; i++) _net!.Broadcast(Wire.Message(Op.Grow, m => m.Write(true)));
+            for (int i = 0; i < (minX - w.MinX) / WorldGen.Stretch; i++) _net!.Broadcast(Wire.Message(Op.Grow, m => m.Write(false)));
+        }
+        return true;
+    }
+
+    void HostHello(byte from, BinaryReader r)
+    {
+        int protocol = r.ReadInt32();
+        string version = r.ReadString(), name = r.ReadString(), client = r.ReadString();
+        string mine = Updater.VersionText(Updater.CurrentVersion);
+        string? no = null;
+        if (protocol != Wire.Protocol || (version != mine && version != "1.0.0" && mine != "1.0.0"))
+            no = $"The host has Highmeadow {mine} and you have {version}. You both need the same version: open Settings and choose Check for updates.";
+        else if (_farmers.Values.Any(f => f.ClientId == client && f.Id != from))
+            no = "You're already in this world, from another window.";
+        if (no != null)
+        {
+            _net!.SendTo(from, Wire.Message(Op.Reject, w => w.Write(no)));
+            return;
+        }
+        var kept = CanSave ? Farmhands.Load(_worldId!, client) : null;
+        _farmers[from] = new Farmhand { Id = from, Name = Trim(name), ClientId = client };
+        _net!.SendTo(from, Wire.Message(Op.Accept, w =>
+        {
+            w.Write(_s.Name);
+            w.Write(MyName);
+            w.WriteStr(kept == null ? null : JsonSerializer.Serialize(kept.Farmer, SaveSystem.Options));
+        }));
+    }
+
+    static string Trim(string name) => new string(name.Where(c => !char.IsControl(c)).Take(16).ToArray()).Trim() is { Length: > 0 } n ? n : "Friend";
+
+    void HostReady(byte from, BinaryReader r)
+    {
+        if (!_farmers.TryGetValue(from, out var f)) return;
+        f.Name = Trim(r.ReadString());
+        f.Look = JsonSerializer.Deserialize<Appearance>(r.ReadString(), SaveSystem.Options) ?? new Appearance();
+        // Everything already changed goes out first, so the world sent now and the shared copies agree.
+        ShareTiles(0, null);
+        ShareThings(0);
+        var net = _net!;
+        foreach (var piece in Wire.Blobs(BlobKind.World, 1, Farmhands.WorldForGuest(_s))) net.SendTo(from, piece);
+        net.SendTo(from, InfoMessage(0, MyName, _s.Look));
+        foreach (var other in ReadyFarmers) net.SendTo(from, InfoMessage(other.Id, other.Name, other.Look));
+        f.Ready = true;
+        f.State = new PlayerState { Location = 0, X = -9999, Y = -9999 };
+        net.Broadcast(InfoMessage(f.Id, f.Name, f.Look));
+        net.SendTo(from, ClockMessage());
+        _bedTotal = 0;
+        SendBedCount();
+        SayToChat($"{f.Name} arrived.", system: true);
+        Sfx("coin", 0.5f);
+    }
+
+    static byte[] InfoMessage(byte id, string name, Appearance look) => Wire.Message(Op.PlayerInfo, w =>
+    {
+        w.Write(id);
+        w.Write(name);
+        w.Write(JsonSerializer.Serialize(look, SaveSystem.Options));
+    });
+
+    void FriendLeft(byte id)
+    {
+        if (!_farmers.Remove(id, out var f)) return;
+        _net?.Broadcast(Wire.Message(Op.PlayerLeft, w => w.Write(id)));
+        if (f.Ready) SayToChat($"{f.Name} went home.", system: true);
+        SendBedCount();
+    }
+
+    /// <summary>A friend walks into a building: they get the room as it is in the host's world.</summary>
+    void SendRoom(byte to, int buildingId)
+    {
+        if (_s.Outdoors.BuildingById(buildingId) is not { HasInterior: true } b) return;
+        var room = _s.InteriorOf(b);
+        // Changes already made in it go to everyone first, so the room sent and the shared copies agree.
+        _sync.TileChanges(room);
+        foreach (var w in Occupied())
+            if (w == room)
+                ShareTiles(0, null);
+        _sync.Reset(room);
+        var json = JsonSerializer.Serialize(SaveSystem.ToMap(room), SaveSystem.Options);
+        foreach (var piece in Wire.Blobs(BlobKind.Room, buildingId, json)) _net!.SendTo(to, piece);
+    }
+
+    void SaveFarmhand(byte from, string json)
+    {
+        if (!CanSave || !_farmers.TryGetValue(from, out var f)) return;
+        try
+        {
+            var farmer = JsonSerializer.Deserialize<SaveData>(json, SaveSystem.Options);
+            if (farmer == null) return;
+            Farmhands.Save(_worldId!, new FarmhandFile { ClientId = f.ClientId, Name = f.Name, LastPlayed = DateTime.Now, Farmer = farmer });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Console.WriteLine($"Couldn't keep {f.Name}'s farmer: {ex.Message}");
+        }
+    }
+
+    // ───────────────────────── A friend (guest) ─────────────────────────
+
+    void GuestTick(float dt)
+    {
+        var net = _net!;
+        _netPlayersT += dt;
+        if (_netPlayersT >= 1 / 12f)
+        {
+            _netPlayersT = 0;
+            var me = MyState();
+            net.Send(Wire.Message(Op.Player, w => me.Write(w)));
+        }
+        _netTilesT += dt;
+        if (_netTilesT >= 0.1f && _roomWanted == 0)
+        {
+            _netTilesT = 0;
+            var t = _player.Tile;
+            ShareTiles(net.MyId, (t.X - 14, t.Y - 12, t.X + 14, t.Y + 12));
+        }
+        _netSlowT += dt;
+        if (_netSlowT >= 0.5f && _roomWanted == 0)
+        {
+            _netSlowT = 0;
+            ShareThings(net.MyId);
+        }
+        _netProfileT += dt;
+        if (_netProfileT >= 30)
+        {
+            _netProfileT = 0;
+            SendProfile();
+        }
+    }
+
+    /// <summary>A friend's farmer goes to the host to be kept with the world.</summary>
+    void SendProfile()
+    {
+        if (!IsGuest) return;
+        var spot = new SavedSpot(_s.Inside?.Id ?? 0, _player.StandPos.X, _player.StandPos.Y);
+        var json = JsonSerializer.Serialize(Farmhands.FarmerOf(_s, spot), SaveSystem.Options);
+        _net!.Send(Wire.Message(Op.Profile, w => w.Write(json)));
+    }
+
+    /// <summary>A friend going through a door asks the host for the room, and waits in the dark for it.</summary>
+    void AskForRoom(Building b)
+    {
+        if (!IsGuest || !b.HasInterior) return;
+        _roomWanted = b.Id;
+        _roomWaitT = 0;
+        _net!.Send(Wire.Message(Op.MapRequest, w => w.Write(b.Id)));
+    }
+
+    /// <summary>True while the door holds black, waiting for the host's room to arrive.</summary>
+    bool WaitingForRoom(float dt)
+    {
+        if (_roomWanted == 0) return false;
+        _roomWaitT += dt;
+        if (_roomWaitT < 8) return true;
+        _roomWanted = 0;     // the host didn't answer: go in anyway
+        return false;
+    }
+
+    readonly BlobAssembler _blobs = new();
+
+    void GuestBlob(BinaryReader r)
+    {
+        if (_blobs.Add(r) is not { Kind: BlobKind.Room } room) return;
+        var map = JsonSerializer.Deserialize<MapData>(room.Text, SaveSystem.Options);
+        if (map == null) return;
+        var w = SaveSystem.FromMap(map);
+        _s.Interiors[room.Id] = w;
+        _sync.Reset(w);
+        if (_roomWanted == room.Id) _roomWanted = 0;
+        else if (_s.World.BuildingId == room.Id && _s.Outdoors.BuildingById(room.Id) is { } b)
+        {
+            // Already inside (it came late): swap the room in where the farmer stands.
+            _s.Enter(b);
+            if (Physics.Collides(w, _player.Pos.X, _player.Pos.Y))
+            {
+                var e = WorldGen.RoomEntry(w);
+                _player.PlaceAt(e.X, e.Y, 1);
+            }
+        }
+    }
+
+    void GuestClock(BinaryReader r)
+    {
+        int year = r.ReadInt32();
+        var season = (Season)r.ReadByte();
+        int day = r.ReadInt32(), minutes = r.ReadInt32();
+        double partial = r.ReadDouble();
+        _s.Weather = (Weather)r.ReadByte();
+        var c = _s.Clock;
+        // A new day comes with the dawn message; the clock only follows within the same day.
+        if (year != c.Year || season != c.Season || day != c.Day) return;
+        if (minutes != c.Minutes) c.SetTo(year, season, day, minutes, partial);
+    }
+
+    void GuestDawn(BinaryReader r)
+    {
+        int year = r.ReadInt32();
+        var season = (Season)r.ReadByte();
+        int day = r.ReadInt32();
+        var weather = (Weather)r.ReadByte();
+        var merchant = r.ReadStr() is { } mj ? JsonSerializer.Deserialize<MerchantVisit>(mj, SaveSystem.Options) : null;
+        int since = r.ReadInt32();
+        _hostDawn = new HostDawn(year, season, day, weather, merchant, since);
+        if (_mode is Mode.FadeOut or Mode.Summary or Mode.FadeIn) return;
+        if (_mode == Mode.SleepWait) FallAsleep();
+        else
+        {
+            if (_mode == Mode.Dead) _dead = null;
+            StartDawn();
+        }
+    }
+
+    // ───────────────────────── Messages ─────────────────────────
+
+    void Handle(byte from, byte[] data)
+    {
+        using var r = new BinaryReader(new MemoryStream(data));
+        var op = (Op)r.ReadByte();
+        Farmhand? f;
+        switch (op)
+        {
+            // To the host.
+            case Op.Hello when IsHosting:
+                HostHello(from, r);
+                break;
+            case Op.Ready when IsHosting:
+                HostReady(from, r);
+                break;
+            case Op.Player when IsHosting:
+                if (_farmers.TryGetValue(from, out f) && f.Ready) f.State = PlayerState.Read(r);
+                break;
+            case Op.MapRequest when IsHosting:
+                SendRoom(from, r.ReadInt32());
+                break;
+            case Op.Sleep when IsHosting:
+                if (_farmers.TryGetValue(from, out f)) f.InBed = r.ReadBoolean();
+                SendBedCount();
+                break;
+            case Op.Profile when IsHosting:
+                SaveFarmhand(from, r.ReadString());
+                break;
+
+            // To a friend.
+            case Op.Players when IsGuest:
+                int n = r.ReadByte();
+                for (int i = 0; i < n; i++)
+                {
+                    byte id = r.ReadByte();
+                    var st = PlayerState.Read(r);
+                    if (id != _net!.MyId && _farmers.TryGetValue(id, out f)) f.State = st;
+                }
+                break;
+            case Op.PlayerInfo when IsGuest:
+                byte who = r.ReadByte();
+                string name = r.ReadString();
+                var look = JsonSerializer.Deserialize<Appearance>(r.ReadString(), SaveSystem.Options) ?? new Appearance();
+                if (who == _net!.MyId) break;
+                if (!_farmers.TryGetValue(who, out f))
+                {
+                    _farmers[who] = f = new Farmhand { Id = who, Ready = true, State = new PlayerState { X = -9999, Y = -9999 } };
+                    if (who != 0) SayToChat($"{name} arrived.", system: true);
+                }
+                f.Name = name;
+                f.Look = look;
+                break;
+            case Op.PlayerLeft when IsGuest:
+                if (_farmers.Remove(r.ReadByte(), out f)) SayToChat($"{f.Name} went home.", system: true);
+                break;
+            case Op.Clock when IsGuest:
+                GuestClock(r);
+                break;
+            case Op.Grow when IsGuest:
+                _s.GrowValleyAsHost(r.ReadBoolean());
+                break;
+            case Op.Blob when IsGuest:
+                GuestBlob(r);
+                break;
+            case Op.SleepCount when IsGuest:
+                _bedCount = r.ReadByte();
+                _bedTotal = r.ReadByte();
+                break;
+            case Op.Dawn when IsGuest:
+                GuestDawn(r);
+                break;
+            case Op.Reject when IsGuest:
+                Closed(r.ReadString());
+                break;
+
+            // Both ways: the land.
+            case Op.Tiles:
+            {
+                var (origin, location, patches) = WorldSync.ReadTiles(r);
+                if (Mine(ref origin, from) || WorldAt(location) is not { } w) break;
+                _sync.ApplyTiles(w, patches);
+                Pass(data, origin);
+                break;
+            }
+            case Op.Chest:
+            {
+                byte origin = r.ReadByte();
+                int location = r.ReadInt32(), x = r.ReadInt32(), y = r.ReadInt32();
+                var json = r.ReadStr();
+                if (Mine(ref origin, from) || WorldAt(location) is not { } w) break;
+                _sync.ApplyChest(w, x, y, json);
+                Pass(data, origin);
+                break;
+            }
+            case Op.Drops:
+            {
+                byte origin = r.ReadByte();
+                int location = r.ReadInt32();
+                var json = r.ReadString();
+                if (Mine(ref origin, from) || WorldAt(location) is not { } w) break;
+                _sync.ApplyDrops(w, json);
+                Pass(data, origin);
+                break;
+            }
+            case Op.Buildings:
+            {
+                byte origin = r.ReadByte();
+                var json = r.ReadString();
+                if (Mine(ref origin, from)) break;
+                _sync.ApplyBuildings(_s.Outdoors, json);
+                Pass(data, origin);
+                break;
+            }
+            case Op.Chat:
+            {
+                f = null;
+                byte id = r.ReadByte();
+                var text = r.ReadString();
+                if (IsHosting) id = from;
+                else if (id == _net!.MyId) break;
+                text = new string(text.Where(c => !char.IsControl(c)).Take(MaxChat).ToArray());
+                string speaker = id == 0 && IsGuest ? _hostName ?? "Host" : _farmers.TryGetValue(id, out f) ? f.Name : "Someone";
+                SayToChat(text, speaker, f);
+                if (IsHosting) _net!.Broadcast(Wire.Message(Op.Chat, w => { w.Write(id); w.Write(text); }));
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whose news this is. On the host, a friend's message is marked as theirs (whatever it says); a friend
+    /// ignores their own news coming back. Returns true to ignore it.
+    /// </summary>
+    bool Mine(ref byte origin, byte from)
+    {
+        if (IsHosting)
+        {
+            origin = from;
+            return !(_farmers.TryGetValue(from, out var f) && f.Ready);
+        }
+        return origin == _net!.MyId;
+    }
+
+    /// <summary>The host passes a friend's news on to everyone else, marked as theirs.</summary>
+    void Pass(byte[] data, byte origin)
+    {
+        if (!IsHosting) return;
+        var copy = (byte[])data.Clone();
+        copy[1] = origin;
+        _net!.Broadcast(copy);
+    }
+
+    /// <summary>A map by its place: 0 the valley, or a building's room. The host makes a room if needed; a friend only has the ones sent.</summary>
+    World? WorldAt(int location)
+    {
+        if (location == 0) return _s.Outdoors;
+        if (_s.Interiors.TryGetValue(location, out var room)) return room;
+        if (IsHosting && _s.Outdoors.BuildingById(location) is { HasInterior: true } b) return _s.InteriorOf(b);
+        return null;
+    }
+
+    // ───────────────────────── Other farmers ─────────────────────────
+
+    /// <summary>Other farmers walk to where their game says they are, with the farmer's own walk.</summary>
+    void UpdateFarmers(float dt)
+    {
+        foreach (var f in _farmers.Values)
+        {
+            f.SaidT = Math.Max(0, f.SaidT - dt);
+            if (!f.Ready || !Here(f))
+            {
+                f.Placed = false;
+                continue;
+            }
+            var st = f.State;
+            var target = new Vector2(st.X, st.Y);
+            var a = f.Actor;
+            a.Look = f.Look;
+            if (!f.Placed || Vector2.Distance(a.Pos, target) > 64)
+            {
+                a.PlaceAtPixel(target, st.Dir);
+                f.Placed = true;
+            }
+            if ((st.Flags & PlayerState.Bits.InAir) != 0 && !a.InAir) a.Jump();
+            var delta = target - a.Pos;
+            if ((st.Flags & PlayerState.Bits.Rolling) != 0 && !a.Rolling && delta.LengthSquared() > 1) a.Roll(Vector2.Normalize(delta));
+            if (st.SwingCount != f.LastSwing)
+            {
+                f.LastSwing = st.SwingCount;
+                if (st.SwingItem != null) a.StartSwing(st.SwingItem, (ToolType)st.SwingTool);
+            }
+            var move = delta.Length() > 2 ? Vector2.Normalize(delta) : Vector2.Zero;
+            a.Update(dt, move, (st.Flags & PlayerState.Bits.Running) != 0, _s.World, _ => { });
+            // Whatever the way here looked like, end up where they really are.
+            a.Pos = Vector2.Lerp(a.Pos, target, 1 - MathF.Exp(-dt * 8));
+            if (move == Vector2.Zero) a.Dir = st.Dir;
+            a.Carrying = st.Holding;
+            a.TorchLit = (st.Flags & PlayerState.Bits.TorchLit) != 0;
+            a.HurtFlash = (st.Flags & PlayerState.Bits.Hurt) != 0 ? Math.Max(a.HurtFlash, 0.2f) : Math.Max(0, a.HurtFlash - dt);
+        }
+    }
+
+    bool Here(Farmhand f) => f.State.Location == _s.World.BuildingId && f.State.X > -9000;
+
+    void AddFarmerActors()
+    {
+        foreach (var f in _farmers.Values)
+            if (f.Ready && f.Placed && Here(f)) _actors.Add(f.Actor);
+    }
+
+    /// <summary>Names over other farmers' heads, and what they just said.</summary>
+    void DrawFarmerNames(SpriteBatch sb, Vector2 cam)
+    {
+        var font = Gfx.Font;
+        foreach (var f in _farmers.Values)
+        {
+            if (!f.Ready || !f.Placed || !Here(f)) continue;
+            var head = f.Actor.Pos - cam - new Vector2(0, 38 + f.Actor.Z);
+            int w = font.Measure(f.Name);
+            font.DrawOutlined(sb, f.Name, new Vector2(MathF.Round(head.X - w / 2f), MathF.Round(head.Y)), Hex(0xFFF3D6), Hex(0x2A1E22));
+            if (f.SaidT > 0 && f.Said != null)
+            {
+                var lines = font.Wrap(f.Said, 120);
+                int bw = lines.Max(l => font.Measure(l)) + 8, bh = lines.Count * 10 + 6;
+                var box = new Rectangle((int)(head.X - bw / 2f), (int)head.Y - bh - 4, bw, bh);
+                float a = Math.Min(1, f.SaidT * 2);
+                sb.Fill(box, Hex(0xFFF9EC) * a);
+                sb.Border(box, Hex(0x7A5636) * a);
+                for (int i = 0; i < lines.Count; i++) font.Draw(sb, lines[i], new Vector2(box.X + 4, box.Y + 3 + i * 10), Gfx.TextDark * a);
+            }
+        }
+    }
+
+    // ───────────────────────── Bed and dawn together ─────────────────────────
+
+    /// <summary>
+    /// With friends here, the night only ends when every farmer is in bed (or at 6 am). Until then the
+    /// farmer lies in bed, and can get up again.
+    /// </summary>
+    void WaitInBed()
+    {
+        _mode = Mode.SleepWait;
+        if (IsGuest) _net!.Send(Wire.Message(Op.Sleep, w => w.Write(true)));
+        else SendBedCount();
+    }
+
+    void UpdateSleepWait(float dt)
+    {
+        Idle(dt);
+        if (!(_s.IsCreative && _s.Cheats.StopClock)) _s.Clock.Advance(dt);
+        _clockRan = true;
+        if (IsHosting && _s.Clock.NightOver)
+        {
+            FallAsleep();
+            return;
+        }
+        if (!Together)
+        {
+            FallAsleep();      // everyone else left
+            return;
+        }
+        if (In.Cancel || In.Pressed(Keys.W) || In.Pressed(Keys.S) || In.Pressed(Keys.A) || In.Pressed(Keys.D))
+        {
+            _player.StandUp();
+            _mode = Mode.Playing;
+            Sfx("menu");
+            if (IsGuest) _net!.Send(Wire.Message(Op.Sleep, w => w.Write(false)));
+            else SendBedCount();
+        }
+    }
+
+    /// <summary>Everyone's in bed (or the host says the night is over): the farmer drifts off.</summary>
+    void FallAsleep()
+    {
+        _passedOut = false;
+        _mode = Mode.FadeOut;
+        _fade = 0;
+        _summary.Prepare();
+    }
+
+    /// <summary>The host's night is over: friends get the new day.</summary>
+    void ShareDawn()
+    {
+        if (!IsHosting || !ReadyFarmers.Any()) return;
+        foreach (var f in _farmers.Values) f.InBed = false;
+        _net!.Broadcast(Wire.Message(Op.Dawn, w =>
+        {
+            var c = _s.Clock;
+            w.Write(c.Year);
+            w.Write((byte)c.Season);
+            w.Write(c.Day);
+            w.Write((byte)_s.Weather);
+            w.WriteStr(_s.Merchant == null ? null : JsonSerializer.Serialize(_s.Merchant, SaveSystem.Options));
+            w.Write(_s.DaysSinceMerchant);
+        }));
+        _bedTotal = 0;
+    }
+
+    /// <summary>
+    /// Fainting with friends about doesn't end the day for everyone: a neighbour carries the farmer home
+    /// to bed, where they come round with half their hearts.
+    /// </summary>
+    void ComeRoundAtHome()
+    {
+        _dead = null;
+        int fee = _s.Rules.FaintFee(_s.Gold);
+        _s.Gold -= fee;
+        _s.Health = Math.Max(GameState.HeartHp, _s.MaxHealth / 2);
+        _passedOut = true;
+        WakeUp();
+        _passedOut = false;
+        ClearMagic();
+        _hitStop = 0;
+        SnapCamera();
+        _mode = Mode.FadeIn;
+        _fade = 1;
+        _hud.Notice(fee > 0 ? $"A neighbour carried you home to bed. The doctor's visit cost {fee} gold." : "A neighbour carried you home to bed.", 5);
+        SatchelNotice();
+    }
+
+    // ───────────────────────── Chat ─────────────────────────
+
+    const int MaxChat = 80;
+
+    void SayToChat(string text, string? name = null, Farmhand? who = null, bool system = false)
+    {
+        _chat.Add(new ChatLine { Name = name ?? "", Text = text, System = system });
+        if (_chat.Count > 30) _chat.RemoveAt(0);
+        if (who != null)
+        {
+            who.Said = text;
+            who.SaidT = 5;
+        }
+        if (!system) Sfx("select", 0.4f);
+    }
+
+    void OpenChat()
+    {
+        _chatText = "";
+        _mode = Mode.Chat;
+        _g.Typing = true;
+    }
+
+    void UpdateChat(float dt)
+    {
+        Idle(dt);
+        foreach (char c in In.Typed)
+        {
+            if (c == '\b')
+            {
+                if (_chatText!.Length > 0) _chatText = _chatText[..^1];
+                continue;
+            }
+            if (char.IsControl(c) || !Gfx.Font.Has(c) || _chatText!.Length >= MaxChat) continue;
+            _chatText += c;
+        }
+        if (In.Cancel)
+        {
+            CloseChat();
+            return;
+        }
+        if (In.Pressed(Keys.Enter))
+        {
+            var text = _chatText!.Trim();
+            CloseChat();
+            if (text.Length == 0 || _net == null) return;
+            SayToChat(text, MyName);
+            if (IsHosting) _net.Broadcast(Wire.Message(Op.Chat, w => { w.Write((byte)0); w.Write(text); }));
+            else _net.Send(Wire.Message(Op.Chat, w => { w.Write(_net.MyId); w.Write(text); }));
+        }
+    }
+
+    void CloseChat()
+    {
+        _chatText = null;
+        _g.Typing = false;
+        _mode = Mode.Playing;
+        _useLocked = true;
+    }
+
+    /// <summary>The chat down the left, and who's here: fades a while after each line, shows whole while typing.</summary>
+    void DrawChat(SpriteBatch sb, int vw, int vh)
+    {
+        if (_net == null && _chat.Count == 0) return;
+        var font = Gfx.Font;
+        // Beside the key tips while they show, else in the corner.
+        int x = _hud.ShowTips ? 136 : 8, y = vh - 64;
+        if (_net != null)
+        {
+            string who = IsHosting
+                ? _net.Code is { } code ? $"Friends join with {JoinCode.Pretty(code)}  ·  {ReadyFarmers.Count() + 1} of {Wire.MaxPlayers} farmers" : "Opening your world to friends..."
+                : $"In {_guestWorld} with {_farmers.Count} other farmer{(_farmers.Count == 1 ? "" : "s")}";
+            font.DrawOutlined(sb, who, new Vector2(x, y), Hex(0xCFE8A9), Hex(0x2A1E22));
+            y -= 12;
+        }
+        bool typing = _mode == Mode.Chat;
+        int shown = 0;
+        for (int i = _chat.Count - 1; i >= 0 && shown < 6; i--)
+        {
+            var line = _chat[i];
+            float a = typing ? 1 : Math.Clamp((12 - line.Age) / 2, 0, 1);
+            if (a <= 0) continue;
+            string text = line.System || line.Name.Length == 0 ? line.Text : $"{line.Name}: {line.Text}";
+            font.DrawOutlined(sb, text, new Vector2(x, y), (line.System ? Hex(0xF2C14E) : Hex(0xFFF3D6)) * a, Hex(0x2A1E22) * a);
+            y -= 11;
+            shown++;
+        }
+        if (typing)
+        {
+            var box = new Rectangle(x - 2, vh - 50, 260, 14);
+            sb.Fill(box, Hex(0x2A1E22) * 0.8f);
+            sb.Border(box, Hex(0xF2C14E));
+            string caret = (int)(Bounce.Clock * 2) % 2 == 0 ? "_" : " ";
+            font.Draw(sb, "Say: " + _chatText + caret, new Vector2(box.X + 4, box.Y + 3), Hex(0xFFF3D6));
+        }
+        if (_mode == Mode.SleepWait && _bedTotal > 0)
+        {
+            string text = $"Waiting for everyone to go to bed ({Math.Max(1, _bedCount)}/{_bedTotal}). Esc to get up.";
+            font.DrawOutlined(sb, text, new Vector2(vw / 2 - font.Measure(text) / 2, vh / 2 + 40), Hex(0xFFF3D6), Hex(0x2A1E22));
+        }
+        if (_mode == Mode.Door && _roomWanted != 0 && _roomWaitT > 0.6f)
+        {
+            string text = "Fetching the room from the host...";
+            font.DrawOutlined(sb, text, new Vector2(vw / 2 - font.Measure(text) / 2, vh / 2 + 30), Hex(0xFFF3D6), Hex(0x2A1E22));
+        }
+    }
+
+    // ───────────────────────── The invite panel ─────────────────────────
+
+    static Rectangle InviteBox => Ui.Center(320, 210);
+    static Rectangle InviteMain => new(InviteBox.Right - 132, InviteBox.Bottom - 30, 112, 16);
+    static Rectangle InviteBack => new(InviteBox.X + 20, InviteBox.Bottom - 30, 76, 16);
+    static Rectangle InviteCopy => new(InviteBox.Center.X - 44, InviteBox.Y + 78, 88, 14);
+
+    void OpenInvite(bool fromPause)
+    {
+        _inviteFromPause = fromPause;
+        _inviteFocus = 1;
+        _mode = Mode.Invite;
+        Sfx("menu");
+    }
+
+    void UpdateInvite(float dt)
+    {
+        Idle(dt);
+        if (In.Cancel || (In.LeftPressed && InviteBack.Contains(In.Mouse)))
+        {
+            Sfx("menu");
+            if (_inviteFromPause) OpenPause(1);
+            else _mode = Mode.Playing;
+            return;
+        }
+        bool main = In.Pressed(Keys.Enter) || In.Confirm || (In.LeftPressed && InviteMain.Contains(In.Mouse));
+        if (IsGuest)
+        {
+            if (main)
+            {
+                Sfx("menu");
+                if (_inviteFromPause) OpenPause(1);
+                else _mode = Mode.Playing;
+            }
+            return;
+        }
+        if (_net?.Code is { } code && (In.Pressed(Keys.C) || (In.LeftPressed && InviteCopy.Contains(In.Mouse))))
+        {
+            _codeCopiedT = CopyToClipboard(JoinCode.Pretty(code)) ? 2.5f : 0;
+            Sfx(_codeCopiedT > 0 ? "coin" : "fail", 0.5f);
+        }
+        if (!main) return;
+        Sfx("menu");
+        if (_net == null) StartHosting();
+        else
+        {
+            StopNet(null);
+            SayToChat("Your world is closed to friends again.", system: true);
+        }
+    }
+
+    void DrawInvite(SpriteBatch sb, float t)
+    {
+        var f = Gfx.Font;
+        var box = InviteBox;
+        Ui.Dim(sb, 0.45f);
+        sb.Panel(box);
+        f.DrawCentered(sb, IsGuest ? $"Farmers in {_guestWorld}" : "Play together", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
+        int y = box.Y + 34;
+        void Line(string text, Color c)
+        {
+            foreach (var l in f.Wrap(text, box.Width - 40))
+            {
+                f.DrawCentered(sb, l, new Vector2(box.Center.X, y), c);
+                y += 11;
+            }
+        }
+
+        if (!IsGuest && _net == null)
+        {
+            Line("Open this world to friends. They choose Join a friend on the title screen and type the code you get.", Gfx.TextMid);
+            y += 4;
+            Line($"Up to {Wire.MaxPlayers} farmers, on Mac or Windows. The land, buildings and time are shared; each farmer keeps their own bag, gold and level.", Ui.Muted);
+            if (_inviteNote != null)
+            {
+                y += 4;
+                Line(_inviteNote, Hex(0xB0402A));
+            }
+        }
+        else if (!IsGuest && _net!.Code == null)
+        {
+            y += 20;
+            Line("Opening the gate" + new string('.', (int)(t * 3) % 4), Gfx.TextMid);
+        }
+        else if (!IsGuest)
+        {
+            f.DrawCentered(sb, "Your code", new Vector2(box.Center.X, y), Gfx.TextMid);
+            var code = JoinCode.Pretty(_net!.Code!);
+            int cw = f.Measure(code) * 3;
+            f.DrawOutlined(sb, code, new Vector2(box.Center.X - cw / 2, y + 12), Hex(0xFFE7A8), Hex(0x4A2E1A), 3);
+            sb.Fill(InviteCopy, InviteCopy.Contains(In.Mouse) ? Hex(0xFFE7A8) : Gfx.ParchmentDark);
+            sb.Border(InviteCopy, Hex(0x7A5636));
+            f.DrawCentered(sb, _codeCopiedT > 0 ? "Copied!" : "Copy (C)", new Vector2(InviteCopy.Center.X, InviteCopy.Y + 3), Gfx.TextDark);
+            y = InviteCopy.Bottom + 8;
+        }
+
+        if (_net != null && (IsGuest || _net.Code != null))
+        {
+            var names = new List<string> { IsGuest ? $"{_hostName} (host)" : $"{MyName} (you, the host)" };
+            if (IsGuest) names.Add($"{MyName} (you)");
+            names.AddRange(_farmers.Values.Where(x => x.Id != 0).Select(x => x.Ready ? x.Name : x.Name + " (making their farmer)"));
+            f.DrawCentered(sb, $"{names.Count} of {Wire.MaxPlayers} farmers", new Vector2(box.Center.X, y), Gfx.TextMid);
+            y += 12;
+            foreach (var n in names.Take(8))
+            {
+                f.DrawCentered(sb, n, new Vector2(box.Center.X, y), Gfx.TextDark);
+                y += 10;
+            }
+        }
+
+        DrawInviteButton(sb, InviteBack, "Back");
+        string main = IsGuest ? "OK" : _net == null ? "Open to friends" : "Close to friends";
+        DrawInviteButton(sb, InviteMain, main);
+        Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Enter", main), ("Esc", "Back"));
+    }
+
+    void DrawInviteButton(SpriteBatch sb, Rectangle r, string text)
+    {
+        bool hot = r.Contains(In.Mouse);
+        sb.Fill(r, hot ? Hex(0xFFE7A8) : Gfx.ParchmentDark);
+        sb.Border(r, hot ? Hex(0xD9502F) : Hex(0x7A5636));
+        Gfx.Font.DrawCentered(sb, text, new Vector2(r.Center.X, r.Y + 4), Gfx.TextDark);
+    }
+
+    /// <summary>Puts the code on the clipboard, with the computer's own tool for it.</summary>
+    static bool CopyToClipboard(string text)
+    {
+        try
+        {
+            var psi = OperatingSystem.IsWindows() ? new ProcessStartInfo("clip.exe") :
+                OperatingSystem.IsMacOS() ? new ProcessStartInfo("pbcopy") : new ProcessStartInfo("xclip", "-selection clipboard");
+            psi.RedirectStandardInput = true;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            using var p = Process.Start(psi);
+            if (p == null) return false;
+            p.StandardInput.Write(text);
+            p.StandardInput.Close();
+            p.WaitForExit(2000);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+}

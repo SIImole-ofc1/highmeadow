@@ -83,6 +83,7 @@ public sealed class TitleScene : IScene, IHiResScene
             _options.Add("Worlds");
         }
         _options.Add("New world");
+        _options.Add("Join a friend");
         _options.Add("Settings");
         _options.Add("Quit");
         _sel = Math.Clamp(_sel, 0, _options.Count - 1);
@@ -190,6 +191,9 @@ public sealed class TitleScene : IScene, IHiResScene
                 break;
             case "New world":
                 _g.SwitchTo(new NewWorldScene(_g, _bg));
+                break;
+            case "Join a friend":
+                _g.SwitchTo(new JoinScene(_g, _bg));
                 break;
             case "Settings":
                 _settings.Open(_g.Updater.Stage == UpdateStage.Available ? SettingsMenu.UpdateRow : 0);

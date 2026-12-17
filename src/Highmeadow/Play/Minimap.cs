@@ -157,6 +157,9 @@ public sealed class Minimap
         return level > 0 ? Color.Lerp(ground, Color.White, Math.Min(0.3f, level * 0.07f)) : ground;
     }
 
+    /// <summary>Other farmers on this map, in multiplayer: shown as blue dots.</summary>
+    public readonly List<Vector2> Friends = new();
+
     public void Draw(SpriteBatch sb, World w, Vector2 farmer, Vector2 cam, float time)
     {
         if (w.IsInterior || w != _world) return;
@@ -173,6 +176,14 @@ public sealed class Minimap
         int vw = HighmeadowGame.ViewW / World.Tile, vh = HighmeadowGame.ViewH / World.Tile;
         var view = Rectangle.Intersect(new Rectangle(inner.X + vx, inner.Y + vy, vw, vh), inner);
         if (view.Width > 2 && view.Height > 2) sb.Border(view, Color.White * 0.45f);
+
+        foreach (var f in Friends)
+        {
+            int fx = inner.X + (int)MathF.Floor(f.X / World.Tile) - _x0, fy = inner.Y + (int)MathF.Floor(f.Y / World.Tile) - _top;
+            if (!inner.Contains(fx, fy)) continue;
+            sb.Fill(new Rectangle(fx - 2, fy - 2, 5, 5), Hex(0x2A1E22));
+            sb.Fill(new Rectangle(fx - 1, fy - 1, 3, 3), Hex(0x5AB4FF));
+        }
 
         // The farmer.
         int px = inner.X + (int)MathF.Floor(farmer.X / World.Tile) - _x0, py = inner.Y + (int)MathF.Floor(farmer.Y / World.Tile) - _top;

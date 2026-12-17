@@ -7,15 +7,27 @@ Written in C# with [MonoGame](https://monogame.net). Every picture, the font, th
 
 ## Installing
 
-Download the newest `Highmeadow-<version>.dmg` from the [releases page](https://github.com/SIImole-ofc1/highmeadow/releases/latest), open it, and drag Highmeadow into Applications. It runs on Macs with Apple chips (M1 and newer).
+### Mac
+
+Download the newest `Highmeadow-<version>.dmg` from the [releases page](https://github.com/SIImole-ofc1/highmeadow/releases/latest) and open it. A little painted window opens: drag Highmeadow onto the Applications folder beside it. It runs on Macs with Apple chips (M1 and newer).
 
 The app isn't notarized by Apple, so the first time you open a downloaded copy, macOS says it can't check it. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Highmeadow. You only need to do this once.
+
+### Windows
+
+Download [`Highmeadow-Windows-Setup.exe`](https://github.com/SIImole-ofc1/highmeadow/releases/latest/download/Highmeadow-Windows-Setup.exe) and open it. It works on 64-bit Windows 10 and 11. The installer puts the game in your own user folder, so it never asks for an administrator password. It adds Highmeadow to the Start menu and, if you leave the box ticked, to the desktop. Running a newer installer over an old copy updates it.
+
+The installer isn't signed with a paid certificate, so the first time, Windows may say **"Windows protected your PC"**. Click **More info**, then **Run anyway**.
+
+To remove the game, use **Settings → Apps → Installed apps → Highmeadow → Uninstall**. Your farms are kept either way (they live in `%LOCALAPPDATA%\Highmeadow`).
 
 ## Updating
 
 Open **Settings** (on the title screen, or in the pause menu) and choose **Check for updates**. If there's a newer version, choose **Install**: the game downloads it, restarts, and opens the new version. The installed game also checks once each time it starts, and shows a note on the title screen when something new is out. Your farm and settings are kept.
 
-You can also update from Terminal:
+On Windows the game downloads the new installer, closes, updates itself quietly and opens again.
+
+On a Mac you can also update from Terminal:
 
 ```sh
 /Applications/Highmeadow.app/Contents/MacOS/Highmeadow --update
@@ -30,7 +42,21 @@ git add -A && git commit -m "What changed"
 scripts/release.sh
 ```
 
-In VS Code you can run the task **Release new version** instead. The script runs the tests, builds the app and the installer, pushes the code to GitHub and creates a release with the commit messages as notes. Then **Check for updates** in the game finds it. To build the installer without publishing, run `scripts/build-mac.sh`; everything goes into the `build` folder.
+In VS Code you can run the task **Release new version** instead. The script runs the tests, builds the app and the installer, pushes the code to GitHub and creates a release with the commit messages as notes. Then **Check for updates** in the game finds it. To build the installers without publishing, run `scripts/build-mac.sh` and `scripts/build-windows.sh` (the Windows installer is made on the Mac, with NSIS: `brew install makensis`); everything goes into the `build` folder. After each release a GitHub workflow (**Windows check**) installs the new Windows version on a real Windows machine, starts it, and uninstalls it again.
+
+## Playing together
+
+Up to 8 farmers can share one world, on Mac and Windows together.
+
+- **The host** loads their world, opens the menu (Esc) and chooses **Invite friends**, then **Open to friends**. A code like `K7M-QX2` appears: send it to your friends. The world keeps its code, so it's the same next time.
+- **A friend** chooses **Join a friend** on the title screen, types their name and the code, and makes a new farmer for that world. The host's game keeps the friend's farmer, so next time they come back as the same farmer.
+- The land is shared: soil, crops, trees, rocks, placed things, chests, things on the ground, buildings, the time and the weather. Each farmer has their own bag, gold, energy, hearts, clothes, level and achievements.
+- Press **Enter** (or **T**) to chat. Names float over farmers' heads, and other farmers show as blue dots on the minimap.
+- The night ends when everyone is in bed, or at 6 am. Fainting with friends about doesn't end the day: a neighbour carries you home.
+- Not shared yet: night monsters, farm animals, villagers and shops. Each farmer has their own for now.
+- Everyone needs the same version of the game.
+
+The games talk through a small relay (`server/relay`, a Cloudflare Worker), because home routers don't let computers reach each other directly. It only passes messages along. To run your own, `cd server/relay && npx wrangler deploy`, then put its address in `NetSession.DefaultRelay`. To try it on one computer, run `npx wrangler dev` there and start the game with `HIGHMEADOW_RELAY=ws://localhost:8787`.
 
 ## Running from the code
 
@@ -69,7 +95,8 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | 1–0, -, = | Choose a hotbar slot |
 | Q / mouse wheel | Previous / next slot |
 | H | Show or hide the tips |
-| Esc | Pause menu (save, achievements, level-up tree, settings, controls, quit) |
+| Esc | Pause menu (invite friends, save, achievements, level-up tree, settings, controls, quit). With friends in the world, the world keeps going while it's open |
+| Enter or T | Chat, when playing with friends |
 | M | Mute (volume is in Settings) |
 | F11 or Alt+Enter | Fullscreen |
 
