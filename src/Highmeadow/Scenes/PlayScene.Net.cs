@@ -89,10 +89,13 @@ public sealed partial class PlayScene
         scene._hostName = host;
         scene._sync.Reset(s.Outdoors);
         if (spot == null) scene.StepAsideFromDoor(net.MyId);
+        // In the chat only: a notice would sit on top of these lines.
         scene.SayToChat(newFarmer ? $"Welcome to {world}, {host}'s valley!" : $"Welcome back to {world}!", system: true);
-        scene._hud.Notice(newFarmer
-            ? $"Welcome to {world}! Your bag, gold and level are your own; the land is shared with {host}."
-            : $"Welcome back to {world}!", 5);
+        if (newFarmer)
+        {
+            scene.SayToChat("Your bag, gold and level are your own.", system: true);
+            scene.SayToChat($"The land is shared with {host}.", system: true);
+        }
         return scene;
     }
 

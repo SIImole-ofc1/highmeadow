@@ -38,7 +38,7 @@ public sealed class NetSession : IDisposable
     public static string RelayUrl =>
         Environment.GetEnvironmentVariable("HIGHMEADOW_RELAY") is { Length: > 0 } url ? url.TrimEnd('/') : DefaultRelay;
 
-    public const string DefaultRelay = "wss://highmeadow-relay.highmeadow.workers.dev";
+    public const string DefaultRelay = "wss://highmeadow-relay.makar-boss-makar.workers.dev";
 
     readonly ClientWebSocket _ws = new();
     readonly ConcurrentQueue<NetEvent> _in = new();
