@@ -53,7 +53,9 @@ Up to 8 farmers can share one world, on Mac and Windows together.
 - The land is shared: soil, crops, trees, rocks, placed things, chests, things on the ground, buildings, the time and the weather. Each farmer has their own bag, gold, energy, hearts, clothes, level and achievements.
 - Press **Enter** (or **T**) to chat. Names float over farmers' heads, and other farmers show as blue dots on the minimap.
 - The night ends when everyone is in bed, or at 6 am. Fainting with friends about doesn't end the day: a neighbour carries you home.
-- Not shared yet: night monsters, farm animals, villagers and shops. Each farmer has their own for now.
+- **Monsters together.** At night the host's game brings the monsters for everyone in the valley. Each one goes for the nearest farmer, so you can fight side by side, and whoever lands the last blow gets the loot. When the host goes down into a castle or crypt, the night outside goes quiet until they're back. Castles and crypts have their own monsters for each farmer.
+- **Animals together.** The host's chickens, sheep and cows graze where everyone can see them, and friends can pet them. Only the host buys new animals for the farm.
+- Not shared yet: villagers and shops. Each farmer has their own for now.
 - Everyone needs the same version of the game.
 
 The games talk through a small relay (`server/relay`, a Cloudflare Worker), because home routers don't let computers reach each other directly. It only passes messages along. To run your own, `cd server/relay && npx wrangler deploy`, then put its address in `NetSession.DefaultRelay`. To try it on one computer, run `npx wrangler dev` there and start the game with `HIGHMEADOW_RELAY=ws://localhost:8787`.

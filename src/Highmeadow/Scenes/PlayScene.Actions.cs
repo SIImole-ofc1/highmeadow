@@ -531,6 +531,7 @@ public sealed partial class PlayScene
                 _eventOrigin = a.Pos;
                 _petPos = a.Pos;
                 _s.Pet(a.Data, _ev);
+                TellHostPet(a.Data);
                 return true;
             }
         }

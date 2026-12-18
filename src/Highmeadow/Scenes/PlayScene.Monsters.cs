@@ -151,7 +151,8 @@ public sealed partial class PlayScene
         // Down there, the lairs are all there is: nothing comes or goes with the hour.
         if (!dungeon && !MonsterTime(minutes))
             foreach (var m in _monsters) m.Leaving = true;
-        else if (!inside && !dungeon && _mode == Mode.Playing)
+        // With friends, the host's game brings the night's monsters for everyone; friends' games follow along.
+        else if ((!inside || FriendsOutside) && !dungeon && !IsGuest && _mode is Mode.Playing or Mode.Chat or Mode.Invite)
         {
             _spawnTimer -= dt;
             int alive = _monsters.Count(m => !m.Dead && !m.Leaving);
@@ -160,7 +161,7 @@ public sealed partial class PlayScene
             if (_spawnTimer <= 0 && alive < most)
             {
                 _spawnTimer = (5 + (float)_rng.NextDouble() * 8) / numbers;
-                TrySpawnMonster(w, shy, Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights, MonsterLevel));
+                TrySpawnMonster(w, shy, SpawnAround(), Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights, MonsterLevel));
             }
         }
 
@@ -172,9 +173,9 @@ public sealed partial class PlayScene
             else _popups[i] = p;
         }
 
-        if (!inside)
+        if (!inside || FriendsOutside)
         {
-            var feet = _player.Pos;
+            var me = _player.Pos;
             _flankTimer -= dt;
             if (_flankTimer <= 0)
             {
@@ -183,13 +184,22 @@ public sealed partial class PlayScene
             }
             foreach (var m in _monsters)
             {
+                // Each goes for the nearest farmer; only blows at this game's own farmer hurt here.
+                var feet = inside ? Chase(m, null) : Chase(m, me);
+                bool mine = !inside && feet == me;
                 m.Update(dt, w, feet, m.Kind == MonsterKind.Slime ? shy : lit);
+                FollowHost(m, dt);
                 if (m.Say != null) SfxAt(m.Say, m.Pos, m.Kind is MonsterKind.Golem or MonsterKind.King ? 0.9f : 0.55f, 0.1f);
                 if (m is Golem { Roared: true } golem) GolemRoars(golem);
                 if (m is King king) KingMoves(king);
                 CheckBossIntro(m);
                 if (m.Throw is { } launch) Launch(m, launch);
-                if (!m.Active || _mode != Mode.Playing) continue;
+                if (!m.Active || _mode is not (Mode.Playing or Mode.Chat)) continue;
+                if (!mine)
+                {
+                    m.Strike(feet);
+                    continue;
+                }
                 Notice(m, feet);
                 // Jumping over a monster (or its club) is a fine way to dodge it.
                 if (_player.HurtFlash > 0 || _player.Z >= 7 || _player.Rolling) continue;
@@ -200,12 +210,12 @@ public sealed partial class PlayScene
         _monsters.RemoveAll(m => m.Gone);
     }
 
-    void TrySpawnMonster(World w, Func<Vector2, bool> avoid, MonsterKind kind)
+    void TrySpawnMonster(World w, Func<Vector2, bool> avoid, float aroundX, MonsterKind kind)
     {
         for (int i = 0; i < 12; i++)
         {
             float side = _rng.Next(2) == 0 ? -1 : 1;
-            float x = _player.Pos.X + side * (HighmeadowGame.ViewW / 2f + 20 + _rng.Next(60));
+            float x = aroundX + side * (HighmeadowGame.ViewW / 2f + 20 + _rng.Next(60));
             int ty = w.Horizon + 1 + _rng.Next(w.Height - w.Horizon - 2);
             int tx = (int)MathF.Floor(x / 16);
             var p = new Vector2(tx * 16 + 8, ty * 16 + 10);
@@ -423,6 +433,7 @@ public sealed partial class PlayScene
                 continue;
             }
             also?.Invoke(m);
+            TellHostHit(m, damage, from ?? _player.Pos, push);
             _popups.Add((over, crit ? damage + "!" : damage.ToString(), crit ? Hex(0xFFD45A) : Hex(0xFFF3D6), 0));
             if (crit) Parts.Sparkle(mid, Hex(0xFFE27A), 4);
             switch (m.Kind)
@@ -547,6 +558,8 @@ public sealed partial class PlayScene
                 Parts.Burst(m.Pos - new Vector2(0, 4), Hex(0xD9D1B8), 10, 45, 40, 2);
                 break;
         }
+        // Beaten by a friend: they get the loot and the credit, this game only sees it go.
+        if (_quietKill) return;
         _eventOrigin = m.Pos - new Vector2(0, 6);
         if (_s.Bonus(Boost.Lifesteal) > 0 && _s.Heal((int)_s.Bonus(Boost.Lifesteal)) is > 0 and var healed)
         {

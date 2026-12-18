@@ -104,6 +104,9 @@ public sealed class GameState
         return true;
     }
     public List<Animal> Animals { get; } = new();
+
+    /// <summary>In a friend's world: whose farm the animals belong to (only they buy more). Null at home.</summary>
+    public string? AnimalsKeptBy { get; set; }
     public List<Villager> Villagers { get; } = new();
     public MerchantVisit? Merchant { get; set; }
     public int DaysSinceMerchant { get; set; }
@@ -170,7 +173,7 @@ public sealed class GameState
         Bump("accessories");
 
         foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
-            Inventory.Add(rules.HandyStart ? id switch { "hoe" => "copper_hoe", "watering_can" => "copper_can", _ => id } : id, 1);
+            Inventory.Add(rules.HandyStart && id == "hoe" ? "copper_hoe" : id, 1);
         var (seeds, count) = WorldRules.StarterSeeds(rules.StartSeason);
         Inventory.Add(seeds, count);
         Inventory.Add("torch", 5); // into the torch box
@@ -2119,6 +2122,11 @@ public sealed class GameState
 
             case ItemKind.Animal:
             {
+                if (AnimalsKeptBy != null)
+                {
+                    ev.Add(new(Fx.Fail, 0, 0, $"Only {AnimalsKeptBy} can buy animals for this farm."));
+                    return false;
+                }
                 var kind = Animal.KindFor(itemId)!.Value;
                 var home = HomeWithRoom(kind);
                 if (home == null)

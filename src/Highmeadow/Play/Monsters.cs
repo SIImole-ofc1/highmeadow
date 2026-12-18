@@ -86,8 +86,15 @@ public abstract class Monster : IActor
     /// <summary>How big it's drawn and how wide it is to hit: champions are a third bigger.</summary>
     public virtual float Size => Champion ? 1.3f : 1;
 
+    /// <summary>The number that makes its looks and moves; a friend's copy is made from the same.</summary>
+    public int Seed { get; }
+
+    /// <summary>Its number in a game with friends (0 when it's only in this game).</summary>
+    public int NetId;
+
     protected Monster(MonsterKind kind, Vector2 pos, int hp, int seed)
     {
+        Seed = seed;
         Kind = kind;
         Pos = pos;
         Hp = MaxHp = hp;

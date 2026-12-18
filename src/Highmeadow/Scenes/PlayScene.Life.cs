@@ -79,7 +79,7 @@ public sealed partial class PlayScene
         _animalsOut = out_;
         if (_animalsOut)
             foreach (var a in _animals)
-                if (_homes.TryGetValue(a.Data.Home, out var home)) a.Update(dt, outdoors, home);
+                if (!FollowHost(a, dt) && _homes.TryGetValue(a.Data.Home, out var home)) a.Update(dt, outdoors, home);
 
         // The travelling merchant.
         var m = SyncMerchant();

@@ -51,6 +51,16 @@ public enum Op : byte
     Chat,
     /// <summary>Guest to host: my farmer, to keep with the world until I come back.</summary>
     Profile,
+    /// <summary>Host to all: the night's monsters in the valley, where they are and how hurt.</summary>
+    Monsters,
+    /// <summary>Guest to host: I hit this monster.</summary>
+    MonsterHit,
+    /// <summary>Host to all: the farm animals' details (names, hearts, age), as JSON.</summary>
+    Animals,
+    /// <summary>Host to all: where the farm animals are standing.</summary>
+    AnimalSpots,
+    /// <summary>Guest to host: I petted this animal.</summary>
+    PetAnimal,
 }
 
 /// <summary>What a big message pieced together from <see cref="Op.Blob"/>s holds.</summary>
@@ -59,7 +69,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 1;
+    public const int Protocol = 2;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

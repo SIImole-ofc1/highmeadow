@@ -144,11 +144,12 @@ public class NightAndRulesTests
     }
 
     [Fact]
-    public void A_handy_start_brings_copper_tools_wood_and_stone()
+    public void A_handy_start_brings_a_copper_hoe_wood_and_stone_but_the_plain_can()
     {
         var s = GameState.NewGame(1234, rules: new WorldRules { HandyStart = true });
         Assert.Equal(1, s.Inventory.Count("copper_hoe"));
-        Assert.Equal(1, s.Inventory.Count("copper_can"));
+        Assert.Equal(0, s.Inventory.Count("copper_can"));
+        Assert.Equal(1, s.Inventory.Count("watering_can")); // the can waters one patch at a time until it's upgraded
         Assert.Equal(0, s.Inventory.Count("hoe"));
         Assert.Equal(30, s.Inventory.Count("wood"));
         Assert.Equal(30, s.Inventory.Count("stone"));

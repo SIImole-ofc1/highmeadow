@@ -87,6 +87,7 @@ public sealed partial class PlayScene
         g.Net = net;
         scene._guestWorld = world;
         scene._hostName = host;
+        s.AnimalsKeptBy = host;
         scene._sync.Reset(s.Outdoors);
         if (spot == null) scene.StepAsideFromDoor(net.MyId);
         // In the chat only: a notice would sit on top of these lines.
@@ -322,6 +323,7 @@ public sealed partial class PlayScene
             if (ReadyFarmers.Any()) net.Broadcast(ClockMessage());
             SendBedCount();
         }
+        HostLife(dt);
         // Everyone in bed: the night is over.
         if (_mode == Mode.SleepWait && ReadyFarmers.All(f => f.InBed)) FallAsleep();
     }
@@ -472,6 +474,7 @@ public sealed partial class PlayScene
         f.State = new PlayerState { Location = 0, X = -9999, Y = -9999 };
         net.Broadcast(InfoMessage(f.Id, f.Name, f.Look));
         net.SendTo(from, ClockMessage());
+        _lastAnimalJson = null;
         _bedTotal = 0;
         SendBedCount();
         SayToChat($"{f.Name} arrived.", system: true);
@@ -548,6 +551,7 @@ public sealed partial class PlayScene
             _netSlowT = 0;
             ShareThings(net.MyId);
         }
+        GuestLifeTick(dt);
         _netProfileT += dt;
         if (_netProfileT >= 30)
         {
@@ -752,6 +756,21 @@ public sealed partial class PlayScene
                 Pass(data, origin);
                 break;
             }
+            case Op.MonsterHit when IsHosting:
+                HostMonsterHit(r);
+                break;
+            case Op.PetAnimal when IsHosting:
+                HostPet(r);
+                break;
+            case Op.Monsters when IsGuest:
+                GuestMonsters(r);
+                break;
+            case Op.Animals when IsGuest:
+                GuestAnimals(r);
+                break;
+            case Op.AnimalSpots when IsGuest:
+                GuestAnimalSpots(r);
+                break;
             case Op.Chat:
             {
                 f = null;

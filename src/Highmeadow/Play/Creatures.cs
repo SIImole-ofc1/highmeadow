@@ -73,6 +73,27 @@ public sealed class FarmAnimal : IActor
 
     public void Stop() => _wait = Math.Max(_wait, 2f);
 
+    /// <summary>In a friend's world: walks to where the host's game says this animal is.</summary>
+    public void Follow(float dt, Vector2 to)
+    {
+        var d = to - Pos;
+        float len = d.Length();
+        _wait = 0;
+        if (len > 48)
+        {
+            Pos = _target = to;
+            _moving = false;
+            return;
+        }
+        _moving = len > 0.8f;
+        if (_moving)
+        {
+            if (MathF.Abs(d.X) > 0.1f) _faceLeft = d.X < 0;
+            _anim += dt;
+        }
+        Pos += d * Math.Min(1, dt * 8);
+    }
+
     public void Draw(SpriteBatch sb, Vector2 cam)
     {
         var size = Size;
