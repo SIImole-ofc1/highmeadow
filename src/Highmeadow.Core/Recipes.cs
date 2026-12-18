@@ -38,6 +38,7 @@ public static class RecipeDb
     public static readonly IReadOnlyList<Recipe> All = new Recipe[]
     {
         R("torch", 2, Station.Hand, ("wood", 1), ("fiber", 1)),
+        R("fiber", 3, Station.Hand, ("silk", 2)),
         R("campfire", 1, Station.Hand, ("wood", 10), ("stone", 5)),
         R("snowman", 1, Station.Hand, ("snowball", 3), ("wood", 2), ("stone", 1)),
         R("workbench", 1, Station.Hand, ("wood", 25)),

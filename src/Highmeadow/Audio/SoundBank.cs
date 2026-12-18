@@ -164,6 +164,7 @@ public static class SoundBank
         BossSounds.Add(d);
         LifeSounds.Add(d);
         CatchSounds.Add(d);
+        SpiderSounds.Add(d);
         return d;
     }
 

@@ -966,6 +966,68 @@ public sealed partial class PlayScene
             _s.Health = _s.MaxHealth;
         }
 
+        // Spiders: a small one skitters in and bites; a weaver rears up glowing red and spits a web that
+        // holds the farmer fast for two seconds.
+        {
+            // An open stretch of floor beside the farmer, for them to come along.
+            var side = new[] { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) }
+                .FirstOrDefault(d => Enumerable.Range(1, 4).All(k => w.CanStand(_player.Tile.X + d.X * k, _player.Tile.Y + d.Y * k, 0)
+                    && w.IsClear(_player.Tile.X + d.X * k, _player.Tile.Y + d.Y * k)), new Point(1, 0));
+            var dir = new Vector2(side.X, side.Y);
+            _s.Health = _s.MaxHealth;
+            int silk = _s.Inventory.Count("silk");
+            var spider = (Spider)MakeMonster(MonsterKind.Spider, _player.Pos + dir * 40, forceChampion: false);
+            spider.ShowNow();
+            spider.Noticed = true;
+            _monsters.Add(spider);
+            int before = _s.Health;
+            for (float t = 0; t < 4 && _s.Health >= before; t += 0.05f)
+            {
+                _player.HurtFlash = 0;
+                yield return 0.05f;
+            }
+            BotCheck(_s.Health < before, "a spider skittered in and bit the farmer");
+            spider.Hp = 1;
+            HitMonsters(5, spider.Center, 6, 0);
+            HandleEvents();
+            BotCheck(spider.Dead && _s.Inventory.Count("silk") > silk, "beaten, it left a tuft of silk");
+
+            _s.Health = _s.MaxHealth;
+            var weaver = (Weaver)MakeMonster(MonsterKind.Weaver, _player.Pos + dir * 56, forceChampion: false);
+            weaver.ShowNow();
+            weaver.Noticed = true;
+            weaver.DevCharge(0.85f);
+            _monsters.Add(weaver);
+            yield return 0.05f;
+            BotCheck(weaver.Charging, "a weaver reared up, glowing red");
+            bool spat = false;
+            for (float t = 0; t < 1.5f && !spat; t += 0.05f)
+            {
+                spat = _flying.Any(f => f.Kind == Missile.Web);
+                yield return 0.05f;
+            }
+            BotCheck(spat, "then spat a web");
+            for (float t = 0; t < 2 && !Webbed; t += 0.02f)
+            {
+                _player.HurtFlash = 0;
+                yield return 0.02f;
+            }
+            BotCheck(Webbed, "the web caught the farmer");
+            var held = _player.Pos;
+            _botMove = -dir;
+            yield return 1.0f;
+            BotCheck(Webbed && Vector2.Distance(held, _player.Pos) < 1, "stuck fast: the farmer can't move or do a thing");
+            for (float t = 0; t < 2 && Webbed; t += 0.05f) yield return 0.05f;
+            _botMove = null;
+            BotCheck(!Webbed, "and broke free after two seconds");
+            weaver.Hp = 1;
+            HitMonsters(5, weaver.Center, 8, 0);
+            HandleEvents();
+            BotCheck(weaver.Dead && _s.Inventory.Count("spider_eye") > 0, "a beaten weaver left its eyes behind");
+            BotCheck(_s.Counter("beast:spider") > 0 && _s.Counter("beast:weaver") > 0, "both went down in the journey book");
+            _s.Health = _s.MaxHealth;
+        }
+
         // The great chest, at the far end.
         Point? chest = null;
         for (int y = 0; y < w.Height && chest == null; y++)

@@ -1,0 +1,77 @@
+namespace Highmeadow.Core;
+
+/// <summary>
+/// One page of the journey book: a monster or a boss, where and when it's met, how to fight it, and
+/// what it leaves behind. Every page is there from the start; the book counts how many you've beaten.
+/// </summary>
+public sealed record BeastPage(string Id, string Name, MonsterKind Kind, string Where, string When, string Fight, string Drops, string Lore)
+{
+    public bool Boss { get; init; }
+    /// <summary>For skeletons: which kind.</summary>
+    public SkeletonType? Skeleton { get; init; }
+    /// <summary>How quick it is on its feet, 1 (slow) to 5 (very quick).</summary>
+    public int Speed { get; init; } = 2;
+    /// <summary>A shorter name for the book's list, where a long one won't fit.</summary>
+    public string? Short { get; init; }
+    public string ListName => Short ?? Name;
+
+    /// <summary>The counter the game bumps each time one is beaten.</summary>
+    public string Counter => Skeleton is { } t && t != SkeletonType.Club ? $"beast:skeleton:{t.ToString().ToLowerInvariant()}" : "beast:" + Kind.ToString().ToLowerInvariant();
+}
+
+public static class Bestiary
+{
+    public static readonly IReadOnlyList<BeastPage> All = new BeastPage[]
+    {
+        new("slime", "Night Slime", MonsterKind.Slime, "Anywhere in the valley after dark, and in crypts.", "From the first night.",
+            "Slow and soft: it comes at you in little hops. Meet it with the sword. It keeps away from lamps and torches, so a lit yard is a safe yard.",
+            "Shadow essence, and now and then a lump of coal.", "A wobbling lump of the night itself. It shrieks when it sees you.") { Speed = 1 },
+        new("gnome", "Night Gnome", MonsterKind.Gnome, "The valley at night, and castles.", "From the second night.",
+            "It crouches for a moment, then darts in with a thorn. Step aside when it crouches and hit it as it shoots past.",
+            "A few coins from its pockets; sometimes copper or iron ore.", "A little thief in a drooping nightcap, cackling as it comes.") { Speed = 4 },
+        new("skeleton", "Skeleton", MonsterKind.Skeleton, "The valley late at night; castles and crypts.", "From the fourth night, after ten (any hour from level 6).",
+            "It lifts its bone club high before it swings. Back off when the club goes up, then strike while it recovers.",
+            "Bones.", "Rattles as it walks, and screams when it spots you.") { Skeleton = SkeletonType.Club, Speed = 2 },
+        new("skeleton_knife", "Knife Skeleton", MonsterKind.Skeleton, "The valley late at night; castles and crypts.", "From the second night (or level 2).",
+            "Quick, with short stabs. Keep moving, and hit it in the moment after each stab.",
+            "Bones.", "Lighter than the others, and far quicker.") { Skeleton = SkeletonType.Knife, Speed = 4, Short = "Skel. Knife" },
+        new("skeleton_shield", "Shield Skeleton", MonsterKind.Skeleton, "The valley late at night; castles and crypts.", "From the second night (or level 2).",
+            "Its wooden shield takes your first blow and breaks. Break it, or get round behind, and then it's an ordinary skeleton.",
+            "Bones.", "Hides behind a battered round shield.") { Skeleton = SkeletonType.Shield, Speed = 2, Short = "Skel. Shield" },
+        new("skeleton_archer", "Skeleton Archer", MonsterKind.Skeleton, "The valley late at night; castles and crypts.", "From the third night (or level 3).",
+            "Keeps its distance and looses arrows. Close in fast in a zigzag, or roll through the arrows; up close it's frail.",
+            "Bones.", "Never comes to you: you have to go to it.") { Skeleton = SkeletonType.Archer, Speed = 2, Short = "Skel. Archer" },
+        new("skeleton_brute", "Skeleton Brute", MonsterKind.Skeleton, "The valley late at night; castles and crypts.", "From the fifth night (or level 5).",
+            "It flashes red before it throws a bomb or a bottle of fire at your feet. Move the moment it flashes, and stay out of the flames.",
+            "Plenty of bones.", "Big, slow and twice as tough.") { Skeleton = SkeletonType.Brute, Speed = 1, Short = "Skel. Brute" },
+        new("bat", "Bat", MonsterKind.Bat, "The valley at night; castles and crypts.", "From the third night.",
+            "It flutters round your head, then folds its wings and swoops. Swing as it comes in; it's frail.",
+            "Shadow essence.", "Small, quick and hard to pin down.") { Speed = 4 },
+        new("wolf", "Grey Wolf", MonsterKind.Wolf, "The valley at night, in packs of two or three.", "From the fifth night.",
+            "They circle you. One drops into a crouch with a growl, then springs: jump or roll aside, and hit it as it wheels away.",
+            "A bone, sometimes wool.", "Runs with its pack and comes at you from behind.") { Speed = 4 },
+        new("ghost", "Crypt Ghost", MonsterKind.Ghost, "The valley late at night, and crypts.", "From the sixth night, late.",
+            "Drifts through walls. When it wails, it's about to rush you. Now and then it thins almost to nothing: wait for it to come back.",
+            "Shadow essence; sometimes a crystal.", "See-through and cold. It moans as it floats.") { Speed = 2 },
+        new("mage", "Dark Mage", MonsterKind.Mage, "The valley late at night, and castles.", "From the seventh night (or level 5).",
+            "It blinks from place to place and hurls violet bolts. Close in between blinks and hit hard; it's not tough.",
+            "A purse of coins, shadow essence, sometimes a crystal.", "Laughs as it fades away.") { Speed = 3 },
+        new("mimic", "Mimic", MonsterKind.Mimic, "Among the ordinary chests in castles and crypts.", "Always, down in the ruins.",
+            "A chest that bites. Watch for one whose lid chatters open a crack. Awake, it gapes before it lunges: step aside, then hit it while it sits panting.",
+            "A chest's worth of loot, old coins, sometimes a crystal.", "About one chest in four, more in the grander ruins.") { Speed = 3 },
+        new("spider", "Spider", MonsterKind.Spider, "Crypts and castles, and forests at night.", "Always in the ruins; in the woods after dark.",
+            "Quicker than any skeleton. It skitters in zigzags, bites and scuttles back. Stand your ground and hit it as it comes in.",
+            "Silk, sometimes a spider eye.", "Black, brown, green, pale, crimson or violet, but just as quick.") { Speed = 5 },
+        new("weaver", "Weaver Spider", MonsterKind.Weaver, "Crypts and castles, and deep forests at night.", "Always in the ruins; in the woods after dark.",
+            "It hangs back. When it glows red, a web is coming in a moment and a half: get out of its line. A web holds you fast for 2 seconds. Up close it bites hard.",
+            "Silk and spider eyes.", "Big, hairy, and patient.") { Speed = 2 },
+        new("golem", "Stone Golem", MonsterKind.Golem, "Asleep before the great chest of every crypt.", "Once; a toppled golem stays toppled.",
+            "Jump the ring of heaving stone when it slams the floor, and watch for the red ring where a boulder will land. Hit it while it's slow to get up. Half beaten, it gets quicker.",
+            "Stone, iron and gold ore, crystal, coal, and a lot of XP.", "A mossy mound with flowers on top, until it wakes.") { Boss = true, Speed = 1 },
+        new("king", "The Hollow King", MonsterKind.King, "On the throne of every castle.", "Once; a fallen king stays fallen.",
+            "He swings his great sword in wide arcs. Every so often he stops dead, blazing red, then charges: get out of the way, and if he hits a wall he's dazed. That's your moment.",
+            "A hoard of gold, gold ore and crystal.", "A giant in dark plate, a crown on his helm.") { Boss = true, Speed = 2, Short = "Hollow King" },
+    };
+
+    public static BeastPage Get(string id) => All.First(p => p.Id == id);
+}

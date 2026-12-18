@@ -20,6 +20,7 @@ public static partial class Sprites
         Ghost = Strip(GhostW, GhostH, GhostFrames, MakeGhost, "ghost", outline: false);
         Mage = Strip(MageW, MageH, MageFrames, MakeMage, "mage");
         BuildMimic();
+        BuildSpiders();
     }
 
     static Sprite Strip(int w, int h, int frames, Func<int, Canvas> make, string name, bool outline = true)

@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>The things that come out after dark, and the stone golems that sleep at the heart of old ruins.</summary>
-public enum MonsterKind { Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage, Mimic }
+public enum MonsterKind { Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage, Mimic, Spider, Weaver }
 
 /// <summary>
 /// The kinds of skeleton: the plain one with a bone club; a quick one with a knife; one behind a
@@ -28,14 +28,27 @@ public static class Monsters
         MonsterKind.Ghost => 7 + (year - 1) * 3,
         MonsterKind.Mage => 12 + (year - 1) * 4,
         MonsterKind.Mimic => 24 + (year - 1) * 8,
+        MonsterKind.Spider => 4 + (year - 1) * 2,
+        MonsterKind.Weaver => 18 + (year - 1) * 6,
         _ => 10 + (year - 1) * 4,
     };
 
     /// <summary>Health a hit from it takes: half a heart, or a whole one for a skeleton's club.</summary>
     public static int Damage(MonsterKind kind) => kind switch
     {
-        MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, MonsterKind.Mimic => 12, _ => 5,
+        MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, MonsterKind.Mimic => 12, MonsterKind.Spider => 6, MonsterKind.Weaver => 10, _ => 5,
     };
+
+    /// <summary>A weaver spider's web: a sting as it hits, then it holds the farmer fast.</summary>
+    public const int WebDamage = 4;
+    /// <summary>How long a weaver glows red before it spits, and how long its web holds the farmer.</summary>
+    public const float WebWarn = 1.5f, WebHold = 2f;
+
+    /// <summary>The colours small spiders come in: black, brown, green, pale, crimson, violet.</summary>
+    public const int SpiderColours = 6;
+
+    /// <summary>Is this stretch of the valley woodland, where spiders come out after dark?</summary>
+    public static bool Forest(Biome b) => b is Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood or Biome.Marsh;
 
     /// <summary>The mimic's first bite, when the lid comes up: it takes the farmer by surprise.</summary>
     public const int MimicAmbush = 15;
@@ -73,8 +86,10 @@ public static class Monsters
     /// skeletons from the fourth, and only late (after ten). A farmer of level 3 or more meets
     /// skeletons whatever the day, from level 6 at any hour, and more of them the higher they go.
     /// </summary>
-    public static MonsterKind Pick(Random rng, int totalDays, int minutes, bool noGrace = false, int level = 0)
+    public static MonsterKind Pick(Random rng, int totalDays, int minutes, bool noGrace = false, int level = 0, bool forest = false)
     {
+        // In the woods, spiders: small quick ones from the first night, the big weavers from the third.
+        if (forest && rng.NextDouble() < 0.4) return totalDays >= 3 && rng.NextDouble() < 0.25 ? MonsterKind.Weaver : MonsterKind.Spider;
         bool late = minutes >= 22 * 60 || minutes < 5 * 60;
         // On Hard, everything comes from the first night, and skeletons at any hour of it.
         if (noGrace) (totalDays, late) = (Math.Max(totalDays, 4), true);

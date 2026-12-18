@@ -484,6 +484,9 @@ public static class Dungeons
     static MonsterKind PickKind(Random rng, bool castle, int tier)
     {
         double r = rng.NextDouble();
+        // Spiders in every ruin, in the corners and the cobwebs: mostly small, a weaver now and then.
+        if (r < 0.16) return r < 0.04 + tier * 0.01 ? MonsterKind.Weaver : MonsterKind.Spider;
+        r = (r - 0.16) / 0.84;
         // Castles keep mages in their halls and bats in their towers; crypts are haunted, and full of bats.
         if (castle) return r < 0.4 + tier * 0.05 ? MonsterKind.Skeleton : r < 0.6 ? MonsterKind.Mage : r < 0.72 ? MonsterKind.Bat : r < 0.88 ? MonsterKind.Gnome : MonsterKind.Slime;
         return r < 0.32 + tier * 0.08 ? MonsterKind.Skeleton : r < 0.55 ? MonsterKind.Ghost : r < 0.72 ? MonsterKind.Bat : MonsterKind.Slime;

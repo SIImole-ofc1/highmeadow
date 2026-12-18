@@ -1478,10 +1478,11 @@ public sealed class GameState
     {
         Bump(Achievements.Monsters);
         Bump("beast:" + kind.ToString().ToLowerInvariant());
+        if (kind == MonsterKind.Skeleton && type != SkeletonType.Club) Bump("beast:skeleton:" + type.ToString().ToLowerInvariant());
         int xp = kind switch
         {
             MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6,
-            MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, MonsterKind.Mimic => 30, _ => 4,
+            MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, MonsterKind.Mimic => 30, MonsterKind.Spider => 5, MonsterKind.Weaver => 16, _ => 4,
         };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
@@ -1519,6 +1520,14 @@ public sealed class GameState
                 SlimesDefeated++;
                 Loot("shadow_essence", 1 + (Rng.NextDouble() < 0.3 ? 1 : 0), ev);
                 if (Rng.NextDouble() < 0.12) Loot("coal", 1, ev);
+                break;
+            case MonsterKind.Spider:
+                Loot("silk", 1, ev);
+                if (Rng.NextDouble() < 0.15) Loot("spider_eye", 1, ev);
+                break;
+            case MonsterKind.Weaver:
+                Loot("silk", 2 + Rng.Next(2), ev);
+                Loot("spider_eye", 1 + (Rng.NextDouble() < 0.4 ? 1 : 0), ev);
                 break;
             case MonsterKind.Mimic:
             {

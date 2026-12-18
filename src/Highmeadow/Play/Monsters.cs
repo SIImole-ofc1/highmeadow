@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Highmeadow.Play;
 
 /// <summary>What a monster can let fly: an arrow, a bomb, or a bottle of fire.</summary>
-public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake, Bolt }
+public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake, Bolt, Web }
 
 /// <summary>Something a monster has let fly, from where (on the ground below it) and at where, and how much it hurts.</summary>
 public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int Damage);
@@ -162,7 +162,7 @@ public abstract class Monster : IActor
         {
             if (HurtTimer <= 0 && Vector2.DistanceSquared(Pos, farmer) > WakeRange * WakeRange) return;
             WakeRange = 0;
-            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", MonsterKind.Bat => "bat", MonsterKind.Wolf => "growl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magecast", _ => "slime" };
+            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", MonsterKind.Bat => "bat", MonsterKind.Wolf => "growl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magecast", MonsterKind.Spider or MonsterKind.Weaver => "spiderskitter", _ => "slime" };
         }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.

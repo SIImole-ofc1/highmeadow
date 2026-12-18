@@ -9,20 +9,20 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// The backpack (Tab): every slot, crafting, building and clothes, drawn as a leather pack with a
+/// The backpack (Tab): every slot, crafting, building, clothes and the journey book, drawn as a leather pack with a
 /// flap, buckles and side pockets. Also shows a chest's contents above the bag when one is opened.
 /// </summary>
-public sealed class Backpack
+public sealed partial class Backpack
 {
-    public enum Tab { Bag, Craft, Decor, Build, Clothes }
+    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey }
 
     const int Pitch = 20, SlotSize = 18, Cols = Inventory.HotbarSize;
     const int W = Cols * Pitch + 40, H = 262;
     const int ListRows = 8;
 
-    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes" };
-    const int TabCount = 5;
-    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green" };
+    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey" };
+    const int TabCount = 6;
+    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book" };
     static readonly Color Leather = Hex(0x7A4A2A), LeatherDark = Hex(0x5A341C), LeatherLight = Hex(0x9A6238), LeatherDeep = Hex(0x3E2414);
     static readonly Color Stitch = Hex(0xD9B47A), Lining = Hex(0xE8D6B0), LiningDark = Hex(0xCDB68A), Buckle = Hex(0xD9B04E);
 
@@ -244,15 +244,15 @@ public sealed class Backpack
         return -1;
     }
 
-    /// <summary>Each tab is as wide as its name, so all five fit across the top.</summary>
-    static Rectangle TabRect(int t)
+    /// <summary>The open tab shows its name; the others just their pictures, so all six fit across the top.</summary>
+    Rectangle TabRect(int t)
     {
         int x = Box.X + 20;
         for (int i = 0; i < t; i++) x += TabWidth(i) + 4;
         return new(x, Box.Y + 32, TabWidth(t), 15);
     }
 
-    static int TabWidth(int t) => 22 + Ui.Font.Measure(TabNames[t]);
+    int TabWidth(int t) => (int)_tab == t ? 22 + Ui.Font.Measure(TabNames[t]) : 18;
 
     // ───────────────────────── Update ─────────────────────────
 
@@ -323,6 +323,7 @@ public sealed class Backpack
             if (In.Pressed(Keys.D3) || In.Pressed(Keys.F3)) SwitchTab(Tab.Decor);
             if (In.Pressed(Keys.D4) || In.Pressed(Keys.F4)) SwitchTab(Tab.Build);
             if (In.Pressed(Keys.D5) || In.Pressed(Keys.F5)) SwitchTab(Tab.Clothes);
+            if (In.Pressed(Keys.D6) || In.Pressed(Keys.F6)) SwitchTab(Tab.Journey);
             if (In.Pressed(Keys.Q) || In.PadPressed(Buttons.LeftShoulder)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
             if (In.Pressed(Keys.E) || In.PadPressed(Buttons.RightShoulder)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
             for (int t = 0; t < TabCount; t++)
@@ -341,6 +342,7 @@ public sealed class Backpack
             case Tab.Decor: UpdateCraft(s, ev, RecipeDb.Decor); break;
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
+            case Tab.Journey: UpdateJourney(s, dt); break;
         }
         return true;
     }
@@ -1020,7 +1022,16 @@ public sealed class Backpack
                 sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), on ? Lining : LeatherDark);
                 sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 1), on ? Lining : LeatherDark);
                 sb.Draw(Sprites.Icon(TabIcons[t]), new Rectangle(r.X + 2, r.Y, 14, 14), Color.White * (on ? 1 : 0.7f));
-                f.Draw(sb, TabNames[t], new Vector2(r.X + 18, r.Y + 4), on ? Gfx.TextDark : Stitch);
+                if (on) f.Draw(sb, TabNames[t], new Vector2(r.X + 18, r.Y + 4), Gfx.TextDark);
+                else if (r.Contains(In.Mouse))
+                {
+                    // Its name on a little tag above it.
+                    sb.Border(r, Stitch);
+                    int tw = f.Measure(TabNames[t]) + 6;
+                    var tag = new Rectangle(r.X + r.Width / 2 - tw / 2, r.Y - 12, tw, 11);
+                    sb.Fill(tag, LeatherDeep);
+                    f.Draw(sb, TabNames[t], new Vector2(tag.X + 3, tag.Y + 2), Lining);
+                }
             }
         }
 
@@ -1047,6 +1058,7 @@ public sealed class Backpack
             case Tab.Decor: DrawCraft(sb, s, time, RecipeDb.Decor, "Decorations"); break;
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;
+            case Tab.Journey: DrawJourney(sb, s, time); break;
         }
 
         // Info line at the bottom of the lining (the tooltip card tells more about the item under the mouse).
@@ -1083,6 +1095,7 @@ public sealed class Backpack
             Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Journey => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
         Ui.Hints(sb, box.Right - 10, box.Bottom + 3, hints);

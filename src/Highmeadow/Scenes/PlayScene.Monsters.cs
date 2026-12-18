@@ -121,7 +121,8 @@ public sealed partial class PlayScene
         string cry = m.Kind switch
         {
             MonsterKind.Slime => "slimeshriek", MonsterKind.Gnome => "gnomecackle", MonsterKind.Bat => "batshriek",
-            MonsterKind.Wolf => "howl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magelaugh", _ => "bonescream",
+            MonsterKind.Wolf => "howl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magelaugh",
+            MonsterKind.Spider or MonsterKind.Weaver => "spiderhiss", _ => "bonescream",
         };
         SfxAt(cry, m.Pos, 0.6f, m is Skeleton { Type: SkeletonType.Brute } ? 0.02f : 0.12f);
         _popups.Add((m.Pos - new Vector2(0, m.Height * m.Size + 20), "!", Hex(0xFF6A4A), 0));
@@ -164,7 +165,8 @@ public sealed partial class PlayScene
             if (_spawnTimer <= 0 && alive < most)
             {
                 _spawnTimer = (5 + (float)_rng.NextDouble() * 8) / numbers;
-                TrySpawnMonster(w, shy, SpawnAround(), Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights, MonsterLevel));
+                TrySpawnMonster(w, shy, SpawnAround(), Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights, MonsterLevel,
+                    forest: Monsters.Forest(_s.Outdoors.Layout.BiomeAt(_player.Tile.X))));
             }
         }
 
@@ -262,6 +264,8 @@ public sealed partial class PlayScene
             MonsterKind.Ghost => new Ghost(at, hp, _rng.Next()),
             MonsterKind.Mage => new Mage(at, hp, _rng.Next()),
             MonsterKind.Mimic => new Mimic(at, hp, _rng.Next()),
+            MonsterKind.Spider => new Spider(at, hp, _rng.Next()),
+            MonsterKind.Weaver => new Weaver(at, hp, _rng.Next()),
             _ => new Slime(at, hp, _rng.Next()),
         };
         m.Pace = rules.MonsterPace * Monsters.PaceGrowth(level);
@@ -335,6 +339,7 @@ public sealed partial class PlayScene
         if (m is King { Dashing: true }) HurtFrom(m.Pos, damage, 300, 0.4f);   // bowled right over
         else HurtFrom(m.Pos, damage, heavy ? 190 : 150, heavy ? 0.22f : 0.15f);
         if (m.Kind == MonsterKind.Slime) Sfx("slime", 0.6f, 0.1f);
+        if (m.Kind is MonsterKind.Spider or MonsterKind.Weaver) Sfx("spiderbite", 0.7f, 0.1f);
     }
 
     /// <summary>
@@ -473,6 +478,11 @@ public sealed partial class PlayScene
                     Parts.Burst(mid, Hex(0x5A3A8A), 5, 45, 40, 1);
                     Parts.Sparkle(mid, Hex(0xC89AFF), 3);
                     break;
+                case MonsterKind.Spider or MonsterKind.Weaver:
+                    // Dark ichor and a few tufts of silk.
+                    Parts.Burst(mid, Hex(0x3C5A2A), 5, 45, 40, 1);
+                    Parts.Burst(mid, Hex(0xE6E6F0), 3, 35, 30, 1);
+                    break;
                 case MonsterKind.Mimic:
                     // Chips of old wood, and a coin or two shaken loose.
                     Parts.Splinters(mid, Hex(0x8E5A32), Hex(0x4A2814), 6);
@@ -487,7 +497,7 @@ public sealed partial class PlayScene
                 kills++;
                 Defeated(m);
             }
-            else Sfx(m.Kind switch { MonsterKind.Mimic => "chop", MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", MonsterKind.King => "kinghit", MonsterKind.Ghost => "ghosthurt", _ => "hit" }, 0.8f, 0.1f);
+            else Sfx(m.Kind switch { MonsterKind.Mimic => "chop", MonsterKind.Spider or MonsterKind.Weaver => "spiderhurt", MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", MonsterKind.King => "kinghit", MonsterKind.Ghost => "ghosthurt", _ => "hit" }, 0.8f, 0.1f);
         }
         if (hits > 0)
         {
@@ -528,6 +538,21 @@ public sealed partial class PlayScene
                 Sfx("ghostdie", 0.8f, 0.06f);
                 Parts.Burst(mid, Hex(0xBCD4FF), 14, 45, -40, 2);
                 Parts.Sparkle(mid - new Vector2(0, 6), Hex(0xE0ECFF), 6);
+                break;
+            case MonsterKind.Spider:
+                // A squelch, and it curls up into a puff of dark ichor.
+                Sfx("spiderdie", 0.7f, 0.12f);
+                Parts.Burst(mid, Hex(0x3C5A2A), 8, 50, 50, 1);
+                Parts.Burst(mid, Hex(0x2A2030), 5, 40, 50, 1);
+                break;
+            case MonsterKind.Weaver:
+                // It thrashes and bursts, and its silk drifts down.
+                Sfx("spiderdie", 0.9f, 0.04f);
+                Parts.Burst(mid, Hex(0x3C5A2A), 14, 60, 50, 2);
+                Parts.Burst(mid, Hex(0x2A2030), 8, 50, 50, 2);
+                Parts.Burst(mid - new Vector2(0, 4), Hex(0xEEEEF6), 10, 45, -10, 1);
+                Parts.Smoke(mid, 1);
+                _shake = Math.Max(_shake, 0.12f);
                 break;
             case MonsterKind.Mimic:
                 // It bursts apart into planks and iron bands, and its hoard spills out in a glitter of gold.

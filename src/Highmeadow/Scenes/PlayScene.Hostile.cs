@@ -40,6 +40,7 @@ public sealed partial class PlayScene
 
     const float ArrowSpeed = 170, ArrowRange = 230, ArrowLift = 11;
     const float BoltSpeed = 115, BoltRange = 260;
+    const float WebSpeed = 150, WebRange = 210;
     const float LobTime = 0.75f, LobHeight = 30, BombFuse = 0.75f, BombBlast = 30;
     const float FireRadius = 20, FireLasts = 4.5f, FireEvery = 0.7f;
     const float BoulderBlast = 20, QuakeTime = 0.45f;
@@ -57,14 +58,14 @@ public sealed partial class PlayScene
             Parts.Smoke(l.From, 1);
             return;
         }
-        if (l.Kind is Missile.Arrow or Missile.Bolt)
+        if (l.Kind is Missile.Arrow or Missile.Bolt or Missile.Web)
         {
             var dir = l.To - l.From;
             dir = dir.LengthSquared() < 0.01f ? Vector2.UnitX : Vector2.Normalize(dir);
-            bool bolt = l.Kind == Missile.Bolt;
-            float speed = bolt ? BoltSpeed : ArrowSpeed, range = bolt ? BoltRange : ArrowRange;
+            bool bolt = l.Kind == Missile.Bolt, web = l.Kind == Missile.Web;
+            float speed = bolt ? BoltSpeed : web ? WebSpeed : ArrowSpeed, range = bolt ? BoltRange : web ? WebRange : ArrowRange;
             _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From + dir * range, Pos = l.From, Vel = dir * speed,
-                Dur = range / speed, Lift = (bolt ? 18 : ArrowLift) * m.Size, Damage = damage });
+                Dur = range / speed, Lift = (bolt ? 18 : web ? 9 : ArrowLift) * m.Size, Damage = damage });
             if (bolt) SfxAt("bolt", l.From, 0.5f, 0.1f);
             return;
         }
@@ -91,7 +92,7 @@ public sealed partial class PlayScene
             if (f.Done) continue;
             f.T += dt;
             if (f.Kind == Missile.Quake) Shockwave(f);
-            else if (f.Kind is Missile.Arrow or Missile.Bolt) FlyArrow(f, w, dt);
+            else if (f.Kind is Missile.Arrow or Missile.Bolt or Missile.Web) FlyArrow(f, w, dt);
             else if (f.Fuse >= 0)
             {
                 f.Fuse -= dt;
@@ -144,7 +145,8 @@ public sealed partial class PlayScene
 
     void FlyArrow(Flying f, World w, float dt)
     {
-        bool bolt = f.Kind == Missile.Bolt;
+        bool bolt = f.Kind == Missile.Bolt, web = f.Kind == Missile.Web;
+        if (web && _rng.NextDouble() < 0.35) Parts.Burst(f.Pos - new Vector2(0, f.Lift), new Color(236, 236, 244), 1, 8, 20, 1);
         if (bolt)
         {
             // A bolt bends a little toward the farmer as it goes, and trails violet sparks.
@@ -164,13 +166,24 @@ public sealed partial class PlayScene
             if (Physics.StopsMissile(w, tx, ty))
             {
                 f.Done = true;
+                if (web)
+                {
+                    SfxAt("webhit", f.Pos, 0.4f, 0.1f);
+                    Parts.Burst(f.Pos - new Vector2(0, f.Lift), new Color(230, 230, 238), 6, 30, 30, 1);
+                    return;
+                }
                 SfxAt(bolt ? "boltpop" : "arrowhit", f.Pos, 0.4f, 0.1f);
                 Parts.Burst(f.Pos - new Vector2(0, f.Lift), bolt ? Hex(0xC89AFF) : Hex(0xC9A46A), bolt ? 8 : 4, bolt ? 50 : 30, 40, 1);
                 return;
             }
-            if (FarmerOpen && Vector2.Distance(f.Pos, _player.Pos) < 7)
+            if (FarmerOpen && Vector2.Distance(f.Pos, _player.Pos) < (web ? 9 : 7))
             {
                 f.Done = true;
+                if (web)
+                {
+                    WebbedBy(f);
+                    return;
+                }
                 Sfx(bolt ? "boltpop" : "arrowhit", 0.6f, 0.1f);
                 if (bolt) Parts.Burst(_player.Pos - new Vector2(0, 10), Hex(0xC89AFF), 10, 60, 30, 1);
                 HurtFrom(f.Pos - f.Vel * 0.1f, f.Damage, knock: bolt ? 140 : 110, shake: bolt ? 0.18f : 0.12f, ward: bolt ? Boost.FireWard : Boost.ArrowWard);
@@ -351,6 +364,11 @@ public sealed partial class PlayScene
             if (f.Kind == Missile.Quake)
             {
                 DrawQuake(sb, p, f, time);
+                continue;
+            }
+            if (f.Kind == Missile.Web)
+            {
+                DrawWebBall(sb, p, f, time);
                 continue;
             }
             if (f.Kind == Missile.Bolt)

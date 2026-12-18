@@ -78,6 +78,7 @@ public sealed partial class PlayScene
     {
         var w = _s.World;
         if (Ambushed) return;   // a mimic has the farmer in its jaws
+        if (Webbed) return;     // stuck fast in a weaver's web
 
         // Hotbar. Locked mid-swing so the tool can't change under the farmer's hands.
         bool clickedHud = false;

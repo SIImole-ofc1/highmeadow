@@ -194,6 +194,8 @@ public static class ItemDb
         Resource("iron_bar", "Iron Bar", 120, "For better tools and swords.");
         Resource("gold_bar", "Gold Bar", 250, "Gleams even at night.");
         Resource("shadow_essence", "Shadow Essence", 45, "Left behind by a night slime. Faintly cold.");
+        Resource("silk", "Spider Silk", 20, "Fine, strong and a little sticky. Spin two into three fibers by hand.");
+        Resource("spider_eye", "Spider Eye", 35, "Glassy and unblinking. The witches are said to want them.");
         Resource("bone", "Bone", 15, "Dropped by a night skeleton. Two make a bone lantern.");
         Resource("sugar", "Sugar", 20, "Boiled down from sugar cane. For sweets and baking.");
         Resource("flour", "Flour", 25, "Wheat ground fine. For bread, cakes and pastry.");

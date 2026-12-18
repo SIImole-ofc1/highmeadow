@@ -569,6 +569,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "fishnibble" or "fishhit" or "fishreel" or "fishland" or "fishtrophy" or "rack" or "mimic" or "mimicfight" or "mimicchest" or "mimic1" or "mimic2" or "mimic3" or "mimic4":
                 scene.DevFishing(d.Menu);
                 break;
+            case "spiders" or "weaverwarn" or "webshot" or "webbed":
+                scene.DevSpiders(d.Menu);
+                break;
             case "chat" or "chattyping" or "chatbig" or "chatsmall" or "chatowner":
                 scene.DevChat(d.Menu);
                 break;
@@ -739,6 +742,12 @@ public sealed partial class PlayScene : IScene, IHiResScene
             }
             case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;
+            case "journey" or "journeyweaver" or "journeyboss":
+                scene.OpenBackpack(Backpack.Tab.Journey, near);
+                scene._s.Counters["beast:slime"] = 14;
+                scene._s.Counters["beast:spider"] = 3;
+                scene._backpack.DevPage(d.Menu switch { "journeyweaver" => "weaver", "journeyboss" => "king", _ => "slime" });
+                break;
             case "wardrobe": // every piece owned, to see the grid full and scrolling
                 foreach (var cl in ClothingDb.All) s.OwnedClothes.Add(cl.Id);
                 s.Look.Hat = "alpine_hat";
@@ -1796,6 +1805,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 DrawDropsGround(b, cam);
                 DrawSpinBack(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);
+                DrawWebGround(b, cam);
             });
 
     void DrawOverlay(SpriteBatch sb, Vector2 cam, float t)
@@ -1804,6 +1814,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         DrawTeleportBeam(sb, cam, t);
         _fishing.DrawWorld(sb, cam, _player.RodTip, t);
         DrawMimicStandIn(sb, cam);
+        DrawWebbed(sb, cam, t);
         if (_mode == Mode.Building)
         {
             DrawOwnedLand(sb, cam, t);

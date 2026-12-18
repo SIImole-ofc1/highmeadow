@@ -104,6 +104,7 @@ public sealed partial class PlayScene
         UpdateAnims(dt);
         UpdatePastimes(dt);
         UpdateMimicAmbush(dt);
+        UpdateWeb(dt);
         UpdateBlasts(dt);
     }
 
