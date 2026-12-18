@@ -92,6 +92,23 @@ public sealed class Settings
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NoSave { get; set; }
 
+    // Voice chat (playing together).
+    /// <summary>Talk with the mic while playing together, and hear the others.</summary>
+    public bool VoiceChat { get; set; } = true;
+    /// <summary>Talk only while V is held, instead of whenever the mic hears a voice.</summary>
+    public bool PushToTalk { get; set; }
+    /// <summary>How easily voice activation starts sending: 1 needs a loud voice, 10 hears a whisper.</summary>
+    public int MicSensitivity { get; set; } = 6;
+    /// <summary>How loud the others' voices are.</summary>
+    public int VoiceLevel { get; set; } = 8;
+    /// <summary>The colour of the mic in the corner: see <c>MicIcon.ColorNames</c>.</summary>
+    public int MicColor { get; set; }
+    /// <summary>The mic is muted (N).</summary>
+    public bool MicMuted { get; set; }
+
+    /// <summary>How loud the mic has to hear something before voice activation sends it (RMS, 0 to 1).</summary>
+    public float MicThreshold => PushToTalk ? 0 : 0.002f + (MaxLevel - Math.Clamp(MicSensitivity, 1, MaxLevel)) * 0.0045f;
+
     public bool SignedIn => AccountToken.Length > 0 && AccountName.Length > 0;
 
     public void SignOut()
@@ -160,6 +177,9 @@ public sealed class Settings
                     s.Shake = Math.Clamp(s.Shake, 0, 2);
                     s.Particles = Math.Clamp(s.Particles, 0, 1);
                     s.Camera = Math.Clamp(s.Camera, 0, 2);
+                    s.MicSensitivity = Math.Clamp(s.MicSensitivity, 1, MaxLevel);
+                    s.VoiceLevel = Math.Clamp(s.VoiceLevel, 0, MaxLevel);
+                    s.MicColor = Math.Clamp(s.MicColor, 0, 6);
                     if (s.Version < 2)
                     {
                         // Older versions opened in a small window; the game now fills the screen.

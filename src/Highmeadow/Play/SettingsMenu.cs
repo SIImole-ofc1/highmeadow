@@ -9,7 +9,7 @@ namespace Highmeadow.Play;
 /// <summary>
 /// Settings, in six tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
 /// brightness, night light, lighting, frame rate, shake, particles), Game (night monsters, boss entrances,
-/// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers), Account and
+/// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers), Online (account, voice chat) and
 /// Updates. Rows scroll smoothly with a bar down the side. Left and right change a row, Q and R (or a click)
 /// change tab.
 /// </summary>
@@ -28,7 +28,7 @@ public sealed class SettingsMenu
         public Func<bool>? Enabled;
     }
 
-    static readonly string[] TabNames = { "Sound", "Screen", "Game", "Interface", "Account", "Updates" };
+    static readonly string[] TabNames = { "Sound", "Screen", "Game", "Interface", "Online", "Updates" };
     static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi" };
 
     /// <summary>Open on the Updates tab (with the update button picked).</summary>
@@ -207,6 +207,12 @@ public sealed class SettingsMenu
                 Value = () => S.SignedIn ? "Change it" : "-", Enabled = () => S.SignedIn,
                 Act = () => _account.Open(),
             },
+            Toggle("Voice chat", () => S.VoiceChat, v => S.VoiceChat = v, Saved, "Talk with your mic while playing together, and hear the others. N mutes your mic."),
+            Choice("Talk", new[] { "When I speak", "Hold V to talk" }, () => S.PushToTalk ? 1 : 0, v => S.PushToTalk = v == 1, Saved,
+                "When I speak: the mic sends whenever it hears your voice. Hold V: only while the key is down."),
+            Volume("Mic sensitivity", () => S.MicSensitivity, v => S.MicSensitivity = Math.Max(1, v), "Higher hears a quiet voice; lower ignores a noisy room. The mic's dots show what it hears."),
+            Volume("Voices", () => S.VoiceLevel, v => S.VoiceLevel = v, "How loud the others are."),
+            Choice("Mic colour", MicIcon.ColorNames, () => S.MicColor, v => S.MicColor = v, Saved, "The colour of the mic in the bottom-left corner."),
         };
         var updates = new List<Opt>
         {

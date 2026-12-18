@@ -159,6 +159,8 @@ public sealed partial class PlayScene
         _bedCount = _bedTotal = 0;
         _powers.Clear();
         _given.Clear();
+        _voice?.Dispose();
+        _voice = null;
         if (why != null) _hud.Notice(why, 5);
     }
 
@@ -169,6 +171,7 @@ public sealed partial class PlayScene
     void UpdateNet(float dt)
     {
         FriendsTick();
+        VoiceTick(dt);
         if (_net == null && _g.Dev.HostCode != null && !_devHosted)
         {
             _devHosted = true;
@@ -526,6 +529,7 @@ public sealed partial class PlayScene
     {
         if (!_farmers.Remove(id, out var f)) return;
         _given.RemoveWhere(g => g.Id == id);
+        ForgetVoice(id);
         _net?.Broadcast(Wire.Message(Op.PlayerLeft, w => w.Write(id)));
         if (f.Ready) SayToChat($"{f.Name} went home.", system: true);
         SendBedCount();
@@ -736,6 +740,7 @@ public sealed partial class PlayScene
                 if (_farmers.Remove(r.ReadByte(), out f))
                 {
                     _given.RemoveWhere(g => g.Id == f.Id);
+                    ForgetVoice(f.Id);
                     SayToChat($"{f.Name} went home.", system: true);
                 }
                 break;
@@ -805,6 +810,9 @@ public sealed partial class PlayScene
                 break;
             case Op.Admin or Op.AdminDo or Op.Notice:
                 HandleAdmin(op, from, r);
+                break;
+            case Op.Voice:
+                HandleVoice(from, r);
                 break;
             case Op.Monsters when IsGuest:
                 GuestMonsters(r);
@@ -930,6 +938,7 @@ public sealed partial class PlayScene
                 font.DrawOutlined(sb, f.Name, at, Hex(0xF6D47A), Hex(0x4A2E1A));
             }
             else font.DrawOutlined(sb, f.Name, at, Hex(0xFFF3D6), Hex(0x2A1E22));
+            DrawTalkers(sb, f, at, w, Bounce.Clock);
             if (f.SaidT > 0 && f.Said != null)
             {
                 var lines = font.Wrap(f.Said, 120);

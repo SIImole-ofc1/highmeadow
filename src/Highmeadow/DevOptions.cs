@@ -39,6 +39,10 @@ public sealed class DevOptions
     public bool Owner;
     /// <summary>--admintest: the owner hosting runs a few Admin commands on the first friend to arrive.</summary>
     public bool AdminTest;
+    /// <summary>--voice: a test run opens the mic too (playing together).</summary>
+    public bool Voice;
+    /// <summary>--voicetone: like --voice, with a hummed tone in place of the microphone.</summary>
+    public bool VoiceTone;
     /// <summary>--seconds N: the screenshot waits this long (real time), for multiplayer tests.</summary>
     public float ShotSeconds;
     public bool Farm, Merchant, Inside, Dragon, Slimes, Monsters, Flat;
@@ -96,6 +100,8 @@ public sealed class DevOptions
                 case "--login": o.Login = Next(); break;
                 case "--owner": o.Owner = true; break;
                 case "--admintest": o.AdminTest = true; break;
+                case "--voice": o.Voice = true; break;
+                case "--voicetone": o.Voice = true; o.VoiceTone = true; break;
                 case "--seconds": o.ShotSeconds = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--farm": o.Farm = true; break;
                 case "--merchant": o.Merchant = true; break;

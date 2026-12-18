@@ -496,6 +496,7 @@ public static class ControlsPanel
         ("Q / Wheel", "Previous / next slot"),
         ("O", "Friends and messages"),
         ("Enter", "Chat (@Name: to a friend)"),
+        ("N / V", "Mute mic / hold to talk"),
         ("/", "Cheat window (creative, owner)"),
         ("H", "Show or hide tips"),
         ("Esc", "Pause menu"),

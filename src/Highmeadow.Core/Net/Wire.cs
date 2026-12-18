@@ -67,6 +67,8 @@ public enum Op : byte
     AdminDo,
     /// <summary>Host to all: a line for everyone's chat (with the owner's crown when it's their doing).</summary>
     Notice,
+    /// <summary>Both ways: a moment of someone's voice, as Opus. Who it is, then the packet.</summary>
+    Voice,
 }
 
 /// <summary>What the owner can do from the Admin tab of the cheat window.</summary>
@@ -84,7 +86,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 3;
+    public const int Protocol = 4;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

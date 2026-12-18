@@ -1715,6 +1715,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
         }
         if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.Invite or Mode.Pause or Mode.Friends)) DrawChat(sb, vw, vh);
+        DrawMic(sb, vh, t);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);

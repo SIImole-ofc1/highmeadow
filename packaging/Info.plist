@@ -26,6 +26,8 @@
     <string>public.app-category.simulation-games</string>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Highmeadow uses the microphone for voice chat while you play together with friends.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>
