@@ -20,6 +20,26 @@ static class Ui
     public static Rectangle Center(int w, int h) =>
         new(HighmeadowGame.ViewW / 2 - w / 2, HighmeadowGame.ViewH / 2 - h / 2, w, h);
 
+    /// <summary>A red ribbon with folded, notched tails, with a title on it, centred on cx.</summary>
+    public static void Banner(SpriteBatch sb, int cx, int y, string text)
+    {
+        var f = Gfx.Font;
+        int w = f.Measure(text) + 24, x = cx - w / 2;
+        // The tails, tucked behind and notched.
+        foreach (int side in new[] { -1, 1 })
+        {
+            int tx = side < 0 ? x - 10 : x + w - 2;
+            sb.Fill(new Rectangle(tx, y + 3, 12, 11), Hex(0x7E2420));
+            sb.Fill(new Rectangle(side < 0 ? tx + 9 : tx, y + 12, 3, 2), Hex(0x4E1412));
+        }
+        sb.Fill(new Rectangle(x, y, w, 13), Hex(0xA8322A));
+        sb.Fill(new Rectangle(x, y, w, 1), Hex(0xD0584A));
+        sb.Fill(new Rectangle(x, y + 12, w, 1), Hex(0x6E1E1A));
+        sb.Fill(new Rectangle(x + 3, y + 2, w - 6, 1), Hex(0xE8A040) * 0.6f);
+        sb.Fill(new Rectangle(x + 3, y + 10, w - 6, 1), Hex(0xE8A040) * 0.6f);
+        f.DrawOutlined(sb, text, new Vector2(cx - f.Measure(text) / 2, y + 3), Hex(0xFFF3D6), Hex(0x5A1A16));
+    }
+
     public static void Rule(SpriteBatch sb, int x, int y, int w) =>
         sb.Fill(new Rectangle(x, y, w, 1), Gfx.ParchmentDark);
 

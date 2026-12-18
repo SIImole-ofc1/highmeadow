@@ -247,6 +247,31 @@ public static class NatureSounds
     }
 
     /// <summary>A breeze moving through the leaves, coming and going in gusts.</summary>
+    /// <summary>
+    /// Candles on a desk in a quiet room: the faint breathing hiss of the flames, a soft wavering
+    /// flutter as the air moves, and now and then the tiny tick and pop of a wick.
+    /// </summary>
+    public static float[] CandleLoop()
+    {
+        const float len = 7.3f;
+        var b = Buffer(len);
+        Band(b, 0, len, 0.12f, 300, 1400, attack: 0.001f, decay: 0, seed: 141);
+        for (int i = 0; i < b.Length; i++)
+        {
+            float t = i / (float)Rate;
+            float flutter = 0.55f + 0.25f * MathF.Sin(t * 2.3f) + 0.2f * MathF.Sin(t * 5.1f + 0.7f);
+            b[i] *= flutter;
+        }
+        var rng = new Random(7);
+        for (int n = 0; n < 9; n++)
+        {
+            float at = 0.3f + (float)rng.NextDouble() * (len - 0.6f);
+            Band(b, at, 0.025f, 0.55f + (float)rng.NextDouble() * 0.35f, 1800, 7000, attack: 0.0005f, decay: 160, seed: 150 + n);
+        }
+        Normalize(b, 0.5f);
+        return MakeLoop(b, 0.2f);
+    }
+
     public static float[] LeavesLoop()
     {
         var b = Buffer(9.4f);

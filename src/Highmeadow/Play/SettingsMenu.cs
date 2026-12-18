@@ -319,7 +319,7 @@ public sealed class SettingsMenu
         var box = Box;
         Ui.Dim(sb, 0.5f);
         sb.Panel(box);
-        f.DrawCentered(sb, "Settings", new Vector2(box.Center.X, box.Y + 9), Gfx.TextDark);
+        Ui.Banner(sb, box.Center.X, box.Y + 6, "Settings");
 
         // The tabs.
         for (int i = 0; i < _tabs.Length; i++)
@@ -327,8 +327,15 @@ public sealed class SettingsMenu
             var r = TabRect(i);
             bool on = i == _tab;
             bool hover = _g.Input.MouseInView && r.Contains(_g.Input.Mouse);
-            sb.Fill(r, on ? Hex(0xD9A441) : hover ? Ui.Highlight : Hex(0xD8C39A));
+            // Folder tabs: rounded tops, the open one lit gold along its top edge.
+            var face = on ? Hex(0xD9A441) : hover ? Ui.Highlight : Hex(0xD8C39A);
+            sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), face);
+            sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 1), face);
+            sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, 1), on ? Hex(0xF6D47A) : Hex(0xE8D8B4));
+            sb.Fill(new Rectangle(r.X, r.Y + 1, 1, r.Height - 1), on ? Hex(0xB07A30) : Hex(0xB89C70));
+            sb.Fill(new Rectangle(r.Right - 1, r.Y + 1, 1, r.Height - 1), on ? Hex(0xB07A30) : Hex(0xB89C70));
             if (on) sb.Fill(new Rectangle(r.X, r.Bottom - 1, r.Width, 1), Hex(0xA8723F));
+            else sb.Fill(new Rectangle(r.X, r.Bottom - 1, r.Width, 1), Hex(0xB89C70));
             f.Draw(sb, TabNames[i], new Vector2(r.Center.X - f.Measure(TabNames[i]) / 2, r.Y + 3), on ? Gfx.TextDark : Gfx.TextMid);
         }
 
@@ -345,6 +352,8 @@ public sealed class SettingsMenu
             r.X += (int)slide;
             bool sel = i == _sel;
             bool enabled = o.Enabled?.Invoke() ?? true;
+            // Every other row a shade darker, like lines in a ledger.
+            if (i % 2 == 1) sb.Fill(r, Hex(0xE2CDA0) * (0.35f * a));
             if (sel)
             {
                 sb.Fill(r, Ui.Highlight * a);

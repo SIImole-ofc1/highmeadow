@@ -94,9 +94,13 @@ public static class Gfx
     public static readonly Color TextMid = ColorX.Hex(0x7A5636);
     public static readonly Color Gold = ColorX.Hex(0xF2C14E);
 
-    /// <summary>A wooden frame with a parchment inside, with rounded corners.</summary>
+    /// <summary>
+    /// A wooden frame with a parchment inside, with rounded corners: a soft shadow under it, grain in the
+    /// wood, brass caps on the corners, and paper that darkens a little toward its edges, with a few fibres in it.
+    /// </summary>
     public static void Panel(this SpriteBatch sb, Rectangle r, bool parchment = true)
     {
+        if (Glow != null) sb.Draw(Glow, new Rectangle(r.X - 6, r.Y - 2, r.Width + 12, r.Height + 12), Color.Black * 0.3f);
         // Outer ink line with the corners knocked off.
         sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Ink);
         sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Ink);
@@ -107,6 +111,13 @@ public static class Gfx
         sb.Fill(new Rectangle(wood.X, wood.Y, 1, wood.Height), WoodLight);
         sb.Fill(new Rectangle(wood.X, wood.Bottom - 1, wood.Width, 1), WoodDark);
         sb.Fill(new Rectangle(wood.Right - 1, wood.Y, 1, wood.Height), WoodDark);
+        // Grain along the frame.
+        for (int x = wood.X + 5 + (r.Y * 7) % 11; x < wood.Right - 8; x += 9 + (x * 13) % 7)
+        {
+            int len = 3 + (x * 5) % 6;
+            sb.Fill(new Rectangle(x, wood.Y + 1, len, 1), WoodDark * 0.6f);
+            sb.Fill(new Rectangle(x + 2, wood.Bottom - 2, len, 1), WoodDark * 0.5f);
+        }
         // Inner face.
         var inner = new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
         sb.Fill(new Rectangle(inner.X - 1, inner.Y - 1, inner.Width + 2, inner.Height + 2), WoodDark);
@@ -120,6 +131,33 @@ public static class Gfx
         {
             sb.Fill(inner, ColorX.Hex(0x6B4426));
         }
+        if (parchment && inner.Width > 24 && inner.Height > 24)
+        {
+            // The paper darkens a touch toward its edges, and has a few fibres in it.
+            var edge = ColorX.Hex(0xD9BF8C);
+            for (int k = 0; k < 3; k++)
+            {
+                float a = 0.22f - k * 0.07f;
+                sb.Fill(new Rectangle(inner.X + 1 + k, inner.Bottom - 1 - k, inner.Width - 2 - 2 * k, 1), edge * a);
+                sb.Fill(new Rectangle(inner.Right - 1 - k, inner.Y + 1 + k, 1, inner.Height - 2 - 2 * k), edge * a);
+            }
+            for (int k = 0; k < inner.Width * inner.Height / 900; k++)
+            {
+                int fx = inner.X + 4 + (k * 97 + r.X * 3) % Math.Max(1, inner.Width - 8);
+                int fy = inner.Y + 4 + (k * 61 + r.Y * 5) % Math.Max(1, inner.Height - 8);
+                sb.Fill(new Rectangle(fx, fy, 2 + k % 3, 1), edge * 0.35f);
+            }
+        }
+        // Brass caps on the corners, each with a rivet catching the light.
+        if (r.Width > 30 && r.Height > 30)
+            foreach (var (cx, cy) in new[] { (r.X, r.Y), (r.Right - 6, r.Y), (r.X, r.Bottom - 6), (r.Right - 6, r.Bottom - 6) })
+            {
+                sb.Fill(new Rectangle(cx + 1, cy, 4, 6), ColorX.Hex(0x9A6E2A));
+                sb.Fill(new Rectangle(cx, cy + 1, 6, 4), ColorX.Hex(0x9A6E2A));
+                sb.Fill(new Rectangle(cx + 1, cy + 1, 4, 4), ColorX.Hex(0xD8A84A));
+                sb.Fill(new Rectangle(cx + 2, cy + 2, 2, 2), ColorX.Hex(0xF6DA8A));
+                sb.Fill(new Rectangle(cx + 3, cy + 3, 1, 1), ColorX.Hex(0x7A5420));
+            }
     }
 
     /// <summary>A single inventory-style slot.</summary>

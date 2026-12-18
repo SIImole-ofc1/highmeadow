@@ -33,6 +33,12 @@ public sealed class NewWorldScene : IScene
     float _caret;
     float _fadeOut = -1;
     float _spin;
+    /// <summary>Which way the farmer faces on the page (0 front, 1 right, 2 back, 3 left), and a moment of stepping after a turn.</summary>
+    int _facing;
+    float _turnT;
+    /// <summary>The right-hand page shows the clothes (true) or the farmer's looks.</summary>
+    bool _clothesTab;
+    static readonly int[] FacingDirs = { 0, 3, 1, 2 };
 
     static readonly ClothingSlot[] OutfitSlots =
     {
@@ -51,7 +57,7 @@ public sealed class NewWorldScene : IScene
     static bool IsButton(FRow r) => r >= FRow.Surprise;
 
     /// <summary>The rows shown now, in the order Up and Down step through them. Make-up shows for a female farmer.</summary>
-    List<FRow> Rows => LookRows.Where(r => _look.Female || !IsMakeUp(r)).Concat(OutfitRows).Concat(ButtonRows).ToList();
+    List<FRow> Rows => (_clothesTab ? OutfitRows.AsEnumerable() : LookRows.Where(r => _look.Female || !IsMakeUp(r))).Concat(ButtonRows).ToList();
 
     static string Label(FRow r) => r switch
     {
@@ -125,7 +131,11 @@ public sealed class NewWorldScene : IScene
 
     static int Cx => HighmeadowGame.ViewW / 2;
     static Rectangle Box => Ui.Center(310, 228);
-    static Rectangle FarmerBox => Ui.Center(468, 236);
+    // The farmer page is an open book: the farmer on the left page, the choices on the right.
+    static Rectangle TurnLeft => new(CreatorRoom.LeftPage.X + 14, CreatorRoom.LeftPage.Y + 70, 20, 20);
+    static Rectangle TurnRight => new(CreatorRoom.LeftPage.Right - 34, CreatorRoom.LeftPage.Y + 70, 20, 20);
+    static Rectangle LookTab => new(CreatorRoom.RightPage.X + 8, CreatorRoom.RightPage.Y + 3, 80, 15);
+    static Rectangle ClothesTab => new(CreatorRoom.RightPage.X + 96, CreatorRoom.RightPage.Y + 3, 80, 15);
 
     // ───────────────────────── Page one: the world ─────────────────────────
 
@@ -335,23 +345,32 @@ public sealed class NewWorldScene : IScene
 
     Rectangle FarmerRow(FRow row)
     {
-        var box = FarmerBox;
+        var left = CreatorRoom.LeftPage;
+        var right = CreatorRoom.RightPage;
         if (IsButton(row))
         {
             int b = Array.IndexOf(ButtonRows, row);
-            return new Rectangle(box.X + 124 + b * 115, box.Y + 190, 100, 16);
+            int[] widths = { 64, 56, 48 };
+            int x = left.X + 7;
+            for (int i = 0; i < b; i++) x += widths[i] + 4;
+            return new Rectangle(x, left.Bottom - 21, widths[b], 16);
         }
         int k = Array.IndexOf(OutfitRows, row);
-        if (k >= 0) return new Rectangle(box.X + 292, box.Y + 30 + k * 15, 162, 14);
-        k = LookRows.Where(r => _look.Female || !IsMakeUp(r)).ToList().IndexOf(row);
-        return new Rectangle(box.X + 124, box.Y + 30 + k * 15, 162, 14);
+        if (k < 0) k = LookRows.Where(r => _look.Female || !IsMakeUp(r)).ToList().IndexOf(row);
+        return new Rectangle(right.X + 5, right.Y + 24 + k * 15, right.Width - 12, 14);
     }
 
     public void Update(float dt)
     {
-        _bg.Update(dt, _fadeOut >= 0 ? 1 - _fadeOut : 1);
         _caret += dt;
         _spin += dt;
+        _turnT = Math.Max(0, _turnT - dt);
+        // The room's own sounds: candles burning, and the wind outside the window.
+        _g.Audio.Loop("candles", 0.6f);
+        _g.Audio.Loop("wind", 0.05f);
+        // Low enough that the peaks and the pines fill the strip of window above the book.
+        _bg.Lift = 0.3f;
+        _bg.Update(dt, _fadeOut >= 0 ? 1 - _fadeOut : 1);
         var input = _g.Input;
 
         if (_fadeOut >= 0)
@@ -520,6 +539,27 @@ public sealed class NewWorldScene : IScene
         if (input.MenuDown) Move(1, count);
         int change = (input.MenuLeft ? -1 : 0) + (input.MenuRight ? 1 : 0);
 
+        // Turning the farmer round, to see every side.
+        int turn = (input.Pressed(Keys.Z) ? -1 : 0) + (input.Pressed(Keys.X) ? 1 : 0);
+        if (input.LeftPressed && TurnLeft.Contains(input.Mouse)) turn = -1;
+        if (input.LeftPressed && TurnRight.Contains(input.Mouse)) turn = 1;
+        if (turn != 0)
+        {
+            _facing = Wrap(_facing + turn, 4);
+            _turnT = 0.35f;
+            _g.Audio.Play("select", 0.5f);
+        }
+        // The two tabs of the right-hand page.
+        bool flip = input.Pressed(Keys.Tab)
+            || (input.LeftPressed && (_clothesTab ? LookTab : ClothesTab).Contains(input.Mouse));
+        if (flip)
+        {
+            _clothesTab = !_clothesTab;
+            _focus = 0;
+            _g.Audio.Play("page", 0.7f);
+            return;
+        }
+
         for (int i = 0; i < count; i++)
         {
             var r = FarmerRow(rows[i]);
@@ -672,11 +712,25 @@ public sealed class NewWorldScene : IScene
     {
         float t = _bg.Time;
         _bg.Draw(sb);
+        // A snug room in the evening, the valley outside its window, and the book open on the desk.
         sb.Begin(samplerState: SamplerState.PointClamp);
-        Ui.Dim(sb, 0.2f);
+        CreatorRoom.DrawRoom(sb, t);
         if (_page == Page.World) DrawWorldPage(sb, t);
         else if (_page is Page.Rules or Page.Valley) DrawRulesPage(sb, t);
-        else DrawFarmerPage(sb, t);
+        else
+        {
+            CreatorRoom.DrawBook(sb, t);
+            DrawFarmerPage(sb, t);
+        }
+        CreatorRoom.DrawCandles(sb, t);
+        sb.End();
+        // The candles' light flickers over everything.
+        sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
+        CreatorRoom.DrawLight(sb, t);
+        sb.End();
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        if (_page == Page.Farmer)
+            Ui.Hints(sb, CreatorRoom.Book.Right, HighmeadowGame.ViewH - 13, ("◄►", "Change"), ("Tab", "Page"), ("Z X", "Turn"), ("Enter", "Choose"), ("Esc", "Back"));
         if (_fadeOut > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), Color.Black * Math.Min(1, _fadeOut));
         sb.End();
     }
@@ -719,29 +773,34 @@ public sealed class NewWorldScene : IScene
         Gfx.Font.DrawCentered(sb, text, new Vector2(r.Center.X, r.Y + 4), Gfx.TextDark);
     }
 
+    static readonly string[] FacingNames = { "Front", "Right side", "Back", "Left side" };
+
     void DrawFarmerPage(SpriteBatch sb, float t)
     {
         var f = Gfx.Font;
-        var box = FarmerBox;
-        sb.Panel(box);
-        f.DrawCentered(sb, _guestWorld != null ? $"Your farmer for {_guestWorld}" : "Your farmer", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
-        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
+        var left = CreatorRoom.LeftPage;
+        var mouse = _g.Input.Mouse;
+        f.DrawCentered(sb, _guestWorld != null ? $"Your farmer for {_guestWorld}" : "Your farmer", new Vector2(left.Center.X, left.Y + 5), Gfx.TextDark);
+        Ui.Rule(sb, left.X + 16, left.Y + 17, left.Width - 32);
 
-        // The farmer turns slowly on a little patch of grass, walking on the spot.
-        var stage = new Rectangle(box.X + 14, box.Y + 32, 100, 150);
-        sb.Fill(stage, Hex(0xBFD9A8));
-        sb.Fill(new Rectangle(stage.X, stage.Y + 110, stage.Width, 40), Hex(0x8DBA6A));
-        sb.Border(stage, Hex(0x7A5636));
-        int dir = new[] { 0, 3, 1, 2 }[(int)(_spin / 1.6f) % 4];
-        int frame = ((int)(_spin * 6) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
+        // The farmer on a round rag rug, turned whichever way the arrows say, taking a step or two as they turn.
+        int cx = left.Center.X, floor = left.Y + 134;
+        Rug(sb, cx, floor, 54, 11);
+        int dir = FacingDirs[_facing];
+        int frame = _turnT > 0 ? ((int)(_turnT * 12) % 2 == 0 ? 1 : 2) : 0;
         var src = Sprites.FarmerFrame(dir, frame);
-        var fx = dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        var flip = dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         const int scale = 4;
-        var at = new Vector2(stage.Center.X - src.Width * scale / 2, stage.Y + 128 - src.Height * scale);
-        sb.Draw(Gfx.Glow, new Rectangle(stage.Center.X - 24, stage.Y + 122, 48, 12), Color.Black * 0.3f);
-        sb.Draw(Sprites.FarmerSheet(_look), at, src, Color.White, 0, Vector2.Zero, scale, fx, 0);
-        f.DrawCentered(sb, _name.Trim(), new Vector2(stage.Center.X, stage.Bottom - 14), Gfx.TextDark);
+        var at = new Vector2(cx - src.Width * scale / 2, floor + 2 - src.Height * scale);
+        sb.Draw(Gfx.Glow, new Rectangle(cx - 24, floor - 5, 48, 10), Color.Black * 0.35f);
+        sb.Draw(Sprites.FarmerSheet(_look), at, src, Color.White, 0, Vector2.Zero, scale, flip, 0);
+        RoundButton(sb, TurnLeft, "◄", TurnLeft.Contains(mouse));
+        RoundButton(sb, TurnRight, "►", TurnRight.Contains(mouse));
+        f.DrawCentered(sb, FacingNames[_facing], new Vector2(cx, floor + 15), Ui.Muted);
 
+        // The right-hand page: its two tabs, then the choices on the open one.
+        Tab(sb, LookTab, "Look", !_clothesTab);
+        Tab(sb, ClothesTab, "Clothes", _clothesTab);
         var rows = Rows;
         for (int i = 0; i < rows.Count; i++)
         {
@@ -751,16 +810,16 @@ public sealed class NewWorldScene : IScene
             if (IsButton(row))
             {
                 var color = row == FRow.Begin ? Hex(0x2E6B2A) : Gfx.TextDark;
-                sb.Fill(r, sel ? Hex(0xFFE7A8) : Gfx.ParchmentDark);
+                sb.Fill(r, sel ? Hex(0xFFE7A8) : Hex(0xEAD9B4));
                 sb.Border(r, sel ? Hex(0xD9502F) : Hex(0x7A5636));
                 f.DrawCentered(sb, Label(row), new Vector2(r.Center.X, r.Y + 4), color);
                 continue;
             }
-            if (sel) sb.Fill(r, Hex(0xFFE7A8));
+            if (sel) sb.Fill(r, Hex(0xFFE7A8) * 0.85f);
             if (row == FRow.Welcome) Ui.Rule(sb, r.X, r.Y - 1, r.Width);
             bool look = Array.IndexOf(LookRows, row) >= 0;
             f.Draw(sb, Label(row), new Vector2(r.X + 4, r.Y + 3), IsMakeUp(row) ? Hex(0x9A4A6A) : Gfx.TextMid);
-            int vx = r.X + (look ? 78 : 60);
+            int vx = r.X + (look ? 76 : 62);
             f.Draw(sb, "◄", new Vector2(vx - 12, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
             f.Draw(sb, ValueText(row), new Vector2(vx, r.Y + 3), Gfx.TextDark);
             if (Swatch(row) is Color sw)
@@ -771,7 +830,48 @@ public sealed class NewWorldScene : IScene
             }
             f.Draw(sb, "►", new Vector2(r.Right - 10, r.Y + 3), sel ? Hex(0xD9502F) : Ui.Muted);
         }
-        f.DrawCentered(sb, "Glasses, jewellery, capes and packs are also sold, sewn and found in the valley.", new Vector2(box.Center.X, box.Bottom - 14), Ui.Muted);
-        Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("◄►", "Change"), ("Enter", "Choose"), ("Esc", "Back"));
+    }
+
+    /// <summary>A round rag rug, braided in rings of colour.</summary>
+    static void Rug(SpriteBatch sb, int cx, int cy, int rx, int ry)
+    {
+        uint[] rings = { 0x7A3A2A, 0xC88A4A, 0x5A7A4A, 0xE8C88A, 0x9A4A3A, 0xD8B070 };
+        for (int k = 0; k < rings.Length; k++)
+        {
+            float sx = rx * (1 - k * 0.15f), sy = ry * (1 - k * 0.15f);
+            for (int y = -(int)sy; y <= (int)sy; y++)
+            {
+                float half = sx * MathF.Sqrt(Math.Max(0, 1 - (y / sy) * (y / sy)));
+                sb.Fill(new Rectangle((int)MathF.Round(cx - half), cy + y, (int)MathF.Round(half * 2), 1), Hex(rings[k]));
+            }
+        }
+    }
+
+    /// <summary>A round red button like a wax seal, with an arrow pressed into it.</summary>
+    static void RoundButton(SpriteBatch sb, Rectangle r, string glyph, bool hot)
+    {
+        int cx = r.Center.X, cy = r.Center.Y, rad = r.Width / 2;
+        for (int y = -rad; y <= rad; y++)
+        {
+            float half = MathF.Sqrt(rad * rad - y * y);
+            var c = y < -rad / 2 ? Hex(hot ? 0xE0645Au : 0xC0463Au) : Hex(hot ? 0xC8463Au : 0xA8322Au);
+            sb.Fill(new Rectangle((int)MathF.Round(cx - half), cy + y, (int)MathF.Round(half * 2), 1), c);
+        }
+        Gfx.Font.DrawCentered(sb, glyph, new Vector2(cx + 1, cy - 3), Hex(0xFFF3D6));
+    }
+
+    /// <summary>A tab at the top of the page: a red ribbon when open, pale paper when not.</summary>
+    static void Tab(SpriteBatch sb, Rectangle r, string text, bool on)
+    {
+        sb.Fill(r, on ? Hex(0xA8322A) : Hex(0xE2D0AC));
+        sb.Fill(new Rectangle(r.X, r.Y, r.Width, 1), on ? Hex(0xD0584A) : Hex(0xF2E6CC));
+        if (!on) sb.Border(r, Hex(0xB89A70));
+        else
+        {
+            sb.Fill(new Rectangle(r.Center.X - 3, r.Bottom, 7, 1), Hex(0xA8322A));
+            sb.Fill(new Rectangle(r.Center.X - 2, r.Bottom + 1, 5, 1), Hex(0xA8322A));
+            sb.Fill(new Rectangle(r.Center.X - 1, r.Bottom + 2, 3, 1), Hex(0xA8322A));
+        }
+        Gfx.Font.DrawCentered(sb, text, new Vector2(r.Center.X, r.Y + 4), on ? Hex(0xFFF3D6) : Gfx.TextMid);
     }
 }
