@@ -373,12 +373,21 @@ public static class SaveSystem
         s.Villagers.AddRange(d.Villagers.Where(v => s.Outdoors.BuildingById(v.HomeId) != null));
         // Every town has had a bakery since version 1.0.55: one opens in any town that hadn't.
         VillagerDb.OpenBakeries(s.Villagers, s.Outdoors.Layout);
+        // Since 1.0.92 the farm has its own village down the road, with the market stand in place of the old box.
+        if (!s.Outdoors.Layout.HomeVillage && GameState.CanGrow(s.Outdoors)
+            && WorldGen.PlaceHomeVillage(s.Outdoors, s.Seed) is { } home)
+        {
+            WorldGen.TidyHomeVillage(s.Outdoors, s.Seed);
+            s.Villagers.AddRange(VillagerDb.ForHomeVillage(home, s.Villagers));
+        }
 
         spot = null;
         if (d.PlayerX >= 0 && d.PlayerY >= 0)
         {
             var b = d.Location == 0 ? null : s.Outdoors.BuildingById(d.Location);
-            if (d.Location == 0) spot = new SavedSpot(0, d.PlayerX, d.PlayerY);
+            // (Not inside something built since, like the home village's houses.)
+            if (d.Location == 0 && s.Outdoors.BuildingAt((int)MathF.Floor(d.PlayerX / World.Tile), (int)MathF.Floor(d.PlayerY / World.Tile)) == null)
+                spot = new SavedSpot(0, d.PlayerX, d.PlayerY);
             else if (b != null && b.HasInterior) spot = new SavedSpot(b.Id, d.PlayerX, d.PlayerY);
         }
         var outdoors = s.Outdoors;

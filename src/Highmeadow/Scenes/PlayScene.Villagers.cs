@@ -35,9 +35,10 @@ public sealed partial class PlayScene
     {
         if (_villagersSynced == _s.Villagers.Count) return;
         var have = _villagerActors.Select(a => a.Data.Id).ToHashSet();
+        var stand = _s.Outdoors.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= 3);
         foreach (var v in _s.Villagers)
             if (!have.Contains(v.Id) && _s.Outdoors.BuildingById(v.HomeId) is { } home)
-                _villagerActors.Add(new VillagerActor(v, home));
+                _villagerActors.Add(new VillagerActor(v, home, stand));
         _villagersSynced = _s.Villagers.Count;
     }
 
@@ -47,6 +48,7 @@ public sealed partial class PlayScene
         var w = _s.Outdoors;
         foreach (var a in _villagerActors)
         {
+            a.Farmer = inside ? null : _player.Pos;
             a.Update(dt, w, minutes, _s.Weather);
             // A little hum or a word now and then, when they're close enough to hear.
             if (a.JustEmoted && !inside)
@@ -147,6 +149,56 @@ public sealed partial class PlayScene
             : new[] { "Nothing caught your eye? Maybe next time.", "No worries, I'm here most days.", "Come back whenever you like." };
         _villagerPanel.Say(thanks[_rng.Next(thanks.Length)]);
         _mode = Mode.Villager;
+    }
+
+    /// <summary>
+    /// For screenshots: the farmer in the home village with everyone at work. "home" stands on the road by the
+    /// stand and the square, "homeback" up among the homes behind the shops, "homenight" after dark; "tobiah"
+    /// talks to him, "cuttobiah" meets him, and "butcher" and "seedshop" open those shops.
+    /// </summary>
+    void DevHome(string menu, bool setHour)
+    {
+        var w = _s.Outdoors;
+        if (setHour) _s.Clock.Minutes = menu == "homenight" ? 21 * 60 + 30 : 10 * 60;
+        if (w.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= 3) is not { } stand) return;
+        SyncVillagers();
+        foreach (var a in _villagerActors.Where(a => a.Data.Folk != null)) a.SnapToWork(_s.Clock.Minutes);
+        int road = w.Layout.RoadAt(stand.X + 12);
+        switch (menu)
+        {
+            case "homeback": _player.PlaceAt(stand.X + 18, road - 6, 0); break;
+            case "tobiah" or "cuttobiah": _player.PlaceAt(stand.X + 3, road, 1); break;
+            default: _player.PlaceAt(stand.X + 13, road + 1, 0); break;
+        }
+        SnapCamera();
+        VillagerActor? Who(string key) => _villagerActors.FirstOrDefault(a => a.Data.Folk == key);
+        switch (menu)
+        {
+            case "tobiah" when Who("tobiah") is { } t:
+                TalkTo(t);
+                break;
+            case "cuttobiah" when Who("tobiah") is { } t:
+                Meet("v" + t.Data.Id, () => ShopkeeperScene(t), () => TalkTo(t));
+                break;
+            case "butcher" when Who("brannock") is { } b:
+                _s.Inventory.Add("venison", 3);
+                _s.Inventory.Add("boar_meat", 2);
+                _player.PlaceAt((int)(b.Pos.X / 16), (int)(b.Pos.Y / 16) + 2, 1);
+                SnapCamera();
+                TalkTo(b);
+                _shop.OpenVillager(_s, b.Data, b.Look, selling: true);
+                _shopFromVillager = true;
+                _mode = Mode.Shop;
+                break;
+            case "seedshop" when Who("marigold") is { } m:
+                _player.PlaceAt((int)(m.Pos.X / 16), (int)(m.Pos.Y / 16) + 2, 1);
+                SnapCamera();
+                TalkTo(m);
+                _shop.OpenVillager(_s, m.Data, m.Look, selling: false);
+                _shopFromVillager = true;
+                _mode = Mode.Shop;
+                break;
+        }
     }
 
     // ───────────────────────── Buying land ─────────────────────────

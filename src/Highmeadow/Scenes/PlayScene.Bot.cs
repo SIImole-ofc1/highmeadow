@@ -373,9 +373,16 @@ public sealed partial class PlayScene
                 for (float t = 0; t < 1.5f && _s.World.Drops.Contains(tossed); t += 0.1f) yield return 0.1f;
                 BotCheck(!_s.World.Drops.Contains(tossed) && _s.Inventory.Count("stone") == stones, "walked over them and picked them back up");
 
-                var bin = w.FindBuilding(BuildingKind.ShippingBin)!;
-                _player.PlaceAt(bin.X, bin.Y + 1, 1);
-                if (BotSelect("wood")) BotInteract(new Point(bin.X, bin.Y));
+                // Leave some wood in Tobiah's crate at the market stand: it sells overnight.
+                var stand = w.FindBuilding(BuildingKind.ShippingBin)!;
+                BotCheck(stand.W == 3 && stand.H == 2, $"the market stand stands in the home village ({stand.W}x{stand.H}), not a box");
+                _player.PlaceAt(stand.X + 1, stand.Y + stand.H, 1);
+                if (BotSelect("wood"))
+                {
+                    BotInteract(new Point(stand.X + 1, stand.Y + stand.H - 1));
+                    HandleEvents();
+                    BotCheck(_s.Shipped.Any(st => st.Id == "wood"), "left wood in the stand's crate, to sell overnight");
+                }
                 yield return 0.3f;
 
                 // Visit Bruno and buy potatoes.
@@ -400,6 +407,7 @@ public sealed partial class PlayScene
                 HandleEvents();
                 yield return 0.5f;
                 _mode = Mode.Playing;
+                foreach (var step in BotHomeVillage()) yield return step;
 
                 // Go fishing at the nearest water: cast, then land a fish straight away.
                 var water = NearestGround(Ground.Water, _player.Tile);

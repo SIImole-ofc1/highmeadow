@@ -512,7 +512,7 @@ public sealed partial class PlayScene
             if (VillagerInReach() is { } va)
             {
                 // A shopkeeper or a baker says who they are, the first time.
-                if (va.Data.KeepsShop) Meet("v" + va.Data.Id, () => ShopkeeperScene(va), () => TalkTo(va));
+                if (va.Data.KeepsShop || va.Data.KeepsStand) Meet("v" + va.Data.Id, () => ShopkeeperScene(va), () => TalkTo(va));
                 else TalkTo(va);
                 return true;
             }

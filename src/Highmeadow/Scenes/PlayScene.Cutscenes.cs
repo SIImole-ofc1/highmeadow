@@ -108,12 +108,27 @@ public sealed partial class PlayScene
     Cutscene ShopkeeperScene(VillagerActor a)
     {
         var v = a.Data;
-        string[] lines = v.Role switch
+        string Bakes() => "Out of the oven this morning: " + string.Join(", ", VillagerDb.TodaysBakes(v, _s.Clock.Season, _s.Clock.TotalDays)
+            .Where(ItemDb.Exists).Select(id => ItemDb.Get(id).Name.ToLowerInvariant()).DefaultIfEmpty("bread")) + ". And bread, always bread.";
+        // The home village's people say hello in their own words.
+        string[]? own = VillagerDb.FolkOf(v) is { } f ? v.Role switch
+        {
+            VillagerRole.Buyer => new[]
+            {
+                f.Hello,
+                "Here's how it works. Hand me anything and I'll pay you right away. After seven I've gone home, so drop it in the crate and the city cart pays you overnight.",
+            },
+            VillagerRole.Seeds => new[] { f.Hello, VillagerDb.SowingTip(_s.Clock.Season) },
+            VillagerRole.Baker => new[] { f.Hello, Bakes() },
+            VillagerRole.Butcher => new[] { f.Hello, "And if you'd rather not hunt for your supper, I've venison, boar and the best salami this side of the mountains." },
+            _ => new[] { f.Hello },
+        } : null;
+        string[] lines = own?.Select(l => l.Replace("{village}", v.Village)).ToArray() ?? v.Role switch
         {
             VillagerRole.Baker => new[]
             {
                 $"Mind the flour! Welcome to the {v.Village} bakery. I'm {v.Name}, and I've been up since before the sun.",
-                "Out of the oven this morning: " + string.Join(", ", VillagerDb.TodaysBakes(v, _s.Clock.Season, _s.Clock.TotalDays).Where(ItemDb.Exists).Select(id => ItemDb.Get(id).Name.ToLowerInvariant()).DefaultIfEmpty("bread")) + ". And bread, always bread.",
+                Bakes(),
                 "Bring me eggs, milk and good vegetables from your farm, and I'll pay you well for them. Now, what smells good to you?",
             },
             VillagerRole.Smith => new[]

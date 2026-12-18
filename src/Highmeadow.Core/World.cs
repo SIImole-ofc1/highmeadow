@@ -30,7 +30,11 @@ public struct WorldObject
     public static WorldObject Placed(string item) => Of(ObjType.Placed, 0, 2, item);
 }
 
-public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt, WitchHut }
+/// <summary>
+/// What a building is. ShippingBin is the market stand in the home village (a box by the cabin in
+/// worlds from before the village); Fountain stands in the village square.
+/// </summary>
+public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt, WitchHut, Fountain }
 
 /// <summary>What grows along each stretch of the valley.</summary>
 public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield, Marsh, MapleWood, BlossomGrove }
@@ -44,6 +48,12 @@ public sealed class VillageSite
     public List<int> Houses { get; set; } = new();
     /// <summary>Which of <see cref="HouseStyles.Regions"/> its cottages are built in; -1 before there were regions.</summary>
     public int Region { get; set; } = -1;
+
+    /// <summary>The farmer's own village, just down the road from the farm, with its market stand.</summary>
+    public bool Home { get; set; }
+
+    /// <summary>In the home village: who lives in each of <see cref="Houses"/>, as a key of <see cref="VillagerDb.Folk"/>.</summary>
+    public List<string> Folk { get; set; } = new();
 }
 
 /// <summary>
@@ -75,6 +85,9 @@ public sealed class WorldLayout
 
     /// <summary>Whether the witch's hut has been looked for a place in this valley (older worlds get one when loaded).</summary>
     public bool Witch { get; set; }
+
+    /// <summary>Whether the home village has been built by the farm (older worlds get it when loaded).</summary>
+    public bool HomeVillage { get; set; }
 
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();

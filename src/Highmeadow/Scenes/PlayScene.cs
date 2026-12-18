@@ -555,6 +555,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 }
                 break;
             }
+            case "home" or "homenight" or "homeback" or "tobiah" or "cuttobiah" or "butcher" or "seedshop":
+                scene.DevHome(d.Menu, setHour: d.Hour == null);
+                break;
             case "villager":
             case "land":
                 if (scene._villagerActors.Where(v => d.Menu == "villager" || v.Data.Role == VillagerRole.Elder)

@@ -113,11 +113,17 @@ public sealed class ShopMenu
                 VillagerRole.Smith => "Ore, bars, coal or stone. Let's see what you've dug up.",
                 VillagerRole.Florist => "Flowers and forage, the prettier the better!",
                 VillagerRole.Fisher => "Ooh, let me see your catch.",
+                VillagerRole.Butcher => "Venison, boar, rabbit, duck. Fresh cuts fetch half again what the stand pays.",
+                VillagerRole.Buyer => "Let's have a look. Fair coin, paid right now, no waiting for the cart.",
                 _ => "I'll take most things. Not for much, mind!",
             }
-            : v.Role == VillagerRole.Baker
-                ? $"Out of the oven this morning: {string.Join(", ", VillagerDb.TodaysBakes(v, s.Clock.Season, s.Clock.TotalDays).Where(ItemDb.Exists).Select(id => ItemDb.Get(id).Name.ToLowerInvariant()))}. And bread, of course!"
-                : $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.";
+            : v.Role switch
+            {
+                VillagerRole.Baker => $"Out of the oven this morning: {string.Join(", ", VillagerDb.TodaysBakes(v, s.Clock.Season, s.Clock.TotalDays).Where(ItemDb.Exists).Select(id => ItemDb.Get(id).Name.ToLowerInvariant()))}. And bread, of course!",
+                VillagerRole.Seeds => "This season's seeds up top, next season's below, so you can plan ahead. Happy sowing!",
+                VillagerRole.Butcher => "Cuts for the pot, jerky for the road, salami for the soul.",
+                _ => $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.",
+            };
     }
 
     /// <summary>Opens Baba Yaga's shop of magic things, by her cauldron: each hut's witch has her own wares.</summary>

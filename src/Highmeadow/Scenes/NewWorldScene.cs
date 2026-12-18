@@ -292,7 +292,7 @@ public sealed class NewWorldScene : IScene
             Growth.Fast => "Watered crops often grow two steps in a night.",
             _ => "Watered crops grow a step each night.",
         },
-        6 => "What the shipping bin pays for what you sell, next to the usual prices. Hard pays a fifth less on top.",
+        6 => "What the market stand pays for what you sell, next to the usual prices. Hard pays a fifth less on top.",
         7 => _rules.Rain switch
         {
             Rainfall.Dry => "Mostly clear skies: more watering, and fewer rainy-day fish.",

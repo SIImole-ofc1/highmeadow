@@ -432,6 +432,8 @@ public sealed class WorldRenderer
     int _roadVillages = -1;
     /// <summary>Columns of the valley where the road runs through a village, and is cobbled.</summary>
     bool[] _cobbled = Array.Empty<bool>();
+    /// <summary>Paved places off the road: the home village's square round its fountain and the front of the market stand.</summary>
+    readonly List<TileRect> _paved = new();
 
     enum RoadLook { Track, Dirt, Cobble, Flags, Mud }
 
@@ -439,12 +441,19 @@ public sealed class WorldRenderer
     {
         if (w.IsInterior || w.IsDungeon) return RoadLook.Track;
         int r = w.Layout.RoadAt(tx);
-        if (ty != r && ty != r + 1) return RoadLook.Track;
         if (_roadWorld != w || _roadVillages != w.Layout.Villages.Count)
         {
             _roadWorld = w;
             _roadVillages = w.Layout.Villages.Count;
+            _paved.Clear();
+            foreach (var b in w.Buildings)
+            {
+                if (b.Kind == BuildingKind.Fountain) _paved.Add(new TileRect(b.X - 2, b.Y - 1, 6, 4));
+                if (b.Kind == BuildingKind.ShippingBin && b.W >= 3) _paved.Add(new TileRect(b.X - 1, b.Y + b.H, b.W + 2, 1));
+            }
             _cobbled = new bool[w.Width];
+            foreach (var b in w.Buildings.Where(b => b.Kind == BuildingKind.ShippingBin && b.W >= 3))
+                for (int x = Math.Max(0, b.X - 4); x < Math.Min(w.Width, b.X + b.W + 4); x++) _cobbled[x] = true;
             foreach (var v in w.Layout.Villages)
             {
                 if (v.Houses.Count < 2) continue;
@@ -453,6 +462,7 @@ public sealed class WorldRenderer
                         for (int x = Math.Max(0, b.X - 3); x < Math.Min(w.Width, b.X + b.W + 3); x++) _cobbled[x] = true;
             }
         }
+        if (ty != r && ty != r + 1) return _paved.Any(p => p.Contains(tx, ty)) ? RoadLook.Cobble : RoadLook.Track;
         if (tx >= 0 && tx < _cobbled.Length && _cobbled[tx]) return RoadLook.Cobble;
         return w.Layout.BiomeAt(tx) switch
         {
@@ -583,6 +593,7 @@ public sealed class WorldRenderer
             _shops.Clear();
             foreach (var v in s.Villagers)
                 if (v.KeepsShop) _shops[v.HomeId] = v;
+            _standKeeper = s.Villagers.FirstOrDefault(v => v.KeepsStand);
         }
         // Fires are lit mornings and evenings, and all day once the weather turns cold.
         float hour = s.Clock.Minutes / 60f % 24;
@@ -961,10 +972,20 @@ public sealed class WorldRenderer
             case BuildingKind.WitchHut:
                 DrawWitchHut(sb, b, left, bottom, season, time);
                 break;
+            case BuildingKind.ShippingBin when b.W >= 3:
+                DrawMarketStand(sb, b, left, bottom, season);
+                break;
             case BuildingKind.ShippingBin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 5, 20, 6), Color.Black * 0.3f);
                 Stand(sb, Sprites.ShippingBin[season], new Vector2(left - 1, bottom - 18), 0, Color.White, bottom - 2);
                 break;
+            case BuildingKind.Fountain:
+            {
+                var tex = Sprites.Fountain[season][(int)(time * 6) % Sprites.FountainFrames];
+                sb.Draw(Gfx.Glow, new Rectangle((int)left - 10, (int)bottom - 10, 52, 14), Color.Black * 0.3f);
+                Stand(sb, tex, new Vector2(left - 8, bottom + 2 - Sprites.FountainH), 0, Color.White, bottom - 2);
+                break;
+            }
             case BuildingKind.Well:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 7, 36, 9), Color.Black * 0.3f);
                 Stand(sb, Sprites.Well[season], new Vector2(left, bottom - 40), 0, Color.White, bottom - 2);
@@ -997,8 +1018,33 @@ public sealed class WorldRenderer
 
     static int ShopIndex(VillagerRole r) => r switch
     {
-        VillagerRole.Baker => 0, VillagerRole.Smith => 1, VillagerRole.Florist => 2, VillagerRole.Fisher => 3, _ => 4,
+        VillagerRole.Baker => 0, VillagerRole.Smith => 1, VillagerRole.Florist => 2, VillagerRole.Fisher => 3,
+        VillagerRole.Butcher => 5, VillagerRole.Seeds => 6, _ => 4,
     };
+
+    Villager? _standKeeper;
+
+    /// <summary>
+    /// The home village's market stand, with Tobiah's stool beside it. Walk up close and its name and
+    /// hours show above it, the way they do over a shop.
+    /// </summary>
+    void DrawMarketStand(SpriteBatch sb, Building b, float left, float bottom, int season)
+    {
+        var tex = Sprites.MarketStand[season];
+        sb.Draw(Gfx.Glow, new Rectangle((int)left - 4, (int)bottom - 9, Sprites.StandSpriteW + 6, 14), Color.Black * 0.3f);
+        Stand(sb, tex, new Vector2(left, bottom - Sprites.StandSpriteH), 0, Color.White, bottom - 2);
+        if (_farmer is not { } f || Vector2.Distance(f, new Vector2(left + 28, bottom) + _camNow) > 60) return;
+        bool open = VillagerDb.StandOpen(_minutes);
+        string name = _standKeeper is { } k ? $"{k.Name}'s Market Stand" : "Market Stand";
+        string hours = open ? "Buying till 7 pm" : "Leave things in the crate";
+        var font = Gfx.Font;
+        int wN = font.Measure(name), wH = font.Measure(hours), wBox = Math.Max(wN, wH) + 8;
+        var box = new Rectangle((int)(left + 28 - wBox / 2), (int)(bottom - Sprites.StandSpriteH - 24), wBox, 22);
+        sb.Fill(new Rectangle(box.X + 1, box.Y, box.Width - 2, box.Height), Hex(0x2A1E22) * 0.82f);
+        sb.Fill(new Rectangle(box.X, box.Y + 1, box.Width, box.Height - 2), Hex(0x2A1E22) * 0.82f);
+        font.Draw(sb, name, new Vector2(box.X + (wBox - wN) / 2, box.Y + 2), Hex(0xFFF3D6));
+        font.Draw(sb, hours, new Vector2(box.X + (wBox - wH) / 2, box.Y + 12), open ? Hex(0x9FE08A) : Hex(0xF0C080));
+    }
 
     /// <summary>
     /// A shopkeeper's cottage dressed as their shop: a striped awning over the shop window (rolled up when it's

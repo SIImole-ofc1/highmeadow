@@ -140,13 +140,13 @@ public static class Achievements
             s => (s.Villagers.Count == 0 ? 0 : s.Villagers.Max(v => v.Hearts), 10)),
 
         // Trade and land
-        new("first_sale", "Open for Business", "Ship something from the bin.", "potato", s => (s.Counter(Shipped), 1)),
+        new("first_sale", "Open for Business", "Sell something at the market stand.", "potato", s => (s.Counter(Shipped), 1)),
         new("magnate", "Valley Magnate", "Earn 10,000g in all.", "gold_bar", s => (s.TotalEarned, 10000)),
         new("pocket_money", "Pocket Money", "Have 1,000g at once.", "copper_ore", s => (s.Gold, 1000)),
         new("savings", "Rainy Day Fund", "Have 10,000g at once.", "gold_ore", s => (s.Gold, 10000)),
         new("nest_egg", "Richest in the Valley", "Have 100,000g at once.", "gold_bar", s => (s.Gold, 100000)),
         new("fortune", "Made a Fortune", "Earn 100,000g in all.", "gold_bar", s => (s.TotalEarned, 100000)),
-        new("big_shipper", "Wagonloads", "Ship 1,000 things from the bin.", "potato", s => (s.Counter(Shipped), 1000)),
+        new("big_shipper", "Wagonloads", "Sell 1,000 things at the market stand.", "potato", s => (s.Counter(Shipped), 1000)),
         new("landowner", "Landowner", "Buy a plot of land.", "fence", s => (Math.Min(s.LandBought, 1), 1)),
         new("estate", "Estate", "Buy 300 tiles of land.", "lamp_post", s => (s.LandBought, 300)),
 
@@ -201,7 +201,7 @@ public static class Achievements
         new("fisher_king", "King of the Lake", "Catch 100 fish.", "moonfish", s => (s.FishCaught, 100)),
         new("full_barn", "Full Barns", "Raise 20 animals.", "milk", s => (s.Animals.Count, 20)),
         new("millionaire", "Millionaire", "Earn 1,000,000g in all.", "diamond_ring", s => (s.TotalEarned, 1000000)),
-        new("trade_empire", "Trade Empire", "Ship 10,000 things from the bin.", "gold_bar", s => (s.Counter(Shipped), 10000)),
+        new("trade_empire", "Trade Empire", "Sell 10,000 things at the market stand.", "gold_bar", s => (s.Counter(Shipped), 10000)),
         new("jeweller", "Jeweller", "Make a diamond ring.", "diamond_ring", s => (s.Counter("made:diamond_ring"), 1)),
         new("diamond_edge", "Diamond Edge", "Make a diamond pickaxe.", "diamond_pickaxe", s => (s.Counter("made:diamond_pickaxe"), 1)),
         new("legendary_blade", "Legendary Blade", "Forge a mithril sword.", "mithril_sword", s => (s.Counter("made:mithril_sword"), 1)),

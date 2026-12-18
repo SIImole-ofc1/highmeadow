@@ -24,21 +24,29 @@ public sealed class VillagerActor : IActor
     public bool JustEmoted;
 
     Vector2 _target;
-    float _wait, _anim, _talk, _emoteT;
+    float _wait, _anim, _talk, _emoteT, _emoteLen = 2.2f, _callT;
     int _dir;
     bool _moving, _goingHome;
     string? _emote;
     readonly Random _rng;
     readonly int _outAt, _inAt;
 
-    public VillagerActor(Villager data, Building home)
+    /// <summary>The market stand, for Tobiah, who sits on the stool beside it all day.</summary>
+    public readonly Building? Stand;
+
+    /// <summary>Where the farmer is, set by the scene each frame: Tobiah calls out when they come by.</summary>
+    public Vector2? Farmer;
+
+    public VillagerActor(Villager data, Building home, Building? stand = null)
     {
         Data = data;
         Home = home;
-        Look = Appearance.Random(new Random(data.LookSeed));
+        Stand = data.KeepsStand ? stand : null;
+        Look = VillagerDb.LookOf(data);
         _rng = new Random(data.Id * 97 + 13);
         _outAt = 7 * 60 + 30 + _rng.Next(0, 90);
         _inAt = 18 * 60 + _rng.Next(0, 120);
+        if (data.KeepsStand) (_outAt, _inAt) = (VillagerDb.StandOpens - 20, VillagerDb.StandCloses);
         var door = home.DoorFront;
         Pos = _target = new Vector2(door.X * 16 + 8, door.Y * 16 + 10);
     }
@@ -50,15 +58,27 @@ public sealed class VillagerActor : IActor
     /// <summary>Standing behind their counter, minding the shop.</summary>
     public bool AtCounter { get; private set; }
 
-    /// <summary>Where a shopkeeper stands to serve: in front of the shop window, just right of the door.</summary>
+    /// <summary>Sitting on the stool by the market stand.</summary>
+    public bool Sitting => AtCounter && Stand != null;
+
+    /// <summary>
+    /// Where a shopkeeper stands to serve: in front of the shop window, just right of the door. For Tobiah,
+    /// the stool beside the market stand.
+    /// </summary>
     public Vector2 CounterPos
     {
         get
         {
+            if (Stand is { } st) return new Vector2(st.X * 16 + Sprites.StandSeat.X, (st.Y + st.H) * 16 + 1);
             var door = Home.DoorFront;
             return new Vector2((door.X + 1) * 16 + 4, door.Y * 16 + 6);
         }
     }
+
+    static readonly string[] Calls =
+    {
+        "Anything to sell?", "Fresh from the farm?", "Fair coin here!", "Got crops for me?", "Eggs? Milk? Turnips?", "Morning, neighbour!",
+    };
 
     /// <summary>Close enough to talk to.</summary>
     public bool Near(Vector2 p, float reach) => !Indoors && Vector2.Distance(Pos - new Vector2(0, 8), p) < reach;
@@ -68,6 +88,16 @@ public sealed class VillagerActor : IActor
     {
         Indoors = false;
         _wait = 1;
+    }
+
+    /// <summary>For test runs: out of the door and straight to their counter or stool if it's working hours.</summary>
+    public void SnapToWork(int minutes)
+    {
+        ComeOut();
+        if (!VillagerDb.AtWork(Data, minutes) || !(Data.KeepsShop || Stand != null)) return;
+        Pos = _target = CounterPos;
+        AtCounter = true;
+        _dir = 0;
     }
 
     /// <summary>Turns to face the farmer and stays put for a while.</summary>
@@ -83,12 +113,13 @@ public sealed class VillagerActor : IActor
     {
         _anim += dt;
         _emoteT -= dt;
+        _callT -= dt;
         if (_emoteT <= 0) _emote = null;
         bool rainyDay = weather != Weather.Sunny && Data.Id % 3 != 0; // only the hardy go out in the rain
         int outAt = rainyDay ? 10 * 60 + Data.Id % 3 * 40 : _outAt;
         int inAt = rainyDay ? 15 * 60 : _inAt;
-        // A shopkeeper keeps shop from opening to closing time, rain or shine.
-        bool shopHours = Data.KeepsShop && VillagerDb.ShopOpen(minutes);
+        // A shopkeeper keeps shop from opening to closing time, rain or shine (Tobiah keeps the stand's longer hours).
+        bool shopHours = VillagerDb.AtWork(Data, minutes) && (Data.KeepsShop || Stand != null);
         bool outTime = minutes >= outAt && minutes < inAt || shopHours;
         var door = Home.DoorFront;
         var doorPos = new Vector2(door.X * 16 + 8, door.Y * 16 + 10);
@@ -126,6 +157,14 @@ public sealed class VillagerActor : IActor
                 AtCounter = true;
                 _moving = false;
                 _dir = 0;
+                Pos = spot;
+                // Tobiah calls out to the farmer coming by.
+                if (Stand != null && Farmer is { } f && _callT <= 0 && Vector2.Distance(f, Pos) < 72)
+                {
+                    _callT = 22 + (float)_rng.NextDouble() * 12;
+                    Emote(Calls[_rng.Next(Calls.Length)], 3.4f);
+                    _wait = Math.Max(_wait, 5);
+                }
                 _wait -= dt;
                 if (_wait <= 0)
                 {
@@ -134,9 +173,10 @@ public sealed class VillagerActor : IActor
                 }
                 return;
             }
-            _target = spot;
+            _target = Stand != null ? Leg(spot, w) : spot;
             _wait = 0;
         }
+        else if (_goingHome && Stand != null) _target = Leg(doorPos, w);
         if (_wait > 0)
         {
             _wait -= dt;
@@ -150,7 +190,8 @@ public sealed class VillagerActor : IActor
         {
             if (_goingHome)
             {
-                Indoors = true;
+                // (Tobiah walks home in stretches: only the last one ends at his door.)
+                if (Stand == null || Vector2.Distance(Pos, doorPos) < 3) Indoors = true;
                 return;
             }
             _wait = 2 + (float)_rng.NextDouble() * 6;
@@ -171,6 +212,20 @@ public sealed class VillagerActor : IActor
         _moving = true;
     }
 
+    /// <summary>
+    /// The next stretch of Tobiah's walk between his home behind the shops and the stand: down his lane to
+    /// the road, along it, then up to the goal, so he never walks into a shop's back wall.
+    /// </summary>
+    Vector2 Leg(Vector2 goal, World w)
+    {
+        int road = w.Layout.RoadAt((int)(Pos.X / 16));
+        float roadY = road * 16 + 8;
+        bool lined = Math.Abs(Pos.X - goal.X) < 4;
+        if (lined) return goal;
+        if (Pos.Y < roadY - 4) return new Vector2(Pos.X, roadY);
+        return new Vector2(goal.X, roadY);
+    }
+
     /// <summary>Stops to wave back at the farmer.</summary>
     public void Greet(Vector2 farmer)
     {
@@ -181,10 +236,10 @@ public sealed class VillagerActor : IActor
         Emote(_rng.Next(3) switch { 0 => "♥", 1 => "♪", _ => "!" });
     }
 
-    void Emote(string e)
+    void Emote(string e, float seconds = 2.2f)
     {
         _emote = e;
-        _emoteT = 2.2f;
+        _emoteT = _emoteLen = seconds;
         JustEmoted = true;
     }
 
@@ -204,17 +259,21 @@ public sealed class VillagerActor : IActor
     public void Draw(SpriteBatch sb, Vector2 cam)
     {
         if (Indoors) return;
-        int frame = _moving ? 1 + (int)(_anim * 7) % 2 : 0;
+        int frame = Sitting ? Sprites.PoseSit : _moving ? 1 + (int)(_anim * 7) % 2 : 0;
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
-        sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 5), Color.Black * 0.3f);
-        Sun.Smudge(sb, feet, 10, 26);
+        if (!Sitting)
+        {
+            sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 5), Color.Black * 0.3f);
+            Sun.Smudge(sb, feet, 10, 26);
+        }
+        else feet.Y -= 4; // up on the stool, whose own shadow is drawn with the stand
         var fx = _dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         _bounce.Step(Pos);
         _bounce.Draw(sb, Sprites.FarmerSheet(Look), new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y) + 1), Sprites.FarmerFrame(_dir, frame),
             new Vector2(Sprites.FarmerW / 2f, Sprites.FarmerH), Color.White, fx);
         if (_emote != null)
         {
-            float rise = MathF.Min(1, (2.2f - _emoteT) * 4);
+            float rise = MathF.Min(1, (_emoteLen - _emoteT) * 4) * MathF.Min(1, _emoteT * 3);
             var at = new Vector2(feet.X, feet.Y - Sprites.FarmerH - 6 - rise * 3);
             int w = Gfx.Font.Measure(_emote) + 6;
             var r = new Rectangle((int)at.X - w / 2, (int)at.Y - 10, w, 11);

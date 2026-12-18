@@ -37,8 +37,9 @@ public static partial class Sprites
     }
 
     // ── Shopfronts: an awning over the shop window, a sign hung out on a bracket, goods on the counter
-    //    and a chalkboard by the door. Index: 0 bakery, 1 smithy, 2 flower shop, 3 tackle shop, 4 general store.
-    public const int ShopKinds = 5;
+    //    and a chalkboard by the door. Index: 0 bakery, 1 smithy, 2 flower shop, 3 tackle shop, 4 general store,
+    //    5 butcher's, 6 seed shop.
+    public const int ShopKinds = 7;
     public static Sprite[] ShopAwning = null!, ShopAwningRolled = null!, ShopSign = null!, ShopGoods = null!;
     public static Sprite ShopBoardOpen = null!, ShopBoardClosed = null!;
 
@@ -49,6 +50,8 @@ public static partial class Sprites
         (Hex(0xD86A9A), Hex(0xFAF0F2)), // flowers: pink and white
         (Hex(0x3A6AAE), Hex(0xEEF2F6)), // tackle: blue and white
         (Hex(0x4E8A46), Hex(0xF0E8C8)), // general store: green and cream
+        (Hex(0x8A2430), Hex(0xF4EEE4)), // butcher's: oxblood and white
+        (Hex(0x6A8A2E), Hex(0xF0D878)), // seed shop: leaf green and straw
     };
 
     static void BuildShops()
@@ -137,6 +140,19 @@ public static partial class Sprites
                 c.Set(3, 6, Hex(0x1A1A22));
                 c.HLine(4, 7, 8, Hex(0xA8C8E8));
                 break;
+            case 5: // a ham on the bone
+                c.Ellipse(5, 8, 3.6f, 2.6f, Hex(0xB8484A));
+                c.Ellipse(4, 7, 2.2f, 1.4f, Hex(0xE07A78));
+                c.Line(8, 8, 10, 6, Hex(0xF4EEE4));
+                c.Set(10, 5, Hex(0xF4EEE4)); c.Set(11, 6, Hex(0xF4EEE4));
+                break;
+            case 6: // a sprout from a mound of earth
+                c.Ellipse(6, 10, 3.6f, 1.4f, Hex(0x6A4A2A));
+                c.VLine(6, 6, 9, Hex(0x4E8A3A));
+                c.Ellipse(4, 6, 1.8f, 1.1f, Hex(0x7AB84A));
+                c.Ellipse(8, 5, 1.8f, 1.1f, Hex(0x8AC85A));
+                c.Set(3, 5, Hex(0xB8E07A));
+                break;
             default: // a coin purse
                 c.Ellipse(6, 8, 3.4f, 2.8f, Hex(0x8A6A3A));
                 c.Rect(5, 4, 3, 2, Hex(0x6A4E2A));
@@ -181,6 +197,23 @@ public static partial class Sprites
                 c.Ellipse(4, 4, 3f, 1f, Hex(0x8AA8C8)); c.Set(7, 3, Hex(0x8AA8C8)); c.Set(7, 5, Hex(0x8AA8C8));
                 c.Ellipse(10, 3, 3f, 1f, Hex(0xC89A6A)); c.Set(13, 2, Hex(0xC89A6A)); c.Set(13, 4, Hex(0xC89A6A));
                 c.Ellipse(16, 3, 2f, 1.6f, Hex(0xE8E0C8)); c.Set(16, 3, WoodLight);
+                break;
+            case 5: // a ham, a coil of sausages and a cleaver stuck in the block
+                c.Ellipse(4, 3, 3.2f, 2f, Hex(0xB8484A)); c.Ellipse(3, 2, 1.8f, 1f, Hex(0xE07A78)); c.Set(7, 2, Hex(0xF4EEE4));
+                foreach (int x in new[] { 9, 11, 13 }) c.Ellipse(x, 3, 1.2f, 1.6f, Hex(0x9A3A2A));
+                c.Set(9, 2, Hex(0xC86A4A)); c.Set(11, 2, Hex(0xC86A4A)); c.Set(13, 2, Hex(0xC86A4A));
+                c.Rect(15, 3, 4, 2, Wood); c.HLine(15, 18, 3, WoodHi);
+                c.Rect(16, 0, 3, 3, Hex(0xC8CED8)); c.HLine(16, 18, 0, Hex(0xF0F4F8)); c.Set(18, 2, Hex(0x2E2A2E));
+                break;
+            case 6: // seed packets in a row, a pot with a seedling and a little sack
+                foreach (var (x, col) in new[] { (1, Hex(0xD9435E)), (4, Hex(0xF2C14E)), (7, Hex(0x6DA24A)) })
+                {
+                    c.Rect(x, 1, 3, 4, Hex(0xF2E6C9));
+                    c.Rect(x, 2, 3, 2, col);
+                }
+                c.Rect(11, 3, 4, 2, Hex(0xB8603A)); c.HLine(11, 14, 3, Hex(0xD8805A));
+                c.VLine(13, 1, 2, Hex(0x4E8A3A)); c.Set(12, 1, Hex(0x7AB84A)); c.Set(14, 0, Hex(0x8AC85A));
+                c.Ellipse(17, 3, 2.2f, 1.8f, Hex(0xD4BC8A)); c.Set(17, 1, Hex(0x8C7048)); c.Set(16, 2, Hex(0xE8D8A8));
                 break;
             default: // jars, a crate and a sack
                 c.Rect(1, 1, 3, 4, Hex(0xA8C8B8)); c.Rect(1, 0, 3, 1, WoodDark); c.Set(2, 2, Hex(0xE89A4A));

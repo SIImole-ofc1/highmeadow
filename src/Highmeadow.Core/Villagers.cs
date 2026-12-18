@@ -1,7 +1,11 @@
 namespace Highmeadow.Core;
 
 /// <summary>What a villager does for a living, which decides what they sell and what they buy.</summary>
-public enum VillagerRole { Neighbor, Elder, Baker, Smith, Florist, Fisher, Trader }
+/// <summary>
+/// What a villager does for a living, which decides what they sell and what they buy. The butcher, the seed
+/// seller and the market buyer live only in the home village.
+/// </summary>
+public enum VillagerRole { Neighbor, Elder, Baker, Smith, Florist, Fisher, Trader, Butcher, Seeds, Buyer }
 
 /// <summary>Someone living in one of the valley's villages or cottages.</summary>
 public sealed class Villager
@@ -21,11 +25,17 @@ public sealed class Villager
     /// <summary>How high their voice is, as a pitch step for the babble while they talk.</summary>
     public float Voice { get; set; }
 
+    /// <summary>One of the home village's own people (a key of <see cref="VillagerDb.Folk"/>), or null.</summary>
+    public string? Folk { get; set; }
+
     public int Hearts => Math.Min(10, Friendship / 10);
 
-    public string Title => Role switch
+    public string Title => VillagerDb.FolkOf(this)?.Title ?? Role switch
     {
         VillagerRole.Elder => "Village Elder",
+        VillagerRole.Butcher => "Butcher",
+        VillagerRole.Seeds => "Seed Seller",
+        VillagerRole.Buyer => "Market Keeper",
         VillagerRole.Baker => "Baker",
         VillagerRole.Smith => "Smith",
         VillagerRole.Florist => "Florist",
@@ -36,8 +46,12 @@ public sealed class Villager
 
     public bool Sells => VillagerDb.Stock(this, Season.Spring).Count > 0;
 
-    /// <summary>Keeps a shop at home: a bakery, smithy, flower shop, tackle shop or general store.</summary>
-    public bool KeepsShop => Role is VillagerRole.Baker or VillagerRole.Smith or VillagerRole.Florist or VillagerRole.Fisher or VillagerRole.Trader;
+    /// <summary>Keeps a shop at home: a bakery, smithy, flower shop, tackle shop, general store, butcher's or seed shop.</summary>
+    public bool KeepsShop => Role is VillagerRole.Baker or VillagerRole.Smith or VillagerRole.Florist or VillagerRole.Fisher or VillagerRole.Trader
+        or VillagerRole.Butcher or VillagerRole.Seeds;
+
+    /// <summary>Sits at the market stand in the home village and buys what the farm makes.</summary>
+    public bool KeepsStand => Role == VillagerRole.Buyer;
 
     /// <summary>"Bakery", "Smithy" and so on: what their shop is called.</summary>
     public string ShopName => Role switch
@@ -47,12 +61,15 @@ public sealed class Villager
         VillagerRole.Florist => "Flower Shop",
         VillagerRole.Fisher => "Tackle Shop",
         VillagerRole.Trader => "General Store",
+        VillagerRole.Butcher => "Butcher's",
+        VillagerRole.Seeds => "Seed Shop",
+        VillagerRole.Buyer => "Market Stand",
         _ => "",
     };
-    public bool Buys => Role is not (VillagerRole.Neighbor or VillagerRole.Elder);
+    public bool Buys => Role is not (VillagerRole.Neighbor or VillagerRole.Elder or VillagerRole.Seeds);
 }
 
-public static class VillagerDb
+public static partial class VillagerDb
 {
     static readonly string[] Names =
     {
@@ -73,7 +90,10 @@ public static class VillagerDb
         var list = new List<Villager>();
         var names = Names.OrderBy(_ => rng.Next()).ToList();
         foreach (var site in w.Layout.Villages)
-            AddVillage(list, site, rng, () => names.Count > 0 ? names[list.Count % names.Count] : "Villager", list.Count + 1);
+        {
+            if (site.Home) list.AddRange(HomeFolk(site, list.Count + 1));
+            else AddVillage(list, site, rng, () => names.Count > 0 ? names[list.Count % names.Count] : "Villager", list.Count + 1);
+        }
         return list;
     }
 
@@ -88,6 +108,13 @@ public static class VillagerDb
         int nextId = existing.Count == 0 ? 1 : existing.Max(v => v.Id) + 1;
         foreach (var site in sites)
         {
+            if (site.Home)
+            {
+                var folk = HomeFolk(site, nextId);
+                list.AddRange(folk);
+                nextId += folk.Count;
+                continue;
+            }
             var rng = new Random(Seeds.Mix(seed, site.X, 977));
             var free = Names.Where(n => !taken.Contains(n)).OrderBy(_ => rng.Next()).ToList();
             if (free.Count == 0) free = Names.OrderBy(_ => rng.Next()).ToList();
@@ -131,6 +158,13 @@ public static class VillagerDb
     public const int ShopOpens = 8 * 60, ShopCloses = 17 * 60;
     public static bool ShopOpen(int minutes) => minutes >= ShopOpens && minutes < ShopCloses;
 
+    /// <summary>Tobiah sits at the market stand from 6 in the morning till 7 in the evening.</summary>
+    public const int StandOpens = 6 * 60, StandCloses = 19 * 60;
+    public static bool StandOpen(int minutes) => minutes >= StandOpens && minutes < StandCloses;
+
+    /// <summary>When a villager is at work: shop hours, or the stand's hours for Tobiah.</summary>
+    public static bool AtWork(Villager v, int minutes) => v.KeepsStand ? StandOpen(minutes) : v.KeepsShop && ShopOpen(minutes);
+
     /// <summary>What a bakery always has, and what it might bake on a given day (seasonal bakes only in their season).</summary>
     static readonly string[] BakeryStaples = { "bread", "sweet_bun", "cookies", "flour", "sugar" };
     static readonly (string Id, Season? Only)[] BakeryBakes =
@@ -159,9 +193,14 @@ public static class VillagerDb
                 .Concat(new[] { "potted_plant", "rug" }),
             VillagerRole.Fisher => new[] { "fishing_rod", "grilled_fish", "trail_mix", "torch" },
             VillagerRole.Trader => new[] { "chest", "crystal", "painting", "floor_lamp", "bookshelf", "fence", "gate" },
+            VillagerRole.Butcher => ButcherStock,
+            // This season's seeds and next season's, so the farm can plan ahead, and the things that keep a field.
+            VillagerRole.Seeds => CropDb.All.Where(c => c.GrowsIn(season))
+                .Concat(CropDb.All.Where(c => !c.GrowsIn(season) && c.GrowsIn(Next(season)))).Select(c => c.SeedId)
+                .Concat(new[] { "scarecrow", "sprinkler", "iron_sprinkler" }),
             _ => Array.Empty<string>(),
         };
-        return ids.Where(ItemDb.Exists).Select(ItemDb.Get).ToList();
+        return ids.Where(ItemDb.Exists).Distinct().Select(ItemDb.Get).ToList();
     }
 
     /// <summary>
@@ -173,7 +212,7 @@ public static class VillagerDb
         var opened = new List<string>();
         foreach (var site in layout.Villages)
         {
-            if (site.Houses.Count < 2) continue;
+            if (site.Houses.Count < 2 || site.Home) continue;
             var folk = all.Where(v => site.Houses.Contains(v.HomeId)).ToList();
             if (folk.Count == 0 || folk.Any(v => v.Role == VillagerRole.Baker)) continue;
             var baker = folk.FirstOrDefault(v => v.Role == VillagerRole.Neighbor);
@@ -183,6 +222,14 @@ public static class VillagerDb
         }
         return opened;
     }
+
+    static Season Next(Season s) => (Season)(((int)s + 1) % 4);
+
+    static readonly string[] ButcherStock = { "venison", "boar_meat", "rabbit_meat", "duck_meat", "roast_meat", "jerky", "salami" };
+
+    /// <summary>Dishes made with meat, which the butcher buys for a little more than the shipping crate pays.</summary>
+    static readonly HashSet<string> MeatDishes = new()
+        { "roast_meat", "steak", "salami", "salami_pizza", "jerky", "hunters_stew", "meat_pie", "goulash" };
 
     /// <summary>What a villager asks for an item.</summary>
     public static int PriceOf(ItemDef def) => def.BuyPrice > 0 ? def.BuyPrice : Math.Max(5, def.SellPrice * 2 + 10);
@@ -198,6 +245,10 @@ public static class VillagerDb
             VillagerRole.Florist => def.Kind == ItemKind.Forage || def.Id is "edelweiss" or "sunflower" ? 1.3f : 0,
             VillagerRole.Fisher => def.Kind == ItemKind.Fish ? 1.3f : 0,
             VillagerRole.Trader => 1.05f,
+            // Raw meat fetches half again as much at the butcher's, and dishes made with it a bit more.
+            VillagerRole.Butcher => def.Kind == ItemKind.Meat ? 1.6f : MeatDishes.Contains(def.Id) ? 1.3f : 0,
+            // Tobiah takes anything that sells, at the shipping crate's price but paid on the spot. Not tools, by accident.
+            VillagerRole.Buyer => def.IsTool ? 0 : 1f,
             _ => 0,
         };
     }
@@ -208,7 +259,8 @@ public static class VillagerDb
     public static int LandPricePerTile(World w, TileRect r)
     {
         int cx = r.X + r.W / 2;
-        bool nearVillage = w.Layout.Villages.Any(v => Math.Abs(v.X - cx) < 30);
+        // (The home village doesn't count: land next to the farm stays cheap.)
+        bool nearVillage = w.Layout.Villages.Any(v => !v.Home && Math.Abs(v.X - cx) < 30);
         return nearVillage ? 30 : 18;
     }
 
@@ -225,6 +277,7 @@ public static class VillagerDb
             {
                 if (w.Layout.Owns(x, y)) return "Part of that is yours already.";
                 if (w.BuildingAt(x, y) is { Kind: BuildingKind.VillagerHouse or BuildingKind.Stall or BuildingKind.Well }) return "Someone lives there.";
+                if (w.BuildingAt(x, y) is { Kind: BuildingKind.ShippingBin or BuildingKind.Fountain }) return "That belongs to the village.";
                 if (w.GroundAt(x, y) == Ground.Path && y >= w.Layout.RoadAt(x) && y <= w.Layout.RoadAt(x) + 1) return "The road belongs to everyone.";
             }
         return null;
@@ -236,6 +289,20 @@ public static class VillagerDb
     {
         var lines = new List<string>();
         string farm = s.Name;
+        var folk = FolkOf(v);
+        if (folk != null)
+        {
+            // (Someone who has already said hello in their first-meeting scene goes straight on to chatting.)
+            if (!v.TalkedToday && v.Friendship == 0 && s.Counter("met:v" + v.Id) == 0) return folk.Hello.Replace("{village}", v.Village);
+            // Mostly their own talk, now and then the weather or the season like everyone else.
+            if (rng.NextDouble() < 0.7)
+            {
+                var own = folk.Lines.Select(l => l.Replace("{village}", v.Village).Replace("{farm}", farm)).ToList();
+                if (v.Role == VillagerRole.Seeds) own.Add(SowingTip(s.Clock.Season));
+                if (v.Hearts >= 4) own.Add(folk.Friendly.Replace("{village}", v.Village));
+                return own[rng.Next(own.Count)];
+            }
+        }
         if (!v.TalkedToday && v.Friendship == 0)
             return v.Role switch
             {

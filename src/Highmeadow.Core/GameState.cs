@@ -308,7 +308,7 @@ public sealed class GameState
             default:
                 if (Witchcraft.Potion(def.Id) is { } potion) Drink(def, potion, x, y, ev);
                 else if (def.Edible) Eat(def, ev);
-                else if (def.Sellable) ev.Add(new(Fx.Message, x, y, $"Put {def.Name} in the shipping bin to sell it."));
+                else if (def.Sellable) ev.Add(new(Fx.Message, x, y, $"Sell {def.Name} to Tobiah at the market stand, down the road in the village."));
                 return false;
         }
     }
@@ -1055,6 +1055,16 @@ public sealed class GameState
                 case BuildingKind.ShippingBin:
                     ShipSelected(x, y, ev);
                     return InteractResult.Handled;
+                case BuildingKind.Fountain:
+                    string[] wishes =
+                    {
+                        "You make a wish. The fountain burbles something back.",
+                        "Coins glint at the bottom: a whole village's worth of wishes.",
+                        "Cold, bright water. A sparrow is having a bath on the rim.",
+                        "Someone has carved a little heart into the stone, very small.",
+                    };
+                    ev.Add(new(Fx.Twinkle, x, y, wishes[Rng.Next(wishes.Length)]));
+                    return InteractResult.Handled;
                 case BuildingKind.Well:
                     if (SelectedItem?.Tool == ToolType.WateringCan) Refill(x, y, ev);
                     else ev.Add(new(Fx.Message, x, y, "Cold, clear snowmelt. Hold your watering can to refill it."));
@@ -1218,7 +1228,7 @@ public sealed class GameState
         var stack = Inventory.SelectedStack;
         if (stack == null)
         {
-            ev.Add(new(Fx.Message, x, y, "Hold something to ship it. Items sell overnight."));
+            ev.Add(new(Fx.Message, x, y, "Hold something to leave it in Tobiah's crate. It sells overnight."));
             return;
         }
         var def = stack.Def;
@@ -1231,7 +1241,7 @@ public sealed class GameState
         if (def.IsTool && _shipAsked != def.Id)
         {
             _shipAsked = def.Id;
-            ev.Add(new(Fx.Message, x, y, $"Sell your {def.Name} for {(int)MathF.Round(def.SellPrice * ShipRate)}g? Use the bin again to ship it."));
+            ev.Add(new(Fx.Message, x, y, $"Sell your {def.Name} for {(int)MathF.Round(def.SellPrice * ShipRate)}g? Use the crate again to ship it."));
             return;
         }
         _shipAsked = null;
@@ -1243,7 +1253,7 @@ public sealed class GameState
         ev.Add(new(Fx.Ship, x, y, $"Shipped {count} {def.Name} ({(int)MathF.Round(count * def.SellPrice * ShipRate)}g tonight)", def.Id, count));
     }
 
-    /// <summary>Total the shipping bin will pay out tonight.</summary>
+    /// <summary>Total the market stand's crate will pay out tonight.</summary>
     public int ShippedValue => (int)MathF.Round(Shipped.Sum(s => s.Count * s.Def.SellPrice) * ShipRate);
 
     // ───────────────────────── Crafting and building ─────────────────────────
@@ -2014,6 +2024,9 @@ public sealed class GameState
                     VillagerRole.Smith => new[] { "copper_bar", "coal" },
                     VillagerRole.Florist => new[] { "edelweiss_seeds", "sunflower_seeds" },
                     VillagerRole.Fisher => new[] { "grilled_fish" },
+                    VillagerRole.Butcher => new[] { "jerky", "salami", "roast_meat" },
+                    VillagerRole.Seeds => CropDb.All.Where(c => c.GrowsIn(Clock.Season)).Select(c => c.SeedId).DefaultIfEmpty("wild_berries").ToArray(),
+                    VillagerRole.Buyer => new[] { "egg", "honey", "wild_berries" },
                     _ => new[] { "hot_cocoa", "trail_mix", "wild_berries" },
                 };
                 string gift = gifts[Rng.Next(gifts.Length)];
@@ -2037,6 +2050,7 @@ public sealed class GameState
         Gold += offer * qty;
         TotalEarned += offer * qty;
         v.Friendship = Math.Min(100, v.Friendship + 1 + (int)Bonus(Boost.Friendship));
+        if (v.KeepsStand) Bump(Achievements.Shipped, qty); // selling at the stand counts as shipping
         ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));
         return true;
     }
@@ -2092,7 +2106,10 @@ public sealed class GameState
     public int Cost(int price) => price <= 0 ? price : Math.Max(1, (int)MathF.Round(price * (1 - Capped(Boost.Discount, 0.5f))));
 
     /// <summary>What a villager pays for something, after the Selling path; 0 if they don't want it.</summary>
-    public int OfferFor(Villager v, ItemDef def) => (int)MathF.Round(VillagerDb.OfferFor(v, def) * (1 + Bonus(Boost.SellPrice)));
+    public int OfferFor(Villager v, ItemDef def) => v.KeepsStand
+        // Tobiah pays what the crate would, the world's shipping rate included, but on the spot.
+        ? VillagerDb.BuyFactor(v, def) > 0 ? (int)MathF.Round(def.SellPrice * ShipRate) : 0
+        : (int)MathF.Round(VillagerDb.OfferFor(v, def) * (1 + Bonus(Boost.SellPrice)));
 
     /// <summary>What the shipping bin pays for each gold of an item's price.</summary>
     public float ShipRate => Rules.ShippingPays * (1 + Bonus(Boost.SellPrice));

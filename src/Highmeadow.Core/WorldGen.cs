@@ -39,6 +39,7 @@ public static partial class WorldGen
         Lakes(w, rng, biomes, d1, home, 0, Width, 3, Width - 3);
         River(w, seed, 0, Width, home, RiverChance);
         PlaceHome(w, home);
+        PlaceHomeVillage(w, seed);
         PlaceVillages(w, rng, biomes, home, 0, Width);
         PlaceLanterns(w, 0, Width);
         PlaceHorizonEdge(w, rng, 0, Width);
@@ -46,6 +47,7 @@ public static partial class WorldGen
         PlaceWaterPlants(w, rng, 0, Width);
         ScatterFarmDebris(w, rng);
         ScatterWilds(w, rng, 0, Width);
+        TidyHomeVillage(w, seed);
         Dungeons.PlaceRuins(w, seed, 0, Width);
         w.Layout.Ruins = true;
         WitchHut.Place(w, seed, 0, Width, anyWoods: true);
@@ -121,7 +123,7 @@ public static partial class WorldGen
         var t2 = new int[Width];
         for (int x = 0; x < Width;)
         {
-            var (run, target, high) = TerraceRun(rng, b[x], Math.Abs(x - home) < 40);
+            var (run, target, high) = TerraceRun(rng, b[x], NearHome(x, home, 40));
             for (int k = 0; k < run && x < Width; k++, x++)
             {
                 t1[x] = target;
@@ -196,7 +198,7 @@ public static partial class WorldGen
         for (int x = 0; x < Width; x++)
         {
             double wave = 31 + 3.4 * Math.Sin(x * 0.012 + p1) + 1.9 * Math.Sin(x * 0.037 + p2);
-            if (Math.Abs(x - home) < 48) wave = 30;
+            if (NearHome(x, home, 48)) wave = 30;
             int lowest = Horizon + d1[x] + 6;
             int t = Math.Clamp((int)Math.Round(wave), lowest, Height - 10);
             if (cur < 0) cur = t;
@@ -307,7 +309,7 @@ public static partial class WorldGen
             for (int i = 0; i < count && end - x > 14; i++)
             {
                 int cx = rng.Next(x + 7, end - 7);
-                if (Math.Abs(cx - home) < 46) continue;
+                if (NearHome(cx, home, 46)) continue;
                 int r = w.Layout.RoadAt(cx);
                 double rx = (marsh ? rng.Next(2, 5) : rng.Next(4, b[x - x0] == Biome.Lakeland ? 10 : 7)) + 0.6, ry = (marsh ? rng.Next(1, 3) : rng.Next(2, 4)) + 0.4;
                 bool north = rng.Next(2) == 0;
@@ -337,7 +339,7 @@ public static partial class WorldGen
         for (int attempt = 0; attempt < 16; attempt++)
         {
             int cx = rng.Next(x0 + 12, x1 - 12 - RiverWidth);
-            if (Math.Abs(cx - home) < 60 || !RiverRoom(w, cx)) continue;
+            if (NearHome(cx, home, 60) || !RiverRoom(w, cx)) continue;
             double phase = rng.NextDouble() * 6.3, phase2 = rng.NextDouble() * 6.3;
             int prev = cx;
             for (int y = Horizon; y < Height; y++)
@@ -386,7 +388,16 @@ public static partial class WorldGen
 
     // ───────────────────────── The farm ─────────────────────────
 
-    /// <summary>The cabin, the well, the shipping bin, the farm field and Bruno's stall by the road.</summary>
+    /// <summary>
+    /// Within <paramref name="reach"/> columns of the farm, or of the home village that runs east of it
+    /// (from 28 to about 60 columns past the farm's middle): kept flat, dry and on a straight road.
+    /// </summary>
+    static bool NearHome(int x, int home, int reach) => x - home > -reach && x - home < Math.Max(reach, HomeVillageEnd + reach / 3);
+
+    /// <summary>How far east of the farm's middle the home village reaches.</summary>
+    const int HomeVillageEnd = 62;
+
+    /// <summary>The cabin, the well, the farm field and Bruno's stall by the road. (The market stand is in the home village.)</summary>
     static void PlaceHome(World w, int home)
     {
         var l = w.Layout;
@@ -406,7 +417,6 @@ public static partial class WorldGen
 
         w.Farm = farm;
         w.AddBuilding(new Building(BuildingKind.Cabin, cabX, cabY, 4, 3));
-        w.AddBuilding(new Building(BuildingKind.ShippingBin, cabX + 5, cabY + 2, 1, 1));
         w.AddBuilding(new Building(BuildingKind.Well, cabX + 6, cabY, 2, 1));
         w.AddBuilding(new Building(BuildingKind.Stall, stallX, road - 3, 3, 2));
         for (int x = stallX; x <= stallX + 2; x++) w.SetGround(x, road - 1, Ground.Path);
@@ -428,6 +438,199 @@ public static partial class WorldGen
         l.MerchantStopX = stallX + 13;
         l.MerchantStopY = road;
         l.Owned.Add(new TileRect(cabX - 2, cabY - 1, farm.X + farm.W - (cabX - 2), farm.Y + farm.H - (cabY - 1)));
+    }
+
+    // ───────────────────────── The home village ─────────────────────────
+
+    /// <summary>Who keeps each shop in the home village's front row, and who lives in the homes behind it.</summary>
+    static readonly string[] FrontFolk = { "marigold", "hanne", "brannock", "dorran" };
+    static readonly string[] BackFolk = { "aldous", "tobiah", "ysolde" };
+
+    /// <summary>The market stand: 3 by 2 tiles, with Tobiah's stool just right of it.</summary>
+    public const int StandW = 3, StandH = 2;
+
+    /// <summary>
+    /// The farmer's own village, just east of Bruno's stall. It has the market stand, where Tobiah sits and
+    /// buys what the farm grows. A front row of shops faces the road: seeds, the bakery, the butcher's and
+    /// the smithy. Three homes stand behind them, and a little square across the road has a fountain and
+    /// benches. In a world from before the village, it goes in the first stretch east of the stall that is
+    /// open, level and not the farmer's land; anything that doesn't fit is left out, and the old shipping
+    /// box by the cabin makes way for the stand. Returns null when not even the stand fits.
+    /// </summary>
+    public static VillageSite? PlaceHomeVillage(World w, int seed)
+    {
+        var l = w.Layout;
+        l.HomeVillage = true;
+        if (w.IsInterior || l.Villages.Any(v => v.Home)) return null;
+        var stall = w.FindBuilding(BuildingKind.Stall);
+        int start = stall != null ? stall.X + stall.W + 2 : w.Farm.X + w.Farm.W + 14;
+
+        // The first spot, going east, where the most of it fits.
+        int ax = -1, best = int.MaxValue;
+        for (int k = 0; k <= 60 && best > 0; k++)
+        {
+            int bad = HomeBlocked(w, start + k);
+            if (bad < best) (ax, best) = (start + k, bad);
+        }
+        if (ax < 0) return null;
+        var rng = new Random(Seeds.Mix(seed, ax, 7171));
+        var standArea = StandArea(w, ax);
+        if (!AreaFree(w, standArea)) return null;
+
+        // The old box by the cabin goes: the stand is where things are sold now.
+        var box = w.Buildings.Where(b => b.Kind == BuildingKind.ShippingBin).ToList();
+        if (box.Count > 0) w.SetBuildings(w.Buildings.Except(box));
+
+        int road = l.RoadAt(ax + 1);
+        Clear(w, standArea.X, standArea.Y, standArea.W, standArea.H);
+        w.AddBuilding(new Building(BuildingKind.ShippingBin, ax, road - 3, StandW, StandH));
+        for (int x = ax - 1; x <= ax + StandW; x++) w.SetGround(x, road - 1, Ground.Path);
+
+        var site = new VillageSite { X = ax + 16, Y = l.RoadAt(ax + 16), Home = true };
+        var houses = new List<(int Id, string Who)>();
+        for (int i = 0; i < FrontFolk.Length; i++)
+        {
+            var (hx, hy) = FrontHouse(w, ax, i);
+            if (AreaFree(w, new TileRect(hx - 1, hy - 1, 6, 6), cliffs: true)) houses.Add((House(w, rng, hx, hy), FrontFolk[i]));
+        }
+        for (int i = 0; i < BackFolk.Length; i++)
+        {
+            var (hx, hy) = BackHouse(w, ax, i);
+            int r = l.RoadAt(hx + 2);
+            bool lane = true;
+            for (int y = hy + 3; y < r && lane; y++)
+                lane = w.GroundAt(hx + 2, y) is Ground.Grass or Ground.Path or Ground.Sand && w.LevelAt(hx + 2, y) == 0
+                    && w.BuildingAt(hx + 2, y) == null && w.ObjectAt(hx + 2, y).Type is not (ObjType.Placed or ObjType.Fence);
+            if (lane && AreaFree(w, new TileRect(hx - 1, hy - 1, 6, 5), cliffs: true)) houses.Add((House(w, rng, hx, hy), BackFolk[i]));
+        }
+        foreach (var (id, who) in houses)
+        {
+            site.Houses.Add(id);
+            site.Folk.Add(who);
+        }
+
+        // The square across the road: a fountain on cobbles, a bench either side and flowers.
+        int sx = ax + 15, sy = l.RoadAt(sx + 2) + 2;
+        var square = new TileRect(sx, sy, 6, 4);
+        if (AreaFree(w, square))
+        {
+            Clear(w, square.X, square.Y, square.W, square.H);
+            for (int y = sy; y < sy + 4; y++)
+                for (int x = sx; x < sx + 6; x++)
+                    w.SetGround(x, y, Ground.Path);
+            w.AddBuilding(new Building(BuildingKind.Fountain, sx + 2, sy + 1, 2, 2));
+            Bench(w, sx, sy + 3);
+            Bench(w, sx + 4, sy + 3);
+            foreach (int fx in new[] { sx - 1, sx + 6 })
+                for (int fy = sy; fy < sy + 3; fy++)
+                    if (w.InBounds(fx, fy) && w.GroundAt(fx, fy) == Ground.Grass && w.IsClear(fx, fy) && !w.Layout.Owns(fx, fy))
+                        w.ObjectAt(fx, fy) = WorldObject.Of(ObjType.Flower, rng.Next(8));
+        }
+        // Lanterns at either end of the village and by the stand.
+        foreach (int lx in new[] { ax - 2, ax + 32 })
+        {
+            int ly = l.RoadAt(lx) - 1;
+            if (w.InBounds(lx, ly) && w.GroundAt(lx, ly) == Ground.Grass && w.IsClear(lx, ly) && !w.Layout.Owns(lx, ly))
+                w.ObjectAt(lx, ly) = WorldObject.Of(ObjType.Lantern);
+        }
+
+        // A name of its own: one from its region if there's one free, or else one made up like the other villages'.
+        var used = new HashSet<string>(l.Villages.Select(v => v.Name));
+        for (int i = 0; site.Name.Length == 0; i++)
+        {
+            string n = NameStart[rng.Next(NameStart.Length)] + NameEnd[rng.Next(NameEnd.Length)];
+            if (used.Add(n) || i > 40) site.Name = n;
+        }
+        HouseStyles.Settle(w, site, used);
+        l.Villages.Add(site);
+        return site;
+    }
+
+    /// <summary>
+    /// Keeps the home village a village, not a wood: trees, stumps, logs, rocks and weeds are cleared from its
+    /// streets and yards, and flowers go in along the house fronts and round the square. Anything the farmer
+    /// put down, and their land, is left alone.
+    /// </summary>
+    public static void TidyHomeVillage(World w, int seed)
+    {
+        if (w.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= StandW) is not { } stand) return;
+        var rng = new Random(Seeds.Mix(seed, stand.X, 7272));
+        for (int x = stand.X - 3; x <= stand.X + 34; x++)
+        {
+            int road = w.Layout.RoadAt(x);
+            for (int y = Math.Max(Horizon + 1, road - 15); y <= road + 7; y++)
+            {
+                if (!w.InBounds(x, y) || w.Layout.Owns(x, y)) continue;
+                ref var o = ref w.ObjectAt(x, y);
+                if (o.Type is ObjType.Pine or ObjType.Birch or ObjType.Oak or ObjType.Stump or ObjType.Rock or ObjType.Boulder
+                    or ObjType.Log or ObjType.Ore or ObjType.Weed or ObjType.Twig or ObjType.BerryBush or ObjType.Mushroom or ObjType.Forage)
+                    o = default;
+                // Wild flowers dotted about the grass between the houses.
+                if (o.IsEmpty && w.GroundAt(x, y) == Ground.Grass && w.LevelAt(x, y) == 0 && w.BuildingAt(x, y) == null
+                    && y < road && rng.NextDouble() < 0.035 && !w.IsNearBuildingOrPath(x, y, 0))
+                    o = WorldObject.Of(ObjType.Flower, rng.Next(8));
+            }
+        }
+        // Flower beds either side of every door in the village.
+        if (w.Layout.Villages.FirstOrDefault(v => v.Home) is { } site)
+            foreach (int id in site.Houses)
+                if (w.BuildingById(id) is { } h)
+                    foreach (int fx in new[] { h.X - 1, h.X + h.W })
+                        for (int fy = h.Y + 1; fy < h.Y + h.H; fy++)
+                            if (w.InBounds(fx, fy) && w.GroundAt(fx, fy) == Ground.Grass && w.IsClear(fx, fy) && !w.Layout.Owns(fx, fy))
+                                w.ObjectAt(fx, fy) = WorldObject.Of(ObjType.Flower, rng.Next(8));
+    }
+
+    static TileRect StandArea(World w, int ax) => new(ax - 1, w.Layout.RoadAt(ax + 1) - 4, StandW + 2, 3);
+
+    static (int X, int Y) FrontHouse(World w, int ax, int i)
+    {
+        int hx = ax + 6 + i * 7;
+        return (hx, w.Layout.RoadAt(hx + 2) - 5);
+    }
+
+    static (int X, int Y) BackHouse(World w, int ax, int i)
+    {
+        int hx = ax + 9 + i * 7;
+        return (hx, w.Layout.RoadAt(hx + 2) - 12);
+    }
+
+    /// <summary>How many tiles of the home village's stand and front row would land on something in the way, with x the stand's left edge.</summary>
+    static int HomeBlocked(World w, int ax)
+    {
+        int bad = Bad(w, StandArea(w, ax)) * 4;
+        for (int i = 0; i < FrontFolk.Length; i++)
+        {
+            var (hx, hy) = FrontHouse(w, ax, i);
+            bad += Bad(w, new TileRect(hx - 1, hy - 1, 6, 6), cliffs: true);
+        }
+        for (int i = 0; i < BackFolk.Length; i++)
+        {
+            var (hx, hy) = BackHouse(w, ax, i);
+            bad += Bad(w, new TileRect(hx - 1, hy - 1, 6, 5), cliffs: true) / 2;
+        }
+        return bad;
+    }
+
+    static bool AreaFree(World w, TileRect r, bool cliffs = false) => Bad(w, r, cliffs) == 0;
+
+    /// <summary>
+    /// Tiles of r that can't be built on: past the valley's ends, water, raised or tilled ground, buildings,
+    /// the farmer's land, and anything the farmer put down. Trees, rocks and weeds are only cleared away.
+    /// </summary>
+    static int Bad(World w, TileRect r, bool cliffs = false)
+    {
+        if (r.X < w.MinX + 3 || r.X + r.W >= w.Width - 3 || r.Y <= Horizon + 1 || r.Y + r.H >= Height - 3) return r.W * r.H;
+        int bad = cliffs && w.NearCliff(r.X, r.Y, r.W, r.H) ? 6 : 0;
+        for (int y = r.Y; y < r.Y + r.H; y++)
+            for (int x = r.X; x < r.X + r.W; x++)
+            {
+                bool ok = w.GroundAt(x, y) is Ground.Grass or Ground.Path or Ground.Sand && w.LevelAt(x, y) == 0
+                    && w.BuildingAt(x, y) == null && !w.Layout.Owns(x, y) && w.CropAt(x, y) == null
+                    && w.ObjectAt(x, y).Type is not (ObjType.Placed or ObjType.Fence or ObjType.Bench);
+                if (!ok) bad++;
+            }
+        return bad;
     }
 
     // ───────────────────────── Villages ─────────────────────────

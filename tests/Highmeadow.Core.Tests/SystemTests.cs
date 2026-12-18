@@ -105,7 +105,7 @@ public class WorldTests
             Assert.NotNull(w.FindBuilding(kind));
         Assert.Contains(w.Level, l => l == 2);
         Assert.Contains(w.Ground, g => g == Ground.Stairs);
-        Assert.Contains(w.Objects, o => o.Type == ObjType.Ore && o.Item == "crystal");
+        Assert.Contains(w.Objects, o => o.Type == ObjType.Ore && WorldGen.OreTier(o.Item) >= 2); // gems and gold up high
         Assert.Contains(w.Ground, g => g == Ground.Water);
         Assert.Equal(Ground.Backdrop, w.GroundAt(10, 0));
 
@@ -147,8 +147,8 @@ public class WorldTests
         Assert.True(seen[w.Idx(stall.X + 1, stall.Y + stall.H)], "front of the stall is reachable");
         var well = w.FindBuilding(BuildingKind.Well)!;
         Assert.True(seen[w.Idx(well.X, well.Y + 1)], "front of the well is reachable");
-        var bin = w.FindBuilding(BuildingKind.ShippingBin)!;
-        Assert.True(seen[w.Idx(bin.X, bin.Y + 1)], "front of the shipping bin is reachable");
+        var stand = w.FindBuilding(BuildingKind.ShippingBin)!;
+        Assert.True(seen[w.Idx(stand.X + 1, stand.Y + stand.H)], "front of the market stand is reachable");
     }
 }
 

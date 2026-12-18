@@ -17,7 +17,7 @@ public class ShopTests
     public void OldTownsWithoutABakerGetOne()
     {
         var s = GameState.NewGame(99);
-        var site = s.Outdoors.Layout.Villages.First(v => v.Houses.Count >= 3);
+        var site = s.Outdoors.Layout.Villages.First(v => !v.Home && v.Houses.Count >= 3);
         foreach (var v in s.Villagers.Where(v => site.Houses.Contains(v.HomeId) && v.Role == VillagerRole.Baker)) v.Role = VillagerRole.Neighbor;
         var opened = VillagerDb.OpenBakeries(s.Villagers, s.Outdoors.Layout);
         Assert.Contains(site.Name, opened);

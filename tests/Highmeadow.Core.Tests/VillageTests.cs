@@ -79,7 +79,7 @@ public class VillageTests
     public void Land_costs_more_near_a_village_and_needs_the_gold()
     {
         var s = GameState.NewGame(5);
-        var village = s.Outdoors.Layout.Villages[0];
+        var village = s.Outdoors.Layout.Villages.First(v => !v.Home);
         var near = new TileRect(village.X, village.Y, 2, 2);
         var far = Enumerable.Range(0, s.Outdoors.Width / 10)
             .Select(i => new TileRect(i * 10, 20, 2, 2))

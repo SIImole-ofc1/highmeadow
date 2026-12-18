@@ -29,10 +29,13 @@ public static class Tips
         "Pebble the goat wanders the lower meadow. Pet her once a day.",
         "Hens come white, brown or black; sheep white, black or fawn; cows black-and-white, brown or red.",
         // Selling and money
-        "Put things in the shipping bin next to the cabin. You're paid overnight.",
+        "Tobiah sits at the market stand in the village from 6 am to 7 pm and pays for anything on the spot.",
+        "When Tobiah has gone home, leave things in his crate at the stand. You're paid overnight.",
         "Almost everything sells, even tools, swords and clothes. Better tools fetch more.",
         "Bakers pay well for crops, smiths for ore, fishers for fish, florists for wild flowers.",
-        "A tool or a weapon asks first: use the shipping bin a second time to ship it.",
+        "Brannock the butcher pays half again as much as the stand for raw meat from your hunts.",
+        "Marigold's seed shop has next season's seeds too, so you can plan ahead.",
+        "A tool or a weapon asks first: use the stand's crate a second time to ship it.",
         "Old coins lie about in castles and crypts. They're worth picking up!",
         // Villages and people
         "Talk to villagers every day. Good friends sometimes have a little gift for you.",

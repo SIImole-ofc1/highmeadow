@@ -34,6 +34,7 @@ public static partial class Sprites
             Well[s] = Bake(MakeWell(s), $"well{s}");
         }
         CabinGlow = Bake(MakeCabin(0, glowOnly: true), "cabinglow");
+        BuildMarket();
     }
 
     static bool InTri(float x, float y, float ax, float ay, float bx, float by, float cx, float cy)
