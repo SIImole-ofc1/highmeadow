@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite, Friends }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs }
 
     const float ImpactDelay = 0.13f;
 
@@ -350,6 +350,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 scene._achToast.Add(Achievements.Get("green_thumb")!, Achievements.PrizeFor("green_thumb").Text);
                 break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
+            case "songs": scene.SongsWin.Open(); scene._mode = Mode.Songs; break;
             case "skills":
             case "levelup":
                 // A farmer a few levels in, with points to spend; "levelup" catches the show mid-burst.
@@ -846,7 +847,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         UpdateNet(dt);
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
         bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills)
-            && !(_mode == Mode.Friends && !Together);
+            && !(_mode is Mode.Friends or Mode.Songs && !Together);
 
         if (worldRuns)
         {
@@ -982,6 +983,10 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case Mode.Friends:
                 UpdateFriends(dt);
                 break;
+            case Mode.Songs:
+                Idle(dt);
+                if (!SongsWin.Update(dt)) _mode = Mode.Playing;
+                break;
             case Mode.SleepConfirm:
                 Idle(dt);
                 int c = _choice.Update(In, Sfx);
@@ -1075,6 +1080,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
         if (In.Pressed(Keys.O) && !_player.Busy)
         {
             OpenFriends(fromPause: false);
+            return;
+        }
+        if (In.Pressed(Keys.J) && !_player.Busy)
+        {
+            StopFishing();
+            SongsWin.Open();
+            _mode = Mode.Songs;
+            Sfx("menu");
             return;
         }
         _s.Facing = _player.Dir;
@@ -1713,8 +1726,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case Mode.Friends:
                 FriendsWin.Draw(sb, t);
                 break;
+            case Mode.Songs:
+                SongsWin.Draw(sb, t);
+                break;
         }
-        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.Invite or Mode.Pause or Mode.Friends)) DrawChat(sb, vw, vh);
+        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.Invite or Mode.Pause or Mode.Friends or Mode.Songs)) DrawChat(sb, vw, vh);
         DrawMic(sb, vh, t);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);

@@ -17,6 +17,8 @@ public sealed class Settings
 
     /// <summary>Which music to play: 0 a mix of every style, then acoustic, orchestral, chiptune, lo-fi.</summary>
     public int MusicStyle { get; set; }
+    /// <summary>Play each song again when it ends.</summary>
+    public bool MusicRepeat { get; set; }
     public bool Fullscreen { get; set; } = true;
 
     /// <summary>How big each game pixel is on screen. 0 picks a size to suit the screen.</summary>
@@ -173,7 +175,7 @@ public sealed class Settings
                     s.MusicLevel = Math.Clamp(s.MusicLevel, 0, MaxLevel);
                     s.SoundLevel = Math.Clamp(s.SoundLevel, 0, MaxLevel);
                     s.Zoom = Math.Clamp(s.Zoom, 0, 12);
-                    s.MusicStyle = Math.Clamp(s.MusicStyle, 0, 4);
+                    s.MusicStyle = Math.Clamp(s.MusicStyle, 0, 5);
                     s.MasterLevel = Math.Clamp(s.MasterLevel, 0, MaxLevel);
                     s.AmbientLevel = Math.Clamp(s.AmbientLevel, 0, MaxLevel);
                     s.UiLevel = Math.Clamp(s.UiLevel, 0, MaxLevel);

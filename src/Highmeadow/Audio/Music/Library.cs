@@ -2,10 +2,10 @@ using Highmeadow.Core;
 
 namespace Highmeadow.Audio.Music;
 
-public enum Style { Acoustic, Orchestral, Chiptune, Lofi }
+public enum Style { Acoustic, Orchestral, Chiptune, Lofi, Dark }
 
 /// <summary>Which styles the player wants to hear (the Settings menu's "Music style").</summary>
-public enum StylePick { Mixed, Acoustic, Orchestral, Chiptune, Lofi }
+public enum StylePick { Mixed, Acoustic, Orchestral, Chiptune, Lofi, Dark }
 
 /// <summary>When and where a track suits best.</summary>
 [Flags]
@@ -52,6 +52,7 @@ public sealed record TrackSpec(
         Style.Orchestral => "orchestral",
         Style.Chiptune => "chiptune",
         Style.Lofi => "lo-fi",
+        Style.Dark => "dark fantasy",
         _ => "acoustic",
     };
 }
@@ -77,8 +78,8 @@ public sealed record MusicContext(bool Title, float Hour, Season Season, bool Ra
 /// <summary>Every track in the game, and the disc jockey that picks the next one.</summary>
 public static class Library
 {
-    const Mode Maj = Mode.Major, Min = Mode.Minor, Dor = Mode.Dorian, Mix = Mode.Mixolydian, Lyd = Mode.Lydian, Hm = Mode.HarmonicMinor;
-    const Style Ac = Style.Acoustic, Or = Style.Orchestral, Ch = Style.Chiptune, Lo = Style.Lofi;
+    const Mode Maj = Mode.Major, Min = Mode.Minor, Dor = Mode.Dorian, Mix = Mode.Mixolydian, Lyd = Mode.Lydian, Hm = Mode.HarmonicMinor, Phr = Mode.Phrygian;
+    const Style Ac = Style.Acoustic, Or = Style.Orchestral, Ch = Style.Chiptune, Lo = Style.Lofi, Dk = Style.Dark;
     const Moods Mo = Moods.Morning, Dy = Moods.Day, Ev = Moods.Evening, Ni = Moods.Night, Sp = Moods.Spring, Su = Moods.Summer,
         Fa = Moods.Fall, Wi = Moods.Winter, Ra = Moods.Rain, Sn = Moods.Snow, In = Moods.Indoors, Ti = Moods.Title;
 
@@ -210,10 +211,66 @@ public static class Library
         new("Under the Barrow", Ac, "D", Hm, 55, 4, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "softpiano", "musicbox", "harp", "upright", "none", Moods.Dungeon, "counter:none"),
         new("The Lich's Lullaby", Or, "Eb", Hm, 46, 3, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "musicbox", "celesta", "strings", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
 
+        // ── Dark fantasy: soft and slow, in a great dark hall: string ensembles, choirs, felt piano,
+        //    harp and lute, a lonely duduk or alto flute, low drones and deep bells ──
+        new("Ashen Vale", Dk, "D", Min, 66, 4, "i bVI bIII bVII i bVI iv,V i", "iv i bVI bVII iv i bVI V", "cello", "voice", "harp", "cello", "none", Ev | Fa | Ni | Ti, "pad:oochoir"),
+        new("The Pale Lantern", Dk, "A", Hm, 60, 3, "i iv V i bVI iv V i", "bVI bIII iv i bVI iv V V", "felt", "glass", "harp", "cello", "none", Ni | In, "pad:drone counter:none"),
+        new("Hollow Crown", Dk, "C", Min, 58, 4, "i bVII bVI V i bVII bVI,V i", "iv bVII bIII bVI iv i bVI V", "horn", "ensemble", "ensemble", "cello", "orch", Ni | Ti, "pad:choir"),
+        new("Requiem for the Fields", Dk, "E", Min, 62, 4, "i iv bVII bIII bVI iv V i", "bVI bVII bIII bVI iv bVII V V", "voice", "cello", "ensemble", "cello", "none", Ev | Fa, "pad:drone sparkle:glass"),
+        new("Lament of the Willow Witch", Dk, "F", Hm, 64, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "duduk", "felt", "harp", "cello", "none", Ev | Ni | Ra, "pad:oochoir"),
+        new("The Drowned Bell", Dk, "G", Phr, 56, 4, "i bII i bII bVII bII i i", "iv bII i bVII iv bII bVII i", "glass", "voice", "drone", "cello", "none", Ni | Ra, "pad:oochoir counter:none"),
+        new("Grey Pilgrim", Dk, "D", Dor, 72, 4, "i IV i bVII i IV bVII,IV i", "bIII bVII IV i bIII bVII IV IV", "duduk", "lute", "lute", "cello", "orch", Dy | Fa | Ev, "pad:drone", Seed: 3),
+        new("Wolves Beneath the Snow", Dk, "B", Min, 68, 4, "i bVI bVII i i bVI bVII i", "iv bVII bIII bVI iv bVII v v", "violins", "horn", "ensemble", "cello", "orch", Ni | Wi | Sn, "pad:choir"),
+        new("A Candle for the Lost", Dk, "Eb", Min, 60, 3, "i bVII bVI V i bVII bVI V", "iv i bVI V iv i V V", "felt", "cello", "pianoflow", "cello", "none", In | Ni | Wi, "pad:oochoir counter:none"),
+        new("Black Thorn Road", Dk, "A", Phr, 70, 4, "i bII bVII i i bII iv i", "bVI bVII i bII bVI bVII iv i", "duduk", "violins", "lute", "cello", "orch", Ev | Fa | Ni, "pad:drone"),
+        new("The Quiet Barrow", Dk, "F#", Min, 54, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "voice", "glass", "drone", "cello", "none", Ni | Wi, "pad:oochoir counter:none"),
+        new("Ember Psalm", Dk, "C", Dor, 76, 4, "i IV bVII i i IV bVII i", "bIII IV i bVII bIII IV v v", "horn", "voice", "ensemble", "cello", "orch", Ev | Fa | Ti, "pad:choir"),
+        new("Mist over Elderfen", Dk, "E", Dor, 64, 4, "i IV i bVII i IV bVII,IV i", "bIII bVII IV i bIII bVII IV IV", "altoflute", "harp", "harp", "cello", "none", Mo | Ra | Fa, "pad:drone sparkle:glass"),
+        new("Crows at Vespers", Dk, "G", Hm, 70, 3, "i bVI iv V i bVI V i", "bVI bIII iv V bVI bIII V V", "oboe", "cello", "harp", "pizzbass", "none", Ev | Fa, "pad:oochoir"),
+        new("The Sleeping Giant", Dk, "D", Phr, 52, 4, "i bII i bVII i bII bVII i", "iv bII i i iv bII bVII bVII", "cello", "horn", "drone", "cello", "orch", Ni | Wi, "pad:choir counter:none"),
+        new("Moonmoth", Dk, "Bb", Min, 66, 3, "i bVI bIII bVII i bVI bVII i", "bVI bVII i i bVI bVII iv iv", "glass", "altoflute", "harp", "cello", "none", Ni | Su, "pad:oochoir"),
+        new("Long Winter's Hymn", Dk, "C#", Min, 58, 4, "i iv bVII bIII bVI iv V i", "bVI bVII bIII bVI iv bVII V V", "voice", "ensemble", "ensemble", "cello", "none", Wi | Sn | In | Ni, "pad:choir"),
+        new("Ruins of the First Keep", Dk, "A", Min, 62, 4, "i bVII bVI bVII i bVII bVI,bVII i", "iv bVII bIII bVI iv i bVI bVII", "horn", "cello", "ensemble", "cello", "orch", Dy | Fa | Ti, "pad:drone"),
+        new("Old Gods of the Hill", Dk, "F", Phr, 60, 4, "i bII bVII i i bII iv i", "bVI bVII i bII bVI bVII iv i", "duduk", "voice", "drone", "cello", "orch", Ni | Ev, "pad:choir"),
+        new("Ferryman's Song", Dk, "D", Min, 70, 3, "i bVII bVI V i bVII bVI V", "iv i bVI V iv i V V", "lute", "altoflute", "lute", "cello", "none", Ev | Su | Ra, "pad:oochoir"),
+        new("The Witchlight Path", Dk, "E", Hm, 74, 4, "i bVI bIII V i bVI iv,V i", "iv i bVI V iv i bVI V", "altoflute", "glass", "harp", "pizzbass", "none", Ni | Fa, "pad:drone sparkle:glass"),
+        new("Rain upon the Cairn", Dk, "G", Min, 64, 4, "i iv i bVI iv i bVII i", "bVI bIII bVII i bVI bIII iv V", "felt", "violins", "pianoarp", "cello", "none", Ra | In | Fa, "pad:oochoir"),
+        new("Sorrowmere", Dk, "Ab", Min, 56, 4, "i bVI iv V i bVI V i", "bVI bIII iv i bVI iv V V", "cello", "voice", "ensemble", "cello", "none", Ni | Ev, "pad:choir"),
+        new("The Hunter's Moon", Dk, "B", Dor, 78, 4, "i IV bVII i i IV bVII i", "bIII IV i bVII bIII IV v v", "horn", "violins", "ensemble", "pizzbass", "orch", Ni | Fa, "pad:drone"),
+        new("Iron Bells at Dusk", Dk, "C", Hm, 66, 4, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "glass", "cello", "drone", "cello", "orch", Ev | Wi, "pad:choir"),
+        new("Smoke and Silver", Dk, "F", Min, 72, 4, "i bVI bIII bVII i bVI bVII i", "bVI bVII i i bVI bVII iv iv", "violins", "duduk", "harp", "cello", "none", Ev | Su | Fa, "pad:oochoir"),
+        new("The Last Shepherd", Dk, "D", Dor, 68, 3, "i IV i bVII i IV bVII i", "bIII bVII IV i bIII bVII IV IV", "altoflute", "lute", "lute", "cello", "none", Mo | Sp | Fa, "pad:drone"),
+        new("Under a Starless Sky", Dk, "A", Phr, 58, 4, "i bII i bII bVII bII i i", "iv bII i bVII iv bII bVII i", "voice", "felt", "drone", "cello", "none", Ni, "pad:oochoir sparkle:glass"),
+        new("Hearth of the Forgotten", Dk, "E", Min, 60, 3, "i bVI bIII bVII i bVI iv i", "iv bVII bIII bVI iv i bVI bVII", "felt", "cello", "pianoflow", "cello", "none", In | Wi | Ev, "counter:none pad:oochoir"),
+        new("Thornwood Lullaby", Dk, "G", Min, 56, 3, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "glass", "voice", "harp", "cello", "none", Ni | In, "pad:oochoir counter:none"),
+        new("Wraiths in the Wheat", Dk, "C", Phr, 64, 4, "i bII bVII i i bII iv i", "bVI bVII i bII bVI bVII iv i", "violins", "voice", "ensemble", "cello", "none", Ni | Su | Fa, "pad:choir"),
+        new("The Lantern Bearer", Dk, "F#", Dor, 74, 4, "i IV i bVII i IV bVII,IV i", "bIII bVII IV i bIII bVII IV IV", "lute", "altoflute", "lute", "cello", "none", Ev | Sp | Su, "pad:drone"),
+        new("Bleak Harvest", Dk, "Bb", Hm, 68, 4, "i bVI iv V i bVI V i", "bVI bIII iv V bVI bIII V V", "cello", "oboe", "ensemble", "cello", "orch", Fa | Ev, "pad:choir"),
+        new("Song of the Barrow Queen", Dk, "D", Hm, 60, 4, "i bVI bIII V i bVI iv,V i", "iv i bVI V iv i bVI V", "voice", "violins", "harp", "cello", "none", Ni | Ti, "pad:choir"),
+        new("The Cold Mill", Dk, "A", Dor, 70, 3, "i IV i bVII i IV bVII i", "bIII bVII IV i bIII bVII IV IV", "duduk", "felt", "pianoarp", "cello", "none", Dy | Wi | Fa, "pad:drone"),
+        new("Embers in the Snow", Dk, "E", Min, 62, 4, "i iv bVII bIII bVI iv V i", "bVI bVII bIII bVI iv bVII V V", "felt", "glass", "pianoflow", "cello", "none", Wi | Sn | In, "pad:oochoir"),
+        new("Night Market of Shades", Dk, "C#", Phr, 76, 4, "i bII bVII i i bII iv i", "bVI bVII i bII bVI bVII iv i", "oboe", "lute", "lute", "pizzbass", "orch", Ni | Su, "pad:drone"),
+        new("The Oath Stone", Dk, "G", Dor, 66, 4, "i IV bVII i i IV bVII i", "bIII IV i bVII bIII IV v v", "horn", "ensemble", "ensemble", "cello", "orch", Dy | Ti, "pad:choir"),
+        new("Weeping Pines", Dk, "F", Min, 58, 4, "i bVII bVI V i bVII bVI V", "iv i bVI V iv i V V", "cello", "altoflute", "harp", "cello", "none", Ra | Wi | Ev, "pad:oochoir"),
+        new("Dusk Procession", Dk, "B", Hm, 70, 4, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "horn", "voice", "ensemble", "cello", "orch", Ev, "pad:choir"),
+        new("The Glass Orchard", Dk, "Eb", Dor, 64, 3, "i IV i bVII i IV bVII i", "bIII bVII IV i bIII bVII IV IV", "glass", "harp", "harp", "cello", "none", Mo | Fa | Sp, "pad:drone"),
+        new("Ravenhold Gate", Dk, "A", Min, 72, 4, "i bVI bVII i i bVI bVII i", "iv bVII bIII bVI iv bVII v v", "violins", "horn", "ensemble", "cello", "orch", Ni | Fa, "pad:choir"),
+        new("Silent Choir", Dk, "D", Min, 54, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "voice", "ensemble", "drone", "cello", "none", Ni | In, "pad:choir counter:none"),
+        new("Wanderer of the Moors", Dk, "E", Phr, 68, 4, "i bII bVII i i bII iv i", "bVI bVII i bII bVI bVII iv i", "duduk", "cello", "lute", "cello", "none", Dy | Ev | Fa, "pad:drone"),
+        new("The Last Light", Dk, "A", Min, 66, 4, "i bVI bIII bVII i bVI iv,V i", "iv i bVI bVII iv i bVI V", "violins", "voice", "ensemble", "cello", "orch", Ti | Ev, "pad:choir sparkle:glass"),
+
+        // ── Dark fantasy for the ruins ──
+        new("The Bone Harp", Dk, "G", Hm, 62, 3, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "harp", "glass", "drone", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
+        new("Deep Roots", Dk, "C", Min, 54, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "cello", "voice", "drone", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
+        new("Echoes of the Fallen", Dk, "F#", Hm, 56, 4, "i bVI i bVI iv bVI V V", "iv iv i i bVI bVI V V", "voice", "duduk", "ensemble", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
+        new("The Ossuary Waltz", Dk, "Bb", Min, 60, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "glass", "felt", "harp", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
+        new("Veil of Ash", Dk, "D", Phr, 52, 4, "i bII i bII bVII bII i i", "iv bII i bVII iv bII bVII i", "duduk", "glass", "drone", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
+
         new("Starlight Radio", Lo, "B", Dor, 74, 4, "i9 IV9 bVIImaj7 i9 i9 IV9 bIIImaj7 i9", "bIIImaj7 IV9 i9 bVIImaj7 bIIImaj7 IV9 v7 IV9", "softlead", "epiano", "lofikeys", "sub", "lazy", Ni | Ti),
     };
 
-    static bool Allowed(TrackSpec t, StylePick pick) => pick == StylePick.Mixed || (int)t.Style == (int)pick - 1;
+    /// <summary>Mixed is everything but the old-console tunes (those only when asked for).</summary>
+    static bool Allowed(TrackSpec t, StylePick pick) => pick == StylePick.Mixed ? t.Style != Style.Chiptune : (int)t.Style == (int)pick - 1;
 
     /// <summary>How well a track suits the moment; above zero means it may be picked.</summary>
     public static float Score(TrackSpec t, MusicContext ctx)
@@ -254,7 +311,8 @@ public static class Library
         var skip = recent.Skip(recent.Count - avoid).ToHashSet();
         var pool = allowed.Where(t => !skip.Contains(t.Name)).ToList();
         if (pool.Count == 0) pool = allowed;
-        var weights = pool.Select(t => MathF.Pow(Score(t, ctx), 2)).ToArray();
+        // In the mix, the dark fantasy pieces come up twice as often.
+        var weights = pool.Select(t => MathF.Pow(Score(t, ctx), 2) * (style == StylePick.Mixed && t.Style == Style.Dark ? 2 : 1)).ToArray();
         double total = weights.Sum(), roll = rng.NextDouble() * total;
         for (int i = 0; i < pool.Count; i++)
         {

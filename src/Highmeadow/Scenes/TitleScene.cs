@@ -54,12 +54,13 @@ public sealed class TitleScene : IScene, IHiResScene
         g.Friends.World = "";
         g.Friends.Code = "";
         if (g.Dev.Menu == "friends") _friends.Open();
-        if (g.Dev.Menu is "settings" or "account" or "accounttab" or "screentab" or "soundtab")
+        if (g.Dev.Menu is "settings" or "account" or "accounttab" or "screentab" or "soundtab" or "songs")
         {
             _settings.Open();
             _inSettings = true;
             if (g.Dev.Menu is "account" or "accounttab") _settings.DevAccount(g.Dev.Menu == "account");
             if (g.Dev.Menu == "screentab") _settings.DevTab(1);
+            if (g.Dev.Menu == "songs") _settings.OpenSongs();
         }
         if (g.Dev.Menu == "worlds") _inWorlds = true;
 

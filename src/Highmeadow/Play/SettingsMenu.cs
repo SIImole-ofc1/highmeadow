@@ -29,7 +29,7 @@ public sealed class SettingsMenu
     }
 
     static readonly string[] TabNames = { "Sound", "Screen", "Game", "Interface", "Online", "Updates" };
-    static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi" };
+    static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi", "Dark fantasy" };
 
     /// <summary>Open on the Updates tab (with the update button picked).</summary>
     public const int UpdateRow = -2;
@@ -50,6 +50,7 @@ public sealed class SettingsMenu
     readonly List<Opt>[] _tabs;
     readonly Scroller _scroll = new();
     readonly AccountPanel _account;
+    readonly MusicPanel _songs;
     int _tab, _sel;
     float _tabT = 1, _tabFrom;
 
@@ -58,6 +59,7 @@ public sealed class SettingsMenu
         _g = g;
         _inGame = inGame;
         _account = new AccountPanel(g);
+        _songs = new MusicPanel(g);
         _tabs = Build();
     }
 
@@ -94,11 +96,17 @@ public sealed class SettingsMenu
         {
             Volume("Master volume", () => S.MasterLevel, v => S.MasterLevel = v, "Everything the game plays, all together."),
             Volume("Music", () => S.MusicLevel, v => S.MusicLevel = v, "The songs of the valley."),
-            Choice("Music style", StyleNames, () => S.MusicStyle, v => S.MusicStyle = v, Audio, "Which kind of music plays: a mix, or just one style."),
+            Choice("Music style", StyleNames, () => S.MusicStyle, v => S.MusicStyle = v, Audio, "Which kind of music plays: a mix (everything but chiptune, dark fantasy most of all), or just one style."),
             new Opt
             {
-                Label = "Now playing", Help = "Click or press Enter to skip to the next song.",
-                Value = () => _g.Audio.NowPlaying is { } now ? "♪ " + now.Name : "(quiet for a moment)",
+                Label = "Song list", Help = "Every song in the game: pick one to play, pause it, or put it on repeat (J in a world).",
+                Value = () => _g.Audio.NowPlaying is { } now ? "♪ " + now.Name : "Pick a song ►",
+                Act = () => _songs.Open(),
+            },
+            Toggle("Repeat song", () => S.MusicRepeat, v => S.MusicRepeat = v, () => { _g.Audio.Repeat = S.MusicRepeat; Saved(); }, "Play the same song again when it ends, instead of moving on."),
+            new Opt
+            {
+                Label = "Next song", Value = () => "►►", Help = "Fade out this song and let the valley choose another.",
                 Act = () => _g.Audio.Skip(),
             },
             Volume("Sound effects", () => S.SoundLevel, v => S.SoundLevel = v, "Tools, footsteps, animals, monsters and more."),
@@ -243,6 +251,9 @@ public sealed class SettingsMenu
     /// <summary>For a screenshot: open on one tab.</summary>
     public void DevTab(int tab) => _tab = tab;
 
+    /// <summary>Opens the song list (from the Sound tab).</summary>
+    public void OpenSongs() { _tab = 0; _songs.Open(); }
+
     public void DevAccount(bool open)
     {
         _tab = 4;
@@ -271,6 +282,11 @@ public sealed class SettingsMenu
         if (_account.IsOpen)
         {
             _account.Update(dt);
+            return true;
+        }
+        if (_songs.IsOpen)
+        {
+            _songs.Update(dt);
             return true;
         }
         if (input.Cancel || input.RightPressed)
@@ -431,6 +447,7 @@ public sealed class SettingsMenu
 
         if (_tab == UpdatesTab) DrawUpdates(sb, u, x, ListTop + 2 * RowH + 2, width);
         if (_account.IsOpen) _account.Draw(sb, time);
+        else if (_songs.IsOpen) _songs.Draw(sb, time);
         else Ui.Hints(sb, box.Right - 10, box.Bottom - 17, ("Q/R", "tab"), ("◄►", "change"), ("Esc", "back"));
     }
 

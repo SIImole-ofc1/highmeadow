@@ -228,6 +228,7 @@ public sealed class HighmeadowGame : Game
         Audio.AmbientVolume = Settings.AmbientVolume;
         Audio.UiVolume = Settings.UiVolume;
         Audio.Style = (Audio.Music.StylePick)Settings.MusicStyle;
+        Audio.Repeat = Settings.MusicRepeat;
     }
 
     /// <summary>

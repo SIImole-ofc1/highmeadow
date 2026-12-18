@@ -149,6 +149,8 @@ public sealed class Song
         var (wet, room, damp) = style switch
         {
             Style.Orchestral => (0.5f, 0.84f, 0.35f),
+            // A great dark hall: long, soft and a little dull at the top.
+            Style.Dark => (0.6f, 0.93f, 0.55f),
             Style.Chiptune => (0.16f, 0.35f, 0.55f),
             Style.Lofi => (0.3f, 0.55f, 0.6f),
             _ => (0.3f, 0.62f, 0.45f),

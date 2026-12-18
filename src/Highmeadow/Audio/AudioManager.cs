@@ -68,6 +68,41 @@ public sealed class AudioManager
     /// <summary>The track playing now, if any.</summary>
     public TrackSpec? NowPlaying => _trackInst != null ? _trackSpec : null;
 
+    /// <summary>Play each song again when it ends, instead of moving on.</summary>
+    public bool Repeat { get; set; }
+
+    /// <summary>The player has paused the music.</summary>
+    public bool Paused { get; private set; }
+
+    /// <summary>A song the player picked from the list, still being composed.</summary>
+    public TrackSpec? Wanted { get; private set; }
+
+    /// <summary>How far into the song playing now, and how long it is, in seconds.</summary>
+    public float TrackTime { get; private set; }
+    public float TrackLength { get; private set; }
+
+    Task<byte[]>? _wanted;
+    // Whether the song waiting to play, and the one playing, were picked by the player (they play
+    // wherever you are, and come round again when Repeat is on).
+    bool _readyChosen, _trackChosen;
+    byte[]? _trackPcm;
+
+    /// <summary>Plays a song from the list: it's composed now, then the song playing fades out and this one begins.</summary>
+    public void PlaySong(TrackSpec spec)
+    {
+        Wanted = spec;
+        _wanted = Task.Run(() => Composer.Compose(spec).Render());
+    }
+
+    /// <summary>Pauses the song playing, or carries on with it.</summary>
+    public void TogglePause()
+    {
+        if (_trackInst == null) return;
+        Paused = !Paused;
+        if (Paused) _trackInst.Pause();
+        else _trackInst.Resume();
+    }
+
     /// <summary>Goes up by one each time a track begins, so the game can show its name.</summary>
     public int TracksStarted { get; private set; }
 
@@ -289,14 +324,29 @@ public sealed class AudioManager
 
     void UpdateMusic(float dt, MusicContext? ctx, float duck)
     {
+        // A song picked from the list takes the place of whatever was going to play next, and the one playing now fades out for it.
+        if (_wanted is { IsCompleted: true } want)
+        {
+            if (want.IsCompletedSuccessfully && Wanted != null)
+            {
+                _ready = want.Result;
+                _readySpec = Wanted;
+                _readyChosen = true;
+                if (_trackInst != null) _skipping = true;
+                else _silence = 0;
+            }
+            else Log("Couldn't compose a track: " + want.Exception?.GetBaseException());
+            _wanted = null;
+            Wanted = null;
+        }
         if (_composing is { IsCompleted: true } done)
         {
-            if (done.IsCompletedSuccessfully) (_readySpec, _ready) = done.Result;
-            else Log("Couldn't compose a track: " + done.Exception?.GetBaseException());
+            if (!done.IsCompletedSuccessfully) Log("Couldn't compose a track: " + done.Exception?.GetBaseException());
+            else if (!_readyChosen) (_readySpec, _ready) = done.Result;
             _composing = null;
         }
         // A track composed for the morning is thrown away if night has fallen (or the style changed) before it played.
-        if (_ready != null && ctx != null && !Library.Suits(_readySpec!, ctx, Style))
+        if (_ready != null && ctx != null && !_readyChosen && !Library.Suits(_readySpec!, ctx, Style))
         {
             _ready = null;
             _readySpec = null;
@@ -304,7 +354,7 @@ public sealed class AudioManager
         if (_composing == null && _ready == null && ctx != null) StartComposing(ctx);
 
         // Going down into the ruins (or coming back up) the music of the other place fades away.
-        if (_trackInst != null && ctx != null && _trackSpec != null && ctx.Dungeon != _trackSpec.Moods.HasFlag(Moods.Dungeon)) _skipping = true;
+        if (_trackInst != null && ctx != null && _trackSpec != null && !_trackChosen && ctx.Dungeon != _trackSpec.Moods.HasFlag(Moods.Dungeon)) _skipping = true;
 
         if (_trackInst != null)
         {
@@ -312,14 +362,25 @@ public sealed class AudioManager
             bool fading = ctx == null || _skipping;
             _trackFade = fading ? Math.Max(0, _trackFade - dt * (_skipping ? 0.9f : 0.4f)) : Math.Min(1, _trackFade + dt * 0.5f);
             _trackInst.Volume = Math.Clamp(MusicVolume * duck * _trackFade, 0, 1);
+            if (_trackInst.State == SoundState.Playing) TrackTime = Math.Min(TrackLength, TrackTime + dt);
             if (_trackInst.State == SoundState.Stopped || _trackFade <= 0)
             {
+                bool ended = _trackInst.State == SoundState.Stopped && !_skipping && ctx != null;
                 _trackInst.Dispose();
                 _track?.Dispose();
                 _trackInst = null;
                 _track = null;
-                _silence = _skipping ? 1f : ctx?.Dungeon == true ? DungeonGap : GapSeconds;
+                Paused = false;
+                _silence = _readyChosen ? 0.25f : _skipping ? 1f : ctx?.Dungeon == true ? DungeonGap : GapSeconds;
                 _skipping = false;
+                // On repeat, the song comes round again after a breath.
+                if (ended && Repeat && _trackPcm != null && !_readyChosen)
+                {
+                    _ready = _trackPcm;
+                    _readySpec = _trackSpec;
+                    _readyChosen = true;
+                    _silence = 1.2f;
+                }
             }
             return;
         }
@@ -334,6 +395,11 @@ public sealed class AudioManager
             _trackInst.Play();
             _trackFade = 1;
             _trackSpec = _readySpec;
+            _trackPcm = _ready;
+            _trackChosen = _readyChosen;
+            TrackTime = 0;
+            TrackLength = _ready.Length / (4f * Dsp.Rate);
+            Paused = false;
             _recent.Add(_readySpec!.Name);
             if (_recent.Count > 30) _recent.RemoveAt(0);
             TracksStarted++;
@@ -345,5 +411,6 @@ public sealed class AudioManager
         }
         _ready = null;
         _readySpec = null;
+        _readyChosen = false;
     }
 }

@@ -15,6 +15,10 @@ public sealed partial class PlayScene
 
     FriendsPanel FriendsWin => _friendsMade ??= new FriendsPanel(_g) { JoinWorld = JoinFriendWorld };
 
+    MusicPanel? _songsMade;
+    /// <summary>The song list (J).</summary>
+    MusicPanel SongsWin => _songsMade ??= new MusicPanel(_g);
+
     void OpenFriends(bool fromPause, string? talkTo = null)
     {
         StopFishing();

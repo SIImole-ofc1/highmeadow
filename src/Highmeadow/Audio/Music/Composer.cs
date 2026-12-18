@@ -54,6 +54,7 @@ public sealed class Composer
     readonly Key _key;
     readonly int _meter, _bar;
     readonly Style _style;
+    readonly bool _dark;
     readonly Dictionary<string, string> _opt;
     readonly List<Section> _sections = new();
     readonly List<(int Step, int Len, Chord Chord)> _harmony = new();
@@ -73,7 +74,9 @@ public sealed class Composer
         _key = new Key(TrackSpec.TonicOf(t.Key), t.Mode);
         _meter = t.Meter;
         _bar = _meter * 4;
-        _style = t.Style;
+        // Dark fantasy is written like the orchestral pieces, with its own band, hall and habits.
+        _dark = t.Style == Style.Dark;
+        _style = _dark ? Style.Orchestral : t.Style;
         _opt = TrackSpec.ParseOptions(t.Options);
     }
 
@@ -162,7 +165,7 @@ public sealed class Composer
     {
         string tonic = _key.IsMinor ? "i" : "I";
         if (_style == Style.Lofi) tonic += _key.IsMinor ? "9" : "maj9";
-        else if (_key.IsMinor && _style == Style.Orchestral && Chance(0.4)) tonic = "I"; // a bright last chord
+        else if (_key.IsMinor && _style == Style.Orchestral && !_dark && Chance(0.4)) tonic = "I"; // a bright last chord
         return Chord.Parse(tonic, _key.Tonic);
     }
 
@@ -210,6 +213,15 @@ public sealed class Composer
         "nylon" => new Pluck { Bright = 0.38f, Sustain = 2.4f, Body = 0.45f, BodyHz = 100, Position = 0.2f, RefPitch = 62 },
         "lofiguitar" => new Pluck { Bright = 0.3f, Sustain = 1.4f, Body = 0.45f, BodyHz = 120, Release = 0.06f, Position = 0.22f, RefPitch = 62 },
         "harp" => new Pluck { Bright = 0.42f, Sustain = 4.5f, Body = 0.12f, BodyHz = 180, Position = 0.32f, Release = 0.9f, RefPitch = 67 },
+        // The dark fantasy band.
+        "ensemble" => new Bowed { Players = 4, Attack = 0.32f, Release = 0.9f, Bright = 0.34f, Vibrato = 0.08f, Detune = 12, Noise = 0.006f, RefPitch = 62 },
+        "drone" => new Bowed { Players = 2, Attack = 1.1f, Release = 1.6f, Bright = 0.2f, Vibrato = 0.03f, Detune = 8, Noise = 0.003f, RefPitch = 48 },
+        "voice" => new Choir { Attack = 0.14f, Release = 0.55f },
+        "felt" => new Piano { Bright = 0.24f, Hammer = 0.008f, Decay = 1.3f, Release = 0.4f },
+        "lute" => new Pluck { Bright = 0.5f, Sustain = 2.2f, Body = 0.4f, BodyHz = 150, Position = 0.16f, Release = 0.3f, RefPitch = 62 },
+        "duduk" => new Wind { Duty = 0.3f, Cutoff = 3.2f, Formant = 0.8f, FormantHz = 650, Breath = 0.02f, Chiff = 0.02f, Attack = 0.09f, Release = 0.2f, Vibrato = 0.11f, VibHz = 4.6f, VibDelay = 0.35f, RefPitch = 62 },
+        "altoflute" => new Wind { Harmonics = new[] { 1f, 0.16f, 0.05f, 0.02f }, Breath = 0.06f, Chiff = 0.07f, Attack = 0.08f, Release = 0.18f, Vibrato = 0.07f, VibDelay = 0.4f, RefPitch = 70 },
+        "glass" => new Mallet { Modes = new[] { (1f, 1f, 1f), (2.0f, 0.22f, 0.6f), (3.0f, 0.09f, 0.4f), (5.4f, 0.04f, 0.2f) }, Decay = 3.6f, Click = 0.01f, Attack = 0.004f, RefPitch = 76 },
         "pizz" => new Pluck { Bright = 0.32f, Sustain = 0.55f, Body = 0.5f, BodyHz = 260, Position = 0.25f, Release = 0.05f, RefPitch = 55 },
         "upright" => new Pluck { Bright = 0.22f, Sustain = 1.8f, Body = 0.5f, BodyHz = 85, Thump = 0.55f, Position = 0.28f, Release = 0.07f, RefPitch = 38 },
         "folkbass" => new Pluck { Bright = 0.32f, Sustain = 1.6f, Body = 0.35f, BodyHz = 95, Thump = 0.4f, Position = 0.2f, Release = 0.06f, RefPitch = 40 },
@@ -251,6 +263,14 @@ public sealed class Composer
         "guitar" or "nylon" or "steel" => new(name, 59, 81, false, false),
         "lofiguitar" => new(name, 59, 79, false, false),
         "harp" => new(name, 62, 88, false, false),
+        "ensemble" => new(name, 60, 84, true, false),
+        "voice" => new(name, 62, 79, true, false),
+        "felt" => new(name, 60, 86, false, false),
+        "lute" => new(name, 57, 81, false, false),
+        "duduk" => new(name, 55, 76, true, false),
+        "altoflute" => new(name, 64, 86, true, false),
+        "glass" => new(name, 67, 91, false, false),
+        "drone" => new(name, 40, 60, true, false),
         "piano" or "softpiano" => new(name, 64, 88, false, false),
         "epiano" => new(name, 60, 82, false, false),
         "vibes" => new(name, 62, 86, false, false),
@@ -307,6 +327,9 @@ public sealed class Composer
             "harp" => "harp",
             "pizz" => "pizz",
             "strings" => "strings",
+            "ensemble" => "ensemble",
+            "drone" => "drone",
+            "lute" => "lute",
             "chiparp" => "pulse12",
             "chipchords" => "pulse25",
             "lofikeys" or "lofipad" => "epiano",
@@ -319,7 +342,7 @@ public sealed class Composer
         {
             Pan = _accompKind is "fingerpick" or "strum" or "lofiguitar" ? -0.28f : _accompKind == "harp" ? 0.3f : 0,
             Send = Send(0.25f, 0.5f, 0.1f, 0.25f),
-            Gain = _accompKind switch { "strings" => 0.5f, "chiparp" => 0.34f, "chipchords" => 0.36f, "lofipad" => 0.5f, _ => 0.62f },
+            Gain = _accompKind switch { "strings" => 0.5f, "ensemble" => 0.46f, "drone" => 0.5f, "chiparp" => 0.34f, "chipchords" => 0.36f, "lofipad" => 0.5f, _ => 0.62f },
             Humanize = _style == Style.Chiptune ? 0 : 0.007f,
             Late = _style == Style.Lofi ? 0.018f : 0,
         };
@@ -349,7 +372,7 @@ public sealed class Composer
         else _bass = new Part("bass", new SubBass());
         _lofiBassShape = _r.Next(3);
 
-        string counter = Opt("counter", _style switch
+        string counter = Opt("counter", _dark ? (_leadI.Name == "cello" ? "violins" : "cello") : _style switch
         {
             Style.Acoustic => _leadI.Low >= 64 ? "cello" : "flute",
             Style.Orchestral => _leadI.Name == "horn" ? "cello" : "horn",
@@ -363,14 +386,14 @@ public sealed class Composer
             song.Parts.Add(_counter);
         }
 
-        string pad = Opt("pad", _style == Style.Orchestral && _accompKind != "strings" ? "pad" : "none");
+        string pad = Opt("pad", _dark ? "drone" : _style == Style.Orchestral && _accompKind != "strings" ? "pad" : "none");
         if (pad != "none")
         {
             _pad = new Part("pad", MakeVoice(pad)) { Send = 0.5f, Gain = pad is "choir" or "oochoir" ? 0.32f : 0.36f, Humanize = 0.01f };
             song.Parts.Add(_pad);
         }
 
-        string sparkle = Opt("sparkle", _style == Style.Orchestral ? "celesta" : "none");
+        string sparkle = Opt("sparkle", _style == Style.Orchestral && !_dark ? "celesta" : "none");
         if (sparkle != "none")
         {
             _sparkle = new Part("sparkle", MakeVoice(sparkle)) { Pan = 0.42f, Send = 0.5f, Gain = 0.3f };
@@ -927,6 +950,9 @@ public sealed class Composer
                 case "harp": Harp(c, at, span, e); break;
                 case "pizz": Pizz(c, at, span, e); break;
                 case "strings": Sustained(_accomp, c, at, span, 0.42f + 0.3f * e, 4, 55, 76); break;
+                case "ensemble": Sustained(_accomp, c, at, span, 0.38f + 0.3f * e, 4, 50, 74); break;
+                case "drone": Sustained(_accomp, c, at, span, 0.4f + 0.2f * e, 2, 38, 55); break;
+                case "lute": Fingerpick(c, at, span, e); break;
                 case "chiparp": ChipArp(c, at, span, e); break;
                 case "chipchords": ChipChords(c, at, span, e); break;
                 case "lofikeys": LofiKeys(c, at, span, e, b); break;

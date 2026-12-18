@@ -500,6 +500,7 @@ public static class ControlsPanel
         ("/", "Cheat window (creative, owner)"),
         ("H", "Show or hide tips"),
         ("Esc", "Pause menu"),
+        ("J", "Song list: pick, pause, repeat"),
         ("M / F11", "Mute / fullscreen"),
     };
 
