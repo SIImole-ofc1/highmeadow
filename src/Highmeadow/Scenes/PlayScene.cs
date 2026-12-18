@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite, Friends }
 
     const float ImpactDelay = 0.13f;
 
@@ -845,7 +845,8 @@ public sealed partial class PlayScene : IScene, IHiResScene
         UpdateBot(dt);
         UpdateNet(dt);
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
-        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills);
+        bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills)
+            && !(_mode == Mode.Friends && !Together);
 
         if (worldRuns)
         {
@@ -945,26 +946,26 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
                 {
                     Sfx("menu");
-                    OpenPause(6);
+                    OpenPause(7);
                 }
                 break;
             case Mode.Achievements:
                 if (!_achPanel.Update(dt, In, Sfx))
                 {
                     Sfx("menu");
-                    OpenPause(3);
+                    OpenPause(4);
                 }
                 break;
             case Mode.Skills:
                 if (!_tree.Update(dt, In, _s, Sfx))
                 {
                     Sfx("menu");
-                    if (_treeFromPause) OpenPause(4);
+                    if (_treeFromPause) OpenPause(5);
                     else _mode = Mode.Playing;
                 }
                 break;
             case Mode.Settings:
-                if (!_settings.Update(dt)) OpenPause(5);
+                if (!_settings.Update(dt)) OpenPause(6);
                 break;
             case Mode.Cheats:
                 UpdateCheats(dt);
@@ -977,6 +978,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case Mode.Invite:
                 UpdateInvite(dt);
+                break;
+            case Mode.Friends:
+                UpdateFriends(dt);
                 break;
             case Mode.SleepConfirm:
                 Idle(dt);
@@ -1063,9 +1067,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
             OpenCheats();
             return;
         }
-        if (_net != null && (In.Pressed(Keys.Enter) || In.Pressed(Keys.T)))
+        if ((_net != null && (In.Pressed(Keys.Enter) || In.Pressed(Keys.T))) || (_g.Settings.SignedIn && In.Pressed(Keys.Enter)))
         {
             OpenChat();
+            return;
+        }
+        if (In.Pressed(Keys.O) && !_player.Busy)
+        {
+            OpenFriends(fromPause: false);
             return;
         }
         _s.Facing = _player.Dir;
@@ -1208,10 +1217,12 @@ public sealed partial class PlayScene : IScene, IHiResScene
     void OpenPause(int selected = 0)
     {
         string tree = _s.SkillPoints > 0 ? $"Level-up tree ({_s.SkillPoints})" : "Level-up tree";
-        string friends = IsGuest ? $"Farmers here ({_farmers.Count + 1})" : _net != null ? $"Friends ({ReadyFarmers.Count() + 1}/{Core.Net.Wire.MaxPlayers})" : "Invite friends";
+        string friends = IsGuest ? $"Farmers here ({_farmers.Count + 1})" : _net != null ? $"Farmers here ({ReadyFarmers.Count() + 1}/{Core.Net.Wire.MaxPlayers})" : "Invite friends";
+        int unread = _g.Friends.UnreadAll + _g.Friends.Incoming.Count;
+        string pals = unread > 0 ? $"Friends ({unread} new)" : "Friends";
         _pauseItems = IsGuest
-            ? new[] { "Resume", friends, "Save my farmer", "Achievements", tree, "Settings", "Controls", "Leave and go to title", "Leave and quit game" }
-            : new[] { "Resume", friends, "Save game", "Achievements", tree, "Settings", "Controls", "Save and quit to title", "Save and quit game" };
+            ? new[] { "Resume", friends, pals, "Save my farmer", "Achievements", tree, "Settings", "Controls", "Leave and go to title", "Leave and quit game" }
+            : new[] { "Resume", friends, pals, "Save game", "Achievements", tree, "Settings", "Controls", "Save and quit to title", "Save and quit game" };
         _choice.Open(Together ? "Menu (the world keeps going)" : "Paused", selected, _pauseItems);
         _mode = Mode.Pause;
         if (selected == 0)
@@ -1236,29 +1247,32 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 OpenInvite(fromPause: true);
                 break;
             case 2:
+                OpenFriends(fromPause: true);
+                break;
+            case 3:
                 _pauseNote = SaveNow() ?? "Game saved.";
                 _mode = Mode.Pause;
                 Sfx(_pauseNote is "Game saved." || IsGuest ? "coin" : "fail", 0.6f);
                 break;
-            case 3:
+            case 4:
                 OpenAchievements();
                 break;
-            case 4:
+            case 5:
                 OpenTree(fromPause: true);
                 break;
-            case 5:
+            case 6:
                 _settings.Open();
                 _mode = Mode.Settings;
                 break;
-            case 6:
+            case 7:
                 _mode = Mode.Controls;
                 break;
-            case 7:
+            case 8:
                 SaveNow();
                 StopNet(null);
                 _g.SwitchTo(new TitleScene(_g));
                 break;
-            case 8:
+            case 9:
                 SaveNow();
                 StopNet(null);
                 _g.Exit();
@@ -1696,8 +1710,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case Mode.Invite:
                 DrawInvite(sb, t);
                 break;
+            case Mode.Friends:
+                FriendsWin.Draw(sb, t);
+                break;
         }
-        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.Invite or Mode.Pause)) DrawChat(sb, vw, vh);
+        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.Invite or Mode.Pause or Mode.Friends)) DrawChat(sb, vw, vh);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);

@@ -25,6 +25,15 @@
 //   POST /account/claim    {token, code}             -> {owner: true}   (the secret OWNER_CODE)
 //   POST /account/reset    {token, name, password}   (owner only: a new password for someone)
 // Errors come back as {error: "..."} with status 400, 401, 403, 409 or 429.
+//
+// Friends (all POST, all with {token}):
+//   /friends/sync     {token, world?, code?, after?} -> {friends, incoming, outgoing, messages}
+//                     (says this farmer is online, and in which world with which join code)
+//   /friends/add      {token, name}        a request, or friends at once if they asked first
+//   /friends/accept   {token, name}    /friends/decline {token, name}    /friends/remove {token, name}
+//   /friends/star     {token, name, star}
+//   /friends/send     {token, name, text}  a private message to a friend, wherever they are
+//   /friends/history  {token, name}        -> {messages}: the last 60 between the two
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const MAX_FRIENDS = 7;
@@ -63,7 +72,7 @@ function toRoom(url, request, who) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith("/account/")) {
+    if (url.pathname.startsWith("/account/") || url.pathname.startsWith("/friends/")) {
       if (request.method !== "POST") return new Response("Not found", { status: 404 });
       return accounts(env).fetch(new Request("https://accounts" + url.pathname, {
         method: "POST",
@@ -253,6 +262,12 @@ export class Accounts {
       key TEXT PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL,
       owner INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, key TEXT NOT NULL, created INTEGER NOT NULL)`);
+    // One row each way per friendship; a request is one row in requests until it's answered.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS friends (me TEXT NOT NULL, them TEXT NOT NULL, star INTEGER NOT NULL DEFAULT 0, since INTEGER NOT NULL, PRIMARY KEY (me, them))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS requests (asker TEXT NOT NULL, asked TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (asker, asked))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS presence (key TEXT PRIMARY KEY, seen INTEGER NOT NULL, world TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '')`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, receiver TEXT NOT NULL, text TEXT NOT NULL, sent INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS messages_to ON messages (receiver, id)`);
   }
 
   account(key) {
@@ -282,6 +297,7 @@ export class Accounts {
     const path = new URL(request.url).pathname;
     let body = {};
     try { body = await request.json(); } catch {}
+    if (path.startsWith("/friends/")) return this.friends(path, body);
     const password = typeof body.password === "string" ? body.password : "";
     const goodPassword = password.length >= 6 && password.length <= 64;
 
@@ -351,6 +367,100 @@ export class Accounts {
         if (!goodPassword) return reply({ error: "A password is 6 to 64 characters." }, 400);
         await this.setPassword(b.key, password);
         return reply({ ok: true });
+      }
+    }
+    return reply({ error: "Not found" }, 404);
+  }
+
+  // ───────────────────────── Friends ─────────────────────────
+
+  name(key) {
+    return this.account(key)?.name ?? key;
+  }
+
+  areFriends(a, b) {
+    return this.sql.exec("SELECT 1 FROM friends WHERE me = ? AND them = ?", a, b).toArray().length > 0;
+  }
+
+  befriend(a, b) {
+    const now = Date.now();
+    this.sql.exec("INSERT OR IGNORE INTO friends (me, them, since) VALUES (?, ?, ?)", a, b, now);
+    this.sql.exec("INSERT OR IGNORE INTO friends (me, them, since) VALUES (?, ?, ?)", b, a, now);
+    this.sql.exec("DELETE FROM requests WHERE (asker = ? AND asked = ?) OR (asker = ? AND asked = ?)", a, b, b, a);
+  }
+
+  async friends(path, body) {
+    const me = this.bySession(body.token);
+    if (!me) return reply({ error: "Signed out. Sign in again." }, 401);
+    const other = String(body.name || "").trim().toLowerCase();
+    const them = other ? this.account(other) : null;
+    const now = Date.now();
+    switch (path) {
+      case "/friends/sync": {
+        const world = String(body.world || "").slice(0, 40), code = String(body.code || "").slice(0, 8);
+        this.sql.exec("INSERT INTO presence (key, seen, world, code) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET seen = excluded.seen, world = excluded.world, code = excluded.code",
+          me.key, now, world, code);
+        const friends = this.sql.exec(`SELECT f.them, f.star, a.name, p.seen, p.world, p.code FROM friends f
+          JOIN accounts a ON a.key = f.them LEFT JOIN presence p ON p.key = f.them WHERE f.me = ?`, me.key).toArray()
+          .map((r) => {
+            const online = r.seen != null && now - r.seen < 75000;
+            return { name: r.name, star: !!r.star, online, world: online ? r.world : "", code: online ? r.code : "" };
+          });
+        const incoming = this.sql.exec("SELECT a.name FROM requests r JOIN accounts a ON a.key = r.asker WHERE r.asked = ?", me.key).toArray().map((r) => r.name);
+        const outgoing = this.sql.exec("SELECT a.name FROM requests r JOIN accounts a ON a.key = r.asked WHERE r.asker = ?", me.key).toArray().map((r) => r.name);
+        const after = Number.isFinite(body.after) ? body.after : 0;
+        const messages = this.sql.exec(`SELECT m.id, a.name AS sender, m.text, m.sent FROM messages m JOIN accounts a ON a.key = m.sender
+          WHERE m.receiver = ? AND m.id > ? ORDER BY m.id LIMIT 50`, me.key, after).toArray();
+        return reply({ friends, incoming, outgoing, messages });
+      }
+      case "/friends/add": {
+        if (!them) return reply({ error: "No account with that name." }, 404);
+        if (them.key === me.key) return reply({ error: "That's you!" }, 400);
+        if (this.areFriends(me.key, them.key)) return reply({ error: `${them.name} is already your friend.` }, 409);
+        const asked = this.sql.exec("SELECT 1 FROM requests WHERE asker = ? AND asked = ?", them.key, me.key).toArray().length > 0;
+        if (asked) {
+          this.befriend(me.key, them.key);
+          return reply({ friends: true, name: them.name });
+        }
+        const waiting = this.sql.exec("SELECT COUNT(*) AS n FROM requests WHERE asker = ?", me.key).one().n;
+        if (waiting >= 50) return reply({ error: "Too many requests waiting for an answer." }, 429);
+        this.sql.exec("INSERT OR IGNORE INTO requests (asker, asked, sent) VALUES (?, ?, ?)", me.key, them.key, now);
+        return reply({ friends: false, name: them.name });
+      }
+      case "/friends/accept": {
+        if (!them) return reply({ error: "No account with that name." }, 404);
+        const asked = this.sql.exec("SELECT 1 FROM requests WHERE asker = ? AND asked = ?", them.key, me.key).toArray().length > 0;
+        if (!asked) return reply({ error: "They haven't asked." }, 404);
+        this.befriend(me.key, them.key);
+        return reply({ ok: true, name: them.name });
+      }
+      case "/friends/decline":
+        if (them) this.sql.exec("DELETE FROM requests WHERE (asker = ? AND asked = ?) OR (asker = ? AND asked = ?)", them.key, me.key, me.key, them.key);
+        return reply({ ok: true });
+      case "/friends/remove":
+        if (them) this.sql.exec("DELETE FROM friends WHERE (me = ? AND them = ?) OR (me = ? AND them = ?)", me.key, them.key, them.key, me.key);
+        return reply({ ok: true });
+      case "/friends/star":
+        if (them) this.sql.exec("UPDATE friends SET star = ? WHERE me = ? AND them = ?", body.star ? 1 : 0, me.key, them.key);
+        return reply({ ok: true });
+      case "/friends/send": {
+        if (!them || !this.areFriends(me.key, them.key)) return reply({ error: "You can only write to friends." }, 403);
+        const text = String(body.text || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 120);
+        if (!text) return reply({ error: "Nothing to send." }, 400);
+        // A little limit, against a stuck key: 20 a minute.
+        const recent = this.sql.exec("SELECT COUNT(*) AS n FROM messages WHERE sender = ? AND sent > ?", me.key, now - 60000).one().n;
+        if (recent >= 20) return reply({ error: "Slow down a little." }, 429);
+        this.sql.exec("INSERT INTO messages (sender, receiver, text, sent) VALUES (?, ?, ?, ?)", me.key, them.key, text, now);
+        // Old messages fade away: a month is kept.
+        this.sql.exec("DELETE FROM messages WHERE sent < ?", now - 30 * 86400000);
+        return reply({ ok: true, sent: now });
+      }
+      case "/friends/history": {
+        if (!them || !this.areFriends(me.key, them.key)) return reply({ messages: [] });
+        const messages = this.sql.exec(`SELECT m.id, a.name AS sender, m.text, m.sent FROM messages m JOIN accounts a ON a.key = m.sender
+          WHERE (m.sender = ? AND m.receiver = ?) OR (m.sender = ? AND m.receiver = ?) ORDER BY m.id DESC LIMIT 60`,
+          me.key, them.key, them.key, me.key).toArray().reverse();
+        return reply({ messages });
       }
     }
     return reply({ error: "Not found" }, 404);

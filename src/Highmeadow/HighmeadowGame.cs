@@ -53,6 +53,9 @@ public sealed class HighmeadowGame : Game
     public Settings Settings { get; }
     public Updater Updater { get; } = new();
 
+    /// <summary>Friends on the meadow post: who's online, requests, private messages.</summary>
+    public FriendsService Friends { get; private set; } = null!;
+
     /// <summary>The multiplayer connection, while playing together (closed when the game quits).</summary>
     public Highmeadow.Net.NetSession? Net { get; set; }
 
@@ -80,6 +83,7 @@ public sealed class HighmeadowGame : Game
         if (dev.Login != null || dev.Owner) Settings = DevAccount(dev);
         else if (!dev.IsShot && !dev.Bot && dev.Perf == 0) AccountClient.Refresh(Settings);
         Settings.Current = Settings;
+        Friends = new FriendsService(Settings);
         _gdm = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = FixedW * 3,
@@ -369,6 +373,7 @@ public sealed class HighmeadowGame : Game
         float dt = Math.Min(0.05f, (float)gameTime.ElapsedGameTime.TotalSeconds);
         if (_dev.IsShot) dt = 1 / 60f;
         Time += dt;
+        if (!_dev.IsShot || _dev.Login != null) Friends.Update(dt);
 
         if (_resized && !_gdm.IsFullScreen && !_fixedView)
         {

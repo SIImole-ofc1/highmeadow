@@ -479,22 +479,24 @@ public static class ControlsPanel
 {
     static readonly (string Keys, string What)[] Rows =
     {
-        ("WASD / Arrows", "Walk (hold Shift to run)"),
-        ("Space", "Jump; again in the air: higher"),
-        ("Ctrl / Cmd", "Dodge roll two tiles forward"),
-        ("Mouse", "Aim at a tile up to 4 away"),
+        ("WASD / Arrows", "Walk (Shift: run)"),
+        ("Space", "Jump (again: higher)"),
+        ("Ctrl / Cmd", "Dodge roll"),
+        ("Mouse", "Aim, up to 4 tiles away"),
         ("C / Left click", "Use tool or item"),
         ("E / Right click", "Talk, harvest, open, ship"),
-        ("Hold C or E", "Water each dry patch once"),
-        ("Hold right click", "Action wheel: sit, wave, more"),
-        ("F", "Super swing (in the bag: star)"),
-        ("T / G", "Raise or lower torch / set one down"),
-        ("/", "Cheat window (creative worlds)"),
-        ("Z", "Drop one of what you hold (Shift: the stack)"),
+        ("Hold C or E", "Water each dry patch"),
+        ("Hold right click", "Action wheel: sit, wave"),
+        ("F", "Super swing"),
+        ("T / G", "Torch up or down / set one"),
+        ("Z", "Drop one (Shift: the stack)"),
         ("K", "Level-up tree and perks"),
         ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),
         ("Q / Wheel", "Previous / next slot"),
+        ("O", "Friends and messages"),
+        ("Enter", "Chat (@Name: to a friend)"),
+        ("/", "Cheat window (creative, owner)"),
         ("H", "Show or hide tips"),
         ("Esc", "Pause menu"),
         ("M / F11", "Mute / fullscreen"),
@@ -504,19 +506,23 @@ public static class ControlsPanel
     {
         var f = Ui.Font;
         Ui.Dim(sb, 0.5f);
-        var box = Ui.Center(280, 262);
+        int half = (Rows.Length + 1) / 2;
+        var box = Ui.Center(466, 52 + half * 13);
         sb.Panel(box);
         f.DrawCentered(sb, "Controls", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
         Ui.Rule(sb, box.X + 8, box.Y + 22, box.Width - 16);
+        // Two columns, with a rule between.
+        sb.Fill(new Rectangle(box.Center.X - 1, box.Y + 28, 1, half * 13), Hex(0xC9AE7C));
         for (int i = 0; i < Rows.Length; i++)
         {
             var (k, w) = Rows[i];
-            int y = box.Y + 29 + i * 12;
-            f.Draw(sb, k, new Vector2(box.X + 16, y), Hex(0xB5452F));
-            f.Draw(sb, w, new Vector2(box.X + 118, y), Gfx.TextDark);
+            int col = i / half, x = box.X + 12 + col * 230;
+            int y = box.Y + 29 + (i % half) * 13;
+            f.Draw(sb, k, new Vector2(x, y), Hex(0xB5452F));
+            f.Draw(sb, w, new Vector2(x + (col == 0 ? 86 : 56), y), Gfx.TextDark);
         }
-        f.Draw(sb, "A gamepad works too.", new Vector2(box.X + 16, box.Bottom - 24), Ui.Muted);
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 26, ("Esc", "back"));
+        f.Draw(sb, "A gamepad works too.", new Vector2(box.X + 16, box.Bottom - 18), Ui.Muted);
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 20, ("Esc", "back"));
     }
 }
 

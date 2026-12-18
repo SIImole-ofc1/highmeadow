@@ -50,6 +50,8 @@ public sealed partial class PlayScene
         public bool System;
         /// <summary>The owner's: said by them, or something they did.</summary>
         public bool Crown;
+        /// <summary>A private message between friends, from wherever they are.</summary>
+        public bool Private;
     }
 
     NetSession? _net;
@@ -166,6 +168,7 @@ public sealed partial class PlayScene
 
     void UpdateNet(float dt)
     {
+        FriendsTick();
         if (_net == null && _g.Dev.HostCode != null && !_devHosted)
         {
             _devHosted = true;
@@ -1078,7 +1081,7 @@ public sealed partial class PlayScene
                 if (text.Length > 1) AskAdmin(AdminAction.Announce, 255, 0, text[1..].Trim());
                 return;
             }
-            if (text.Length == 0 || _net == null) return;
+            if (PrivateFromChat(text) || text.Length == 0 || _net == null) return;
             SayToChat(text, MyName, crown: IsOwner);
             if (IsHosting) _net.Broadcast(Wire.Message(Op.Chat, w => { w.Write((byte)0); w.Write(text); }));
             else _net.Send(Wire.Message(Op.Chat, w => { w.Write(_net.MyId); w.Write(text); }));
@@ -1096,7 +1099,7 @@ public sealed partial class PlayScene
     /// <summary>The chat down the left, and who's here: fades a while after each line, shows whole while typing.</summary>
     void DrawChat(SpriteBatch sb, int vw, int vh)
     {
-        if (_net == null && _chat.Count == 0) return;
+        if (_net == null && _chat.Count == 0 && _mode != Mode.Chat) return;
         var font = Gfx.Font;
         // Beside the key tips while they show, else in the corner.
         int x = _hud.ShowTips ? 136 : 8, y = vh - 64;
@@ -1122,7 +1125,7 @@ public sealed partial class PlayScene
                 AccountPanel.Crown(sb, x, y + 1, Bounce.Clock);
                 tx += 12;
             }
-            var col = line.Crown ? Hex(0xF6D47A) : line.System ? Hex(0xF2C14E) : Hex(0xFFF3D6);
+            var col = line.Private ? Hex(0xF4A8CF) : line.Crown ? Hex(0xF6D47A) : line.System ? Hex(0xF2C14E) : Hex(0xFFF3D6);
             font.DrawOutlined(sb, text, new Vector2(tx, y), col * a, Hex(0x2A1E22) * a);
             y -= 11;
             shown++;
@@ -1134,6 +1137,8 @@ public sealed partial class PlayScene
             sb.Border(box, Hex(0xF2C14E));
             string caret = (int)(Bounce.Clock * 2) % 2 == 0 ? "_" : " ";
             font.Draw(sb, "Say: " + _chatText + caret, new Vector2(box.X + 4, box.Y + 3), Hex(0xFFF3D6));
+            if (_chatText!.Length == 0)
+                font.Draw(sb, _net == null ? "@Name and a message, for a friend" : "(@Name: only to a friend)", new Vector2(box.X + 4 + font.Measure("Say: _ "), box.Y + 3), Hex(0x9C8466));
         }
         if (_mode == Mode.SleepWait && _bedTotal > 0)
         {

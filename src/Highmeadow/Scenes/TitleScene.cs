@@ -33,6 +33,7 @@ public sealed class TitleScene : IScene, IHiResScene
     float _fadeOut = -1;
     /// <summary>How far each menu book is drawn out of the shelf, and how clearly the logo shows.</summary>
     readonly float[] _pull = new float[8];
+    readonly FriendsPanel _friends;
     float _logoA = 1;
     Func<IScene>? _next;
 
@@ -49,6 +50,10 @@ public sealed class TitleScene : IScene, IHiResScene
         RefreshWorlds();
 
         _settings = new SettingsMenu(g, inGame: false);
+        _friends = new FriendsPanel(g) { JoinWorld = code => _g.SwitchTo(new JoinScene(_g, _bg, code)) };
+        g.Friends.World = "";
+        g.Friends.Code = "";
+        if (g.Dev.Menu == "friends") _friends.Open();
         if (g.Dev.Menu is "settings" or "account" or "accounttab")
         {
             _settings.Open();
@@ -85,6 +90,7 @@ public sealed class TitleScene : IScene, IHiResScene
         }
         _options.Add("New world");
         _options.Add("Join a friend");
+        _options.Add("Friends");
         _options.Add("Settings");
         _options.Add("Quit");
         _sel = Math.Clamp(_sel, 0, _options.Count - 1);
@@ -106,7 +112,7 @@ public sealed class TitleScene : IScene, IHiResScene
     public void Update(float dt)
     {
         _fadeIn = Math.Max(0, _fadeIn - dt * 1.2f);
-        bool onShelf = !_inWorlds && !_inSettings && !_confirmDelete;
+        bool onShelf = !_inWorlds && !_inSettings && !_confirmDelete && !_friends.IsOpen;
         for (int i = 0; i < _pull.Length; i++)
             _pull[i] += ((i == _sel && onShelf ? 1 : 0) - _pull[i]) * Math.Min(1, dt * 14);
         _logoA += ((onShelf ? 1 : 0) - _logoA) * Math.Min(1, dt * 10);
@@ -134,6 +140,12 @@ public sealed class TitleScene : IScene, IHiResScene
         }
 
         var input = _g.Input;
+        while (_g.Friends.News.TryDequeue(out var news)) _note = news.Text;
+        if (_friends.IsOpen)
+        {
+            _friends.Update(dt);
+            return;
+        }
         if (_inSettings)
         {
             _inSettings = _settings.Update(dt);
@@ -195,6 +207,9 @@ public sealed class TitleScene : IScene, IHiResScene
                 break;
             case "Join a friend":
                 _g.SwitchTo(new JoinScene(_g, _bg));
+                break;
+            case "Friends":
+                _friends.Open();
                 break;
             case "Settings":
                 _settings.Open(_g.Updater.Stage == UpdateStage.Available ? SettingsMenu.UpdateRow : 0);
@@ -260,7 +275,7 @@ public sealed class TitleScene : IScene, IHiResScene
         _bg.Draw(sb);
 
         sb.Begin(samplerState: SamplerState.PointClamp);
-        TitleRoom.Draw(sb, t, _options, _sel, _pull, !_inWorlds && !_inSettings && !_confirmDelete, _bg.Sky);
+        TitleRoom.Draw(sb, t, _options, _sel, _pull, !_inWorlds && !_inSettings && !_confirmDelete && !_friends.IsOpen, _bg.Sky);
         int vw = HighmeadowGame.ViewW;
 
         if (_inWorlds) DrawWorlds(sb);
@@ -295,6 +310,7 @@ public sealed class TitleScene : IScene, IHiResScene
         f.Draw(sb, ver, new Vector2(vw - 8 - f.Measure(ver), vh - 13), Color.White * 0.9f);
 
         if (_inSettings) _settings.Draw(sb, t);
+        _friends.Draw(sb, t);
         if (_confirmDelete) _confirm.Draw(sb, t, 0.5f);
 
         float fade = Math.Max(_fadeIn, Math.Max(0, _fadeOut));
