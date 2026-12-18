@@ -37,18 +37,61 @@ public static class FishDb
 
     public static FishDef Get(string id) => All.First(f => f.Id == id);
 
-    /// <summary>Picks what bites right now, weighted by how common each fish is.</summary>
-    public static FishDef Pick(Random rng, Season season, float hour, Weather weather)
+    /// <summary>
+    /// Picks what bites right now, weighted by how common each fish is. Good bait (<paramref name="luck"/>
+    /// above 0) tempts the shy, hard-fighting ones out more often.
+    /// </summary>
+    public static FishDef Pick(Random rng, Season season, float hour, Weather weather, float luck = 0)
     {
         var options = All.Where(f => f.Bites(season, hour, weather)).ToList();
         if (options.Count == 0) return All[0];
-        int total = options.Sum(f => f.Weight);
+        int Weigh(FishDef f) => (int)MathF.Round(f.Weight * (f.Difficulty >= 0.5f ? 1 + luck * 2 : 1));
+        int total = options.Sum(Weigh);
         int r = rng.Next(total);
         foreach (var f in options)
         {
-            if (r < f.Weight) return f;
-            r -= f.Weight;
+            if (r < Weigh(f)) return f;
+            r -= Weigh(f);
         }
         return options[^1];
     }
+}
+
+/// <summary>
+/// Nothing bites a bare hook: every cast takes one bait. Bread and vegetables do; dried fish, made on a
+/// drying rack out in the open air, is what they really can't resist: bites come sooner and the rare fish
+/// come up more often. Dried fish is used first, then whatever bait is cheapest.
+/// </summary>
+public static class Bait
+{
+    public const string DriedFish = "dried_fish";
+    public const string Rack = "drying_rack";
+    /// <summary>Nights a fish hangs on the rack before it's dried.</summary>
+    public const int DryDays = 3;
+    /// <summary>Fish one rack holds at once.</summary>
+    public const int Hooks = 3;
+
+    public static readonly string[] Breads = { "bread", "sweet_bun" };
+    public static readonly string[] Vegetables = { "radish", "potato", "carrot", "pumpkin", "frost_kale", "tomato", "beet", "wild_leek" };
+
+    public static bool Is(string id) => id == DriedFish || Array.IndexOf(Breads, id) >= 0 || Array.IndexOf(Vegetables, id) >= 0;
+
+    /// <summary>How much sooner fish bite on it, 0 to 1.</summary>
+    public static float Lure(string id) => id == DriedFish ? 0.4f : Array.IndexOf(Breads, id) >= 0 ? 0.2f : 0;
+
+    /// <summary>How much more often the rare fish come up on it.</summary>
+    public static float Luck(string id) => id == DriedFish ? 0.6f : Array.IndexOf(Breads, id) >= 0 ? 0.2f : 0;
+
+    /// <summary>The bait the next cast takes from the bag, or null with none.</summary>
+    public static string? Pick(Inventory bag)
+    {
+        if (bag.Count(DriedFish) > 0) return DriedFish;
+        return bag.Slots.Where(s => s != null && Is(s.Id)).OrderBy(s => s!.Def.SellPrice).Select(s => s!.Id).FirstOrDefault();
+    }
+
+    /// <summary>What hangs on each hook: 0 nothing, 1 a fish still drying, 2 a dried one.</summary>
+    public static int Hook(ItemStack? st) => st == null ? 0 : st.Count > DryDays ? 2 : 1;
+
+    /// <summary>The rack's picture: the three hooks, each empty, wet or dry.</summary>
+    public static byte Look(ItemStack?[] hooks) => (byte)(Hook(hooks[0]) + 3 * Hook(hooks[1]) + 9 * Hook(hooks[2]));
 }

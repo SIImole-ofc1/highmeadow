@@ -74,6 +74,23 @@ public sealed class Player : IActor
     public float Roast;
     public const float Burnt = 1.75f;
 
+    /// <summary>How far the fishing rod is bent toward the water, in degrees, while a fish pulls (the scene sets it).</summary>
+    public float RodBend;
+
+    /// <summary>Something held up high in both hands to show it off (a fish just landed), and for how long more.</summary>
+    public string? Trophy { get; private set; }
+    float _trophyT;
+
+    /// <summary>Holds a catch up over the head for a moment, turned to face the screen. Walking off ends it.</summary>
+    public void HoldUp(string item, float seconds = 1.4f)
+    {
+        Trophy = item;
+        _trophyT = seconds;
+        Dir = 0;
+        IdleTime = 0;
+        Bounce.Kick(1.8f);
+    }
+
     /// <summary>Acts out an emote. Walking off ends it.</summary>
     public void DoEmote(Play.Emote e)
     {
@@ -477,6 +494,11 @@ public sealed class Player : IActor
             var def = Play.Emotes.Get(Emoting);
             if (!def.Loops && EmoteT >= def.Length) Posing = Pose.None;
         }
+        if (Trophy != null)
+        {
+            _trophyT -= dt;
+            if (_trophyT <= 0 || Moving || Posing != Pose.None) Trophy = null;
+        }
         if (Smoking > 0) { Smoking = Math.Max(0, Smoking - dt); SinceDrag += dt; }
         if (Tipsy > 0) Tipsy = Math.Max(0, Tipsy - dt);
         if (Posing is Pose.Wave or Pose.Crouch or Pose.Reach or Pose.Cook)
@@ -718,6 +740,7 @@ public sealed class Player : IActor
     {
         get
         {
+            if (Trophy != null && Posing == Pose.None) return Sprites.PoseCheerA;
             switch (Posing)
             {
                 case Pose.Sit:
@@ -809,9 +832,9 @@ public sealed class Player : IActor
         string? tool = swinging ? _swingItem : Holding;
         var kind = swinging ? _swingTool : ToolType.FishingRod;
         float e = swinging ? SwingProgress : 1;
-        if (Sitting || Posing is Pose.Wave or Pose.Emote) tool = null; // hands are busy
+        if (Sitting || Posing is Pose.Wave or Pose.Emote || Trophy != null) tool = null; // hands are busy
         // Between swings the chosen tool is carried small at the side.
-        string? carried = tool == null && !Sitting && Posing is not (Pose.Wave or Pose.Crouch or Pose.Emote) ? Carrying : null;
+        string? carried = tool == null && !Sitting && Trophy == null && Posing is not (Pose.Wave or Pose.Crouch or Pose.Emote) ? Carrying : null;
         // The roasting stick is held out in front instead, with whatever is on it.
         bool stick = carried == "roasting_stick" && !swinging;
         if (stick) carried = null;
@@ -838,6 +861,14 @@ public sealed class Player : IActor
         if (tool != null && Dir != 1) DrawTool(sb, cam, tool, kind, e);
         if (TorchShown && !TorchHand.Behind) DrawHandTorch(sb, cam);
         if (swinging && _swingTool == ToolType.WateringCan) DrawPour(sb, cam, e);
+        if (Trophy != null)
+        {
+            // Held high in both hands, wriggling, with a glint or two.
+            float wob = MathF.Round(MathF.Sin(_clock * 14));
+            var held = new Vector2(MathF.Round(feet.X) - 8 + wob * 0.5f, at.Y - 11);
+            sb.Draw(Sprites.Icon(Trophy), held, Color.White);
+            if ((int)(_clock * 5) % 3 == 0) sb.Fill(held.X + 3 + (int)(_clock * 5) % 9, held.Y + 2, 1, 1, Color.White);
+        }
         if (Posing == Pose.Cook) DrawSkewer(sb, cam);
         var head = new Vector2(feet.X, at.Y + 4);
         if (stick) DrawRoastStick(sb, head);
@@ -1092,6 +1123,8 @@ public sealed class Player : IActor
                 break;
         }
         if (tool is ToolType.Scythe or ToolType.Sword) deg *= 1.2f;
+        // A fish on the line bows the rod down toward the water.
+        if (rod && SwingTimer <= 0 && RodBend != 0) deg += Dir is 2 or 1 ? -RodBend : RodBend;
         if (tool == ToolType.Staff)
         {
             // Lifted back over the shoulder, then pointed out the way the spell goes.

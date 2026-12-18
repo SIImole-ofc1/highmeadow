@@ -177,6 +177,7 @@ public static partial class Sprites
     {
         add("loom", new[] { MakeLoom(0), MakeLoom(1) });
         add("keg", new[] { MakeKeg(0), MakeKeg(1) });
+        BuildFishingThings(add);
         add("gem_lamp", Enumerable.Range(0, 4).Select(MakeGemLamp).ToArray());
         add("candelabra", new[] { MakeCandelabra(0), MakeCandelabra(1) });
     }

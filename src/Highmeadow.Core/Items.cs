@@ -213,6 +213,7 @@ public static class ItemDb
         Food("honey", "Honey", 70, 0, 30, "A jar of golden honey from your own bees.");
         Food("trail_mix", "Trail Mix", 15, 30, 20, "Nuts and dried fruit.");
         Food("grilled_fish", "Grilled Fish", 90, 0, 50, "Crispy skin, smoky and warm.");
+        Food(Bait.DriedFish, "Dried Fish", 70, 0, 30, "Salty, chewy and keeps for ever. The best bait there is: bites come sooner, and the rare fish come up.");
         Food("baked_potato", "Baked Potato", 120, 0, 40, "Straight from the embers.");
         Food("mushroom_soup", "Mushroom Soup", 220, 0, 60, "Earthy and rich.");
         Food("berry_tart", "Berry Tart", 180, 0, 55, "Sweet, sticky, perfect.");
@@ -332,6 +333,8 @@ public static class ItemDb
         Placeable("floor_lamp", "Floor Lamp", 50, new PlaceInfo(true, 90, PlaceWhere.Indoors), "A warm reading light.");
         Placeable("fireplace", "Fireplace", 80, new PlaceInfo(true, 110, PlaceWhere.Indoors), "Crackles all night long.");
         Placeable("wardrobe", "Wardrobe", 50, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Change your clothes here.");
+        Placeable(Dungeons.Mimic, "Mimic Chest", 0, new PlaceInfo(true) { Low = true }, "A chest with teeth. It sits as still as any other chest, until someone opens it.");
+        Placeable(Bait.Rack, "Drying Rack", 60, new PlaceInfo(true, 0, PlaceWhere.Outdoors), $"Hang up to {Bait.Hooks} fish on it with E. After {Bait.DryDays} nights in the open air they're dried fish. Outdoors only.");
         Placeable("keg", "Brewing Keg", 80, new PlaceInfo(true), "Brew beer from hops and wheat: press E at it, or open the Craft tab next to it.");
         Placeable("loom", "Tailor's Loom", 60, new PlaceInfo(true), "Weave wool from your sheep into clothes: press E at it, or open the Craft tab next to it.");
         Decor("gem_lamp", "Gem Lamp", 120, new PlaceInfo(true, 110), "Quartz and amethyst in a bronze cage, glowing a soft violet. Monsters keep out of its light.");

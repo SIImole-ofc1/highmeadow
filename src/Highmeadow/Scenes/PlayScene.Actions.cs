@@ -77,6 +77,7 @@ public sealed partial class PlayScene
     void UpdateActions(float dt)
     {
         var w = _s.World;
+        if (Ambushed) return;   // a mimic has the farmer in its jaws
 
         // Hotbar. Locked mid-swing so the tool can't change under the farmer's hands.
         bool clickedHud = false;
@@ -419,27 +420,65 @@ public sealed partial class PlayScene
             _useCooldown = 0.4f;
             return;
         }
+        // The line goes out over open water, up to three tiles, not just into the edge.
+        {
+            var d = Player.DirOffset(_player.Dir);
+            var at = water.Value;
+            for (int i = 0; i < 2; i++)
+            {
+                var next = at + new Point(d.X, d.Y);
+                if (w.GroundAt(next.X, next.Y) != Ground.Water || Vector2.Distance(_player.Pos, new Vector2(next.X * 16 + 8, next.Y * 16 + 8)) > 56) break;
+                at = next;
+            }
+            water = at;
+        }
+        // Every cast takes a bait from the bag.
+        var bait = _s.TakeBait(_ev);
+        if (bait == null)
+        {
+            Sfx("fail", 0.4f);
+            _useCooldown = 0.5f;
+            return;
+        }
         _player.FaceTile(water.Value);
         _player.StartSwing(rod.Id, ToolType.FishingRod);
         _player.Holding = rod.Id;
-        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9));
+        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9), bait);
         Sfx("swing", 0.4f, 0.1f);
+        int left = _s.Inventory.Count(bait);
+        _hud.Notice($"Baited with {ItemDb.Get(bait).Name.ToLowerInvariant()}{(left > 0 ? $" ({left} left)" : ", the last of it")}.", 1.6f);
     }
+
+    /// <summary>A fish just landed, to hold up high once it's flown out of the water.</summary>
+    string? _trophy;
 
     void UpdateFishing(float dt)
     {
         bool held = In.UseHeld || In.LeftDown || In.InteractHeld;
         bool pressed = In.UsePressed || In.LeftPressed || In.InteractPressed;
-        var fish = _fishing.Update(dt, held, pressed, _s, (n, v) => Sfx(n, v), text => _hud.Notice(text, 2f));
+        var fish = _fishing.Update(dt, held, pressed, _s, (n, v) => Sfx(n, v), text => _hud.Notice(text, 2.5f));
+        _player.RodBend = _fishing.Bend;
+        if (_fishing.Splash > 0) Parts.Splash(_fishing.Bobber, _fishing.Splash);
+        if (_fishing.State == FishingGame.Stage.Hooked && _fishing.Splash >= 10) _shake = Math.Max(_shake, 0.12f);
         if (fish != null)
         {
             _eventOrigin = _fishing.Bobber;
+            int had = _s.Inventory.Count(fish.Id);
             _s.Catch(fish, _ev);
+            if (_s.Inventory.Count(fish.Id) > had) _trophy = fish.Id;
         }
         if (!_fishing.Active)
         {
             _player.Holding = null;
+            _player.RodBend = 0;
             _useCooldown = 0.3f;
+            if (_trophy != null)
+            {
+                _player.HoldUp(_trophy);
+                Sfx("trophy", 0.8f);
+                Parts.Sparkle(_player.Pos - new Vector2(0, 34), Gfx.Gold, 6);
+                _trophy = null;
+            }
         }
     }
 
@@ -448,6 +487,8 @@ public sealed partial class PlayScene
         if (!_fishing.Active && _player.Holding == null) return;
         _fishing.Cancel();
         _player.Holding = null;
+        _player.RodBend = 0;
+        _trophy = null;
     }
 
     // ───────────────────────── The sword ─────────────────────────
@@ -555,6 +596,9 @@ public sealed partial class PlayScene
                 break;
             case InteractResult.Exit:
                 ExitBuilding();
+                break;
+            case InteractResult.Mimic:
+                MimicWakes(_target);
                 break;
             case InteractResult.OpenChest:
                 Sfx("open", 0.6f);

@@ -99,6 +99,7 @@ public static class DayCycle
 
         produce = AnimalsOvernight(s);
         BeesOvernight(s);
+        RacksOvernight(s);
 
         newSeason = s.Clock.NextDay();
         if (newSeason) WitherOutOfSeasonCrops(s);
@@ -153,6 +154,19 @@ public static class DayCycle
         for (int i = 0; i < w.Objects.Length; i++)
             if (w.Objects[i] is { Type: ObjType.Placed, Item: "bee_house" } o && o.Variant < GameState.HoneyDays)
                 w.Objects[i].Variant++;
+    }
+
+    /// <summary>The fish on the drying racks dry a night further in the wind.</summary>
+    static void RacksOvernight(GameState s)
+    {
+        var w = s.Outdoors;
+        foreach (var (i, hooks) in w.Chests)
+        {
+            if (w.Objects[i] is not { Type: ObjType.Placed, Item: Bait.Rack }) continue;
+            for (int k = 0; k < Bait.Hooks && k < hooks.Length; k++)
+                if (hooks[k] is { } fish && fish.Count <= Bait.DryDays) fish.Count++;
+            w.Objects[i].Variant = Bait.Look(hooks);
+        }
     }
 
     /// <summary>Animals grow up and make eggs, wool and milk for the morning. Returns how many things were made.</summary>

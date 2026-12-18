@@ -846,6 +846,9 @@ public sealed class WorldRenderer
         {
             "gate" or "snowman" => Math.Min(o.Variant, frames.Length - 1),
             Dungeons.TreasureChest => Math.Min(o.Variant, frames.Length - 1),
+            // Now and then, for a second, the lid of a mimic chatters open a crack.
+            Dungeons.Mimic => (int)(time + bx * 0.37f) % 7 == 0 && (int)(time * 9) % 2 == 0 ? 1 : 0,
+            Bait.Rack => Math.Min(o.Variant, frames.Length - 1),
             Dungeons.GoldPile => (o.Variant > 0 ? 2 : 0) + ((int)(time * 1.3f + bx * 0.05f) % 5 == 0 ? 1 : 0),
             Dungeons.Cobweb or Dungeons.BonePile => o.Variant % frames.Length,
             Dungeons.Coffin or Dungeons.Throne or Dungeons.WeaponRack => 0,

@@ -80,7 +80,7 @@ public class DungeonTests
         var great = placed.Where(i => w.Objects[i].Item == Dungeons.TreasureChest && w.Objects[i].Variant == 2).ToList();
         Assert.Single(great);
         Assert.True(w.Chests[great[0]].Count(st => st != null) >= 4);
-        Assert.True(placed.Count(i => w.Objects[i].Item == Dungeons.TreasureChest) >= 2);
+        Assert.True(placed.Count(i => w.Objects[i].Item is Dungeons.TreasureChest or Dungeons.Mimic) >= 2);   // some may be mimics
         Assert.True(placed.Count(i => w.Objects[i].Item == Dungeons.GoldPile) >= 2);
         Assert.True(w.Lairs.Count >= 6);
         Assert.Contains(w.Lairs, l => l.Guard);

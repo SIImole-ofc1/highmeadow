@@ -238,6 +238,7 @@ public sealed partial class PlayScene
         MonsterKind.Wolf => new Wolf(at, hp, seed),
         MonsterKind.Ghost => new Ghost(at, hp, seed),
         MonsterKind.Mage => new Mage(at, hp, seed),
+        MonsterKind.Mimic => new Mimic(at, hp, seed),
         _ => new Slime(at, hp, seed),
     };
 

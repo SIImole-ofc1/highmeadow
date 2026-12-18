@@ -19,6 +19,8 @@ public sealed class Lair
 public static class Dungeons
 {
     public const string TreasureChest = "treasure_chest", GoldPile = "gold_pile", Sconce = "sconce";
+    /// <summary>A chest that isn't: it looks like any other until it's opened, and then it bites.</summary>
+    public const string Mimic = "mimic_chest";
     public const string Cobweb = "cobweb", BonePile = "bone_pile", Coffin = "coffin", Throne = "throne", WeaponRack = "weapon_rack";
 
     /// <summary>Footprints, in tiles.</summary>
@@ -26,6 +28,9 @@ public static class Dungeons
 
     /// <summary>The look of a map: a home, a castle or a crypt.</summary>
     public const int HomeTheme = 0, CastleTheme = 1, CryptTheme = 2;
+
+    /// <summary>How likely an ordinary chest in a ruin is to be a mimic, by the ruin's tier.</summary>
+    public static double MimicChance(int tier) => 0.25 + 0.05 * Math.Clamp(tier, 0, 2);
 
     public static bool IsDungeon(BuildingKind kind) => kind is BuildingKind.Castle or BuildingKind.Crypt;
 
@@ -436,6 +441,12 @@ public static class Dungeons
         {
             int x = r.X + rng.Next(r.W);
             if (!Free(w, x, r.Y)) continue;
+            // Some of them are mimics, more of them in the grander ruins. Its own dice, so the rest of the ruin comes out the same.
+            if (new Random(Seeds.Mix(w.BuildingId, x, r.Y * 7 + 5)).NextDouble() < MimicChance(tier))
+            {
+                Put(w, x, r.Y, Mimic, 0);
+                continue;
+            }
             Put(w, x, r.Y, TreasureChest, 0);
             Fill(w.ChestAt(x, r.Y), Loot(rng, castle, big: false, tier));
         }

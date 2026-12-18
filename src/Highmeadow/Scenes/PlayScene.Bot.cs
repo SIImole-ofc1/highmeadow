@@ -418,7 +418,17 @@ public sealed partial class PlayScene
                 {
                     _player.PlaceAt(wt.X, wt.Y - 1, 0);
                     _target = wt;
+                    // No bait, no cast.
+                    var baits = Bait.Breads.Concat(Bait.Vegetables).Append(Bait.DriedFish).ToDictionary(b => b, b => _s.Inventory.Count(b));
+                    foreach (var (b, n) in baits) _s.Inventory.Remove(b, n);
                     StartFishing(_s.SelectedItem!);
+                    HandleEvents();
+                    BotCheck(!_fishing.Active, "no bait, no cast");
+                    _s.Inventory.Add("bread", 3);
+                    _useCooldown = 0;
+                    StartFishing(_s.SelectedItem!);
+                    BotCheck(_fishing.Active && _s.Inventory.Count("bread") == 2 && _fishing.BaitId == "bread", "baited the hook with bread and cast");
+                    foreach (var (b, n) in baits) if (n > 0) _s.Inventory.Add(b, n);
                     yield return 0.6f;
                     BotCheck(_fishing.Active, "cast a line");
                     _s.Catch(FishDb.All[0], _ev);
@@ -931,6 +941,30 @@ public sealed partial class PlayScene
         yield return 0.2f;
         BotCheck(RuinScreamsHeard > screams, "a scream rang out somewhere deep in the crypt");
         BotCheck(_g.Audio.Echo, "steps and blows ring round the crypt's stone halls");
+
+        // A mimic: a chest with teeth. Opened, it bites (the whole screen), then drops down to fight.
+        {
+            var at = new[] { new Point(0, -1), new Point(1, 0), new Point(-1, 0), new Point(0, 1) }.Select(d => _player.Tile + d)
+                .FirstOrDefault(p => w.CanStand(p.X, p.Y, 0) && w.IsClear(p.X, p.Y) && w.ObjectAt(p.X, p.Y).IsEmpty, _player.Tile + new Point(0, -1));
+            w.ObjectAt(at.X, at.Y) = WorldObject.Placed(Dungeons.Mimic);
+            _s.Health = _s.MaxHealth;
+            int before = _s.Health;
+            BotInteract(at);
+            BotCheck(Ambushed && w.ObjectAt(at.X, at.Y).IsEmpty, "the chest was a mimic: its lid came up full of teeth");
+            yield return MimicDone + 0.2f;
+            BotCheck(_s.Health < before || _player.HurtFlash > 0, "it bit the farmer");
+            var mimic = _monsters.OfType<Mimic>().FirstOrDefault();
+            BotCheck(mimic != null && !Ambushed, "then it dropped to the floor as a monster");
+            if (mimic != null)
+            {
+                int gold = _s.Gold;
+                mimic.Hp = 1;
+                HitMonsters(5, mimic.Center, 4, 0);
+                HandleEvents();
+                BotCheck(mimic.Dead && _s.Gold > gold, "beaten, it gave up its hoard");
+            }
+            _s.Health = _s.MaxHealth;
+        }
 
         // The great chest, at the far end.
         Point? chest = null;

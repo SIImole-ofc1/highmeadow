@@ -163,6 +163,7 @@ public static class SoundBank
         RuinSounds.Add(d);
         BossSounds.Add(d);
         LifeSounds.Add(d);
+        CatchSounds.Add(d);
         return d;
     }
 

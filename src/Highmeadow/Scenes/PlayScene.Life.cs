@@ -103,6 +103,7 @@ public sealed partial class PlayScene
         UpdateBossBar(dt);
         UpdateAnims(dt);
         UpdatePastimes(dt);
+        UpdateMimicAmbush(dt);
         UpdateBlasts(dt);
     }
 
@@ -362,6 +363,13 @@ public sealed partial class PlayScene
                     Parts.Hearts(_petPos - new Vector2(0, 16), 3);
                     if (e.Text != null) _hud.Notice(e.Text, 2.2f);
                     break;
+                case Fx.Place when e.ItemId == Bait.Rack && e.Text != null:
+                    // A fish hung up on the drying rack.
+                    Sfx("hang", 0.8f, 0.1f);
+                    _player.Reach();
+                    Parts.Burst(at - new Vector2(0, 10), new Color(200, 225, 240), 4, 20, 20, 1);
+                    _hud.Notice(e.Text, 2.5f);
+                    break;
                 case Fx.Place:
                     Sfx("place", 0.8f, 0.1f);
                     Parts.Burst(at, Hex(0xB89A72), 5, 25, 25, 1);
@@ -406,7 +414,8 @@ public sealed partial class PlayScene
                     Parts.Splash(at, 12);
                     if (e.ItemId != null)
                     {
-                        Parts.ItemPop(at - new Vector2(0, 6), e.ItemId);
+                        // A rod's catch flies out of the water on its own; anything else pops up.
+                        if (_fishing.State != FishingGame.Stage.Landing) Parts.ItemPop(at - new Vector2(0, 6), e.ItemId);
                         _hud.Pickup(e.ItemId, 1);
                     }
                     break;

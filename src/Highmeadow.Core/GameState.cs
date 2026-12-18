@@ -15,7 +15,8 @@ public enum Fx
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
-public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones }
+/// <summary>What pressing E did. Mimic: a mimic chest was opened, and is now a monster for the scene to bring to life.</summary>
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic }
 
 /// <summary>
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
@@ -976,7 +977,7 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, x, y, "Open the satchel (E) to take your things back."));
             return;
         }
-        if (item is Dungeons.TreasureChest)
+        if (item is Dungeons.TreasureChest or Dungeons.Mimic)
         {
             ev.Add(new(Fx.Fail, x, y, "It's bolted to the floor. Open it (E) to see what's inside."));
             return;
@@ -997,6 +998,7 @@ public sealed class GameState
             ev.Add(new(Fx.Cut, x, y));
             return;
         }
+        if (item == Bait.Rack && World.Chests.TryGetValue(i, out var hung) && !TakeDownFish(hung, x, y, ev)) return;
         if (item == "chest" && World.Chests.TryGetValue(i, out var slots) && slots.Any(s => s != null))
         {
             ev.Add(new(Fx.Fail, x, y, "Empty the chest before you move it."));
@@ -1118,6 +1120,13 @@ public sealed class GameState
                     return InteractResult.OpenChest;
                 case Dungeons.GoldPile:
                     TakeGold(x, y, ev);
+                    return InteractResult.Handled;
+                case Dungeons.Mimic:
+                    obj = default;
+                    Bump("mimics_opened");
+                    return InteractResult.Mimic;
+                case Bait.Rack:
+                    UseRack(x, y, ev);
                     return InteractResult.Handled;
                 case Dungeons.BonePile:
                     PickBones(x, y, ev);
@@ -1472,7 +1481,7 @@ public sealed class GameState
         int xp = kind switch
         {
             MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6,
-            MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, _ => 4,
+            MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, MonsterKind.Mimic => 30, _ => 4,
         };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
@@ -1511,6 +1520,20 @@ public sealed class GameState
                 Loot("shadow_essence", 1 + (Rng.NextDouble() < 0.3 ? 1 : 0), ev);
                 if (Rng.NextDouble() < 0.12) Loot("coal", 1, ev);
                 break;
+            case MonsterKind.Mimic:
+            {
+                // Everything it swallowed: a chest's worth of loot, and a purse of old coins.
+                var where = Inside;
+                bool castle = where?.Kind == BuildingKind.Castle;
+                int tier = where == null ? 0 : Dungeons.Tier(where);
+                int purse = (int)MathF.Round(Dungeons.GoldIn(Rng, castle, 0, tier) * (1 + Bonus(Boost.TreasureGold)));
+                Gold += purse;
+                TotalEarned += purse;
+                ev.Add(new(Fx.Loot, 0, 0, $"+{purse}g", null, purse));
+                foreach (var st in Dungeons.Loot(Rng, castle, big: false, tier)) Loot(st.Id, st.Count, ev);
+                if (Rng.NextDouble() < 0.35) Loot("crystal", 1, ev);
+                break;
+            }
             case MonsterKind.Gnome:
                 Bump(Achievements.Gnomes);
                 int coins = (int)MathF.Round((4 + Rng.Next(9) + (Clock.Year - 1) * 4) * (1 + Bonus(Boost.GoldFind)));
@@ -1729,6 +1752,85 @@ public sealed class GameState
         Inventory.Add("honey", 1);
         ev.Add(new(Fx.Collect, x, y, "+1 Honey", "honey", 1));
         GainXp(3, x, y, ev);
+    }
+
+    // ───────────────────────── Bait and the drying rack ─────────────────────────
+
+    /// <summary>
+    /// Takes one bait from the bag for a cast: dried fish first, then the cheapest bread or vegetable.
+    /// Null, with a word about it, when there's none.
+    /// </summary>
+    public string? TakeBait(List<GameEvent> ev)
+    {
+        var bait = Bait.Pick(Inventory);
+        if (bait == null)
+        {
+            ev.Add(new(Fx.Fail, 0, 0, "Nothing bites a bare hook. Bring bait: bread, a vegetable, or dried fish."));
+            return null;
+        }
+        Inventory.Remove(bait, 1);
+        return bait;
+    }
+
+    /// <summary>
+    /// E at a drying rack: dried fish come down into the bag; otherwise a fish from the bag goes up on
+    /// an empty hook (the one in hand, if it's a fish), or a word on how long the ones there have left.
+    /// </summary>
+    void UseRack(int x, int y, List<GameEvent> ev)
+    {
+        var hooks = World.ChestAt(x, y);
+        int dry = Enumerable.Range(0, Bait.Hooks).Count(k => Bait.Hook(hooks[k]) == 2);
+        if (dry > 0)
+        {
+            if (!Inventory.CanAdd(Bait.DriedFish, dry))
+            {
+                ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+                return;
+            }
+            for (int k = 0; k < Bait.Hooks; k++)
+                if (Bait.Hook(hooks[k]) == 2) hooks[k] = null;
+            Inventory.Add(Bait.DriedFish, dry);
+            World.ObjectAt(x, y).Variant = Bait.Look(hooks);
+            ev.Add(new(Fx.Collect, x, y, $"+{dry} Dried Fish", Bait.DriedFish, dry));
+            GainXp(2 * dry, x, y, ev);
+            return;
+        }
+        int free = Array.FindIndex(hooks, 0, Bait.Hooks, h => h == null);
+        int soonest = Enumerable.Range(0, Bait.Hooks).Where(k => hooks[k] != null).Select(k => Bait.DryDays + 1 - hooks[k]!.Count).DefaultIfEmpty(0).Min();
+        string wait = soonest <= 0 ? "" : $" The next is dry in {soonest} more night{(soonest == 1 ? "" : "s")}.";
+        if (free < 0)
+        {
+            ev.Add(new(Fx.Message, x, y, "Every hook has a fish on it." + wait));
+            return;
+        }
+        var held = Inventory.SelectedStack;
+        string? fish = held != null && held.Def.Kind == ItemKind.Fish ? held.Id
+            : Inventory.Slots.FirstOrDefault(s => s != null && s.Def.Kind == ItemKind.Fish)?.Id;
+        if (fish == null)
+        {
+            ev.Add(new(Fx.Message, x, y, (soonest > 0 ? "The fish are drying in the wind." : $"Hang fish here with E. They dry in {Bait.DryDays} nights.") + wait));
+            return;
+        }
+        Inventory.Remove(fish, 1);
+        hooks[free] = new ItemStack(fish, 1);
+        World.ObjectAt(x, y).Variant = Bait.Look(hooks);
+        ev.Add(new(Fx.Place, x, y, $"Hung up a {ItemDb.Get(fish).Name} to dry. Ready in {Bait.DryDays} nights.", Bait.Rack));
+    }
+
+    /// <summary>Picking up a rack: the fish on it come down first, dried or not. False when they don't fit in the bag.</summary>
+    bool TakeDownFish(ItemStack?[] hooks, int x, int y, List<GameEvent> ev)
+    {
+        var down = Enumerable.Range(0, Bait.Hooks).Where(k => hooks[k] != null)
+            .Select(k => Bait.Hook(hooks[k]) == 2 ? Bait.DriedFish : hooks[k]!.Id).ToList();
+        if (down.GroupBy(d => d).Any(g => !Inventory.CanAdd(g.Key, g.Count())))
+        {
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+            return false;
+        }
+        foreach (var d in down) Inventory.Add(d, 1);
+        for (int k = 0; k < Bait.Hooks; k++) hooks[k] = null;
+        World.ObjectAt(x, y).Variant = 0;
+        return true;
     }
 
     // ───────────────────────── Levels ─────────────────────────

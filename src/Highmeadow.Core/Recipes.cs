@@ -203,6 +203,7 @@ public static class RecipeDb
         R("guitar", 1, Station.Workbench, ("wood", 12), ("copper_bar", 2), ("fiber", 6)),
         R("roasting_stick", 1, Station.Hand, ("wood", 2)),
         R("keg", 1, Station.Workbench, ("wood", 20), ("copper_bar", 2)),
+        R(Bait.Rack, 1, Station.Workbench, ("wood", 5), ("copper_bar", 2)),
         R("fisher_pie", 1, Station.Campfire, ("#fish", 1), ("potato", 1), ("flour", 1)),
         R("sugar_candy", 3, Station.Campfire, ("sugar", 2)),
         R("toffee", 2, Station.Campfire, ("sugar", 1), ("#milk", 1)),

@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>The things that come out after dark, and the stone golems that sleep at the heart of old ruins.</summary>
-public enum MonsterKind { Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage }
+public enum MonsterKind { Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage, Mimic }
 
 /// <summary>
 /// The kinds of skeleton: the plain one with a bone club; a quick one with a knife; one behind a
@@ -27,14 +27,18 @@ public static class Monsters
         MonsterKind.Wolf => 9 + (year - 1) * 3,
         MonsterKind.Ghost => 7 + (year - 1) * 3,
         MonsterKind.Mage => 12 + (year - 1) * 4,
+        MonsterKind.Mimic => 24 + (year - 1) * 8,
         _ => 10 + (year - 1) * 4,
     };
 
     /// <summary>Health a hit from it takes: half a heart, or a whole one for a skeleton's club.</summary>
     public static int Damage(MonsterKind kind) => kind switch
     {
-        MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, _ => 5,
+        MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, MonsterKind.Mimic => 12, _ => 5,
     };
+
+    /// <summary>The mimic's first bite, when the lid comes up: it takes the farmer by surprise.</summary>
+    public const int MimicAmbush = 15;
 
     /// <summary>A mage's bolt of violet fire.</summary>
     public const int BoltDamage = 9;

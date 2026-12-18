@@ -566,6 +566,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "emotes" or "emotewheel" or "roast":
                 scene.DevEmotes(d.Menu);
                 break;
+            case "fishnibble" or "fishhit" or "fishreel" or "fishland" or "fishtrophy" or "rack" or "mimic" or "mimicfight" or "mimicchest" or "mimic1" or "mimic2" or "mimic3" or "mimic4":
+                scene.DevFishing(d.Menu);
+                break;
             case "chat" or "chattyping" or "chatbig" or "chatsmall" or "chatowner":
                 scene.DevChat(d.Menu);
                 break;
@@ -1695,8 +1698,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             DrawRoastMeter(sb);
             DrawBossBar(sb, t);
         }
-        if (_fishing.State == FishingGame.Stage.Reeling)
+        if (_fishing.Fighting)
             _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
+        DrawMimicAmbush(sb, t);
         switch (_mode)
         {
             case Mode.Dialogue:
@@ -1798,7 +1802,8 @@ public sealed partial class PlayScene : IScene, IHiResScene
     {
         DrawSprinklerJets(sb, cam, t);
         DrawTeleportBeam(sb, cam, t);
-        if (_fishing.Active) _fishing.DrawWorld(sb, cam, _player.RodTip, t);
+        _fishing.DrawWorld(sb, cam, _player.RodTip, t);
+        DrawMimicStandIn(sb, cam);
         if (_mode == Mode.Building)
         {
             DrawOwnedLand(sb, cam, t);

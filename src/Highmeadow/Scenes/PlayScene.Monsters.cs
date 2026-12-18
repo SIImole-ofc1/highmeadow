@@ -261,6 +261,7 @@ public sealed partial class PlayScene
             MonsterKind.Wolf => new Wolf(at, hp, _rng.Next()),
             MonsterKind.Ghost => new Ghost(at, hp, _rng.Next()),
             MonsterKind.Mage => new Mage(at, hp, _rng.Next()),
+            MonsterKind.Mimic => new Mimic(at, hp, _rng.Next()),
             _ => new Slime(at, hp, _rng.Next()),
         };
         m.Pace = rules.MonsterPace * Monsters.PaceGrowth(level);
@@ -472,6 +473,11 @@ public sealed partial class PlayScene
                     Parts.Burst(mid, Hex(0x5A3A8A), 5, 45, 40, 1);
                     Parts.Sparkle(mid, Hex(0xC89AFF), 3);
                     break;
+                case MonsterKind.Mimic:
+                    // Chips of old wood, and a coin or two shaken loose.
+                    Parts.Splinters(mid, Hex(0x8E5A32), Hex(0x4A2814), 6);
+                    if (_rng.NextDouble() < 0.4) Parts.Sparkle(mid, Gfx.Gold, 2);
+                    break;
                 default:
                     Parts.Burst(mid, Hex(0xE8E0C8), 6, 50, 40, 1);
                     break;
@@ -481,7 +487,7 @@ public sealed partial class PlayScene
                 kills++;
                 Defeated(m);
             }
-            else Sfx(m.Kind switch { MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", MonsterKind.King => "kinghit", MonsterKind.Ghost => "ghosthurt", _ => "hit" }, 0.8f, 0.1f);
+            else Sfx(m.Kind switch { MonsterKind.Mimic => "chop", MonsterKind.Skeleton => "bonk", MonsterKind.Golem => "stonehit", MonsterKind.King => "kinghit", MonsterKind.Ghost => "ghosthurt", _ => "hit" }, 0.8f, 0.1f);
         }
         if (hits > 0)
         {
@@ -522,6 +528,15 @@ public sealed partial class PlayScene
                 Sfx("ghostdie", 0.8f, 0.06f);
                 Parts.Burst(mid, Hex(0xBCD4FF), 14, 45, -40, 2);
                 Parts.Sparkle(mid - new Vector2(0, 6), Hex(0xE0ECFF), 6);
+                break;
+            case MonsterKind.Mimic:
+                // It bursts apart into planks and iron bands, and its hoard spills out in a glitter of gold.
+                Sfx("mimicdie", 0.9f, 0.06f);
+                Parts.Splinters(mid, Hex(0x8E5A32), Hex(0x4A2814), 18, 70, 80);
+                Parts.Burst(mid, Hex(0x5A5A64), 6, 60, 60, 2);
+                Parts.Sparkle(mid - new Vector2(0, 4), Gfx.Gold, 10);
+                Parts.Smoke(mid, 1);
+                _shake = Math.Max(_shake, 0.15f);
                 break;
             case MonsterKind.Mage:
                 // A crack of violet light, and only the robe left to fall.

@@ -31,7 +31,7 @@ public sealed class CheatWindow
     public static readonly string[] Places = { "Home", "Village", "Baba Yaga", "Castle", "Crypt" };
     public static readonly int[] GoldChoices = { 100, 1_000, 10_000, 100_000 };
     public static readonly MonsterKind[] SummonKinds =
-        { MonsterKind.Slime, MonsterKind.Gnome, MonsterKind.Skeleton, MonsterKind.Bat, MonsterKind.Wolf, MonsterKind.Ghost, MonsterKind.Mage };
+        { MonsterKind.Slime, MonsterKind.Gnome, MonsterKind.Skeleton, MonsterKind.Bat, MonsterKind.Wolf, MonsterKind.Ghost, MonsterKind.Mage, MonsterKind.Mimic };
     static readonly string[] PowerNames = { "Flying", "Speed x2", "Can't be hurt", "Cheat window" };
 
     /// <summary>The Admin tab's (or World tab's) request, when <see cref="Update"/> says <see cref="Ask.Admin"/>.</summary>
