@@ -147,6 +147,7 @@ public static class ItemInfo
             Station.Campfire => $"meals ({n} recipes)",
             Station.Loom => $"clothes from wool ({n} pieces)",
             Station.Cauldron => $"potions and magic things ({n} brews)",
+            Station.Keg => $"beer ({n} brew{(n == 1 ? "" : "s")})",
             _ => $"{n} things",
         };
     }

@@ -45,6 +45,13 @@ public sealed class Settings
     /// <summary>Whether sunbeams fall through the air, with dust floating in them.</summary>
     public bool Sunbeams { get; set; } = true;
 
+    /// <summary>The vignette: how dark it shades the edges, how far in it reaches, how soft the edges go and how much fog rolls in (0 to 10 each), and its colour (see Play.Vignette.Colors).</summary>
+    public int Vignette { get; set; } = 3;
+    public int VignetteReach { get; set; } = 4;
+    public int VignetteBlur { get; set; } = 2;
+    public int VignetteFog { get; set; }
+    public int VignetteColor { get; set; }
+
     /// <summary>The settings in use, for the corners of the game that need one or two of them.</summary>
     public static Settings Current { get; set; } = new();
 
@@ -220,6 +227,11 @@ public sealed class Settings
                     s.ChatLines = Math.Clamp(s.ChatLines, MinChatLines, MaxChatLines);
                     s.ChatStay = Math.Clamp(s.ChatStay, 0, ChatStays.Length - 1);
                     s.ChatBacking = Math.Clamp(s.ChatBacking, 0, 2);
+                    s.Vignette = Math.Clamp(s.Vignette, 0, MaxLevel);
+                    s.VignetteReach = Math.Clamp(s.VignetteReach, 0, MaxLevel);
+                    s.VignetteBlur = Math.Clamp(s.VignetteBlur, 0, MaxLevel);
+                    s.VignetteFog = Math.Clamp(s.VignetteFog, 0, MaxLevel);
+                    s.VignetteColor = Math.Clamp(s.VignetteColor, 0, Play.Vignette.Colors.Length - 1);
                     if (s.Version < 2)
                     {
                         // Older versions opened in a small window; the game now fills the screen.

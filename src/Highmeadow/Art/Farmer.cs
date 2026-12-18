@@ -24,7 +24,17 @@ public static partial class Sprites
     public const int PoseTorch = 8;
 
     /// <summary>Coming down from a jump: knees drawn up under the body.</summary>
-    public const int PoseAir = 11, FarmerFrames = 12;
+    public const int PoseAir = 11;
+
+    /// <summary>
+    /// Emote poses (see Play.Emotes): both arms up (two ways), clapping (hands together and apart),
+    /// hands on hips, a hand at the mouth, a hand at the brow, two dance steps, a shrug, a bow,
+    /// flexing, and holding something in front (a guitar).
+    /// </summary>
+    public const int PoseCheerA = 12, PoseCheerB = 13, PoseClap = 14, PoseClapOpen = 15, PoseHips = 16, PoseMouth = 17,
+        PoseBrow = 18, PoseDanceA = 19, PoseDanceB = 20, PoseShrug = 21, PoseBow = 22, PoseFlex = 23, PoseHold = 24;
+
+    public const int FarmerFrames = 25;
 
     /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
     const int Top = 4;
@@ -137,7 +147,8 @@ public static partial class Sprites
         bool sit = frame == PoseSit, crouch = frame == PoseCrouch, wave = frame is PoseWaveA or PoseWaveB;
         bool torch = frame is >= PoseTorch and < PoseAir, air = frame == PoseAir;
         int walk = torch ? frame - PoseTorch : frame <= 2 ? frame : 0; // the walking frame the clothes are drawn from
-        int drop = sit ? 4 : crouch ? 3 : 0;               // how far the upper body sinks
+        bool emote = frame >= PoseCheerA;
+        int drop = sit ? 4 : crouch ? 3 : frame == PoseBow ? 2 : 0; // how far the upper body sinks
         int bob = walk == 0 ? 0 : 1;
         int head = Top + bob + drop;
 
@@ -197,9 +208,16 @@ public static partial class Sprites
 
         // Head, hair, hat.
         var face = dir switch { 0 => FaceDown, 1 => FaceUp, _ => FaceSide };
-        if (frame == PoseBlink) face = face.Select(r => r.Replace('e', 'S')).ToArray();
+        if (frame is PoseBlink or PoseBow) face = face.Select(r => r.Replace('e', 'S')).ToArray();
         c.Ascii(face, body, 0, head);
         PaintFace(c, a, dir, head, skin);
+        if (frame is PoseCheerA or PoseCheerB or PoseDanceA or PoseDanceB && dir != 1)
+        {
+            // A big open smile.
+            var mouth = Hex(0x7A2E2E);
+            if (dir == 0) { c.Set(7, head + 10, mouth); c.Set(8, head + 10, mouth); }
+            else c.Set(11, head + 10, mouth);
+        }
         var hair = Hair(dir, a.HairStyle);
         string[]? hatRows = null;
         int hatY = 0;
@@ -223,6 +241,7 @@ public static partial class Sprites
         if (hatRows != null) c.Ascii(hatRows, ClothPal(hat!, skin), 0, head + hatY);
 
         if (wave) RaiseArm(c, dir, frame == PoseWaveB, topPal, skin);
+        if (emote) EmoteArms(c, dir, frame, topPal, skin, Top + 12 + drop);
         if (torch && dir >= 2) HoldOut(c, topPal, skin, bob);
         if (crouch && dir >= 2)
         {
@@ -232,7 +251,7 @@ public static partial class Sprites
             c.Set(12, Top + 19, skin);
             c.Set(12, Top + 20, skin);
         }
-        if (wrist != null)
+        if (wrist != null && !emote)
         {
             int pose = dir < 2 ? (sit || crouch ? 3 : 0) : torch ? 1 : wave ? 2 : crouch || sit ? 3 : 0;
             PaintWrist(c, wrist, dir, shoulders, pose);
@@ -320,6 +339,65 @@ public static partial class Sprites
         c.Set(hx, y - 3, skin);
         c.Set(hx, y - 4, skin);
         c.Set(hx == 14 ? 13 : 14, y - 3, skin);
+    }
+
+    // Where the arms go in each emote pose: points from the shoulder to the hand (the top left of a
+    // 2x2 brush), as (x, rows below the shoulders). Front (the left and right arm of the picture,
+    // null if it stays down), back, and side (facing right; the near arm only).
+    static Point[] A(params int[] xy) => Enumerable.Range(0, xy.Length / 2).Select(i => new Point(xy[i * 2], xy[i * 2 + 1])).ToArray();
+
+    static readonly Dictionary<int, (Point[]? L, Point[]? R, Point[]? BackR, Point[] Side)> EmotePoses = new()
+    {
+        [PoseCheerA] = (A(2, 1, 1, -2, 0, -6), A(12, 1, 13, -2, 14, -6), null, A(7, 1, 8, -2, 9, -7)),
+        [PoseCheerB] = (A(2, 1, 1, -3, 1, -7), A(12, 1, 13, -3, 13, -7), null, A(7, 1, 9, -3, 10, -6)),
+        [PoseClap] = (A(2, 1, 3, 4, 6, 3), A(12, 1, 11, 4, 8, 3), null, A(7, 1, 8, 4, 11, 3)),
+        [PoseClapOpen] = (A(2, 1, 3, 4, 5, 3), A(12, 1, 11, 4, 9, 3), null, A(7, 1, 8, 4, 12, 2)),
+        [PoseHips] = (A(2, 1, 0, 3, 3, 5), A(12, 1, 14, 3, 11, 5), null, A(7, 1, 5, 3, 6, 5)),
+        [PoseMouth] = (null, A(12, 1, 12, 4, 10, 1, 8, -3), A(12, 1, 13, 0, 12, -2), A(7, 1, 9, 4, 11, -3)),
+        [PoseBrow] = (null, A(12, 1, 14, -1, 10, -6), A(12, 1, 14, -2, 12, -5), A(7, 1, 10, 0, 12, -6)),
+        [PoseDanceA] = (A(2, 1, 1, -2, 0, -6), A(12, 1, 14, 2), null, A(7, 1, 8, -2, 9, -7)),
+        [PoseDanceB] = (A(2, 1, 0, 2), A(12, 1, 13, -2, 14, -6), null, A(7, 1, 10, 3, 12, 3)),
+        [PoseShrug] = (A(2, 1, 2, 4, 0, 3), A(12, 1, 12, 4, 14, 3), null, A(7, 1, 8, 4, 11, 3)),
+        [PoseBow] = (A(2, 1, 4, 4, 6, 5), A(12, 1, 10, 4, 8, 5), null, A(7, 1, 9, 4, 10, 5)),
+        [PoseFlex] = (A(2, 1, 0, 1, 0, -2), A(12, 1, 14, 1, 14, -2), null, A(7, 1, 10, 1, 10, -2)),
+        [PoseHold] = (A(2, 1, 1, 2, 1, 0), A(12, 1, 12, 3, 9, 4), null, A(7, 1, 8, 4, 10, 4)),
+    };
+
+    /// <summary>Paints the arms of an emote pose over the finished farmer, the hands bare.</summary>
+    static void EmoteArms(Canvas c, int dir, int frame, Dictionary<char, Color> top, Color skin, int y)
+    {
+        if (!EmotePoses.TryGetValue(frame, out var p)) return;
+        Color sleeve = top['m'], shade = top['M'];
+        if (dir >= 2)
+        {
+            // The near arm hangs down the middle of the side view: tuck it away, then lift it.
+            for (int yy = y + 2; yy <= y + 5; yy++)
+                for (int x = 6; x <= 9; x++)
+                    if (c.Get(x, yy) == shade) c.Set(x, yy, sleeve);
+            for (int x = 6; x <= 9; x++)
+                if (c.Get(x, y + 6) == skin) c.Set(x, y + 6, shade);
+            Limb(c, p.Side, y, sleeve, skin);
+            return;
+        }
+        var right = dir == 1 && p.BackR != null ? p.BackR : p.R;
+        if (p.L != null) { ClearArm(c, 2, y); Limb(c, p.L, y, sleeve, skin); }
+        if (right != null) { ClearArm(c, 12, y); Limb(c, right, y, sleeve, skin); }
+    }
+
+    static void ClearArm(Canvas c, int x, int y)
+    {
+        for (int yy = y + 1; yy <= y + 6; yy++)
+        {
+            c.Set(x, yy, Color.Transparent);
+            c.Set(x + 1, yy, Color.Transparent);
+        }
+    }
+
+    static void Limb(Canvas c, Point[] pts, int y, Color sleeve, Color skin)
+    {
+        for (int i = 0; i + 1 < pts.Length; i++) c.Line(pts[i].X, y + pts[i].Y, pts[i + 1].X, y + pts[i + 1].Y, sleeve, 2);
+        var h = pts[^1];
+        c.Rect(h.X, y + h.Y, 2, 2, skin);
     }
 
     /// <summary>

@@ -96,6 +96,10 @@ public sealed class WorldShader
 
     public static bool On => Available && Enabled;
 
+    /// <summary>The player's vignette: its shade, the blur and the fog toward the edges (0 to 1 each), and its colour with how far in it reaches.</summary>
+    public static Vector4 VigP { get; set; }
+    public static Vector4 VigC { get; set; }
+
     /// <summary>
     /// How many times the world's target is scaled up on its way into the view: rooms are drawn
     /// small and then enlarged. Set it around drawing a room.
@@ -282,6 +286,17 @@ public sealed class WorldShader
             vec3 avg = texture2D(Avg, uv).rgb;
             vec3 bloom = texture2D(Bloom, uv).rgb;
 
+            // The player's vignette: how far in it reaches, and the picture going soft toward the edges.
+            float vr = length(d * vec2(2.0, 1.84));
+            float vin = mix(1.2, 0.12, VigC.w);
+            float ve = smoothstep(vin, vin + 0.8, vr);
+            if (VigP.y > 0.0)
+            {
+                float vb = clamp(VigP.y * ve * 1.5, 0.0, 1.0);
+                vec3 soft = mix(texture2D(Soft, uv).rgb, avg, smoothstep(0.45, 1.0, vb));
+                c = mix(c, soft, vb);
+            }
+
             // Local contrast: each spot measured against its surroundings.
             float l = dot(c, {{Luma}});
             float la = dot(avg, {{Luma}});
@@ -385,6 +400,16 @@ public sealed class WorldShader
             c *= 1.0 - Look.w * r2 * r2;
             float n = fract(sin(dot(floor(gl_FragCoord.xy) + Frame.y * vec2(61.0, 37.0), vec2(12.9898, 78.233))) * 43758.5453);
             c += (n - 0.5) * High.w * (1.0 - lc * 0.6);
+
+            // The vignette's fog: slow drifts of its colour rolling in from the edges, then its shade.
+            if (VigP.z > 0.0)
+            {
+                vec2 q = uv * vec2(Frame.x, 1.0) * 3.0;
+                float fn = fbm(q + vec2(t * 0.05, t * 0.021)) * 0.6 + fbm(q * 2.1 - vec2(t * 0.08, -t * 0.035) + 5.1) * 0.4;
+                float vf = VigP.z * smoothstep(vin - 0.3, vin + 1.0, vr) * (0.3 + 0.95 * smoothstep(0.3, 0.76, fn));
+                c = mix(c, VigC.rgb * 0.85 + 0.13, clamp(vf, 0.0, 0.93));
+            }
+            c = mix(c, VigC.rgb, clamp(VigP.x * ve, 0.0, 0.97));
             gl_FragColor = vec4(c + ({{Noise}} - 0.5) / 255.0, 1.0);
         }
         """;
@@ -399,8 +424,8 @@ public sealed class WorldShader
             _brightFx = GlslEffect.Build(gd, BrightCode, new[] { "Texel", "Bright" }, Array.Empty<string>());
             _downFx = GlslEffect.Build(gd, DownCode, new[] { "Texel" }, Array.Empty<string>());
             _upFx = GlslEffect.Build(gd, UpCode, new[] { "Texel" }, Array.Empty<string>());
-            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra", "FogC", "FogP", "RayP", "World", "Misc", "BeamP" },
-                new[] { "Bloom", "Avg", "LightMap", "Rays" });
+            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra", "FogC", "FogP", "RayP", "World", "Misc", "BeamP", "VigP", "VigC" },
+                new[] { "Bloom", "Avg", "LightMap", "Rays", "Soft" });
             Available = SelfTest(gd);
             if (!Available) Console.WriteLine("Shaders drew the wrong colours here, so the world is drawn without them.");
             else
@@ -467,7 +492,7 @@ public sealed class WorldShader
             }
 
             gd.Clear(Color.Black);
-            SetFinal(new Grade(1, 1, Vector3.One, Vector3.Zero, 0, 0, 1), map, map, map, map, Vector4.One, Vector2.Zero, 0, 1, 0, 0);
+            SetFinal(new Grade(1, 1, Vector3.One, Vector3.Zero, 0, 0, 1), map, map, map, map, map, Vector4.One, Vector2.Zero, 0, 1, 0, 0, test: true);
             sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _finalFx);
             sb.Draw(Gfx.Pixel, new Rectangle(0, 0, 4, 4), Color.White);
             sb.End();
@@ -483,6 +508,7 @@ public sealed class WorldShader
             gd.Textures[2] = null;
             gd.Textures[3] = null;
             gd.Textures[4] = null;
+            gd.Textures[5] = null;
             if (previous.Length > 0) gd.SetRenderTargets(previous);
             else gd.SetRenderTarget(null);
         }
@@ -668,7 +694,7 @@ public sealed class WorldShader
         // The grade, into the finished picture.
         gd.SetRenderTarget(_out);
         var gdv = gd;
-        SetFinal(g, _bloom[0]!, _avg[AvgLevels - 1]!, _map ?? OneTexel(gdv, ref _noLamps, new Color(255, 255, 255, 0)),
+        SetFinal(g, _bloom[0]!, _avg[AvgLevels - 1]!, _avg[2]!, _map ?? OneTexel(gdv, ref _noLamps, new Color(255, 255, 255, 0)),
             rays ? _rays! : OneTexel(gdv, ref _black, Color.Black), _mapScale, _cam, _time,
             _w / (float)_h, (_frame % 997) * 0.37f, Hdr ? 1 : 0);
         sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _finalFx);
@@ -679,6 +705,7 @@ public sealed class WorldShader
         gd.Textures[2] = null;
         gd.Textures[3] = null;
         gd.Textures[4] = null;
+        gd.Textures[5] = null;
 
         if (_outer.Length > 0) gd.SetRenderTargets(_outer);
         else gd.SetRenderTarget(null);
@@ -695,10 +722,13 @@ public sealed class WorldShader
         sb.End();
     }
 
-    static void SetFinal(in Grade g, Texture2D bloom, Texture2D avg, Texture2D lamps, Texture2D rays, Vector4 mapScale, Vector2 cam, float time,
-        float aspect, float noise, float hdr)
+    static void SetFinal(in Grade g, Texture2D bloom, Texture2D avg, Texture2D soft, Texture2D lamps, Texture2D rays, Vector4 mapScale, Vector2 cam, float time,
+        float aspect, float noise, float hdr, bool test = false)
     {
         var fx = _finalFx!;
+        fx.Set("Soft", soft);
+        fx.Set("VigP", test ? Vector4.Zero : VigP);
+        fx.Set("VigC", test ? Vector4.Zero : VigC);
         fx.Set("Bloom", bloom);
         fx.Set("Avg", avg);
         fx.Set("LightMap", lamps);
@@ -716,7 +746,7 @@ public sealed class WorldShader
         fx.Set("High", new Vector4(g.Highlights, g.Grain));
         fx.Set("Frame", new Vector4(aspect, noise, g.Fringe, hdr));
         fx.Set("Extra", new Vector4(g.Vibrance, 0.78f, time % 3600f, g.Clouds));
-        for (int i = 1; i <= 4; i++) fx.GraphicsDevice.SamplerStates[i] = SamplerState.LinearClamp;
+        for (int i = 1; i <= 5; i++) fx.GraphicsDevice.SamplerStates[i] = SamplerState.LinearClamp;
     }
 
     /// <summary>

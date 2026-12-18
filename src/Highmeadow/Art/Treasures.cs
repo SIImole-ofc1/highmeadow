@@ -176,6 +176,7 @@ public static partial class Sprites
     static void BuildTreasurePlaceables(Action<string, Canvas[]> add)
     {
         add("loom", new[] { MakeLoom(0), MakeLoom(1) });
+        add("keg", new[] { MakeKeg(0), MakeKeg(1) });
         add("gem_lamp", Enumerable.Range(0, 4).Select(MakeGemLamp).ToArray());
         add("candelabra", new[] { MakeCandelabra(0), MakeCandelabra(1) });
     }

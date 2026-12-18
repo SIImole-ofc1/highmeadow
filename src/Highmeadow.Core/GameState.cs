@@ -841,6 +841,13 @@ public sealed class GameState
             ev.Add(new(Fx.Eat, 0, 0, $"Drank {food.Name}. +{got} mana", food.Id, 0));
             return;
         }
+        if (Energy >= MaxEnergy && Health >= MaxHealth && food.Id == "beer")
+        {
+            // There's always room for a beer.
+            Inventory.RemoveFromSlot(Inventory.Selected, 1);
+            ev.Add(new(Fx.Eat, 0, 0, "Drank a Beer. Cheers!", food.Id, 0));
+            return;
+        }
         if (Energy >= MaxEnergy && Health >= MaxHealth)
         {
             ev.Add(new(Fx.Message, 0, 0, "You're already full of energy, and not hurt."));
@@ -856,7 +863,7 @@ public sealed class GameState
         var gains = new List<string>();
         if (energy > 0) gains.Add($"+{energy} energy");
         if (heal > 0) gains.Add($"+{HeartsText(heal)}");
-        ev.Add(new(Fx.Eat, 0, 0, $"Ate {food.Name}. {string.Join(", ", gains)}", food.Id, heal));
+        ev.Add(new(Fx.Eat, 0, 0, $"{(food.Id == "beer" ? "Drank" : "Ate")} {food.Name}. {string.Join(", ", gains)}", food.Id, heal));
     }
 
     /// <summary>"1 heart", "2 hearts", "half a heart", "1.5 hearts".</summary>

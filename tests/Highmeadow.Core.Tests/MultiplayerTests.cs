@@ -193,7 +193,7 @@ public class MultiplayerTests
         {
             Location = 12, X = 340.5f, Y = 98.25f, Dir = 3, Holding = "copper_hoe",
             Flags = PlayerState.Bits.Moving | PlayerState.Bits.TorchLit, SwingCount = 9, SwingItem = "axe", SwingTool = 2,
-            Health = 70, MaxHealth = 100,
+            Health = 70, MaxHealth = 100, Emote = 5, EmoteCount = 3, Extra = 1,
         };
         var msg = Wire.Message(Op.Player, w => p.Write(w));
         RoundTrip(msg, out var r);
@@ -204,5 +204,8 @@ public class MultiplayerTests
         Assert.Equal(p.Flags, back.Flags);
         Assert.Equal(p.SwingItem, back.SwingItem);
         Assert.Equal(p.Health, back.Health);
+        Assert.Equal(p.Emote, back.Emote);
+        Assert.Equal(p.EmoteCount, back.EmoteCount);
+        Assert.Equal(p.Extra, back.Extra);
     }
 }

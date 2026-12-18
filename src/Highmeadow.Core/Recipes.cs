@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>What has to be nearby to make something. Hand recipes work anywhere.</summary>
-public enum Station { Hand, Workbench, Furnace, Campfire, Loom, Cauldron }
+public enum Station { Hand, Workbench, Furnace, Campfire, Loom, Cauldron, Keg }
 
 /// <summary>An ingredient: an item id, or "#fish" for any fish, "#milk" for cow or goat milk, "#meat" for any raw meat.</summary>
 public readonly record struct Need(string Item, int Count)
@@ -197,6 +197,12 @@ public static class RecipeDb
         R("pancakes", 1, Station.Campfire, ("flour", 1), ("egg", 1), ("#milk", 1)),
         R("garden_salad", 2, Station.Campfire, ("tomato", 1), ("carrot", 1)),
         R("porridge", 1, Station.Campfire, ("wheat", 2), ("#milk", 1)),
+        // Pastimes: beer from the keg, cigarettes rolled at the bench, a guitar, a stick for the fire.
+        R("beer", 2, Station.Keg, ("hops", 3), ("wheat", 1)),
+        R("cigarette", 3, Station.Workbench, ("tobacco", 2), ("fiber", 1)),
+        R("guitar", 1, Station.Workbench, ("wood", 12), ("copper_bar", 2), ("fiber", 6)),
+        R("roasting_stick", 1, Station.Hand, ("wood", 2)),
+        R("keg", 1, Station.Workbench, ("wood", 20), ("copper_bar", 2)),
         R("fisher_pie", 1, Station.Campfire, ("#fish", 1), ("potato", 1), ("flour", 1)),
         R("sugar_candy", 3, Station.Campfire, ("sugar", 2)),
         R("toffee", 2, Station.Campfire, ("sugar", 1), ("#milk", 1)),
@@ -288,6 +294,7 @@ public static class RecipeDb
         "workbench" => Station.Workbench,
         "furnace" => Station.Furnace,
         "loom" => Station.Loom,
+        "keg" => Station.Keg,
         Witchcraft.Cauldron => Station.Cauldron,
         "campfire" or "fireplace" => Station.Campfire,
         _ => Station.Hand,

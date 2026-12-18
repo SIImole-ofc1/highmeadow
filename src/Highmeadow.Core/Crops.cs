@@ -55,6 +55,10 @@ public static class CropDb
             "Golden ears that whisper in the wind. Grind them into flour."),
         new("beet", "Beet", new[] { Season.Fall }, new[] { 1, 2, 2, 1 }, 0, 75, 30, 1,
             "Deep red and earthy. Makes a fine soup."),
+        new("hops", "Hops", new[] { Season.Summer, Season.Fall }, new[] { 2, 2, 3, 3 }, 3, 40, 70, 2,
+            "Climbing vines heavy with green cones. Brew them with wheat into beer in a keg."),
+        new("tobacco", "Tobacco", new[] { Season.Summer }, new[] { 2, 3, 3, 3 }, 0, 90, 120, 3,
+            "Broad leaves that dry to a warm brown. Roll them into cigarettes at a workbench."),
     };
 
     static readonly Dictionary<string, CropDef> ById = All.ToDictionary(c => c.Id);

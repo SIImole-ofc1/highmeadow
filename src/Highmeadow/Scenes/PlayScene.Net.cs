@@ -35,6 +35,8 @@ public sealed partial class PlayScene
         public readonly Player Actor = new();
         public bool Placed;
         public byte LastSwing;
+        public byte LastEmote;
+        public float LastEmoteT;
         public string? Said;
         public float SaidT;
         /// <summary>The relay says this farmer is Highmeadow's owner: a gold crown over their name.</summary>
@@ -288,6 +290,9 @@ public sealed partial class PlayScene
         SwingTool = (byte)_player.SwingTool,
         Health = (byte)Math.Clamp(_s.Health / 2, 0, 255),
         MaxHealth = (byte)Math.Clamp(_s.MaxHealth / 2, 0, 255),
+        Emote = (byte)(_player.Posing == Player.Pose.Emote ? _player.Emoting : Emote.None),
+        EmoteCount = _player.EmoteCount,
+        Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0)),
     };
 
     float _devT;
@@ -929,6 +934,17 @@ public sealed partial class PlayScene
                 if (st.SwingItem != null) a.StartSwing(st.SwingItem, (ToolType)st.SwingTool);
             }
             var move = delta.Length() > 2 ? Vector2.Normalize(delta) : Vector2.Zero;
+            // A new emote: act it out (and answer a high five); none any more: stop.
+            if (st.EmoteCount != f.LastEmote && st.Emote != 0)
+            {
+                f.LastEmote = st.EmoteCount;
+                a.DoEmote((Emote)st.Emote);
+                f.LastEmoteT = 0;
+                FriendEmoted(a, (Emote)st.Emote);
+            }
+            else if (st.Emote == 0 && a.Posing == Player.Pose.Emote) a.DoEmote(Emote.None);
+            a.Smoking = (st.Extra & 1) != 0 ? Math.Max(a.Smoking, 1) : 0;
+            a.Tipsy = (st.Extra & 2) != 0 ? Math.Max(a.Tipsy, 20) : 0;
             a.Update(dt, move, (st.Flags & PlayerState.Bits.Running) != 0, _s.World, _ => { });
             // Whatever the way here looked like, end up where they really are.
             a.Pos = Vector2.Lerp(a.Pos, target, 1 - MathF.Exp(-dt * 8));

@@ -102,6 +102,7 @@ public sealed partial class PlayScene
         }
         UpdateBossBar(dt);
         UpdateAnims(dt);
+        UpdatePastimes(dt);
         UpdateBlasts(dt);
     }
 
@@ -330,7 +331,8 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Eat:
                     Sfx("eat");
-                    if (e.ItemId != null) StartEating(e.ItemId);
+                    if (e.ItemId == "beer") Drank(e.ItemId);
+                    else if (e.ItemId != null) StartEating(e.ItemId);
                     if (e.Amount > 0) Sfx("heal", 0.5f);
                     if (e.Text != null) _hud.Notice(e.Text, 2.2f);
                     break;

@@ -166,7 +166,7 @@ public static partial class VillagerDb
     public static bool AtWork(Villager v, int minutes) => v.KeepsStand ? StandOpen(minutes) : v.KeepsShop && ShopOpen(minutes);
 
     /// <summary>What a bakery always has, and what it might bake on a given day (seasonal bakes only in their season).</summary>
-    static readonly string[] BakeryStaples = { "bread", "sweet_bun", "cookies", "flour", "sugar" };
+    static readonly string[] BakeryStaples = { "bread", "sweet_bun", "cookies", "flour", "sugar", "beer" };
     static readonly (string Id, Season? Only)[] BakeryBakes =
     {
         ("berry_tart", null), ("honey_cake", null), ("pancakes", null), ("syrup_waffle", null), ("berry_strudel", null),
@@ -192,7 +192,9 @@ public static partial class VillagerDb
             VillagerRole.Florist => CropDb.All.Where(c => c.GrowsIn(season)).Select(c => c.SeedId)
                 .Concat(new[] { "potted_plant", "rug" }),
             VillagerRole.Fisher => new[] { "fishing_rod", "grilled_fish", "trail_mix", "torch" },
-            VillagerRole.Trader => new[] { "chest", "crystal", "painting", "floor_lamp", "bookshelf", "fence", "gate" },
+            VillagerRole.Trader => new[] { "chest", "crystal", "painting", "floor_lamp", "bookshelf", "fence", "gate", "guitar" }
+                // Cigarettes are hard to come by: now and then a trader has a few under the counter.
+                .Concat(new Random(Seeds.Mix(v.Id, day, 7717)).Next(9) == 0 ? new[] { "cigarette" } : Array.Empty<string>()),
             VillagerRole.Butcher => ButcherStock,
             // This season's seeds and next season's, so the farm can plan ahead, and the things that keep a field.
             VillagerRole.Seeds => CropDb.All.Where(c => c.GrowsIn(season))

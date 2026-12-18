@@ -86,7 +86,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 5;
+    public const int Protocol = 6;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;
@@ -197,6 +197,10 @@ public struct PlayerState
     public string? SwingItem;
     public byte SwingTool;
     public byte Health, MaxHealth;
+    /// <summary>The emote they're acting out (0 none) and a count that ticks up with each new one.</summary>
+    public byte Emote, EmoteCount;
+    /// <summary>1: a cigarette between the lips. 2: tipsy.</summary>
+    public byte Extra;
 
     public readonly void Write(BinaryWriter w)
     {
@@ -211,6 +215,9 @@ public struct PlayerState
         w.Write(SwingTool);
         w.Write(Health);
         w.Write(MaxHealth);
+        w.Write(Emote);
+        w.Write(EmoteCount);
+        w.Write(Extra);
     }
 
     public static PlayerState Read(BinaryReader r) => new()
@@ -226,6 +233,9 @@ public struct PlayerState
         SwingTool = r.ReadByte(),
         Health = r.ReadByte(),
         MaxHealth = r.ReadByte(),
+        Emote = r.ReadByte(),
+        EmoteCount = r.ReadByte(),
+        Extra = r.ReadByte(),
     };
 }
 

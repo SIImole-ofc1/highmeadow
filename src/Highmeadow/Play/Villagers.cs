@@ -109,9 +109,40 @@ public sealed class VillagerActor : IActor
         _moving = false;
     }
 
+    Play.Emote _act;
+    float _actT = -1;
+
+    /// <summary>The emote they're acting out (a high five, or joining in with the farmer's), or None; and seconds into it.</summary>
+    public Play.Emote Acting => _actT >= 0 ? _act : Play.Emote.None;
+    public float ActT => _actT;
+
+    /// <summary>Turns to <paramref name="toward"/> and acts out an emote, standing still meanwhile.</summary>
+    public void Act(Play.Emote e, Vector2 toward, float delay = 0)
+    {
+        if (Indoors || Sitting) return;
+        var d = toward - Pos;
+        _dir = Math.Abs(d.X) > Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
+        _moving = false;
+        _act = e;
+        _actT = delay > 0 ? -1 : 0;
+        _actDelay = delay;
+        _wait = Math.Max(_wait, delay + Math.Min(Emotes.Get(e).Length, 4f) + 0.4f);
+    }
+
+    float _actDelay;
+
     public void Update(float dt, World w, int minutes, Weather weather)
     {
         _anim += dt;
+        if (_act != Play.Emote.None)
+        {
+            if (_actDelay > 0) { _actDelay -= dt; if (_actDelay <= 0) _actT = 0; }
+            else if (_actT >= 0)
+            {
+                _actT += dt;
+                if (_actT > Math.Min(Emotes.Get(_act).Length, 4f)) { _actT = -1; _act = Play.Emote.None; }
+            }
+        }
         _emoteT -= dt;
         _callT -= dt;
         if (_emoteT <= 0) _emote = null;
@@ -260,6 +291,7 @@ public sealed class VillagerActor : IActor
     {
         if (Indoors) return;
         int frame = Sitting ? Sprites.PoseSit : _moving ? 1 + (int)(_anim * 7) % 2 : 0;
+        if (Acting != Play.Emote.None && !_moving) frame = Emotes.FrameOf(_act, _actT) is int ef and > 0 ? ef : frame;
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
         if (!Sitting)
         {
@@ -269,8 +301,10 @@ public sealed class VillagerActor : IActor
         else feet.Y -= 4; // up on the stool, whose own shadow is drawn with the stand
         var fx = _dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         _bounce.Step(Pos);
-        _bounce.Draw(sb, Sprites.FarmerSheet(Look), new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y) + 1), Sprites.FarmerFrame(_dir, frame),
+        var hop = Acting != Play.Emote.None ? Emotes.Offset(_act, _actT) : Vector2.Zero;
+        _bounce.Draw(sb, Sprites.FarmerSheet(Look), new Vector2(MathF.Round(feet.X + hop.X), MathF.Round(feet.Y + hop.Y) + 1), Sprites.FarmerFrame(_dir, frame),
             new Vector2(Sprites.FarmerW / 2f, Sprites.FarmerH), Color.White, fx);
+        if (Acting != Play.Emote.None) Emotes.DrawOver(sb, _act, _actT, new Vector2(feet.X + hop.X, feet.Y + hop.Y + 1 - Sprites.FarmerH + 4), _dir, Data.Id);
         if (_emote != null)
         {
             float rise = MathF.Min(1, (_emoteLen - _emoteT) * 4) * MathF.Min(1, _emoteT * 3);

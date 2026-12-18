@@ -49,7 +49,7 @@ public sealed partial class PlayScene
         bool picked = _s.SelectedItem?.Id == Inventory.TorchId;
         _player.TorchLit = !_player.Swimming && (picked || boxed && (_torchOverride ?? dark));
         _hud.TorchLit = _player.TorchLit;
-        _player.Carrying = _s.SelectedItem is { IsTool: true } tool ? tool.Id : null;
+        _player.Carrying = _s.SelectedItem is { IsTool: true } or { Id: "roasting_stick" or "guitar" or "beer" } ? _s.SelectedItem.Id : null;
         if (_player.TorchLit != was && _mode == Mode.Playing) Sfx(_player.TorchLit ? "fire" : "swing", 0.4f, 0.1f);
 
         if (_player.TorchShown)

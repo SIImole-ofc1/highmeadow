@@ -78,6 +78,13 @@ public sealed class SettingsMenu
         Step = d => { set(Math.Clamp(get() + d, 0, Settings.MaxLevel)); Audio(); },
     };
 
+    Opt Level(string label, Func<int> get, Action<int> set, string help) => new()
+    {
+        Label = label, Level = get, Help = help,
+        SetLevel = v => { set(Math.Clamp(v, 0, Settings.MaxLevel)); Saved(); },
+        Step = d => { set(Math.Clamp(get() + d, 0, Settings.MaxLevel)); Saved(); },
+    };
+
     Opt Toggle(string label, Func<bool> get, Action<bool> set, Action after, string help) => new()
     {
         Label = label, Value = () => OnOff(get()), Help = help,
@@ -165,6 +172,17 @@ public sealed class SettingsMenu
                 Step = d => { S.ShaderStrength = Math.Clamp(S.ShaderStrength + d, 0, Settings.MaxLevel); WorldShader.Strength = ShaderPacks.StrengthOf(S.ShaderStrength); Saved(); },
             },
             Toggle("Sunbeams", () => S.Sunbeams, v => { S.Sunbeams = v; WorldShader.Sunbeams = v; }, Saved, "Shafts of sunlight through the air, with dust glittering in them (moonbeams at night)."),
+            Level("Vignette", () => S.Vignette, v => S.Vignette = v, "Shades the edges of the picture. Empty turns it off."),
+            Level("Vignette reach", () => S.VignetteReach, v => S.VignetteReach = v, "How far in from the edges the vignette comes."),
+            new Opt
+            {
+                Label = "Vignette blur", Help = "How soft and blurry the edges go (needs shaders).",
+                Level = () => S.VignetteBlur, Enabled = () => WorldShader.Available && S.Shaders,
+                SetLevel = v => { S.VignetteBlur = Math.Clamp(v, 0, Settings.MaxLevel); Saved(); },
+                Step = d => { S.VignetteBlur = Math.Clamp(S.VignetteBlur + d, 0, Settings.MaxLevel); Saved(); },
+            },
+            Level("Vignette fog", () => S.VignetteFog, v => S.VignetteFog = v, "Slow fog rolling in from the edges, in the vignette's colour."),
+            Choice("Vignette colour", Vignette.Names, () => S.VignetteColor, v => S.VignetteColor = v, Saved, "The colour of the vignette and its fog."),
             Toggle("Vertical sync", () => S.VSync, v => S.VSync = v, () => { _g.ApplyVideoSettings(); Saved(); }, "Wait for the screen between frames: no tearing."),
             Choice("Frame rate", new[] { "30", "60", "120", "Unlimited" }, () => S.FrameCap switch { 30 => 0, 120 => 2, 0 => 3, _ => 1 },
                 v => S.FrameCap = v switch { 0 => 30, 2 => 120, 3 => 0, _ => 60 }, () => { _g.ApplyVideoSettings(); Saved(); }, "Frames a second. More is smoother; fewer saves battery."),

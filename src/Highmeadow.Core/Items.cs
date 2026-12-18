@@ -249,6 +249,15 @@ public static class ItemDb
         Meat("duck_meat", "Duck", 60, "A plump wild duck. Cook it first.");
         Meat("game_meat", "Small Game", 25, "A few bites from a squirrel or a songbird. Cook it first.");
 
+        // Pastimes: a drink, a smoke, a song, and a stick to roast meat on over a campfire.
+        Food("beer", "Beer", 45, 60, 20, "A frothy mug of hop beer, drunk with C. Leaves you a little tipsy.");
+        Add(new ItemDef("cigarette", "Cigarette", ItemKind.Resource, 40, 450, ToolType.None, null, 0,
+            "Rolled tobacco. Light one with C: it stays between your lips for a little over a minute. Rarely sold, and dear."));
+        Add(new ItemDef("guitar", "Guitar", ItemKind.Resource, 380, 900, ToolType.None, null, 0,
+            "Six strings and a hollow body. Press C to play, again to stop: friends nearby hear it too."));
+        Resource("roasting_stick", "Roasting Stick", 3, "Spear raw meat on it with C, then hold it by a campfire to roast it. C again takes it off.");
+        Food("charred_meat", "Charred Meat", 2, 0, 6, "Left far too long over the fire. Crunchy.");
+
         // Hearty food from the hunt and the kitchen garden.
         Food("cheese", "Cheese", 110, 0, 30, "A little wheel, sharp and creamy.");
         Food("roast_meat", "Roast Meat", 80, 0, 40, "Plain meat browned over the fire.");
@@ -323,6 +332,7 @@ public static class ItemDb
         Placeable("floor_lamp", "Floor Lamp", 50, new PlaceInfo(true, 90, PlaceWhere.Indoors), "A warm reading light.");
         Placeable("fireplace", "Fireplace", 80, new PlaceInfo(true, 110, PlaceWhere.Indoors), "Crackles all night long.");
         Placeable("wardrobe", "Wardrobe", 50, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Change your clothes here.");
+        Placeable("keg", "Brewing Keg", 80, new PlaceInfo(true), "Brew beer from hops and wheat: press E at it, or open the Craft tab next to it.");
         Placeable("loom", "Tailor's Loom", 60, new PlaceInfo(true), "Weave wool from your sheep into clothes: press E at it, or open the Craft tab next to it.");
         Decor("gem_lamp", "Gem Lamp", 120, new PlaceInfo(true, 110), "Quartz and amethyst in a bronze cage, glowing a soft violet. Monsters keep out of its light.");
         Decor("candelabra", "Silver Candelabra", 150, new PlaceInfo(true, 90, PlaceWhere.Indoors), "Five candles on polished silver.");

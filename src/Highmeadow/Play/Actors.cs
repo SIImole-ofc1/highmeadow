@@ -3,6 +3,7 @@ using Highmeadow.Core;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using static Highmeadow.Engine.ColorX;
 
 namespace Highmeadow.Play;
 
@@ -52,7 +53,43 @@ public sealed class Player : IActor
     float _stepTimer;
 
     /// <summary>A pose the farmer holds until they walk off: sitting, waving, or crouching to pick something up.</summary>
-    public enum Pose { None, Sit, SitGround, Wave, Crouch, Reach, Cook, Lie }
+    public enum Pose { None, Sit, SitGround, Wave, Crouch, Reach, Cook, Lie, Emote }
+
+    /// <summary>The emote being acted out (with <see cref="Pose.Emote"/>), and seconds since it began.</summary>
+    public Play.Emote Emoting { get; private set; }
+    public float EmoteT { get; private set; }
+
+    /// <summary>Counts up each time an emote starts, so other players see a new one even if it's the same.</summary>
+    public byte EmoteCount { get; private set; }
+
+    /// <summary>Seconds left of the cigarette between the lips (0 for none), and how long since a drag.</summary>
+    public float Smoking;
+    public float SinceDrag = 99;
+
+    /// <summary>Seconds of tipsiness left after a beer or two: a gentle sway.</summary>
+    public float Tipsy;
+
+    /// <summary>The raw meat on the roasting stick (null for none) and how done it is: 1 cooked, past <see cref="Burnt"/> charred.</summary>
+    public string? Skewer;
+    public float Roast;
+    public const float Burnt = 1.75f;
+
+    /// <summary>Acts out an emote. Walking off ends it.</summary>
+    public void DoEmote(Play.Emote e)
+    {
+        if (Sitting) StandUp();
+        if (e == Play.Emote.None)
+        {
+            if (Posing == Pose.Emote) Posing = Pose.None;
+            return;
+        }
+        Posing = Pose.Emote;
+        Emoting = e;
+        EmoteT = 0;
+        EmoteCount++;
+        IdleTime = 0;
+        Bounce.Kick(-1f);
+    }
     public Pose Posing { get; private set; }
     float _poseT;          // seconds left of a wave or a crouch
     float _blink = 3;      // counts down to the next blink; below zero the eyes are shut
@@ -434,6 +471,14 @@ public sealed class Player : IActor
             if (Carrying != null) { _drawT = DrawTime; Bounce.Kick(-0.7f); }
         }
         _drawT = Math.Max(0, _drawT - dt);
+        if (Posing == Pose.Emote)
+        {
+            EmoteT += dt;
+            var def = Play.Emotes.Get(Emoting);
+            if (!def.Loops && EmoteT >= def.Length) Posing = Pose.None;
+        }
+        if (Smoking > 0) { Smoking = Math.Max(0, Smoking - dt); SinceDrag += dt; }
+        if (Tipsy > 0) Tipsy = Math.Max(0, Tipsy - dt);
         if (Posing is Pose.Wave or Pose.Crouch or Pose.Reach or Pose.Cook)
         {
             _poseT -= dt;
@@ -682,6 +727,7 @@ public sealed class Player : IActor
                 case Pose.Cook: return Sprites.PoseCrouch;
                 case Pose.Reach: return Sprites.PoseWaveA;
                 case Pose.Lie: return Sprites.PoseBlink;
+                case Pose.Emote: return Play.Emotes.FrameOf(Emoting, EmoteT);
             }
             int f = InAir ? (Falling ? Sprites.PoseAir : 1)
                 : !Moving ? (_blink < 0 && SwingTimer <= 0 ? Sprites.PoseBlink : 0)
@@ -756,13 +802,19 @@ public sealed class Player : IActor
         // Running, both feet leave the ground between strides.
         float lift = Running && Moving && !InAir && Frame is 0 or Sprites.PoseTorch ? 1 : 0;
         var at = new Vector2(feet.X - 8, feet.Y - 25 - MathF.Round(Z) + lower - lift);
+        bool emoting = Posing == Pose.Emote;
+        if (emoting) at += Play.Emotes.Offset(Emoting, EmoteT);
+        if (Tipsy > 0) at.X += MathF.Round(MathF.Sin(_clock * 2.2f) * MathF.Min(1.5f, Tipsy / 20f));
         bool swinging = SwingTimer > 0 && _swingItem != null;
         string? tool = swinging ? _swingItem : Holding;
         var kind = swinging ? _swingTool : ToolType.FishingRod;
         float e = swinging ? SwingProgress : 1;
-        if (Sitting || Posing == Pose.Wave) tool = null; // hands are busy
+        if (Sitting || Posing is Pose.Wave or Pose.Emote) tool = null; // hands are busy
         // Between swings the chosen tool is carried small at the side.
-        string? carried = tool == null && !Sitting && Posing is not (Pose.Wave or Pose.Crouch) ? Carrying : null;
+        string? carried = tool == null && !Sitting && Posing is not (Pose.Wave or Pose.Crouch or Pose.Emote) ? Carrying : null;
+        // The roasting stick is held out in front instead, with whatever is on it.
+        bool stick = carried == "roasting_stick" && !swinging;
+        if (stick) carried = null;
         if (carried != null && CarryHand.Behind) DrawCarried(sb, cam, carried);
         if (tool != null && Dir == 1) DrawTool(sb, cam, tool, kind, e);
         if (TorchShown && TorchHand.Behind) DrawHandTorch(sb, cam);
@@ -787,6 +839,58 @@ public sealed class Player : IActor
         if (TorchShown && !TorchHand.Behind) DrawHandTorch(sb, cam);
         if (swinging && _swingTool == ToolType.WateringCan) DrawPour(sb, cam, e);
         if (Posing == Pose.Cook) DrawSkewer(sb, cam);
+        var head = new Vector2(feet.X, at.Y + 4);
+        if (stick) DrawRoastStick(sb, head);
+        if (emoting)
+        {
+            int frame = Frame;
+            if (Emoting == Play.Emote.Drink) Play.Emotes.DrawMug(sb, head, Dir, EmoteT, frame == Sprites.PoseMouth);
+            if (Emoting == Play.Emote.Guitar) Play.Emotes.DrawGuitar(sb, head, Dir, EmoteT);
+            Play.Emotes.DrawOver(sb, Emoting, EmoteT, head, Dir, EmoteCount);
+        }
+        if (Smoking > 0)
+        {
+            bool inHand = emoting && Emoting == Play.Emote.Puff && Frame != Sprites.PoseMouth && EmoteT < 1.2f && EmoteT > 0.15f;
+            Play.Emotes.DrawCigarette(sb, head, Dir, _clock, inHand, (int)Pos.X);
+        }
+        if (SinceDrag < 1.7f) Play.Emotes.DrawExhale(sb, head + new Vector2(Dir == 2 ? -3 : Dir == 3 ? 3 : 0, 10), Dir, SinceDrag);
+    }
+
+    /// <summary>The roasting stick held out in front, the meat on its tip browning as it cooks.</summary>
+    void DrawRoastStick(SpriteBatch sb, Vector2 head)
+    {
+        float side = Dir == 2 ? -1 : 1;
+        var hand = Dir switch { 0 => head + new Vector2(5, 17), 1 => head + new Vector2(-6, 16), _ => head + new Vector2(side * 4, 15) };
+        float angle = Dir switch { 0 => 1.15f, 1 => -1.9f, _ => 0.02f };
+        if (Dir == 2) angle = MathF.PI - angle;
+        var tipDir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+        sb.Draw(Sprites.RoastStick, new Vector2(MathF.Round(hand.X), MathF.Round(hand.Y)), null, Color.White, angle, new Vector2(0, 2f), 1, SpriteEffects.None, 0);
+        if (Skewer == null) return;
+        var tip = hand + tipDir * 15;
+        Color raw = Hex(0xC8505A), done = Hex(0xB0682E), burnt = Hex(0x2E2018);
+        var col = Roast < 1 ? Color.Lerp(raw, done, Roast) : Color.Lerp(done, burnt, Math.Clamp((Roast - 1) / (Burnt - 1), 0, 1));
+        var light = Color.Lerp(col, Color.White, 0.25f);
+        int mx = (int)MathF.Round(tip.X), my = (int)MathF.Round(tip.Y);
+        sb.Fill(new Rectangle(mx - 3, my - 2, 7, 5), Hex(0x2B1D14));
+        sb.Fill(new Rectangle(mx - 2, my - 3, 5, 7), Hex(0x2B1D14));
+        sb.Fill(new Rectangle(mx - 2, my - 2, 5, 5), col);
+        sb.Fill(new Rectangle(mx - 1, my - 2, 2, 1), light);
+        sb.Fill(new Rectangle(mx - 2, my - 1, 1, 1), light);
+        sb.Fill(new Rectangle(mx + 1, my + 1, 2, 1), Color.Lerp(col, Color.Black, 0.3f));
+    }
+
+    /// <summary>Where the meat on the roasting stick is, in world pixels (for the fire to cook it).</summary>
+    public Vector2 StickTip
+    {
+        get
+        {
+            float side = Dir == 2 ? -1 : 1;
+            var head = Pos - new Vector2(0, 25 + Z - 4);
+            var hand = Dir switch { 0 => head + new Vector2(5, 17), 1 => head + new Vector2(-6, 16), _ => head + new Vector2(side * 4, 15) };
+            float angle = Dir switch { 0 => 1.15f, 1 => -1.9f, _ => 0.02f };
+            if (Dir == 2) angle = MathF.PI - angle;
+            return hand + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 15;
+        }
     }
 
     /// <summary>In bed, seen from above: the face on the pillow, eyes shut, and the quilt over the rest, rising as they breathe.</summary>

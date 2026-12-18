@@ -23,6 +23,12 @@ public sealed partial class PlayScene
         Idle(dt);
         _s.Clock.Advance(dt * 0.25f); // the valley slows down while you choose
         if (_wheel.Update(dt, In, (n, v) => Sfx(n, v)) is not { } pick) return;
+        if (pick.Act == ActionWheel.Act.Emotes)
+        {
+            _wheel.OpenEmotes();
+            Sfx("open", 0.3f);
+            return;
+        }
         _mode = Mode.Playing;
         _useLocked = true;      // the click that chose shouldn't also swing a tool
         _interactUsed = true;
@@ -52,6 +58,7 @@ public sealed partial class PlayScene
                 else _player.SitDown();
                 break;
             case ActionWheel.Act.Wave: WaveHello(); break;
+            case ActionWheel.Act.Emote: DoEmote(_wheel.Picked); break;
             case ActionWheel.Act.Menu: OpenPause(); break;
             case ActionWheel.Act.Item when item != null: SelectFavourite(item); break;
         }

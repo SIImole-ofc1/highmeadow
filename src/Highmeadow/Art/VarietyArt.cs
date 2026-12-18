@@ -371,6 +371,38 @@ public static partial class Sprites
     {
         switch (id)
         {
+            case "hops":
+            {
+                // Bines climbing a pole, hung with green cones when ripe.
+                int top = ripe ? Base - 19 : Base - 13;
+                c.VLine(8, top - 1, Base, Wood);
+                c.VLine(7, top - 1, Base, WoodLight);
+                for (int y = Base - 2, k = 0; y > top; y -= 3, k++)
+                {
+                    c.Ball(k % 2 == 0 ? 5 : 11, y, 2.4f, 1.7f, LeafGL, LeafG, LeafGD);
+                    c.Line(8, y + 1, k % 2 == 0 ? 6 : 10, y - 1, LeafGD);
+                }
+                if (ripe)
+                    foreach (var (x, y) in new[] { (4f, Base - 7f), (12f, Base - 10f), (5f, Base - 13f), (11f, Base - 4f), (10f, Base - 16f) })
+                        c.Ball(x, y, 1.5f, 2.1f, Hex(0xD8F0A0), Hex(0x9CD068), Hex(0x6A9A3E));
+                break;
+            }
+            case "tobacco":
+            {
+                // Broad leaves in a rosette, a stalk of pink flowers on top when ripe.
+                float s = ripe ? 1f : 0.75f;
+                int stalk = ripe ? Base - 15 : Base - 9;
+                c.VLine(8, stalk, Base, LeafGD);
+                foreach (var (dx, dy, r) in new[] { (-4f, -2f, 3.4f), (4f, -3f, 3.4f), (-3f, -7f, 2.8f), (3f, -9f, 2.6f) })
+                    c.Ball(8 + dx * s, Base + dy * s, r * s + 0.6f, r * 0.7f * s + 0.5f, ripe ? Hex(0xB8D070) : LeafGL, ripe ? Hex(0x8AAE48) : LeafG, LeafGD);
+                if (ripe)
+                    foreach (var (x, y) in new[] { (7, stalk - 1), (9, stalk), (8, stalk - 2) })
+                    {
+                        c.Set(x, y, Hex(0xF4A8CF));
+                        c.Set(x, y + 1, Hex(0xD9607A));
+                    }
+                break;
+            }
             case "strawberry":
                 c.Ball(4.5f, Base - 3, 3, 2.4f, LeafGL, LeafG, LeafGD);
                 c.Ball(11.5f, Base - 3, 3, 2.4f, LeafGL, LeafG, LeafGD);

@@ -15,12 +15,12 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class ActionWheel
 {
-    public enum Act { None, Interact, Bag, Craft, Build, Clothes, Sit, Wave, Menu, Item }
+    public enum Act { None, Interact, Bag, Craft, Build, Clothes, Sit, Wave, Menu, Item, Emotes, Emote }
 
     static readonly (Act Act, string Name)[] Ring =
     {
         (Act.Interact, "Interact"), (Act.Bag, "Backpack"), (Act.Craft, "Craft"), (Act.Build, "Build"),
-        (Act.Clothes, "Clothes"), (Act.Sit, "Sit down"), (Act.Wave, "Wave"), (Act.Menu, "Menu"),
+        (Act.Clothes, "Clothes"), (Act.Sit, "Sit down"), (Act.Emotes, "Emotes"), (Act.Menu, "Menu"),
     };
 
     const float Inner = 40, Outer = 76, OpenTime = 0.16f;
@@ -28,6 +28,9 @@ public sealed class ActionWheel
     float _t;
     int _hover = -1;      // 0-7 the inner ring, 8-15 the outer one
     bool _sitting;
+
+    /// <summary>Showing the emotes (inner and outer ring) instead of the actions; a click picks one.</summary>
+    bool _emotes;
     readonly List<string> _favs = new();
 
     /// <summary>For screenshots: stays open with this choice lit, whatever the mouse does.</summary>
@@ -42,12 +45,24 @@ public sealed class ActionWheel
         _center = new Vector2(Math.Clamp(at.X, m, Math.Max(m, ViewW - m)), Math.Clamp(at.Y, m, Math.Max(m, ViewH - m - 24)));
         _t = 0;
         _hover = -1;
+        _emotes = false;
         _sitting = sitting;
         _favs.Clear();
         _favs.AddRange(favourites);
     }
 
     const float WheelPad = 16;
+
+    /// <summary>Turns the open wheel into the emote wheel, in place.</summary>
+    public void OpenEmotes()
+    {
+        _emotes = true;
+        _t = 0;
+        _hover = -1;
+    }
+
+    /// <summary>The emote picked last, after an <see cref="Act.Emote"/>.</summary>
+    public Emote Picked { get; private set; }
 
     static Vector2 InnerSpot(int i) => Dir(i * 45f) * Inner;
     static Vector2 OuterSpot(int i) => Dir(i * 45f + 22.5f) * Outer;
@@ -87,7 +102,7 @@ public sealed class ActionWheel
                     if (di < best && len < (Inner + Outer) / 2 + 4) { best = di; _hover = i; }
                 }
                 if (len >= (Inner + Outer) / 2 + 4)
-                    for (int i = 0; i < _favs.Count; i++)
+                    for (int i = 0; i < (_emotes ? 8 : _favs.Count); i++)
                     {
                         float di = Vector2.Distance(d, OuterSpot(i));
                         if (di < best) { best = di; _hover = 8 + i; }
@@ -97,6 +112,14 @@ public sealed class ActionWheel
         if (_hover != before && _hover >= 0) sound("blip", 0.5f);
 
         if (input.Cancel) return (Act.None, null);
+        if (_emotes)
+        {
+            // The button that opened the wheel is up by now: a click picks.
+            if (!(input.LeftPressed || input.RightPressed || input.Confirm)) return null;
+            if (_hover < 0) return (Act.None, null);
+            Picked = Emotes.Wheel[Math.Clamp(_hover, 0, Emotes.Wheel.Length - 1)].Id;
+            return (Act.Emote, null);
+        }
         bool choose = !input.RightDown || input.LeftPressed || input.Confirm;
         if (!choose) return null;
         if (_hover < 0) return (Act.None, null);
@@ -110,6 +133,11 @@ public sealed class ActionWheel
         sb.Fill(new Rectangle(0, 0, ViewW, ViewH), Color.Black * (0.28f * k));
         sb.Draw(Gfx.Glow, new Rectangle((int)(_center.X - 110), (int)(_center.Y - 110), 220, 220), Color.Black * (0.35f * k));
 
+        if (_emotes)
+        {
+            DrawEmotes(sb, k, spread);
+            return;
+        }
         // The outer ring first, so the inner buttons sit on top.
         for (int i = 0; i < _favs.Count; i++)
         {
@@ -126,7 +154,9 @@ public sealed class ActionWheel
             DrawDisc(sb, p, lit, k);
             var src = new Rectangle(i * Sprites.WheelIconSize, 0, Sprites.WheelIconSize, Sprites.WheelIconSize);
             int half = Sprites.WheelIconSize / 2;
-            sb.Draw(Sprites.WheelIcons, new Vector2(MathF.Round(p.X - half), MathF.Round(p.Y - half - (lit ? 1 : 0))), src, Color.White * k);
+            var sheet = Sprites.WheelIcons;
+            if (Ring[i].Act == Act.Emotes) { sheet = Sprites.EmoteIcons; src.X = 16 * Sprites.WheelIconSize; }
+            sb.Draw(sheet, new Vector2(MathF.Round(p.X - half), MathF.Round(p.Y - half - (lit ? 1 : 0))), src, Color.White * k);
         }
 
         // A small hub in the middle, and the name of what's under the pointer just below the wheel.
@@ -149,6 +179,27 @@ public sealed class ActionWheel
             const string hint = "Star items in your backpack with F to keep them here";
             f.DrawOutlined(sb, hint, new Vector2(_center.X - f.Measure(hint) / 2f, box.Bottom + 4), Hex(0xFFF3D6), Hex(0x2B1D14));
         }
+    }
+
+    void DrawEmotes(SpriteBatch sb, float k, float spread)
+    {
+        int size = Sprites.WheelIconSize, half = size / 2;
+        for (int i = 0; i < Emotes.Wheel.Length; i++)
+        {
+            var p = _center + (i < 8 ? InnerSpot(i) : OuterSpot(i - 8)) * spread;
+            bool lit = _hover == i;
+            DrawDisc(sb, p, lit, k);
+            sb.Draw(Sprites.EmoteIcons, new Vector2(MathF.Round(p.X - half), MathF.Round(p.Y - half - (lit ? 1 : 0))),
+                new Rectangle(i * size, 0, size, size), Color.White * k);
+        }
+        sb.Fill(new Rectangle((int)_center.X - 1, (int)_center.Y - 1, 3, 3), Hex(0xFFF3D6) * (0.8f * k));
+        string label = _hover >= 0 && _hover < Emotes.Wheel.Length ? Emotes.Wheel[_hover].Name : "Pick an emote";
+        var f = Gfx.Font;
+        int w = f.Measure(label) + 10;
+        var box = new Rectangle((int)_center.X - w / 2, (int)(_center.Y + Outer + 12), w, 14);
+        sb.Fill(new Rectangle(box.X + 1, box.Y, box.Width - 2, box.Height), Hex(0x2B1D14) * (0.85f * k));
+        sb.Fill(new Rectangle(box.X, box.Y + 1, box.Width, box.Height - 2), Hex(0x2B1D14) * (0.85f * k));
+        f.DrawCentered(sb, label, new Vector2(_center.X, box.Y + 3), Hex(0xFFF3D6) * k);
     }
 
     static string ItemName(GameState s, string id)

@@ -555,6 +555,17 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 }
                 break;
             }
+            case "vignette" or "vignettefog" or "vignetteplain": // a strong ember vignette with blur (and fog)
+                scene._g.Settings.Vignette = 7;
+                scene._g.Settings.VignetteReach = 6;
+                scene._g.Settings.VignetteBlur = 7;
+                scene._g.Settings.VignetteFog = d.Menu == "vignette" ? 0 : 7;
+                scene._g.Settings.VignetteColor = d.Menu == "vignette" ? 2 : 5;
+                if (d.Menu == "vignetteplain") WorldShader.Enabled = false;
+                break;
+            case "emotes" or "emotewheel" or "roast":
+                scene.DevEmotes(d.Menu);
+                break;
             case "chat" or "chattyping" or "chatbig" or "chatsmall" or "chatowner":
                 scene.DevChat(d.Menu);
                 break;
@@ -1604,6 +1615,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     {
         float t = _g.Time;
         int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
+        Vignette.Apply(_g.Settings);
         if (_mode != Mode.Summary)
         {
             var cam = DrawCam;
@@ -1632,6 +1644,12 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 sb.End();
             }
             else DrawWorld(sb, cam, t);
+            if (!WorldShader.On)
+            {
+                sb.Begin(samplerState: SamplerState.LinearClamp);
+                Vignette.DrawPlain(sb, vw, vh, t, _g.Settings);
+                sb.End();
+            }
         }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
@@ -1674,6 +1692,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene))
         {
             DrawPopups(sb);
+            DrawRoastMeter(sb);
             DrawBossBar(sb, t);
         }
         if (_fishing.State == FishingGame.Stage.Reeling)

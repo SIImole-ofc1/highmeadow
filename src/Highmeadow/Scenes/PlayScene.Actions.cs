@@ -260,6 +260,7 @@ public sealed partial class PlayScene
             return;
         }
 
+        if (UsePastime(item, pressed)) return;
         switch (item)
         {
             case { Tool: ToolType.WateringCan }:
@@ -599,7 +600,8 @@ public sealed partial class PlayScene
     /// <summary>Waves hello; villagers close by stop and wave back.</summary>
     void WaveHello()
     {
-        _player.Wave();
+        _player.DoEmote(Emote.Wave);
+        _lastEmoteT = 0;
         Sfx("pet", 0.35f, 0.1f);
         if (_s.World.IsInterior) return;
         foreach (var v in _villagerActors)
