@@ -66,7 +66,7 @@ public static partial class Sprites
             return c;
         }
 
-        // Foundation stones
+        // Foundation stones, their top a ledge in the sun.
         for (int y = 58; y < 64; y++)
             for (int x = 3; x < 61; x++)
             {
@@ -75,15 +75,38 @@ public static partial class Sprites
                 bool mortar = (y - 58) % 3 == 2 || (x + row * 3) % 6 == 0;
                 c.Set(x, y, mortar ? StoneDark : (bx + row) % 2 == 0 ? Stone : StoneLight);
             }
+        Bevel(c, 3, 58, 58, 6, 6, 3, 2001);
 
-        // Log walls
+        // Log walls: each log round, lit along its top, shaded underneath.
         for (int y = 34; y < 58; y++)
         {
             int r = (y - 34) % 4;
-            Color col = r == 0 ? WoodHi : r == 3 ? WoodDark : r == 1 ? WoodLight : Wood;
-            c.HLine(6, 57, y, col);
+            for (int x = 6; x <= 57; x++)
+            {
+                Color col = r == 0 ? WoodHi : r == 3 ? WoodDark : r == 1 ? WoodLight : Wood;
+                if (r is 1 or 2 && H(x / 4, (y - 34) / 4, 2002) < 0.18f) col = Color.Lerp(col, WoodDark, 0.25f);
+                c.Set(x, y, col);
+            }
         }
-        // Log ends at the corners
+        // The gable: upright planks under the roof's edge.
+        const float cx = 32, apex = 12, eave = 37, half = 36;
+        float slope = (eave - apex) / half;
+        for (int x = 6; x <= 57; x++)
+        {
+            float yf = apex + MathF.Abs(x + 0.5f - cx) * slope;
+            for (int y = (int)yf; y < 34; y++)
+            {
+                int k = x % 4;
+                c.Set(x, y, k == 0 ? WoodDark : k == 1 ? WoodHi : WoodLight);
+            }
+        }
+        Solid(c, 6, 57, 14, 57, 0);
+
+        // The roof: two slopes of shingles running back from the gable.
+        var shingles = Shingles(RoofDark, Roof, RoofLight);
+        GableRoof(c, cx, (int)apex, (int)eave, half, 12, p.Snow ? Snowed(shingles, half) : shingles, WoodLight, WoodDark, 2);
+
+        // Log ends at the corners, standing out from the wall.
         for (int log = 0; log < 6; log++)
         {
             int y = 34 + log * 4;
@@ -91,88 +114,46 @@ public static partial class Sprites
             {
                 c.Rect(x, y, 4, 4, WoodLight);
                 c.Rect(x + 1, y + 1, 2, 2, Hex(0xD9AE78));
+                c.Set(x + 1, y + 1, Hex(0xE8C89A));
                 c.Set(x, y, Color.Transparent);
                 c.Set(x + 3, y + 3, WoodDark);
                 c.Set(x + 3, y, WoodDark);
                 c.Set(x, y + 3, WoodDark);
+                c.HLine(x + 1, x + 3, y + 3, WoodDark);
             }
         }
+        // Under the eaves, the corners of the walls are in shade.
+        Overhang(c, 3, 14, 34, 3, 0.62f);
+        Overhang(c, 50, 60, 34, 3, 0.62f);
 
-        // Roof and gable
-        for (int y = 0; y < 36; y++)
-            for (int x = 0; x < 64; x++)
-            {
-                float fx = x + 0.5f, fy = y + 0.5f;
-                bool outer = InTri(fx, fy, 32, 0, -3, 35, 67, 35);
-                bool inner = InTri(fx, fy, 32, 12, 9, 35, 55, 35);
-                if (inner && y >= 13)
-                {
-                    // Gable wall: vertical planks
-                    int k = x % 4;
-                    c.Set(x, y, k == 0 ? WoodDark : k == 1 ? WoodHi : WoodLight);
-                }
-                else if (outer && y < 35)
-                {
-                    int stripe = x < 32 ? (x + y) / 3 : (y - x + 96) / 3;
-                    bool seam = x < 32 ? (x + y) % 3 == 0 : (y - x + 96) % 3 == 0;
-                    Color col = seam ? RoofDark : stripe % 2 == 0 ? Roof : RoofLight;
-                    if (x < 32 && (x + y) % 6 == 4 && H(x, y, 2000) < 0.3f) col = RoofHi;
-                    c.Set(x, y, col);
-                }
-            }
-        // Barge boards along the gable
-        for (int y = 12; y < 35; y++)
-        {
-            float t = (y - 12) / 23f;
-            int lx = (int)MathF.Round(32 - t * 23), rx = (int)MathF.Round(31 + t * 23);
-            c.Set(lx, y, WoodHi);
-            c.Set(lx + 1, y, WoodLight);
-            c.Set(rx, y, WoodHi);
-            c.Set(rx - 1, y, WoodLight);
-        }
-        // Eave trim
-        for (int x = 0; x < 64; x++)
-            if (c.Has(x, 34) && !(x >= 10 && x <= 54)) c.Set(x, 34, RoofDark);
-        // Ridge cap
-        c.Set(31, 1, RoofHi);
-        c.Set(32, 1, RoofHi);
-        c.Set(31, 0, RoofLight);
-        c.Set(32, 0, RoofLight);
+        // The chimney, a stone stack rising through the shingles.
+        StackChimney(c, 46, 5, 6, StoneLight, StoneDark, p.Snow, brick: true);
 
-        // Chimney
-        c.Rect(46, 7, 6, 11, Stone);
-        c.VLine(46, 7, 17, StoneLight);
-        c.VLine(51, 7, 17, StoneDark);
-        for (int y = 9; y < 18; y += 3) c.HLine(46, 51, y, StoneDark);
-        c.Rect(45, 5, 8, 2, StoneDark);
-        c.HLine(45, 52, 5, StoneLight);
-        // Carry the stack down to the slope, so no sky shows under its far corner.
-        for (int x = 46; x <= 51; x++)
-            for (int y = 18; y < 36 && !c.Has(x, y); y++)
-                c.Set(x, y, x == 46 ? StoneLight : x == 51 ? StoneDark : Stone);
-
-        // Attic window
+        // Attic window, round, set into the gable.
         c.Ellipse(atticX, atticY, atticR + 1, atticR + 1, WoodHi);
         c.Ellipse(atticX, atticY, atticR - 1, atticR - 1, Glass);
         c.Set(31, 24, GlassHi);
         c.VLine(32, 22, 28, WoodHi);
         c.HLine(29, 35, 25, WoodHi);
+        Inset(c, new Rectangle(29, 22, 7, 7), 1, 1);
 
         // Main window with shutters and a flower box
         c.Rect(window.X - 1, window.Y - 1, window.Width + 2, window.Height + 2, WoodHi);
         c.Rect(window.X, window.Y, window.Width, window.Height, Glass);
-        for (int i = 0; i < 4; i++) c.Set(window.X + 1 + i, window.Y + 3 - i, GlassHi);
+        for (int i = 0; i < 4; i++) c.Set(window.X + 2 + i, window.Y + 4 - i, GlassHi);
         c.Rect(window.X, window.Bottom - 2, window.Width, 2, GlassDark);
         c.VLine(window.X + window.Width / 2, window.Y, window.Bottom - 1, WoodHi);
         c.HLine(window.X, window.Right - 1, window.Y + window.Height / 2, WoodHi);
+        Inset(c, window, 2, 1);
         Color shutter = Hex(0x3F6B45), shutterDark = Hex(0x2C4E33);
         foreach (int sx in new[] { window.X - 5, window.Right + 1 })
         {
             c.Rect(sx, window.Y - 1, 4, window.Height + 2, shutter);
             for (int y = window.Y; y < window.Bottom; y += 2) c.HLine(sx, sx + 3, y, shutterDark);
+            c.VLine(sx, window.Y - 1, window.Bottom, Lit(shutter, 1.15f));
+            for (int y = window.Y - 1; y <= window.Bottom; y++) Shade(c, sx + 4, y, 0.7f);
         }
-        c.Rect(window.X - 2, window.Bottom + 1, window.Width + 4, 3, WoodDark);
-        c.HLine(window.X - 2, window.Right + 1, window.Bottom + 1, Wood);
+        Ledge(c, window.X - 2, window.Right + 1, window.Bottom + 1, Wood, WoodDark, 2);
         if (!p.Snow)
         {
             Color[] blooms = s == 2 ? new[] { Hex(0xE08A3A), Hex(0xC9453A) } : new[] { Hex(0xE34B5F), Hex(0xF2A0C0) };
@@ -183,42 +164,36 @@ public static partial class Sprites
             }
         }
 
-        // Door
+        // Door, set back in its frame, with a stone step up to it.
         c.Rect(32, 40, 14, 18, WoodDark);
         c.Rect(33, 41, 12, 17, Hex(0x6B4426));
         for (int x = 35; x < 45; x += 3) c.VLine(x, 41, 57, Hex(0x553420));
+        c.HLine(33, 44, 41, Hex(0x7E5230));
         c.Rect(doorWindow.X, doorWindow.Y, doorWindow.Width, doorWindow.Height, Glass);
         c.Set(doorWindow.X, doorWindow.Y, GlassHi);
+        Inset(c, new Rectangle(33, 41, 12, 17), 2, 1);
         c.Set(42, 50, Gfx.Gold);
-        c.Rect(31, 58, 16, 2, StoneLight);
-        c.HLine(31, 46, 60, Stone);
+        c.HLine(31, 46, 39, Lit(WoodLight, 1.1f)); // the lintel
+        Steps(c, 31, 46, 58, 2, StoneLight);
 
         // Wall lamp
         c.Rect(48, 41, 3, 4, Hex(0x3D3A3A));
         c.Set(49, 42, Hex(0xF7D57A));
         c.Set(49, 43, Hex(0xF7D57A));
+        c.HLine(48, 50, 40, Hex(0x5A5656));
 
         c.Outline(Outline);
 
         if (p.Snow)
         {
-            // Snow on the roof planes and icicles along the eaves.
-            for (int y = 0; y < 35; y++)
-                for (int x = 0; x < 64; x++)
-                {
-                    float fx = x + 0.5f, fy = y + 0.5f;
-                    bool roof = InTri(fx, fy, 32, 0, -3, 35, 67, 35) && !InTri(fx, fy, 32, 12, 9, 35, 55, 35);
-                    if (!roof) continue;
-                    float depth = x < 32 ? (x + y - 32) : (y - x + 32); // distance from the ridge line
-                    if (depth < 5 + H(x, y, 2010) * 2) c.Set(x, y, H(x, y, 2011) < 0.15f ? SnowShade : Snow);
-                }
+            // Icicles along the eaves at the corners, and snow on the sill.
             for (int x = 1; x < 63; x += 3)
-                if (!(x >= 10 && x <= 54) && H(x, 0, 2012) < 0.8f)
+                if (!(x >= 8 && x <= 56) && H(x, 0, 2012) < 0.8f)
                 {
-                    c.Set(x, 35, Hex(0xDDEAF5));
-                    if (H(x, 1, 2012) < 0.5f) c.Set(x, 36, Hex(0xBBD3E8));
+                    int y = 34 + (x < 32 ? 0 : 0);
+                    c.Set(x, y + 1, Hex(0xDDEAF5));
+                    if (H(x, 1, 2012) < 0.5f) c.Set(x, y + 2, Hex(0xBBD3E8));
                 }
-            c.Rect(46, 4, 7, 2, Snow);
             c.HLine(window.X - 2, window.Right + 1, window.Bottom + 1, Snow);
             c.HLine(window.X - 2, window.Right + 1, window.Bottom, Snow);
         }

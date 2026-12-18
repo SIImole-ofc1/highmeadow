@@ -116,71 +116,87 @@ public static partial class Sprites
         var p = Pal[s];
         bool snow = p.Snow;
         var (cloth, clothDark, mark) = BannerColors[look];
+        var (rd, rm, rl) = look switch
+        {
+            0 => (Hex(0x2C3A52), Hex(0x3E5274), Hex(0x5A7298)),   // blue slate
+            1 => (Hex(0x5E2420), Hex(0x8A3A2E), Hex(0xB0503C)),   // red tiles
+            _ => (Hex(0x2E3238), Hex(0x3E434C), Hex(0x50565F)),
+        };
 
-        // The curtain wall between the towers.
+        // The curtain wall between the towers: its walkway seen from above behind the parapet, then its face.
+        Walkway(c, 22, 121, 35, 45, snow);
         Blocks(c, 22, 46, 100, 66, KeepL, KeepM, KeepD, KeepMortar, 101 + look);
-        Merlons(c, 23, 46, 41, KeepL, KeepM, KeepD, snow);
-        Merlons(c, 99, 121, 41, KeepL, KeepM, KeepD, snow);
-        c.HLine(22, 121, 46, KeepD);
+        Bevel(c, 22, 46, 100, 66, 8, 5, 101);
+        Parapet(c, 22, 121, 39, snow);
+        Overhang(c, 22, 121, 46, 3, 0.62f);
 
-        // The towers either side, round and taller, with arrow slits. One look has a tumbled top.
+        // The towers either side, round, with arrow slits: spires on two looks, battlements on the third,
+        // one of them tumbled down.
         foreach (int tx in new[] { 0, 112 })
         {
             bool ruined = look == 2 && tx == 112;
-            int top = ruined ? 18 : 9;
+            bool spire = look != 2;
+            int top = spire ? 36 : ruined ? 24 : 16;
             Blocks(c, tx, top, 32, CastleHeight - top, KeepL, KeepM, KeepD, KeepMortar, 7 + tx);
+            Bevel(c, tx, top, 32, CastleHeight - top, 8, 5, 7 + tx, 1.1f, 0.8f);
             Round(c, tx, top, 32, CastleHeight - top);
             if (ruined)
             {
-                // Jagged broken stonework instead of battlements.
+                // Jagged broken stonework, each broken edge lit, the dark inside showing through the gaps.
                 for (int x = tx; x < tx + 32; x++)
                 {
                     int drop = (int)(Noise.Hash(x / 3, 4, 77) * 7);
                     for (int y = top; y < top + drop; y++) c.Set(x, y, Color.Transparent);
-                    if (snow) c.Set(x, top + drop, Snow);
+                    c.Set(x, top + drop, snow ? Snow : Lit(KeepL, 1.2f));
+                    c.Set(x, top + drop + 1, Lit(KeepM, 1.05f));
+                    if (drop > 4 && x > tx + 3 && x < tx + 28) c.Set(x, top + drop + 2, GloomMid);
                 }
             }
-            else
-            {
-                c.Rect(tx - 1, top - 1, 34, 3, KeepM);
-                c.HLine(tx - 1, tx + 32, top - 1, KeepL);
-                Merlons(c, tx, tx + 33, top - 6, KeepL, KeepM, KeepD, snow);
-            }
-            foreach (int sy in new[] { 36, 66 })
+            else if (spire) Spire(c, tx + 16, 3, top, 18, rd, rm, rl, cloth, snow);
+            else RoundBattlements(c, tx + 16, top, 17, snow);
+            foreach (int sy in spire ? new[] { 54, 78 } : new[] { 38, 68 })
             {
                 c.Rect(tx + 14, sy, 3, 9, Gloom);
                 c.Set(tx + 15, sy - 1, Gloom);
-                c.VLine(tx + 13, sy, sy + 8, KeepL);
+                c.VLine(tx + 13, sy, sy + 8, Lit(KeepL, 1.15f));
+                c.VLine(tx + 17, sy, sy + 8, KeepD);
+                c.HLine(tx + 13, tx + 17, sy + 9, Lit(KeepL, 1.1f));
             }
         }
 
-        // The gatehouse in the middle, tallest of all, with two arched windows.
-        Blocks(c, 46, 22, 52, 90, KeepL, KeepM, KeepD, KeepMortar, 55 + look);
-        Merlons(c, 46, 99, 17, KeepL, KeepM, KeepD, snow);
-        c.HLine(46, 97, 22, KeepL);
+        // The gatehouse in the middle, tallest of all, with its own walk on top and two arched windows.
+        Walkway(c, 46, 97, 12, 22, snow);
+        Blocks(c, 46, 23, 52, 89, KeepL, KeepM, KeepD, KeepMortar, 55 + look);
+        Bevel(c, 46, 23, 52, 89, 8, 5, 55);
+        Parapet(c, 46, 97, 16, snow);
+        Solid(c, 46, 97, 23, CastleHeight - 1, 0);
+        Overhang(c, 46, 97, 23, 3, 0.62f);
         foreach (int wx in new[] { 58, 81 })
         {
-            c.Rect(wx, 36, 5, 9, Gloom);
-            c.HLine(wx + 1, wx + 3, 35, Gloom);
-            c.HLine(wx, wx + 4, 45, KeepL);
-            if (snow) c.HLine(wx, wx + 4, 45, Snow);
+            c.Rect(wx, 38, 5, 9, Gloom);
+            c.HLine(wx + 1, wx + 3, 37, Gloom);
+            c.VLine(wx + 4, 38, 46, GloomMid);
+            Ledge(c, wx - 1, wx + 5, 47, snow ? Snow : KeepL, KeepD, 1);
         }
         // A pennant on a pole above it.
-        c.VLine(72, 2, 17, Iron);
-        c.Poly(cloth, new Vector2(73, 3), new Vector2(84, 6), new Vector2(73, 9));
-        c.HLine(73, 78, 5, clothDark);
+        c.VLine(72, 0, 13, Iron);
+        c.Set(72, 0, IronLight);
+        c.Poly(cloth, new Vector2(73, 1), new Vector2(84, 4), new Vector2(73, 7));
+        c.HLine(73, 78, 3, clothDark);
 
         // Banners hanging either side of the gate.
         foreach (int bx in new[] { 50, 86 })
         {
-            c.HLine(bx - 1, bx + 9, 50, Iron);
-            c.Rect(bx, 51, 9, 22, cloth);
-            c.VLine(bx + 8, 51, 72, clothDark);
-            c.Poly(cloth, new Vector2(bx, 73), new Vector2(bx + 4.5f, 77), new Vector2(bx + 9, 73));
-            c.Set(bx + 4, 73, Color.Transparent);
-            c.Set(bx + 4, 74, Color.Transparent);
+            c.HLine(bx - 1, bx + 9, 52, Iron);
+            c.Rect(bx, 53, 9, 22, cloth);
+            c.VLine(bx, 53, 74, Lit(cloth, 1.15f));
+            c.VLine(bx + 8, 53, 74, clothDark);
+            c.Poly(cloth, new Vector2(bx, 75), new Vector2(bx + 4.5f, 79), new Vector2(bx + 9, 75));
+            c.Set(bx + 4, 75, Color.Transparent);
+            c.Set(bx + 4, 76, Color.Transparent);
+            for (int y = 53; y < 76; y++) Shade(c, bx + 9, y, 0.66f);
             // A sun, a star or a tree, by look.
-            int mx = bx + 4, my = 60;
+            int mx = bx + 4, my = 62;
             if (look == 0)
             {
                 c.Rect(mx - 1, my - 1, 3, 3, mark);
@@ -199,24 +215,39 @@ public static partial class Sprites
             }
         }
 
-        // The gate: a deep arch with the portcullis drawn up.
-        int gx = 60, gw = 24, gy = 74, cx = 72;
-        for (int y = gy; y < CastleHeight; y++)
-            for (int x = gx - 2; x < gx + gw + 2; x++)
+        // The gate: a deep arch, its right side lit and its left in shadow, the portcullis drawn up inside.
+        int gx = 60, gw = 24, gy = 80, cx = 72;
+        for (int y = gy - 4; y < CastleHeight; y++)
+            for (int x = gx - 3; x < gx + gw + 3; x++)
             {
                 float dy = y - (gy + 12f), dx = x + 0.5f - cx;
-                bool inArch = y >= gy + 12 || dx * dx + dy * dy < 12.5f * 12.5f;
-                bool rim = !inArch && (y >= gy + 12 ? x < gx || x >= gx + gw : dx * dx + dy * dy < 15f * 15f);
-                if (rim && (x < gx - 2 || x >= gx + gw + 2)) continue;
-                if (inArch && x >= gx && x < gx + gw) c.Set(x, y, Color.Lerp(GloomMid, Gloom, Math.Clamp((y - gy) / 26f, 0, 1)));
-                else if (rim) c.Set(x, y, (x + y) % 5 == 0 ? KeepMortar : KeepL);
+                float r2 = dx * dx + dy * dy;
+                bool inArch = y >= gy + 12 ? x >= gx && x < gx + gw : r2 < 12.5f * 12.5f;
+                bool rim = !inArch && (y >= gy + 12 ? (x >= gx - 3 && x < gx + gw + 3) : r2 < 15.5f * 15.5f);
+                if (inArch)
+                {
+                    // The inside of the arch: the far wall dark, the jambs and the vault turning toward us.
+                    var col = Color.Lerp(GloomMid, Gloom, Math.Clamp((y - gy) / 26f, 0, 1));
+                    if (x >= gx + gw - 4 && y >= gy + 6) col = Color.Lerp(KeepD, KeepM, (x - (gx + gw - 4)) / 4f);       // lit jamb
+                    else if (x < gx + 3 && y >= gy + 6) col = Color.Lerp(Gloom, GloomMid, (x - gx) / 3f);                // shaded jamb
+                    else if (y < gy + 12 && r2 > 9.5f * 9.5f) col = Lit(KeepD, 0.7f);                                   // the vault
+                    c.Set(x, y, col);
+                }
+                else if (rim) c.Set(x, y, (x + y) % 5 == 0 ? KeepMortar : r2 < 13.5f * 13.5f || x == gx - 1 || x == gx + gw ? Lit(KeepL, 1.12f) : KeepL);
             }
-        for (int x = gx + 1; x < gx + gw; x += 4) c.VLine(x, gy + 2, gy + 16, Iron);
-        foreach (int y in new[] { gy + 8, gy + 14 }) c.HLine(gx + 1, gx + gw - 2, y, Iron);
-        for (int x = gx + 1; x < gx + gw; x += 4) c.Set(x, gy + 17, IronLight);
-        // Worn steps up to it.
-        c.Rect(gx - 3, CastleHeight - 3, gw + 6, 3, KeepM);
-        c.HLine(gx - 3, gx + gw + 2, CastleHeight - 3, KeepL);
+        for (int x = gx + 4; x < gx + gw - 4; x += 4) c.VLine(x, gy + 3, gy + 15, Iron);
+        foreach (int y in new[] { gy + 7, gy + 13 }) c.HLine(gx + 4, gx + gw - 5, y, Iron);
+        for (int x = gx + 4; x < gx + gw - 4; x += 4) { c.Set(x, gy + 16, IronLight); c.Set(x, gy + 17, Iron); }
+        // A keystone over the arch, and worn steps up to it.
+        c.Rect(cx - 2, gy - 4, 4, 4, KeepL);
+        c.HLine(cx - 2, cx + 1, gy - 4, Lit(KeepL, 1.2f));
+        c.VLine(cx + 1, gy - 3, gy - 1, KeepD);
+        Steps(c, gx - 2, gx + gw + 1, CastleHeight - 4, 2, KeepM);
+
+        // A battered plinth all along the bottom, its top lit.
+        foreach (var (x0, x1) in new[] { (0, gx - 4), (gx + gw + 4, 143) })
+            Ledge(c, x0, x1, CastleHeight - 7, KeepL, KeepM, 1, 0.8f);
+        for (int x = 0; x < 144; x++) { Shade(c, x, CastleHeight - 1, 0.65f); Shade(c, x, CastleHeight - 2, 0.82f); }
 
         // Ivy climbing the walls: green in spring and summer, red in fall, bare stems in winter.
         var leaf = s == 2 ? Hex(0xB0582A) : p.Leaf;
@@ -234,15 +265,122 @@ public static partial class Sprites
                 if (Noise.Hash(x, y, 8) < 0.25f) c.Set(x + 2, y - 1, leaf);
             }
         }
-        if (snow)
-        {
-            // Snow along the top of the curtain wall and the window ledges.
-            c.HLine(22, 121, 46, Snow);
-            c.HLine(46, 97, 22, Snow);
-            c.HLine(gx - 3, gx + gw + 2, CastleHeight - 3, Snow);
-        }
+        if (snow) c.HLine(gx - 4, gx + gw + 3, CastleHeight - 4, Snow);
         c.Outline(Outline);
         return c;
+    }
+
+    /// <summary>The walk along the top of a wall, seen from above: flagstones from the back edge at y0 to the parapet at y1.</summary>
+    static void Walkway(Canvas c, int x0, int x1, int y0, int y1, bool snow)
+    {
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int row = (y - y0) / 3;
+                bool joint = (y - y0) % 3 == 2 || (x + row * 4) % 9 == 0;
+                var col = joint ? KeepMortar : Noise.Hash((x + row * 4) / 9, row, 150) < 0.3f ? KeepM : Lit(KeepL, 1.08f);
+                if (snow) col = Noise.Hash(x, y, 151) < 0.12f ? SnowShade : Snow;
+                c.Set(x, y, col);
+            }
+        // The back edge: a low wall, its top lit, its face shading the first flags.
+        c.HLine(x0, x1, y0, snow ? Snow : Lit(KeepL, 1.18f));
+        c.HLine(x0, x1, y0 + 1, KeepD);
+        for (int x = x0; x <= x1; x++) Shade(c, x, y0 + 2, 0.8f);
+    }
+
+    /// <summary>The parapet along a wall's front edge: a low wall with merlons rising from it, each with its top in the sun.</summary>
+    static void Parapet(Canvas c, int x0, int x1, int y, bool snow)
+    {
+        // The low wall between the merlons, its top a lit ledge.
+        c.Rect(x0, y + 4, x1 - x0 + 1, 3, KeepM);
+        c.HLine(x0, x1, y + 3, snow ? Snow : Lit(KeepL, 1.12f));
+        c.HLine(x0, x1, y + 6, KeepD);
+        for (int x = x0, i = 0; x + 4 <= x1; x += 7, i++)
+        {
+            c.Rect(x, y + 2, 5, 5, KeepM);
+            c.VLine(x, y + 2, y + 6, Lit(KeepL, 1.05f));
+            c.VLine(x + 4, y + 2, y + 6, KeepD);
+            // The merlon's top, seen from above.
+            c.HLine(x, x + 4, y, snow ? Snow : Lit(KeepL, 1.2f));
+            c.HLine(x, x + 4, y + 1, snow ? SnowShade : KeepL);
+            c.Set(x + 4, y + 1, KeepM);
+            // Its shadow falling to the right on the walk behind.
+            for (int yy = y; yy < y + 3; yy++) Shade(c, x + 5, yy, 0.72f);
+        }
+    }
+
+    /// <summary>A conical slate spire on a round tower, seen from a little above, with a gilded finial and a flag.</summary>
+    static void Spire(Canvas c, int cx, int apex, int baseY, int rx, Color dark, Color mid, Color light, Color flag, bool snow)
+    {
+        const float ry = 5;
+        float h = baseY - apex;
+        for (int y = apex; y <= baseY + (int)ry; y++)
+            for (int x = cx - rx - 1; x <= cx + rx + 1; x++)
+            {
+                float t = (y - apex) / h;                                   // 0 at the tip, 1 at the base
+                float w = rx * Math.Min(1, t);
+                float dx = x + 0.5f - cx;
+                if (MathF.Abs(dx) > w) continue;
+                float u = w > 0 ? dx / w : 0;                               // -1 left edge, 1 right edge
+                float bottom = baseY + ry * MathF.Sqrt(Math.Max(0, 1 - u * u)); // the front of the eave, curving toward us
+                if (y > bottom) continue;
+                // Courses of slates follow the curve of the cone.
+                float course = y - ry * MathF.Sqrt(Math.Max(0, 1 - u * u)) * t;
+                var col = ((int)course % 3 == 2) ? dark : Noise.Hash((int)(u * 6 + 6), (int)course / 3, 152) < 0.3f ? Color.Lerp(mid, light, 0.4f) : mid;
+                if (snow && ((int)course % 3 != 2 || Noise.Hash(x, (int)course, 153) < 0.55f)) col = u > 0.4f ? SnowShade : Snow;
+                // Round: lit on the left, turning into shade on the right.
+                float k = u < -0.35f ? 1.18f - (u + 1) * 0.1f : u > 0.3f ? 0.95f - (u - 0.3f) * 0.5f : 1.02f - u * 0.15f;
+                c.Set(x, y, Lit(col, k));
+                if (y >= (int)bottom - 1) c.Set(x, y, Lit(dark, k * 0.8f));  // the eave
+            }
+        // The shadow the eave throws on the tower.
+        for (int x = cx - rx; x <= cx + rx; x++)
+        {
+            float u = (x + 0.5f - cx) / rx;
+            int by = (int)(baseY + ry * MathF.Sqrt(Math.Max(0, 1 - u * u)));
+            for (int i = 1; i <= 3; i++) Shade(c, x, by + i, 0.55f + i * 0.12f);
+        }
+        // A gilded ball on the tip, and a little flag.
+        c.Set(cx, apex - 1, Hex(0xF2C14E));
+        c.Set(cx - 1, apex - 1, Hex(0xB8862E));
+        c.VLine(cx, apex - 3, apex - 2, Iron);
+        c.Rect(cx + 1, apex - 3, 4, 2, flag);
+        c.Set(cx + 5, apex - 3, flag);
+    }
+
+    /// <summary>The top of a round tower: a stone platform seen from above, with merlons round its rim.</summary>
+    static void RoundBattlements(Canvas c, int cx, int top, int rx, bool snow)
+    {
+        const float ry = 5;
+        float cy = top;
+        // The merlons along the back of the rim, standing up behind the platform.
+        for (int i = 0; i < 7; i++)
+        {
+            float a = MathF.PI + (i + 0.5f) / 7f * MathF.PI;
+            int x = (int)(cx + MathF.Cos(a) * (rx - 1)) - 1, y = (int)(cy + MathF.Sin(a) * ry);
+            c.Rect(x, y - 4, 3, 4, KeepD);
+            c.HLine(x, x + 2, y - 4, snow ? Snow : KeepM);
+        }
+        // The platform.
+        for (int y = (int)(cy - ry); y <= (int)(cy + ry); y++)
+            for (int x = cx - rx; x <= cx + rx; x++)
+            {
+                float ex = (x + 0.5f - cx) / rx, ey = (y + 0.5f - cy) / ry;
+                if (ex * ex + ey * ey > 1) continue;
+                var col = snow ? Snow : (x + y / 3 * 4) % 7 == 0 || y % 3 == 2 ? KeepMortar : Lit(KeepL, 1.05f);
+                if (ex * ex + ey * ey > 0.7f) col = Lit(KeepM, ey < 0 ? 0.8f : 1.0f);
+                c.Set(x, y, col);
+            }
+        // The merlons along the front of the rim, nearest us.
+        for (int i = 0; i < 6; i++)
+        {
+            float a = (i + 0.5f) / 6f * MathF.PI;
+            int x = (int)(cx - MathF.Cos(a) * (rx - 1)) - 2, y = (int)(cy + MathF.Sin(a) * ry);
+            float k = 1.12f - i * 0.07f;
+            c.Rect(x, y - 3, 5, 6, Lit(KeepM, k));
+            c.HLine(x, x + 4, y - 3, snow ? Snow : Lit(KeepL, k + 0.08f));
+            c.VLine(x + 4, y - 2, y + 2, KeepD);
+        }
     }
 
     static Canvas MakeCrypt(int look, int s)
@@ -271,43 +409,60 @@ public static partial class Sprites
                     int fx = 10 + (int)(Noise.Hash(i, 1, 33) * 60), fy = 30 + (int)(Noise.Hash(i, 2, 33) * 20);
                     c.Set(fx, fy, p.Flowers[i % 4]);
                 }
-            // Two standing stones and a lintel across them.
+            // Two standing stones and a lintel across them, each block standing out, the lintel's top in the sun.
             Blocks(c, 24, 32, 8, 32, TombL, TombM, TombD, TombMortar, 61, 8, 8);
             Blocks(c, 48, 32, 8, 32, TombL, TombM, TombD, TombMortar, 62, 8, 8);
+            Bevel(c, 24, 32, 8, 32, 8, 8, 61);
+            Bevel(c, 48, 32, 8, 32, 8, 8, 62);
             Blocks(c, 20, 25, 40, 8, TombL, TombM, TombD, TombMortar, 63, 10, 8);
-            c.HLine(20, 59, 25, TombL);
-            if (snow) c.HLine(20, 59, 25, Snow);
+            Bevel(c, 20, 25, 40, 8, 10, 8, 63);
+            c.Rect(20, 22, 40, 3, Lit(TombL, 1.12f));
+            c.HLine(20, 59, 22, Lit(TombL, 1.25f));
+            c.HLine(20, 59, 24, TombM);
+            Overhang(c, 24, 55, 33, 3, 0.6f);
+            if (snow) { c.HLine(20, 59, 22, Snow); c.HLine(20, 59, 23, Snow); }
             // Runes cut in the lintel.
             foreach (int rx in new[] { 28, 34, 40, 46, 52 }) c.VLine(rx, 27, 30, TombD);
         }
         else
         {
-            // A small stone mausoleum: a plinth, walls, two columns and a pointed roof.
+            // A small stone mausoleum: a plinth, walls, two columns, and a roof of stone slabs whose slopes run
+            // back from the pediment.
             Blocks(c, 4, 54, 72, 10, TombL, TombM, TombD, TombMortar, 71);
+            Bevel(c, 4, 54, 72, 10, 8, 5, 71);
+            Ledge(c, 4, 75, 54, TombL, TombM, 1, 0.8f);
             Blocks(c, 10, 26, 60, 28, TombL, TombM, TombD, TombMortar, 72);
-            c.Poly(TombM, new Vector2(4, 27), new Vector2(40, 6), new Vector2(76, 27));
-            c.Line(4, 27, 40, 6, TombL);
-            c.Line(40, 6, 76, 27, TombD);
+            Bevel(c, 10, 26, 60, 28, 8, 5, 72);
+            Solid(c, 10, 69, 26, 53, 0);
+            UnderRake(c, 40, 8, 27, 38, 4, 75, 26, (x, y) => Noise.Hash(x, y, 73) < 0.1f ? TombD : TombM);
+            var slabs = Tiles(TombD, TombM, TombL, 5, 8, 74);
+            GableRoof(c, 40, 8, 27, 38, 7, snow ? Snowed(slabs, 38) : slabs, TombL, TombD, 2, 0.6f);
+            // The cornice under the pediment: a lit top, a shaded front.
             c.Rect(3, 25, 74, 4, TombL);
+            c.HLine(3, 76, 25, Lit(TombL, 1.2f));
+            c.HLine(3, 76, 27, TombM);
             c.HLine(3, 76, 28, TombD);
+            Overhang(c, 10, 69, 29, 3, 0.6f);
             // A skull carved in the gable.
             c.Ball(40, 18, 3.5f, 3f, Hex(0xE8E2D0), Hex(0xD2CAB4), Hex(0xAFA690));
             c.Set(39, 18, Gloom); c.Set(41, 18, Gloom);
             c.HLine(39, 41, 21, Hex(0xD2CAB4));
             foreach (int colX in new[] { 15, 59 })
             {
-                c.Rect(colX, 29, 6, 25, TombL);
-                c.VLine(colX + 4, 29, 53, TombM);
-                c.VLine(colX + 5, 29, 53, TombD);
-                c.Rect(colX - 1, 29, 8, 2, TombL);
+                // Round columns: lit on the left, turning into shade on the right, with a capital and a base.
+                for (int x = colX; x < colX + 6; x++)
+                {
+                    float k = x == colX ? 1.25f : x == colX + 1 ? 1.12f : x < colX + 4 ? 0.98f : x == colX + 4 ? 0.8f : 0.62f;
+                    c.VLine(x, 29, 53, Lit(TombL, k));
+                }
+                for (int y = 31; y < 52; y += 4) c.Set(colX + 2, y, Lit(TombL, 0.9f));
+                c.Rect(colX - 1, 29, 8, 2, Lit(TombL, 1.1f));
+                c.HLine(colX - 1, colX + 6, 30, TombM);
                 c.Rect(colX - 1, 52, 8, 2, TombM);
+                c.HLine(colX - 1, colX + 6, 52, Lit(TombL, 1.1f));
+                for (int y = 31; y < 52; y++) Shade(c, colX + 6, y, 0.7f);
             }
-            if (snow)
-            {
-                c.Line(5, 26, 40, 7, Snow);
-                c.Line(40, 7, 75, 26, Snow);
-                c.HLine(3, 76, 25, Snow);
-            }
+            if (snow) c.HLine(3, 76, 25, Snow);
             else
             {
                 // Moss along the roof and the plinth.
@@ -319,13 +474,22 @@ public static partial class Sprites
             }
         }
 
-        // The doorway: steps going down into the dark.
+        // The doorway: steps going down into the dark, its right side lit, its left in shadow.
         for (int y = 34; y < CryptHeight; y++)
             for (int x = dx0; x < dx0 + dw; x++)
             {
                 float ax = x + 0.5f - (dx0 + dw / 2f), ay = y - 42f;
                 if (y < 42 && ax * ax + ay * ay > 8f * 8f) continue;
-                c.Set(x, y, Color.Lerp(Gloom, GloomMid, Math.Clamp((y - 40) / 24f, 0, 1)));
+                var col = Color.Lerp(Gloom, GloomMid, Math.Clamp((y - 40) / 24f, 0, 1));
+                if (x >= dx0 + dw - 3 && y > 40) col = Color.Lerp(TombD, TombM, (x - (dx0 + dw - 3)) / 3f * Math.Clamp((y - 40) / 12f, 0, 1));
+                c.Set(x, y, col);
+            }
+        for (int y = 34; y < CryptHeight; y++)
+            foreach (int x in new[] { dx0 - 1, dx0 + dw })
+            {
+                float ax = x + 0.5f - (dx0 + dw / 2f), ay = y - 42f;
+                if (y < 42 && ax * ax + ay * ay > 9.5f * 9.5f) continue;
+                c.Set(x, y, x < dx0 ? Lit(TombL, 1.15f) : TombD);
             }
         for (int i = 0; i < 4; i++)
         {
@@ -353,6 +517,15 @@ public static partial class Sprites
                 c.Set(x, y, col);
             }
         if (v == 3) c.Line(3, 2, 7, 6, mortar);
+        // Each flagstone's top-left edge catches the torchlight, its bottom-right edge sinks into shadow.
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                int rx = (x + (y / 8 % 2) * 4 + v * 3) % 8, ry = y % 8;
+                if (rx == 7 || ry == 7) continue;
+                if (rx == 0 || ry == 0) Shade(c, x, y, 1.14f);
+                else if (rx == 6 || ry == 6) Shade(c, x, y, 0.82f);
+            }
         return c;
     }
 
@@ -371,6 +544,15 @@ public static partial class Sprites
                 if (!line && Noise.Hash(x, y, 96 + v) < 0.07f) col = Color.Lerp(col, Hex(0x4A5A3A), 0.6f); // moss
                 c.Set(x, y, col);
             }
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                int row = y / 5, off = (row * 3 + v * 2) % 6;
+                int rx = (x + off) % 6, ry = y % 5;
+                if (rx == 5 || ry == 4) continue;
+                if (rx == 0 || ry == 0) Shade(c, x, y, 1.12f);
+                else if (rx == 4 || ry == 3) Shade(c, x, y, 0.84f);
+            }
         return c;
     }
 
@@ -379,7 +561,12 @@ public static partial class Sprites
         var c = new Canvas(16, 16);
         if (keep) Blocks(c, 0, 0, 16, 16, KeepL, KeepM, KeepD, KeepMortar, 120 + v, 8, 4);
         else Blocks(c, 0, 0, 16, 16, TombL.Mul(0.85f), TombM.Mul(0.85f), TombD.Mul(0.85f), TombMortar, 130 + v, 6, 4);
-        // A dark foot where the wall meets the floor, and a lit top edge.
+        if (keep) Bevel(c, 0, 0, 16, 16, 8, 4, 120 + v, 1.16f, 0.72f);
+        else Bevel(c, 0, 0, 16, 16, 6, 4, 130 + v, 1.14f, 0.74f);
+        // The top edge of the wall, lit, then the face darkening toward a deep shadow where it meets the floor.
+        c.HLine(0, 15, 0, keep ? Lit(KeepL, 1.25f) : Lit(TombL.Mul(0.85f), 1.2f));
+        for (int y = 9; y < 14; y++)
+            for (int x = 0; x < 16; x++) Shade(c, x, y, 1 - (y - 8) * 0.05f);
         c.HLine(0, 15, 15, keep ? Hex(0x3E3B46) : Hex(0x2A2825));
         c.HLine(0, 15, 14, keep ? KeepMortar : TombMortar);
         if (v == 1) c.Line(5, 3, 8, 8, keep ? KeepMortar : TombMortar);
@@ -395,7 +582,13 @@ public static partial class Sprites
         Color a = keep ? Hex(0x34313C) : Hex(0x1E1C1A), b = keep ? Hex(0x2C2934) : Hex(0x181614);
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 16; x++)
-                c.Set(x, y, Noise.Hash(x, y, keep ? 141 : 142) < 0.4f ? b : a);
+            {
+                bool joint = y % 8 == 7 || (x + (y / 8 % 2) * 4) % 8 == 7;
+                var col = Noise.Hash(x, y, keep ? 141 : 142) < 0.4f ? b : a;
+                if (joint) col = Color.Lerp(col, Color.Black, 0.3f);
+                else if (y % 8 == 0 || (x + (y / 8 % 2) * 4) % 8 == 0) col = Color.Lerp(col, Color.White, 0.06f);
+                c.Set(x, y, col);
+            }
         return c;
     }
 

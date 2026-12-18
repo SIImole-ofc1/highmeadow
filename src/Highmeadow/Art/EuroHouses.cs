@@ -24,7 +24,7 @@ public static partial class Sprites
         HouseStyles.Polish => new Rectangle(28, 25, 8, 5),
         HouseStyles.Dutch => new Rectangle(28, 17, 8, 7),
         HouseStyles.Nordic => new Rectangle(28, 16, 8, 7),
-        HouseStyles.Alpine => new Rectangle(29, 13, 6, 5),
+        HouseStyles.Alpine => new Rectangle(29, 16, 6, 4),
         _ => null,
     };
 
@@ -70,15 +70,20 @@ public static partial class Sprites
     {
         c.Rect(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2, frame);
         c.Rect(r.X, r.Y, r.Width, r.Height, Glass);
-        c.Rect(r.X + 1, r.Y + 1, 3, 2, GlassHi);
+        c.Rect(r.X + 2, r.Y + 2, 2, 2, GlassHi);
+        c.HLine(r.X, r.Right - 1, r.Bottom - 1, GlassDark);
         c.VLine(r.X + r.Width / 2, r.Y, r.Bottom - 1, frame);
         if (cross) c.HLine(r.X, r.Right - 1, r.Y + r.Height / 2 - 1, frame);
+        Inset(c, r, 2, 1);
+        c.HLine(r.X - 1, r.Right, r.Y - 1, Lit(frame, 1.12f));
     }
 
     /// <summary>A box under the window; flowering except in winter.</summary>
     static void FlowerBox(Canvas c, Rectangle r, Color box, int s, params Color[] flowers)
     {
         c.Rect(r.X - 1, r.Bottom + 1, r.Width + 2, 2, box);
+        c.HLine(r.X - 1, r.Right, r.Bottom + 1, Lit(box, 1.15f));
+        for (int x = r.X - 1; x <= r.Right; x++) { Shade(c, x, r.Bottom + 3, 0.66f); Shade(c, x, r.Bottom + 4, 0.84f); }
         if (s == 3) return;
         for (int x = r.X - 1, i = 0; x <= r.Right; x++, i++)
             c.Set(x, r.Bottom, i % 2 == 0 ? flowers[i / 2 % flowers.Length] : Leafy);
@@ -96,8 +101,22 @@ public static partial class Sprites
             foreach (var (x, y) in new[] { (33, 40), (34, 40), (33, 41), (46, 40), (45, 40), (46, 41) }) c.Set(x, y, Color.Transparent);
             foreach (var (x, y) in new[] { (35, 42), (36, 42), (35, 43), (44, 42), (43, 42), (44, 43) }) c.Set(x, y, frame);
         }
+        c.HLine(35, 44, 42, Lit(wood, 1.12f));
+        Inset(c, new Rectangle(35, 42, 10, 14), 2, 1);
         c.Set(43, 49, GoldM);
-        c.Rect(32, 56, 16, 2, step ?? StoneLight);
+        c.HLine(33, 46, 40, Lit(frame, 1.15f));
+        Steps(c, 32, 47, 56, 1, step ?? StoneLight);
+    }
+
+    /// <summary>Fills the gable under a roof's front edge (see <see cref="GableRoof"/>), between x0 and x1, down to the wall top.</summary>
+    static void UnderRake(Canvas c, float cx, int apex, int eave, float half, int x0, int x1, int bottom, Func<int, int, Color> fill)
+    {
+        float slope = (eave - apex) / half;
+        for (int x = x0; x <= x1; x++)
+        {
+            float yf = apex + MathF.Abs(x + 0.5f - cx) * slope;
+            for (int y = (int)yf; y < bottom; y++) c.Set(x, y, fill(x, y));
+        }
     }
 
     static void DoorLantern(Canvas c)
@@ -134,16 +153,8 @@ public static partial class Sprites
     }
 
     /// <summary>A small chimney of the given colours, standing behind the roof.</summary>
-    static void ClayChimney(Canvas c, int left, int top, int width, Color light, Color dark, bool snow)
-    {
-        _chimney = new Point(left + width / 2, top);
-        for (int x = left; x < left + width; x++)
-            for (int y = top + 1; y < c.H && !c.Has(x, y); y++)
-                c.Set(x, y, x == left ? light : x == left + width - 1 ? dark : Color.Lerp(light, dark, 0.35f));
-        c.Rect(left - 1, top, width + 2, 2, dark);
-        c.HLine(left, left + width - 1, top, Hex(0x2A2226));
-        if (snow) c.HLine(left - 1, left + width, top, Snow);
-    }
+    static void ClayChimney(Canvas c, int left, int top, int width, Color light, Color dark, bool snow) =>
+        StackChimney(c, left, top, width, light, dark, snow);
 
     // ───────────────────────── Germany: half-timbering ─────────────────────────
 
@@ -159,22 +170,18 @@ public static partial class Sprites
         for (int y = 30; y < 56; y++)
             for (int x = 4; x < 60; x++) c.Set(x, y, Wall(x, y));
 
-        // The roof: tiled in rows with a scalloped edge to every course.
-        PaintGable(c, 0, 63, 2, 30, rd, rm, rl, false);
-        for (int y = 5; y < 30; y += 4)
-            for (int x = 0; x < 64; x++)
-                if (c.Has(x, y) && (x + y) % 4 == 0) c.Set(x, y + 1, rd);
-        ClayChimney(c, 45, 1, 5, Hex(0xB0402C), Hex(0x7E2A20), p.Snow);
         // The gable end facing the road is half-timbered too.
-        Triangle(c, 9, 29, 22, Wall);
-        c.Line(31, 9, 9, 29, beam);
-        c.Line(32, 9, 54, 29, beam);
-        c.VLine(31, 9, 14, beam); c.VLine(32, 9, 14, beam);
+        UnderRake(c, 32, 10, 33, 34, 4, 59, 30, Wall);
+        c.VLine(31, 11, 23, beam); c.VLine(32, 11, 23, beam);
         c.HLine(10, 53, 23, beam);
         c.VLine(19, 23, 29, beam); c.VLine(44, 23, 29, beam);
         c.Line(20, 29, 26, 23, beam); c.Line(43, 29, 37, 23, beam);
-        c.Line(24, 23, 30, 21, beam); c.Line(39, 23, 33, 21, beam);
+        c.Line(24, 23, 30, 19, beam); c.Line(39, 23, 33, 19, beam);
         Pane(c, GableWindow(HouseStyles.German)!.Value, beam);
+        // The roof: clay tiles in courses, its two slopes running back from the gable.
+        var tiles = Tiles(rd, rm, rl);
+        GableRoof(c, 32, 10, 33, 34, 10, p.Snow ? Snowed(tiles, 34) : tiles, Color.Lerp(beam, rm, 0.35f), beam, 2);
+        ClayChimney(c, 45, 1, 5, Hex(0xB0402C), Hex(0x7E2A20), p.Snow);
 
         // Beams: sill, posts and the crosses under the windows.
         c.Rect(4, 30, 56, 2, beam);
@@ -188,7 +195,7 @@ public static partial class Sprites
         }
         c.Line(22, 35, 30, 48, beam);
         c.Line(30, 35, 22, 48, beam);
-        if (p.Snow) SnowOnTop(c, 0, 30, 3);
+        Solid(c, 4, 59, 30, 55, 2);
 
         foreach (var r in new[] { CottageWinL, CottageWinR })
         {
@@ -216,33 +223,22 @@ public static partial class Sprites
             for (int x = 4; x < 60; x++)
                 c.Set(x, y, y >= 51 ? (y == 51 ? Color.Lerp(band, Color.Black, 0.25f) : band)
                     : Noise.Hash(x, y, 813) < 0.07f ? Hex(0xE2E4E6) : Whitewash);
-        // A little white clay chimney, then the thatch: a hipped roof, deep and rounded at the eaves.
+        Solid(c, 4, 59, 34, 55, 2);
+        // The thatch: a hipped roof seen from above, deep and rounded at the eaves, its ends in sun and shade.
+        var straw = Thatch(td, tm, tl, th);
+        HipRoof(c, 32, 5, 37, 13, 33, p.Snow ? Snowed(straw, 32) : straw, td, 0.55f, round: 4, endDepth: 15);
+        // The rolled ridge, and the cut ends of the straw along the eave.
+        for (int x = 19; x <= 44; x++) { c.Set(x, 5, p.Snow ? Snow : Lit(th, 1.1f)); c.Set(x, 6, p.Snow ? SnowShade : td); }
+        for (int x = 0; x < 64; x++)
+            for (int y = 34; y <= 37; y++)
+                if (c.Has(x, y) && y >= 35 && y <= 36 && Noise.Hash(x, y, 62) < 0.35f && !p.Snow) c.Set(x, y, Lit(th, 0.9f));
         ClayChimney(c, 40, 0, 5, Whitewash, Hex(0xC8CAD0), p.Snow);
-        for (int y = 5; y <= 37; y++)
-        {
-            float half = 13 + (y - 5) / 32f * 20;
-            for (int x = 0; x < 64; x++)
-            {
-                float dx = MathF.Abs(x + 0.5f - 32);
-                if (dx > half) continue;
-                if (y > 33 && dx > half - (y - 33) * 1.6f) continue; // rounded corners
-                Color col = x < 32 ? tl : tm;
-                if (Noise.Hash(x, y / 4, 61) < 0.22f) col = td;
-                if (y is 14 or 23) col = td; // where each course is tied on
-                if (y <= 8) col = y == 5 ? th : td; // the rolled ridge
-                if (y >= 34) col = y == 37 || Noise.Hash(x, y, 62) < 0.15f ? td : th; // cut ends of the straw
-                c.Set(x, y, col);
-            }
-        }
-        if (p.Snow) SnowOnTop(c, 0, 37, 4);
 
         // Windows with painted frames, and folk flowers painted on the wall above them.
         foreach (var r in new[] { CottageWinL, CottageWinR })
         {
             Pane(c, r, trim);
             c.HLine(r.X - 1, r.Right, r.Bottom + 1, trim);
-            for (int i = 0, x = r.X - 2; x <= r.Right + 1; x += 2, i++)
-                c.Set(x, r.Y - 3 + (i % 2), i % 3 == 0 ? Geranium : i % 3 == 1 ? Hex(0xF2C14E) : Leafy);
             c.Set(r.X + r.Width / 2, r.Bottom + 3, Leafy);
             c.Set(r.X + r.Width / 2 - 1, r.Bottom + 4, Leafy);
             c.Set(r.X + r.Width / 2 + 1, r.Bottom + 4, Leafy);
@@ -303,24 +299,11 @@ public static partial class Sprites
                 c.Set(x, y, gap ? StoneDark : n < 0.4f ? Stone : StoneLight);
             }
 
-        // A very steep roof of wooden shingles, laid like scales.
-        for (int y = 0; y <= 33; y++)
-        {
-            int h = (int)MathF.Round(y / 33f * 31) + 1;
-            for (int x = 31 - h; x <= 32 + h; x++)
-            {
-                if (x is < 0 or >= 64) continue;
-                int row = y / 3, ry = y % 3, off = row % 2 * 2;
-                int sx = (x + off) / 4;
-                Color col = ry == 2 ? sd : (x + off) % 4 == 3 ? Color.Lerp(sm, sd, 0.5f) : x < 32 ? sl : sm;
-                if (ry != 2 && Noise.Hash(sx, row, 816) < 0.15f) col = Color.Lerp(col, sd, 0.4f);
-                c.Set(x, y, col);
-            }
-        }
-        // Below the little hip at the top, the gable is boarded, with a carved sun.
-        Triangle(c, 13, 31, 22, (x, y) => (x - 1) % 3 == 0 ? ld : x < 32 ? ll : lm);
-        c.Line(31, 13, 9, 31, ld);
-        c.Line(32, 13, 54, 31, ld);
+        Solid(c, 4, 59, 32, 55, 2);
+        // The gable is boarded, with a carved sun, under a very steep roof of wooden shingles.
+        UnderRake(c, 32, 9, 34, 31, 4, 59, 32, (x, y) => (x - 1) % 3 == 0 ? ld : x < 32 ? ll : lm);
+        var shingle = Shingles(sd, sm, sl, 816);
+        GableRoof(c, 32, 9, 34, 31, 9, p.Snow ? Snowed(shingle, 31) : shingle, ll, ld, 2, hipTop: true);
         var carve = Hex(0xF0CC90);
         for (int i = 0; i < 8; i++)
         {
@@ -330,8 +313,6 @@ public static partial class Sprites
         }
         c.Set(31, 19, carve); c.Set(32, 19, carve);
         Pane(c, GableWindow(HouseStyles.Polish)!.Value, WhiteTrim, cross: false);
-        c.HLine(0, 63, 33, sd);
-        if (p.Snow) SnowOnTop(c, 0, 33, 4);
 
         foreach (var r in new[] { CottageWinL, CottageWinR })
         {
@@ -370,17 +351,22 @@ public static partial class Sprites
         for (int y = 30; y < 56; y++)
             for (int x = 4; x < 60; x++) c.Set(x, y, Brick(x, y));
 
-        // The slate roof behind, seen only between the steps of the gable in front of it.
-        PaintGable(c, 0, 63, 2, 30, Hex(0x2E3238), Hex(0x3E434C), Hex(0x50565F), false);
+        Solid(c, 4, 59, 30, 55, 2);
+        // The slate roof behind, its slopes running back, seen between the steps of the gable in front of it.
+        var slate = Tiles(Hex(0x2E3238), Hex(0x3E434C), Hex(0x50565F), 3, 5, 817);
+        GableRoof(c, 32, 6, 31, 33, 9, p.Snow ? Snowed(slate, 33) : slate, Hex(0x50565F), Hex(0x2E3238), 1);
         var steps = new[] { (2, 61, 26, 30), (9, 54, 21, 25), (16, 47, 16, 20), (23, 40, 11, 15), (27, 36, 5, 10) };
         foreach (var (x0, x1, y0, y1) in steps)
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++) c.Set(x, y, Brick(x, y));
-        // White stone caps on every step, and a little pointed top.
-        foreach (var (x0, x1, y0, _) in steps)
+        // White stone caps on every step (their tops lit), each throwing a little shadow, and a pointed top.
+        foreach (var (x0, x1, y0, y1) in steps)
         {
-            c.HLine(x0 - 1, x1 + 1, y0 - 1, Hex(0xEDE6DA));
-            c.Set(x0 - 1, y0, Hex(0xB9B2A4)); c.Set(x1 + 1, y0, Hex(0xB9B2A4));
+            for (int x = x0; x <= x1; x++) { Shade(c, x, y0, 0.7f); Shade(c, x, y0 + 1, 0.85f); }
+            for (int y = y0; y <= y1; y++) { Shade(c, x0, y, 1.12f); Shade(c, x1, y, 0.78f); }
+            c.HLine(x0 - 1, x1 + 1, y0 - 2, Hex(0xFFFAF0));
+            c.HLine(x0 - 1, x1 + 1, y0 - 1, Hex(0xCFC8BA));
+            c.Set(x0 - 1, y0, Hex(0xB9B2A4)); c.Set(x1 + 1, y0, Hex(0x8E887C));
         }
         c.Poly(Hex(0xEDE6DA), new Vector2(27, 4), new Vector2(32, 0.5f), new Vector2(37, 4));
         // The hoist beam that carries goods up to the loft.
@@ -389,7 +375,7 @@ public static partial class Sprites
         Pane(c, GableWindow(HouseStyles.Dutch)!.Value, WhiteTrim);
         // Iron wall anchors.
         foreach (int x in new[] { 12, 51 }) { c.VLine(x, 27, 29, Hex(0x2A2226)); c.Set(x - 1, 28, Hex(0x2A2226)); c.Set(x + 1, 28, Hex(0x2A2226)); }
-        if (p.Snow) SnowOnTop(c, 0, 30, 2);
+        if (p.Snow) foreach (var (x0, x1, y0, _) in steps) c.HLine(x0 - 1, x1 + 1, y0 - 2, Snow);
 
         foreach (var (r, outer) in new[] { (CottageWinL, -1), (CottageWinR, 1) })
         {
@@ -418,28 +404,19 @@ public static partial class Sprites
         Footing(c, StoneLight, Stone, StoneDark);
         for (int y = 30; y < 56; y++)
             for (int x = 4; x < 60; x++) c.Set(x, y, Board(x, y));
-        // A roof of dark tiles, or for the second look, living turf that follows the seasons.
-        if (v == 0) PaintGable(c, 0, 63, 2, 30, Hex(0x2B2D33), Hex(0x3A3D45), Hex(0x4C505A), false);
-        else
-        {
-            PaintGable(c, 0, 63, 2, 30, p.GrassDark, p.Grass, p.GrassLight, false);
-            if (!p.Snow)
-                for (int i = 0; i < 14; i++)
-                {
-                    int x = 6 + (int)(Noise.Hash(i, 1, 818) * 52), y = 8 + (int)(Noise.Hash(i, 2, 818) * 20);
-                    if (c.Has(x, y) && Math.Abs(x - 31.5f) < (y - 2) * 1.1f) c.Set(x, y, s == 2 ? Hex(0xC9A456) : p.Flowers[i % p.Flowers.Length]);
-                }
-        }
-        ClayChimney(c, 44, 1, 5, Hex(0xE8E2D6), Hex(0xB9B2A4), p.Snow);
-        Triangle(c, 10, 29, 21, Board);
-        // White bargeboards along both slopes, and white corner boards.
-        c.Line(31, 3, 0, 30, WhiteTrim); c.Line(31, 4, 1, 30, WhiteTrim);
-        c.Line(32, 3, 63, 30, WhiteTrim); c.Line(32, 4, 62, 30, WhiteTrim);
+        Solid(c, 4, 59, 30, 55, 2);
+        // The boarded gable, white corner boards, and a roof of dark tiles, or for the second look,
+        // living turf that follows the seasons; white bargeboards along its edge.
+        UnderRake(c, 32, 9, 32, 33, 4, 59, 30, Board);
         c.HLine(4, 59, 30, WhiteTrim);
         c.Rect(4, 30, 2, 26, WhiteTrim);
         c.Rect(58, 30, 2, 26, WhiteTrim);
+        c.VLine(4, 30, 55, Hex(0xFFFFFF));
+        c.VLine(59, 30, 55, Hex(0xC8C2B6));
         Pane(c, GableWindow(HouseStyles.Nordic)!.Value, WhiteTrim);
-        if (p.Snow) SnowOnTop(c, 0, 30, v == 1 ? 5 : 3);
+        var cover = v == 0 ? Tiles(Hex(0x2B2D33), Hex(0x3A3D45), Hex(0x4C505A), 3, 4, 818) : Turf(p, s);
+        GableRoof(c, 32, 9, 32, 33, 10, p.Snow ? Snowed(cover, 33) : cover, WhiteTrim, Hex(0xB9B2A4), 2);
+        ClayChimney(c, 44, 1, 5, Hex(0xE8E2D6), Hex(0xB9B2A4), p.Snow);
 
         foreach (var r in new[] { CottageWinL, CottageWinR })
         {
@@ -465,14 +442,12 @@ public static partial class Sprites
             for (int x = 4; x < 60; x++)
                 c.Set(x, y, y >= 36 ? (Noise.Hash(x, y, 819) < 0.07f ? Hex(0xD6D0C2) : plaster)
                     : (y - 22) % 3 == 2 ? wd : x < 32 ? wl : wm);
-        // A wide, shallow roof with deep eaves.
-        if (v == 0) PaintGable(c, 0, 63, 3, 22, Hex(0x4A3424), Hex(0x5E4632), Hex(0x765A40), false);
-        else PaintGable(c, 0, 63, 3, 22, Hex(0x5E6068), Hex(0x7A7C84), Hex(0x9496A0), false);
-        c.HLine(0, 63, 22, wd);
-        c.HLine(0, 63, 23, Color.Lerp(wd, Color.Black, 0.3f));
-        Triangle(c, 9, 21, 17, (x, y) => (x - 1) % 3 == 0 ? wd : x < 32 ? wl : wm);
+        Solid(c, 4, 59, 22, 55, 2);
+        // A wide, shallow roof with deep eaves, over a boarded gable.
+        UnderRake(c, 32, 12, 24, 36, 4, 59, 22, (x, y) => (x - 1) % 3 == 0 ? wd : x < 32 ? wl : wm);
         Pane(c, GableWindow(HouseStyles.Alpine)!.Value, WhiteTrim, cross: false);
-        if (p.Snow) SnowOnTop(c, 0, 22, 5);
+        var boards = v == 0 ? Shingles(Hex(0x4A3424), Hex(0x5E4632), Hex(0x765A40), 819) : Tiles(Hex(0x5E6068), Hex(0x7A7C84), Hex(0x9496A0), 3, 4, 819);
+        GableRoof(c, 32, 12, 24, 36, 12, p.Snow ? Snowed(boards, 36) : boards, wl, wd, 3, 0.55f);
 
         // The balcony across the front: boards with little heart cut-outs, and geraniums on the rail.
         for (int y = 29; y <= 35; y++)
@@ -485,6 +460,9 @@ public static partial class Sprites
                 c.Set(x, y, col);
             }
         c.HLine(3, 60, 36, Color.Lerp(wd, Color.Black, 0.35f));
+        // The balcony stands out from the wall: its rail lit along the top, its shadow on the plaster.
+        c.HLine(3, 60, 29, Lit(wl, 1.18f));
+        Overhang(c, 4, 59, 37, 3, 0.6f);
         if (s != 3)
             for (int x = 4; x < 60; x++)
                 if (x % 2 == 0) c.Set(x, 28, x % 4 == 0 ? Geranium : Hex(0xF07070));
@@ -522,24 +500,14 @@ public static partial class Sprites
                 float n = Noise.Smooth(x / 7f, y / 6f, 821);
                 c.Set(x, y, n < 0.3f ? stShade : st);
             }
-        ClayChimney(c, 46, 6, 5, st, stShade, p.Snow);
-        // A low roof of half-round clay tiles in long rows, their round ends along the eave.
-        for (int y = 12; y <= 28; y++)
-        {
-            int h = 22 + (int)MathF.Round((y - 12) / 16f * 11);
-            for (int x = 31 - h; x <= 32 + h; x++)
-            {
-                if (x is < 0 or >= 64) continue;
-                int k = (x + 64) % 4;
-                Color col = k == 3 ? td : k == 0 ? tl : tm;
-                if ((y - 12) % 5 == 4) col = Color.Lerp(col, td, 0.5f);
-                c.Set(x, y, col);
-            }
-        }
+        Solid(c, 4, 59, 26, 55, 2);
+        // A low hipped roof of half-round clay tiles in long rows, their round ends along the eave.
+        var rolls = ClayRolls(td, tm, tl);
+        HipRoof(c, 32, 10, 28, 20, 33, p.Snow ? Snowed(rolls, 18) : rolls, td, 0.55f, endDepth: 9);
         for (int x = 0; x < 64; x++)
             if ((x + 64) % 4 is 0 or 1 or 2) c.Set(x, 29, (x + 64) % 4 == 1 ? tm : td);
-        c.HLine(10, 53, 12, tl);
-        if (p.Snow) SnowOnTop(c, 0, 29, 2);
+        for (int x = 0; x < 64; x++) { Shade(c, x, 30, 0.6f); Shade(c, x, 31, 0.75f); Shade(c, x, 32, 0.88f); }
+        ClayChimney(c, 46, 4, 5, st, stShade, p.Snow);
 
         foreach (var r in new[] { CottageWinL, CottageWinR })
         {
