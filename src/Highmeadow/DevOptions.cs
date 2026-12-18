@@ -34,6 +34,11 @@ public sealed class DevOptions
     /// <summary>--join CODE: joins a friend's world straight away (with --name).</summary>
     public string? JoinCode;
     public string? Name;
+    /// <summary>--login NAME:PASSWORD signs in for this run only; --owner pretends to be the owner (screenshots).</summary>
+    public string? Login;
+    public bool Owner;
+    /// <summary>--admintest: the owner hosting runs a few Admin commands on the first friend to arrive.</summary>
+    public bool AdminTest;
     /// <summary>--seconds N: the screenshot waits this long (real time), for multiplayer tests.</summary>
     public float ShotSeconds;
     public bool Farm, Merchant, Inside, Dragon, Slimes, Monsters, Flat;
@@ -88,6 +93,9 @@ public sealed class DevOptions
                 case "--host": o.HostCode = Next(); break;
                 case "--join": o.JoinCode = Next(); o.Scene = "join"; break;
                 case "--name": o.Name = Next(); break;
+                case "--login": o.Login = Next(); break;
+                case "--owner": o.Owner = true; break;
+                case "--admintest": o.AdminTest = true; break;
                 case "--seconds": o.ShotSeconds = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--farm": o.Farm = true; break;
                 case "--merchant": o.Merchant = true; break;

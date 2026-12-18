@@ -7,9 +7,9 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// Settings, in five tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
+/// Settings, in six tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
 /// brightness, night light, lighting, frame rate, shake, particles), Game (night monsters, boss entrances,
-/// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers) and
+/// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers), Account and
 /// Updates. Rows scroll smoothly with a bar down the side. Left and right change a row, Q and R (or a click)
 /// change tab.
 /// </summary>
@@ -28,14 +28,16 @@ public sealed class SettingsMenu
         public Func<bool>? Enabled;
     }
 
-    static readonly string[] TabNames = { "Sound", "Screen", "Game", "Interface", "Updates" };
+    static readonly string[] TabNames = { "Sound", "Screen", "Game", "Interface", "Account", "Updates" };
     static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi" };
 
     /// <summary>Open on the Updates tab (with the update button picked).</summary>
     public const int UpdateRow = -2;
 
+    const int UpdatesTab = 5;
+
     static Rectangle Box => Ui.Center(320, Math.Min(HighmeadowGame.ViewH - 12, 252));
-    static Rectangle TabRect(int i) => new(Box.X + 8 + i * 61, Box.Y + 22, 59, 14);
+    static Rectangle TabRect(int i) => new(Box.X + 8 + i * 51, Box.Y + 22, 49, 14);
     const int RowH = 15;
     static int ListTop => Box.Y + 42;
     static int Visible => Math.Max(3, (Box.Bottom - 52 - ListTop) / RowH);
@@ -47,6 +49,7 @@ public sealed class SettingsMenu
     readonly bool _inGame;
     readonly List<Opt>[] _tabs;
     readonly Scroller _scroll = new();
+    readonly AccountPanel _account;
     int _tab, _sel;
     float _tabT = 1, _tabFrom;
 
@@ -54,6 +57,7 @@ public sealed class SettingsMenu
     {
         _g = g;
         _inGame = inGame;
+        _account = new AccountPanel(g);
         _tabs = Build();
     }
 
@@ -189,21 +193,43 @@ public sealed class SettingsMenu
             Choice("Experience bar", Hud.XpStyles, () => S.XpStyle, v => S.XpStyle = v, Saved, "The colour of the bar over the hotbar. Rainbow shimmers as it fills."),
             Choice("Energy bar", Hud.EnergyStyles, () => S.EnergyStyle, v => S.EnergyStyle = v, Saved, "The colour of the energy bar."),
         };
+        var account = new List<Opt>
+        {
+            new Opt
+            {
+                Label = "Account", Help = "Sign in to play together: your name stays yours. Playing alone needs no account.",
+                Value = () => S.SignedIn ? S.AccountName + (S.AccountOwner ? "  (owner)" : "") : "Sign in or make one",
+                Act = () => _account.Open(),
+            },
+            new Opt
+            {
+                Label = "Password", Help = "Change your password. Other computers signed in to your account are signed out.",
+                Value = () => S.SignedIn ? "Change it" : "-", Enabled = () => S.SignedIn,
+                Act = () => _account.Open(),
+            },
+        };
         var updates = new List<Opt>
         {
             new Opt { Label = "Updates", Value = () => UpdateLabel(_g.Updater), Act = UpdateAction, Help = "Look for a new version, and install it." },
         };
-        return new[] { sound, screen, game, ui, updates };
+        return new[] { sound, screen, game, ui, account, updates };
     }
 
     List<Opt> Rows => _tabs[_tab];
 
     public void Open(int selected = 0)
     {
-        _tab = selected == UpdateRow ? 4 : 0;
+        _tab = selected == UpdateRow ? UpdatesTab : 0;
         _sel = 0;
         _scroll.Reset();
         _tabT = 1;
+    }
+
+    /// <summary>For screenshots: the Account tab, with its window open or not.</summary>
+    public void DevAccount(bool open)
+    {
+        _tab = 4;
+        if (open) _account.Open();
     }
 
     void SwitchTab(int t)
@@ -225,6 +251,11 @@ public sealed class SettingsMenu
     {
         var input = _g.Input;
         _tabT = Math.Min(1, _tabT + dt * 6);
+        if (_account.IsOpen)
+        {
+            _account.Update(dt);
+            return true;
+        }
         if (input.Cancel || input.RightPressed)
         {
             Sfx("menu");
@@ -381,8 +412,9 @@ public sealed class SettingsMenu
         var help = f.Wrap(rows[Math.Clamp(_sel, 0, rows.Count - 1)].Help, width);
         for (int i = 0; i < help.Count && i < 2; i++) f.Draw(sb, help[i], new Vector2(x, y + i * 10), Gfx.TextMid);
 
-        if (_tab == 4) DrawUpdates(sb, u, x, ListTop + 2 * RowH + 2, width);
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 17, ("Q/R", "tab"), ("◄►", "change"), ("Esc", "back"));
+        if (_tab == UpdatesTab) DrawUpdates(sb, u, x, ListTop + 2 * RowH + 2, width);
+        if (_account.IsOpen) _account.Draw(sb, time);
+        else Ui.Hints(sb, box.Right - 10, box.Bottom - 17, ("Q/R", "tab"), ("◄►", "change"), ("Esc", "back"));
     }
 
     void DrawUpdates(SpriteBatch sb, Updater u, int x, int y, int width)

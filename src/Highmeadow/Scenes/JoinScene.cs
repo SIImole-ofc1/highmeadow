@@ -11,20 +11,20 @@ using Microsoft.Xna.Framework.Input;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// "Join a friend": type your name and your friend's code, and walk into their world. The first time,
-/// you make a new farmer for it; after that your farmer is waiting there.
+/// "Join a friend": signed in to an account (its name is the one others see), type your friend's code
+/// and walk into their world. The first time, you make a new farmer for it; after that your farmer is
+/// waiting there.
 /// </summary>
 public sealed class JoinScene : IScene
 {
     enum Step { Form, Connecting, Waiting, Creating, Loading, Failed }
 
-    const int MaxName = 16;
-
     readonly HighmeadowGame _g;
     readonly TitleBackdrop _bg;
     Step _step = Step.Form;
-    string _name, _code;
-    int _focus;          // 0 name, 1 code, 2 join, 3 back
+    string _code;
+    int _focus;          // 0 account, 1 code, 2 join, 3 back
+    readonly AccountPanel _account;
     float _caret, _t;
     string? _error;
     NetSession? _net;
@@ -37,22 +37,26 @@ public sealed class JoinScene : IScene
     {
         _g = g;
         _bg = bg;
-        _name = g.Dev.Name ?? g.Settings.PlayerName;
+        _account = new AccountPanel(g);
         _code = code ?? g.Settings.LastCode;
-        _focus = _name.Length == 0 ? 0 : 1;
+        _focus = g.Settings.SignedIn ? 1 : 0;
         if (error != null)
         {
             _error = error;
             _step = Step.Failed;
         }
-        else if (code != null && _name.Length > 0) Join();
+        else if (code != null && g.Settings.SignedIn) Join();
     }
 
+    /// <summary>The name others see: the account's.</summary>
+    string MyName => _g.Settings.AccountName;
+
     /// <summary>Test runs use their name as the id and never touch the real settings.</summary>
-    string ClientId => _g.IsDevRun || _g.Dev.JoinCode != null ? "dev-" + _name.Trim() : _g.Settings.EnsureClientId();
+    string ClientId => _g.IsDevRun || _g.Dev.JoinCode != null ? "dev-" + MyName.Trim() : _g.Settings.EnsureClientId();
 
     static Rectangle Box => Ui.Center(300, 196);
     static Rectangle NameField => new(Box.X + 30, Box.Y + 52, Box.Width - 60, 16);
+    static Rectangle AccountButton => new(NameField.Right - 64, NameField.Y + 1, 62, 14);
     static Rectangle CodeField => new(Box.X + 30, Box.Y + 96, Box.Width - 60, 16);
     static Rectangle JoinButton => new(Box.Right - 100, Box.Bottom - 30, 76, 16);
     static Rectangle BackButton => new(Box.X + 24, Box.Bottom - 30, 76, 16);
@@ -62,6 +66,11 @@ public sealed class JoinScene : IScene
         _bg.Update(dt, 1);
         _caret += dt;
         _t += dt;
+        if (_account.IsOpen)
+        {
+            _account.Update(dt);
+            return;
+        }
         Poll();
         var input = _g.Input;
         switch (_step)
@@ -88,7 +97,7 @@ public sealed class JoinScene : IScene
 
     void UpdateForm(Input input)
     {
-        _g.Typing = _focus <= 1;
+        _g.Typing = _focus == 1;
         if (input.Cancel)
         {
             Back();
@@ -98,34 +107,38 @@ public sealed class JoinScene : IScene
         else if (input.Pressed(Keys.Down) || input.Pressed(Keys.Tab)) Move(1);
         else if (_focus > 1 && (input.MenuLeft || input.MenuRight)) Move(input.MenuLeft ? -1 : 1);
 
-        if (_focus <= 1)
+        if (_focus == 1)
             foreach (char c in input.Typed)
             {
                 _caret = 0;
                 if (c == '\b')
                 {
-                    if (_focus == 0 && _name.Length > 0) _name = _name[..^1];
-                    if (_focus == 1 && _code.Length > 0) _code = _code[..^1];
+                    if (_code.Length > 0) _code = _code[..^1];
                     continue;
                 }
                 if (char.IsControl(c) || !Gfx.Font.Has(c)) continue;
-                if (_focus == 0 && _name.Length < MaxName && (char.IsLetterOrDigit(c) || c is ' ' or '-' or '\'')) _name += c;
-                if (_focus == 1 && _code.Length < 8 && (char.IsLetterOrDigit(c) || c == '-')) _code += char.ToUpperInvariant(c);
+                if (_code.Length < 8 && (char.IsLetterOrDigit(c) || c == '-')) _code += char.ToUpperInvariant(c);
             }
 
         if (input.LeftPressed)
         {
-            if (NameField.Contains(input.Mouse)) Focus(0);
+            if (NameField.Contains(input.Mouse)) OpenAccount();
             else if (CodeField.Contains(input.Mouse)) Focus(1);
             else if (JoinButton.Contains(input.Mouse)) Join();
             else if (BackButton.Contains(input.Mouse)) Back();
         }
         if (input.Pressed(Keys.Enter) || (_focus > 1 && (input.Pressed(Keys.Space) || input.InteractPressed)))
         {
-            if (_focus == 0) Move(1);
+            if (_focus == 0) OpenAccount();
             else if (_focus == 3) Back();
             else Join();
         }
+    }
+
+    void OpenAccount()
+    {
+        _g.Audio.Play("menu");
+        _account.Open();
     }
 
     void Focus(int f)
@@ -153,13 +166,13 @@ public sealed class JoinScene : IScene
 
     void Join()
     {
-        var name = _name.Trim();
-        if (name.Length == 0)
+        if (!_g.Settings.SignedIn)
         {
-            _g.Audio.Play("fail");
-            Focus(0);
+            _g.Typing = false;
+            _account.Open("Sign in to join a friend: your account name is the one they'll see.", Join);
             return;
         }
+        var name = MyName;
         var code = JoinCode.Clean(_code);
         if (code == null)
         {
@@ -173,7 +186,7 @@ public sealed class JoinScene : IScene
         _g.Settings.LastCode = code;
         if (_g.Dev.JoinCode == null) _g.Settings.Save();
         _error = null;
-        _net = NetSession.Join(code);
+        _net = NetSession.Join(code, _g.Settings.AccountToken);
         _step = Step.Connecting;
         _g.Audio.Play("menu");
     }
@@ -200,11 +213,16 @@ public sealed class JoinScene : IScene
                     {
                         w.Write(Wire.Protocol);
                         w.Write(Updater.VersionText(Updater.CurrentVersion));
-                        w.Write(_name.Trim());
+                        w.Write(MyName.Trim());
                         w.Write(ClientId);
                     }));
                     break;
                 case NetEvent.Kinds.Closed:
+                    if (_net.SignInRefused)
+                    {
+                        _g.Settings.SignOut();
+                        _g.Settings.Save();
+                    }
                     Stop(e.Text ?? "The connection closed.");
                     return;
                 case NetEvent.Kinds.Message when e.Data is { Length: > 0 } data:
@@ -237,7 +255,7 @@ public sealed class JoinScene : IScene
                 else if (_g.Dev.JoinCode != null)
                 {
                     // A test run skips the creator.
-                    _look = Appearance.Random(new Random(_name.GetHashCode()));
+                    _look = Appearance.Random(new Random(MyName.GetHashCode()));
                     SendReady();
                 }
                 else
@@ -272,7 +290,7 @@ public sealed class JoinScene : IScene
         _step = Step.Loading;
         _net?.Send(Wire.Message(Op.Ready, w =>
         {
-            w.Write(_name.Trim());
+            w.Write(MyName.Trim());
             w.Write(JsonSerializer.Serialize(_look ?? new Appearance(), SaveSystem.Options));
         }));
     }
@@ -310,8 +328,18 @@ public sealed class JoinScene : IScene
 
         if (_step is Step.Form or Step.Failed)
         {
-            f.Draw(sb, "Your name", new Vector2(NameField.X, NameField.Y - 12), Gfx.TextMid);
-            DrawField(sb, NameField, _name, _focus == 0 && _step == Step.Form);
+            f.Draw(sb, "Your account", new Vector2(NameField.X, NameField.Y - 12), Gfx.TextMid);
+            bool acc = _focus == 0 && _step == Step.Form;
+            sb.Fill(NameField, acc ? ColorX.Hex(0xFFF9EC) : Gfx.ParchmentDark);
+            sb.Border(NameField, acc ? ColorX.Hex(0xD9502F) : ColorX.Hex(0x9C8466));
+            int nx = NameField.X + 5;
+            if (_g.Settings.SignedIn && _g.Settings.AccountOwner)
+            {
+                AccountPanel.Crown(sb, nx, NameField.Y + 4, _t);
+                nx += 12;
+            }
+            f.Draw(sb, _g.Settings.SignedIn ? MyName : "Not signed in", new Vector2(nx, NameField.Y + 4), _g.Settings.SignedIn ? Gfx.TextDark : Ui.Muted);
+            DrawButton(sb, AccountButton, _g.Settings.SignedIn ? "Change" : "Sign in", acc);
             f.Draw(sb, "Your friend's code", new Vector2(CodeField.X, CodeField.Y - 12), Gfx.TextMid);
             DrawField(sb, CodeField, _code, _focus == 1 && _step == Step.Form);
             var note = _error ?? "Your friend opens their world from its pause menu (Invite friends) and tells you the code. Up to 8 farmers, on Mac or Windows.";
@@ -342,6 +370,7 @@ public sealed class JoinScene : IScene
             f.DrawCentered(sb, new string('.', dots).PadRight(3), new Vector2(box.Center.X, box.Y + 104), Gfx.TextMid);
             Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Esc", "Stop"));
         }
+        _account.Draw(sb, _t);
         sb.End();
     }
 

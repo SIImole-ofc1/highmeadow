@@ -4,6 +4,9 @@ name = "highmeadow-relay"
 main = "src/index.js"
 compatibility_date = "2025-12-01"
 
+[vars]
+OWNER_NAME = "Admin01"
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"
@@ -11,3 +14,11 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Accounts"]

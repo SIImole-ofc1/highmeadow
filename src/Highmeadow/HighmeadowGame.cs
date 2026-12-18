@@ -1,6 +1,7 @@
 using Highmeadow.Art;
 using Highmeadow.Audio;
 using Highmeadow.Engine;
+using Highmeadow.Net;
 using Highmeadow.Play;
 using Highmeadow.Scenes;
 using Microsoft.Xna.Framework;
@@ -76,6 +77,8 @@ public sealed class HighmeadowGame : Game
         _dev = dev;
         _fixedView = dev.IsShot || dev.IconPath != null || dev.InstallerArt != null || dev.SheetPath != null;
         Settings = dev.IsShot || dev.Bot || dev.Perf > 0 ? new Settings { Fullscreen = false } : Settings.Load();
+        if (dev.Login != null || dev.Owner) Settings = DevAccount(dev);
+        else if (!dev.IsShot && !dev.Bot && dev.Perf == 0) AccountClient.Refresh(Settings);
         Settings.Current = Settings;
         _gdm = new GraphicsDeviceManager(this)
         {
@@ -268,6 +271,27 @@ public sealed class HighmeadowGame : Game
         string s = $"{_fps} fps";
         Gfx.Font.DrawShadowed(Batch, s, new Vector2(ViewW - Gfx.Font.Measure(s) - 4, ViewH - 12), Color.White, Color.Black);
         Batch.End();
+    }
+
+    /// <summary>A test run's own account: signed in with --login, or a pretend owner with --owner.</summary>
+    static Settings DevAccount(DevOptions dev)
+    {
+        var s = new Settings { Fullscreen = false, NoSave = true };
+        if (dev.Login is { } login && login.IndexOf(':') is > 0 and var at)
+        {
+            var a = AccountClient.Login(login[..at], login[(at + 1)..]).GetAwaiter().GetResult();
+            if (!a.Ok) Console.WriteLine("--login: " + a.Error);
+            s.AccountName = a.Text("name") ?? "";
+            s.AccountToken = a.Text("token") ?? "";
+            s.AccountOwner = a.Flag("owner");
+        }
+        if (dev.Owner)
+        {
+            s.AccountName = s.AccountName.Length > 0 ? s.AccountName : "Admin01";
+            s.AccountToken = s.AccountToken.Length > 0 ? s.AccountToken : "dev";
+            s.AccountOwner = true;
+        }
+        return s;
     }
 
     public void SaveSettings()

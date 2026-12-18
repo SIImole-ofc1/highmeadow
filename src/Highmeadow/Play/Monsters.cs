@@ -92,6 +92,9 @@ public abstract class Monster : IActor
     /// <summary>Its number in a game with friends (0 when it's only in this game).</summary>
     public int NetId;
 
+    /// <summary>Brought by the owner from the Admin tab: it stays out in daylight until it's beaten.</summary>
+    public bool Summoned;
+
     protected Monster(MonsterKind kind, Vector2 pos, int hp, int seed)
     {
         Seed = seed;

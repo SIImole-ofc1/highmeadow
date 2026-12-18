@@ -61,7 +61,22 @@ public enum Op : byte
     AnimalSpots,
     /// <summary>Guest to host: I petted this animal.</summary>
     PetAnimal,
+    /// <summary>The owner's game to the host: do this owner's command (see <see cref="AdminAction"/>).</summary>
+    Admin,
+    /// <summary>Host to one friend: the owner did this for you (gold, an item, a power, a trip).</summary>
+    AdminDo,
+    /// <summary>Host to all: a line for everyone's chat (with the owner's crown when it's their doing).</summary>
+    Notice,
 }
+
+/// <summary>What the owner can do from the Admin tab of the cheat window.</summary>
+public enum AdminAction : byte
+{
+    Gold = 1, Give, Power, Heal, LevelUp, Spawn, Bring, Kick, Hour, Weather, StopClock, NoMonsters, GrowCrops, Announce,
+}
+
+/// <summary>The powers the owner can hand out, one at a time.</summary>
+public enum AdminPower : byte { Fly, Fast, Unhurt, Cheats }
 
 /// <summary>What a big message pieced together from <see cref="Op.Blob"/>s holds.</summary>
 public enum BlobKind : byte { World = 1, Room = 2 }
@@ -69,7 +84,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 2;
+    public const int Protocol = 3;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

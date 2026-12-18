@@ -42,7 +42,7 @@ public sealed class NetSession : IDisposable
 
     readonly ClientWebSocket _ws = new();
     readonly ConcurrentQueue<NetEvent> _in = new();
-    readonly BlockingCollection<byte[]> _out = new();
+    readonly BlockingCollection<(byte[] Data, bool Text)> _out = new();
     readonly CancellationTokenSource _stop = new();
     volatile bool _closed;
 
@@ -58,21 +58,31 @@ public sealed class NetSession : IDisposable
     public bool Closed => _closed;
     public string? CloseReason { get; private set; }
 
+    /// <summary>The relay turned the sign-in down: the account needs signing in again.</summary>
+    public bool SignInRefused { get; private set; }
+
+    /// <summary>This farmer's account name and owner flag, as the relay checked them.</summary>
+    public string MyAccount { get; private set; } = "";
+    public bool MyOwner { get; private set; }
+
+    /// <summary>Host: each friend's account, as the relay checked it. Names can't be faked.</summary>
+    public readonly ConcurrentDictionary<byte, (string Name, bool Owner)> Accounts = new();
+
     NetSession(bool host) => IsHost = host;
 
-    /// <summary>Opens a world to friends, asking for the code it had last time.</summary>
-    public static NetSession Host(string? wantedCode)
+    /// <summary>Opens a world to friends, asking for the code it had last time. Needs an account's sign-in.</summary>
+    public static NetSession Host(string? wantedCode, string token)
     {
         var s = new NetSession(true);
-        s.Start($"{RelayUrl}/host?code={Uri.EscapeDataString(wantedCode ?? "")}");
+        s.Start($"{RelayUrl}/host?code={Uri.EscapeDataString(wantedCode ?? "")}&token={Uri.EscapeDataString(token)}");
         return s;
     }
 
-    /// <summary>Joins a friend's world by its code.</summary>
-    public static NetSession Join(string code)
+    /// <summary>Joins a friend's world by its code. Needs an account's sign-in.</summary>
+    public static NetSession Join(string code, string token)
     {
         var s = new NetSession(false);
-        s.Start($"{RelayUrl}/join/{code}");
+        s.Start($"{RelayUrl}/join/{code}?token={Uri.EscapeDataString(token)}");
         return s;
     }
 
@@ -100,6 +110,8 @@ public sealed class NetSession : IDisposable
                     {
                         "nocode" => null,      // the text message before it said why
                         "full" => null,
+                        "signin" => null,
+                        "kicked" => null,
                         { Length: > 0 } d => d,
                         _ => "The connection closed.",
                     });
@@ -132,24 +144,38 @@ public sealed class NetSession : IDisposable
             {
                 case "room":
                     Code = root.GetProperty("code").GetString();
+                    Me(root);
                     Open = true;
                     _in.Enqueue(new NetEvent(NetEvent.Kinds.Opened, Text: Code));
                     break;
                 case "joined":
                     MyId = (byte)root.GetProperty("id").GetInt32();
+                    Me(root);
                     Open = true;
                     _in.Enqueue(new NetEvent(NetEvent.Kinds.Joined, MyId));
                     break;
                 case "join":
-                    _in.Enqueue(new NetEvent(NetEvent.Kinds.FriendCame, (byte)root.GetProperty("id").GetInt32()));
+                {
+                    var id = (byte)root.GetProperty("id").GetInt32();
+                    Accounts[id] = (Str(root, "name"), Bool(root, "owner"));
+                    _in.Enqueue(new NetEvent(NetEvent.Kinds.FriendCame, id));
                     break;
+                }
                 case "leave":
                     _in.Enqueue(new NetEvent(NetEvent.Kinds.FriendLeft, (byte)root.GetProperty("id").GetInt32()));
                     break;
                 case "error":
-                    Close(root.GetProperty("reason").GetString() == "full"
-                        ? $"That world is full: {Wire.MaxPlayers} farmers are already there."
-                        : "No world is open with that code right now. Check it with your friend.");
+                    var reason = root.GetProperty("reason").GetString();
+                    if (reason == "signin") SignInRefused = true;
+                    Close(reason switch
+                    {
+                        "full" => $"That world is full: {Wire.MaxPlayers} farmers are already there.",
+                        "signin" => "Your sign-in has run out. Sign in again: Settings, Account.",
+                        _ => "No world is open with that code right now. Check it with your friend.",
+                    });
+                    break;
+                case "kicked":
+                    Close(Str(root, "text") is { Length: > 0 } why ? why : "The owner sent you home.");
                     break;
                 case "closed":
                     Close("The host closed their world.");
@@ -161,14 +187,35 @@ public sealed class NetSession : IDisposable
         }
     }
 
+    void Me(JsonElement root)
+    {
+        MyAccount = Str(root, "name");
+        MyOwner = Bool(root, "owner");
+    }
+
+    static string Str(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    static bool Bool(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+
+    /// <summary>Host: sends a friend home through the relay, with a word on why.</summary>
+    public void Kick(byte id, string text)
+    {
+        if (!IsHost || id == 0 || _closed) return;
+        var json = JsonSerializer.Serialize(new { t = "kick", id = (int)id, text });
+        try { _out.Add((System.Text.Encoding.UTF8.GetBytes(json), true)); }
+        catch (InvalidOperationException) { }
+    }
+
     async Task SendLoop()
     {
         try
         {
-            foreach (var data in _out.GetConsumingEnumerable(_stop.Token))
+            foreach (var (data, text) in _out.GetConsumingEnumerable(_stop.Token))
             {
                 if (_ws.State != WebSocketState.Open) break;
-                await _ws.SendAsync(data, WebSocketMessageType.Binary, true, _stop.Token);
+                await _ws.SendAsync(data, text ? WebSocketMessageType.Text : WebSocketMessageType.Binary, true, _stop.Token);
             }
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException)
@@ -191,7 +238,7 @@ public sealed class NetSession : IDisposable
     void Put(byte[] frame)
     {
         if (_closed) return;
-        try { _out.Add(frame); }
+        try { _out.Add((frame, false)); }
         catch (InvalidOperationException) { }
     }
 

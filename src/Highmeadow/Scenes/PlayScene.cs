@@ -332,7 +332,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "witch" or "witchnight" or "witchshop": scene.DevWitch(d.Menu); break;
             case "cutwitch" or "cutbruno" or "cutmerchant" or "cutbaker": scene.DevCutscene(d.Menu); break;
             case "waystones": scene.DevWaystones(); break;
-            case "cheats" or "cheatsplayer" or "cheatsworld" or "cheatssearch": scene.DevCheats(d.Menu); break;
+            case "cheats" or "cheatsplayer" or "cheatsworld" or "cheatssearch" or "cheatsadmin": scene.DevCheats(d.Menu); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
             case "teleport":
             case "arrive":
@@ -1091,7 +1091,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     /// <summary>Runs the clock and the late-night warnings. Returns false when the farmer passes out.</summary>
     bool AdvanceClock(float dt)
     {
-        if (!(_s.IsCreative && _s.Cheats.StopClock)) _s.Clock.Advance(dt);
+        if (!_s.Cheats.StopClock) _s.Clock.Advance(dt);
         _clockRan = true;
         int m = _s.Clock.Minutes;
         if (m >= 24 * 60 && !_warnedLate)

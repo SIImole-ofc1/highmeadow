@@ -49,10 +49,11 @@ public sealed class TitleScene : IScene, IHiResScene
         RefreshWorlds();
 
         _settings = new SettingsMenu(g, inGame: false);
-        if (g.Dev.Menu == "settings")
+        if (g.Dev.Menu is "settings" or "account" or "accounttab")
         {
             _settings.Open();
             _inSettings = true;
+            if (g.Dev.Menu != "settings") _settings.DevAccount(g.Dev.Menu == "account");
         }
         if (g.Dev.Menu == "worlds") _inWorlds = true;
 

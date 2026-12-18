@@ -37,6 +37,10 @@ public sealed partial class PlayScene
         public byte LastSwing;
         public string? Said;
         public float SaidT;
+        /// <summary>The relay says this farmer is Highmeadow's owner: a gold crown over their name.</summary>
+        public bool Owner;
+        /// <summary>Their account, as the relay checked it.</summary>
+        public string Account = "";
     }
 
     sealed class ChatLine
@@ -44,6 +48,8 @@ public sealed partial class PlayScene
         public string Name = "", Text = "";
         public float Age;
         public bool System;
+        /// <summary>The owner's: said by them, or something they did.</summary>
+        public bool Crown;
     }
 
     NetSession? _net;
@@ -71,7 +77,10 @@ public sealed partial class PlayScene
     /// <summary>Other farmers are here (or this is someone else's world): the world doesn't wait for one of them.</summary>
     bool Together => IsGuest || (IsHosting && _farmers.Values.Any(f => f.Ready));
 
-    string MyName => _g.Settings.PlayerName is { Length: > 0 } n ? n : IsGuest ? "Friend" : "Host";
+    /// <summary>This farmer's name: their account's, checked by the relay, when playing together.</summary>
+    string MyName => _net is { MyAccount.Length: > 0 } net ? net.MyAccount
+        : _g.Settings.SignedIn ? _g.Settings.AccountName
+        : _g.Settings.PlayerName is { Length: > 0 } n ? n : IsGuest ? "Friend" : "Host";
 
     IEnumerable<Farmhand> ReadyFarmers => _farmers.Values.Where(f => f.Ready);
 
@@ -122,7 +131,12 @@ public sealed partial class PlayScene
     void StartHosting()
     {
         if (_net != null) return;
-        _net = NetSession.Host(_s.Counter(CodeKey) is > 0 and var n ? JoinCode.FromNumber(n) : _g.Dev.HostCode);
+        if (!_g.Settings.SignedIn)
+        {
+            _accountPanel.Open("Sign in to open your world: friends see your account name.", StartHosting);
+            return;
+        }
+        _net = NetSession.Host(_s.Counter(CodeKey) is > 0 and var n ? JoinCode.FromNumber(n) : _g.Dev.HostCode, _g.Settings.AccountToken);
         _g.Net = _net;
         _sync.Reset(_s.Outdoors);
         foreach (var room in _s.Interiors.Values) _sync.Reset(room);
@@ -141,6 +155,8 @@ public sealed partial class PlayScene
         _farmers.Clear();
         _minimap.Friends.Clear();
         _bedCount = _bedTotal = 0;
+        _powers.Clear();
+        _given.Clear();
         if (why != null) _hud.Notice(why, 5);
     }
 
@@ -192,6 +208,7 @@ public sealed partial class PlayScene
         _wasSwinging = swinging;
 
         DevGuestWork(dt);
+        DevAdminTest(dt);
         UpdateFarmers(dt);
         _minimap.Friends.Clear();
         foreach (var f in _farmers.Values)
@@ -201,7 +218,7 @@ public sealed partial class PlayScene
 
         // Away from the world in a menu, the clock still runs for everyone.
         if (Together && !_clockRan && _mode is not (Mode.FadeOut or Mode.Summary or Mode.FadeIn or Mode.Dead) &&
-            !(_s.IsCreative && _s.Cheats.StopClock))
+            !_s.Cheats.StopClock)
         {
             _s.Clock.Advance(dt);
             // The host can't hold back the dawn by sitting in a menu.
@@ -219,6 +236,11 @@ public sealed partial class PlayScene
 
     void Closed(string? why)
     {
+        if (_net is { SignInRefused: true })
+        {
+            _g.Settings.SignOut();
+            _g.Settings.Save();
+        }
         if (IsGuest)
         {
             _net?.Dispose();
@@ -436,18 +458,25 @@ public sealed partial class PlayScene
         int protocol = r.ReadInt32();
         string version = r.ReadString(), name = r.ReadString(), client = r.ReadString();
         string mine = Updater.VersionText(Updater.CurrentVersion);
+        // The relay checked who this is: their account's name is the one everyone sees.
+        var (account, owner) = _net!.Accounts.TryGetValue(from, out var acct) ? acct : ("", false);
+        if (account.Length > 0) name = account;
+        string key = account.Length > 0 ? "acct-" + account.ToLowerInvariant() : client;
         string? no = null;
         if (protocol != Wire.Protocol || (version != mine && version != "1.0.0" && mine != "1.0.0"))
             no = $"The host has Highmeadow {mine} and you have {version}. You both need the same version: open Settings and choose Check for updates.";
-        else if (_farmers.Values.Any(f => f.ClientId == client && f.Id != from))
+        else if (_farmers.Values.Any(f => (f.ClientId == client || f.ClientId == key) && f.Id != from))
             no = "You're already in this world, from another window.";
+        else if (account.Length > 0 && string.Equals(account, _net.MyAccount, StringComparison.OrdinalIgnoreCase))
+            no = "That's the host's own account. Sign in with another one to join.";
         if (no != null)
         {
             _net!.SendTo(from, Wire.Message(Op.Reject, w => w.Write(no)));
             return;
         }
-        var kept = CanSave ? Farmhands.Load(_worldId!, client) : null;
-        _farmers[from] = new Farmhand { Id = from, Name = Trim(name), ClientId = client };
+        // A farmer is kept by account now; one kept by computer before accounts comes along the first time.
+        var kept = CanSave ? Farmhands.Load(_worldId!, key) ?? (key != client ? Farmhands.Load(_worldId!, client) : null) : null;
+        _farmers[from] = new Farmhand { Id = from, Name = Trim(name), ClientId = key, Owner = owner, Account = account };
         _net!.SendTo(from, Wire.Message(Op.Accept, w =>
         {
             w.Write(_s.Name);
@@ -461,36 +490,39 @@ public sealed partial class PlayScene
     void HostReady(byte from, BinaryReader r)
     {
         if (!_farmers.TryGetValue(from, out var f)) return;
-        f.Name = Trim(r.ReadString());
+        var said = Trim(r.ReadString());
+        if (f.Account.Length == 0) f.Name = said;
         f.Look = JsonSerializer.Deserialize<Appearance>(r.ReadString(), SaveSystem.Options) ?? new Appearance();
         // Everything already changed goes out first, so the world sent now and the shared copies agree.
         ShareTiles(0, null);
         ShareThings(0);
         var net = _net!;
         foreach (var piece in Wire.Blobs(BlobKind.World, 1, Farmhands.WorldForGuest(_s))) net.SendTo(from, piece);
-        net.SendTo(from, InfoMessage(0, MyName, _s.Look));
-        foreach (var other in ReadyFarmers) net.SendTo(from, InfoMessage(other.Id, other.Name, other.Look));
+        net.SendTo(from, InfoMessage(0, MyName, _s.Look, IsOwner));
+        foreach (var other in ReadyFarmers) net.SendTo(from, InfoMessage(other.Id, other.Name, other.Look, other.Owner));
         f.Ready = true;
         f.State = new PlayerState { Location = 0, X = -9999, Y = -9999 };
-        net.Broadcast(InfoMessage(f.Id, f.Name, f.Look));
+        net.Broadcast(InfoMessage(f.Id, f.Name, f.Look, f.Owner));
         net.SendTo(from, ClockMessage());
         _lastAnimalJson = null;
         _bedTotal = 0;
         SendBedCount();
-        SayToChat($"{f.Name} arrived.", system: true);
+        SayToChat(f.Owner ? $"{f.Name}, the owner, arrived." : $"{f.Name} arrived.", system: true, crown: f.Owner);
         Sfx("coin", 0.5f);
     }
 
-    static byte[] InfoMessage(byte id, string name, Appearance look) => Wire.Message(Op.PlayerInfo, w =>
+    static byte[] InfoMessage(byte id, string name, Appearance look, bool owner) => Wire.Message(Op.PlayerInfo, w =>
     {
         w.Write(id);
         w.Write(name);
         w.Write(JsonSerializer.Serialize(look, SaveSystem.Options));
+        w.Write(owner);
     });
 
     void FriendLeft(byte id)
     {
         if (!_farmers.Remove(id, out var f)) return;
+        _given.RemoveWhere(g => g.Id == id);
         _net?.Broadcast(Wire.Message(Op.PlayerLeft, w => w.Write(id)));
         if (f.Ready) SayToChat($"{f.Name} went home.", system: true);
         SendBedCount();
@@ -686,17 +718,23 @@ public sealed partial class PlayScene
                 byte who = r.ReadByte();
                 string name = r.ReadString();
                 var look = JsonSerializer.Deserialize<Appearance>(r.ReadString(), SaveSystem.Options) ?? new Appearance();
+                bool isOwner = r.ReadBoolean();
                 if (who == _net!.MyId) break;
                 if (!_farmers.TryGetValue(who, out f))
                 {
                     _farmers[who] = f = new Farmhand { Id = who, Ready = true, State = new PlayerState { X = -9999, Y = -9999 } };
-                    if (who != 0) SayToChat($"{name} arrived.", system: true);
+                    if (who != 0) SayToChat(isOwner ? $"{name}, the owner, arrived." : $"{name} arrived.", system: true, crown: isOwner);
                 }
                 f.Name = name;
                 f.Look = look;
+                f.Owner = isOwner;
                 break;
             case Op.PlayerLeft when IsGuest:
-                if (_farmers.Remove(r.ReadByte(), out f)) SayToChat($"{f.Name} went home.", system: true);
+                if (_farmers.Remove(r.ReadByte(), out f))
+                {
+                    _given.RemoveWhere(g => g.Id == f.Id);
+                    SayToChat($"{f.Name} went home.", system: true);
+                }
                 break;
             case Op.Clock when IsGuest:
                 GuestClock(r);
@@ -762,6 +800,9 @@ public sealed partial class PlayScene
             case Op.PetAnimal when IsHosting:
                 HostPet(r);
                 break;
+            case Op.Admin or Op.AdminDo or Op.Notice:
+                HandleAdmin(op, from, r);
+                break;
             case Op.Monsters when IsGuest:
                 GuestMonsters(r);
                 break;
@@ -780,7 +821,8 @@ public sealed partial class PlayScene
                 else if (id == _net!.MyId) break;
                 text = new string(text.Where(c => !char.IsControl(c)).Take(MaxChat).ToArray());
                 string speaker = id == 0 && IsGuest ? _hostName ?? "Host" : _farmers.TryGetValue(id, out f) ? f.Name : "Someone";
-                SayToChat(text, speaker, f);
+                if (IsGuest && id == 0) _farmers.TryGetValue(0, out f);
+                SayToChat(text, speaker, f, crown: f?.Owner ?? false);
                 if (IsHosting) _net!.Broadcast(Wire.Message(Op.Chat, w => { w.Write(id); w.Write(text); }));
                 break;
             }
@@ -877,7 +919,14 @@ public sealed partial class PlayScene
             if (!f.Ready || !f.Placed || !Here(f)) continue;
             var head = f.Actor.Pos - cam - new Vector2(0, 38 + f.Actor.Z);
             int w = font.Measure(f.Name);
-            font.DrawOutlined(sb, f.Name, new Vector2(MathF.Round(head.X - w / 2f), MathF.Round(head.Y)), Hex(0xFFF3D6), Hex(0x2A1E22));
+            var at = new Vector2(MathF.Round(head.X - w / 2f), MathF.Round(head.Y));
+            if (f.Owner)
+            {
+                // The owner's gold crown sits over their name.
+                AccountPanel.Crown(sb, (int)MathF.Round(head.X) - 4, (int)at.Y - 9, Bounce.Clock);
+                font.DrawOutlined(sb, f.Name, at, Hex(0xF6D47A), Hex(0x4A2E1A));
+            }
+            else font.DrawOutlined(sb, f.Name, at, Hex(0xFFF3D6), Hex(0x2A1E22));
             if (f.SaidT > 0 && f.Said != null)
             {
                 var lines = font.Wrap(f.Said, 120);
@@ -907,7 +956,7 @@ public sealed partial class PlayScene
     void UpdateSleepWait(float dt)
     {
         Idle(dt);
-        if (!(_s.IsCreative && _s.Cheats.StopClock)) _s.Clock.Advance(dt);
+        if (!_s.Cheats.StopClock) _s.Clock.Advance(dt);
         _clockRan = true;
         if (IsHosting && _s.Clock.NightOver)
         {
@@ -982,9 +1031,9 @@ public sealed partial class PlayScene
 
     const int MaxChat = 80;
 
-    void SayToChat(string text, string? name = null, Farmhand? who = null, bool system = false)
+    void SayToChat(string text, string? name = null, Farmhand? who = null, bool system = false, bool crown = false)
     {
-        _chat.Add(new ChatLine { Name = name ?? "", Text = text, System = system });
+        _chat.Add(new ChatLine { Name = name ?? "", Text = text, System = system, Crown = crown });
         if (_chat.Count > 30) _chat.RemoveAt(0);
         if (who != null)
         {
@@ -1023,8 +1072,14 @@ public sealed partial class PlayScene
         {
             var text = _chatText!.Trim();
             CloseChat();
+            // The owner's "!" lines are for everyone, in big letters.
+            if (text.StartsWith('!') && IsOwner)
+            {
+                if (text.Length > 1) AskAdmin(AdminAction.Announce, 255, 0, text[1..].Trim());
+                return;
+            }
             if (text.Length == 0 || _net == null) return;
-            SayToChat(text, MyName);
+            SayToChat(text, MyName, crown: IsOwner);
             if (IsHosting) _net.Broadcast(Wire.Message(Op.Chat, w => { w.Write((byte)0); w.Write(text); }));
             else _net.Send(Wire.Message(Op.Chat, w => { w.Write(_net.MyId); w.Write(text); }));
         }
@@ -1061,7 +1116,14 @@ public sealed partial class PlayScene
             float a = typing ? 1 : Math.Clamp((12 - line.Age) / 2, 0, 1);
             if (a <= 0) continue;
             string text = line.System || line.Name.Length == 0 ? line.Text : $"{line.Name}: {line.Text}";
-            font.DrawOutlined(sb, text, new Vector2(x, y), (line.System ? Hex(0xF2C14E) : Hex(0xFFF3D6)) * a, Hex(0x2A1E22) * a);
+            int tx = x;
+            if (line.Crown)
+            {
+                AccountPanel.Crown(sb, x, y + 1, Bounce.Clock);
+                tx += 12;
+            }
+            var col = line.Crown ? Hex(0xF6D47A) : line.System ? Hex(0xF2C14E) : Hex(0xFFF3D6);
+            font.DrawOutlined(sb, text, new Vector2(tx, y), col * a, Hex(0x2A1E22) * a);
             y -= 11;
             shown++;
         }
@@ -1103,6 +1165,11 @@ public sealed partial class PlayScene
     void UpdateInvite(float dt)
     {
         Idle(dt);
+        if (_accountPanelMade is { IsOpen: true } panel)
+        {
+            panel.Update(dt);
+            return;
+        }
         if (In.Cancel || (In.LeftPressed && InviteBack.Contains(In.Mouse)))
         {
             Sfx("menu");
@@ -1199,6 +1266,7 @@ public sealed partial class PlayScene
         DrawInviteButton(sb, InviteBack, "Back");
         string main = IsGuest ? "OK" : _net == null ? "Open to friends" : "Close to friends";
         DrawInviteButton(sb, InviteMain, main);
+        _accountPanelMade?.Draw(sb, t);
         Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Enter", main), ("Esc", "Back"));
     }
 

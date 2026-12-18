@@ -115,7 +115,7 @@ public sealed partial class PlayScene
                     w.Write((short)Math.Max(0, m.Hp));
                     w.Write((short)m.MaxHp);
                     w.Write(m.Seed);
-                    w.Write((byte)((m.Champion ? 1 : 0) | (m.Leaving ? 2 : 0)));
+                    w.Write((byte)((m.Champion ? 1 : 0) | (m.Leaving ? 2 : 0) | (m.Summoned ? 4 : 0)));
                 }
             }));
         }
@@ -210,6 +210,7 @@ public sealed partial class PlayScene
                 m = Puppet(kind, type, at, Math.Max(1, max), seed);
                 m.NetId = id;
                 m.Champion = (flags & 1) != 0;
+                m.Summoned = (flags & 4) != 0;
                 _monsters.Add(m);
             }
             if (m.Dead) continue;

@@ -1,4 +1,5 @@
 using Highmeadow.Core;
+using Highmeadow.Core.Net;
 using Highmeadow.Play;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -14,11 +15,17 @@ public sealed partial class PlayScene
 {
     readonly CheatWindow _cheatWin = new();
 
-    bool CheatKey => _s.IsCreative && (In.Pressed(Keys.OemQuestion) || In.Pressed(Keys.Divide));
+    bool CheatKey => CheatsOn && (In.Pressed(Keys.OemQuestion) || In.Pressed(Keys.Divide));
 
     void OpenCheats()
     {
-        _cheatWin.Open();
+        // The first time the owner opens it in a survival world, the creative "can't be hurt" starts off.
+        if (!_s.IsCreative && !_s.Cheats.Used)
+        {
+            _s.Cheats.Used = true;
+            _s.Cheats.Unhurt = false;
+        }
+        _cheatWin.Open(_s.IsCreative, IsOwner, AdminFarmers, (id, p) => _given.Contains((id, p)));
         _mode = Mode.Cheats;
         _g.Typing = true;
         Sfx("menu", 0.6f);
@@ -30,22 +37,22 @@ public sealed partial class PlayScene
         _mode = Mode.Playing;
     }
 
-    /// <summary>Every frame in a creative world: everything full, and the cheat window's switches applied.</summary>
+    /// <summary>
+    /// Every frame: the cheat window's switches (for a creative world, the owner, or a farmer given it) and
+    /// the owner's gifts applied; in a creative world, everything kept full.
+    /// </summary>
     void UpdateCreative()
     {
-        if (!_s.IsCreative)
-        {
-            _player.Ghost = false;
-            return;
-        }
         var c = _s.Cheats;
-        _player.SpeedBoost *= c.Speed;
-        _player.Ghost = c.Fly && !_s.World.IsInterior;
+        bool on = CheatsOn;
+        _player.SpeedBoost *= (on ? c.Speed : 1) * (_powers.Contains(AdminPower.Fast) ? 2 : 1);
+        _player.Ghost = ((on && c.Fly) || _powers.Contains(AdminPower.Fly)) && !_s.World.IsInterior;
+        if (Unhurt) _s.Health = _s.MaxHealth;
+        if (!_s.IsCreative) return;
         _s.Gold = Math.Max(_s.Gold, Creative.Gold);
         _s.Energy = _s.MaxEnergy;
         _s.Water = _s.CanCapacity;
         _s.Mana = _s.MaxMana;
-        if (c.Unhurt) _s.Health = _s.MaxHealth;
     }
 
     void UpdateCheats(float dt)
@@ -56,10 +63,13 @@ public sealed partial class PlayScene
             case CheatWindow.Ask.Close:
                 CloseCheats();
                 break;
-            case CheatWindow.Ask.GrowCrops:
-                int n = GrowAllCrops();
-                _hud.Notice(n > 0 ? $"{n} crops are ready to harvest." : "Nothing is growing in the ground yet.");
-                Sfx(n > 0 ? "bloom" : "fail", 0.6f);
+            case CheatWindow.Ask.Admin:
+                AskAdmin(_cheatWin.Action, _cheatWin.Target, _cheatWin.Arg);
+                break;
+            case CheatWindow.Ask.Announce:
+                CloseCheats();
+                OpenChat();
+                _chatText = "!";
                 break;
             case CheatWindow.Ask.LevelUp:
                 _s.GainXp(Math.Max(1, Skills.XpToNext(_s.Level) - _s.Xp), _player.Tile.X, _player.Tile.Y, _ev);
@@ -143,11 +153,18 @@ public sealed partial class PlayScene
     /// <summary>For screenshots: a creative world with the cheat window open on a tab. A screenshot never saves.</summary>
     void DevCheats(string menu)
     {
-        var rules = _s.Rules.Clone();
-        rules.Creative = true;
-        _s.Rules = rules;
+        if (menu != "cheatsadmin")
+        {
+            var rules = _s.Rules.Clone();
+            rules.Creative = true;
+            _s.Rules = rules;
+        }
         OpenCheats();
-        _cheatWin.DevShow(menu switch { "cheatsplayer" => CheatWindow.Tab.Player, "cheatsworld" => CheatWindow.Tab.World, _ => CheatWindow.Tab.Items },
+        _cheatWin.DevShow(menu switch
+            {
+                "cheatsplayer" => CheatWindow.Tab.Player, "cheatsworld" => CheatWindow.Tab.World, "cheatsadmin" => CheatWindow.Tab.Admin,
+                _ => CheatWindow.Tab.Items,
+            },
             menu == "cheatssearch" ? "wood" : "");
     }
 }

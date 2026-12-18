@@ -2,7 +2,8 @@ namespace Highmeadow.Core;
 
 /// <summary>
 /// The cheat window's switches for a creative world. They're kept with the world, so they're
-/// still set the next time it's loaded. In a survival world none of them does anything.
+/// still set the next time it's loaded. In a survival world they only work for the game's owner (and
+/// for whoever the owner hands the cheat window to).
 /// </summary>
 public sealed class Cheats
 {
@@ -20,6 +21,12 @@ public sealed class Cheats
 
     /// <summary>No night monsters come out.</summary>
     public bool NoMonsters { get; set; }
+
+    /// <summary>
+    /// The owner has opened the cheat window in this (survival) world, so its switches are set on purpose:
+    /// until then "can't be hurt" stays off, whatever its creative default.
+    /// </summary>
+    public bool Used { get; set; }
 
     public static readonly float[] SpeedChoices = { 0.5f, 1, 1.5f, 2, 3, 4, 6, 8 };
 

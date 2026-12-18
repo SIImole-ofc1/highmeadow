@@ -80,6 +80,26 @@ public sealed class Settings
     /// <summary>The last code typed to join a friend.</summary>
     public string LastCode { get; set; } = "";
 
+    // Account (for playing together).
+    /// <summary>The account signed in on this computer, as the server spells it; empty when signed out.</summary>
+    public string AccountName { get; set; } = "";
+    /// <summary>The sign-in the server handed out. Only good until the password changes.</summary>
+    public string AccountToken { get; set; } = "";
+    /// <summary>The server says this account is the game's owner: the cheat window everywhere, and the Admin tab.</summary>
+    public bool AccountOwner { get; set; }
+
+    /// <summary>A test run's settings: never written over the real ones.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NoSave { get; set; }
+
+    public bool SignedIn => AccountToken.Length > 0 && AccountName.Length > 0;
+
+    public void SignOut()
+    {
+        AccountToken = "";
+        AccountOwner = false;
+    }
+
     /// <summary>The id for multiplayer, made the first time it's needed.</summary>
     public string EnsureClientId()
     {
@@ -160,6 +180,7 @@ public sealed class Settings
 
     public void Save()
     {
+        if (NoSave) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
