@@ -514,6 +514,8 @@ public static class Dungeons
             int count = rng.Next(entry.Lo, entry.Hi + 1) + (big ? entry.Hi / 3 : 0);
             if (got.FirstOrDefault(s => s.Id == entry.Id) is { } same) same.Count += count;
             else got.Add(new ItemStack(entry.Id, count));
+            // A great chest holds something different in every stack.
+            if (big && pool.Length > 1) pool = pool.Where(e => e.Id != entry.Id).ToArray();
         }
         if (big)
         {

@@ -163,12 +163,12 @@ public sealed partial class PlayScene
         if (w.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= 3) is not { } stand) return;
         SyncVillagers();
         foreach (var a in _villagerActors.Where(a => a.Data.Folk != null)) a.SnapToWork(_s.Clock.Minutes);
-        int road = w.Layout.RoadAt(stand.X + 12);
+        int road = w.Layout.RoadAt(stand.X - 10);
         switch (menu)
         {
-            case "homeback": _player.PlaceAt(stand.X + 18, road - 6, 0); break;
+            case "homeback": _player.PlaceAt(stand.X - 13, road - 6, 0); break;
             case "tobiah" or "cuttobiah": _player.PlaceAt(stand.X + 3, road, 1); break;
-            default: _player.PlaceAt(stand.X + 13, road + 1, 0); break;
+            default: _player.PlaceAt(stand.X - 2, road + 1, 0); break;
         }
         SnapCamera();
         VillagerActor? Who(string key) => _villagerActors.FirstOrDefault(a => a.Data.Folk == key);

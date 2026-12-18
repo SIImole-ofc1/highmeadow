@@ -15,7 +15,7 @@ public class HomeVillageTests
     [InlineData(42)]
     [InlineData(777)]
     [InlineData(2024)]
-    public void A_new_world_has_the_home_village_down_the_road(int seed)
+    public void A_new_world_has_the_home_village_round_the_cabin(int seed)
     {
         var s = GameState.NewGame(seed);
         var w = s.Outdoors;
@@ -23,12 +23,19 @@ public class HomeVillageTests
         Assert.True(w.Layout.HomeVillage);
         Assert.Equal(Everyone.OrderBy(k => k), home.Folk.OrderBy(k => k));
 
-        // The market stand, not a box, a short walk east of Bruno's stall.
+        // The market stand, not a box, just along the road from the cabin's path; every house within a
+        // short walk of the cabin; the fountain across the road from its door.
         var stand = Assert.Single(w.Buildings, b => b.Kind == BuildingKind.ShippingBin);
         Assert.Equal((WorldGen.StandW, WorldGen.StandH), (stand.W, stand.H));
-        var stall = w.FindBuilding(BuildingKind.Stall)!;
-        Assert.InRange(stand.X - stall.X, 3, 12);
-        Assert.NotNull(w.FindBuilding(BuildingKind.Fountain));
+        var cabin = w.FindBuilding(BuildingKind.Cabin)!;
+        Assert.InRange(cabin.X - stand.X, 4, 8);
+        foreach (int id in home.Houses) Assert.InRange(cabin.X - w.BuildingById(id)!.X, 8, 40);
+        var fountain = w.FindBuilding(BuildingKind.Fountain)!;
+        Assert.InRange(fountain.X - cabin.X, 0, 4);
+        Assert.True(fountain.Y > w.Layout.RoadAt(fountain.X) && fountain.Y < w.Layout.RoadAt(fountain.X) + 6);
+        // Nothing of the village is on the farmer's land.
+        foreach (var b in w.Buildings.Where(b => home.Houses.Contains(b.Id) || b == stand || b == fountain))
+            Assert.False(w.Layout.Owns(b.X, b.Y) || w.Layout.Owns(b.X + b.W - 1, b.Y + b.H - 1));
 
         foreach (var key in Everyone)
         {
@@ -123,6 +130,75 @@ public class HomeVillageTests
         var again = SaveSystem.FromData(SaveSystem.ToData(loaded));
         Assert.Single(again.Outdoors.Layout.Villages, v => v.Home);
         Assert.Equal(loaded.Villagers.Count, again.Villagers.Count);
+    }
+
+    [Fact]
+    public void A_village_built_down_the_road_moves_to_the_cabin_with_its_people()
+    {
+        var s = GameState.NewGame(31);
+        var w = s.Outdoors;
+        var site = w.Layout.Villages.Single(v => v.Home);
+        string name = site.Name;
+        int region = site.Region;
+        // Make it look like 1.0.92's: the same village, its houses and stand moved 60 columns east, past the stall.
+        foreach (var b in w.Buildings.Where(b => site.Houses.Contains(b.Id) || b.Kind is BuildingKind.ShippingBin or BuildingKind.Fountain).ToList())
+        {
+            w.Buildings.Remove(b);
+            var moved = new Building(b.Kind, b.X + 70, b.Y, b.W, b.H) { Style = b.Style };
+            w.AddBuilding(moved);
+            int i = site.Houses.IndexOf(b.Id);
+            if (i >= 0) site.Houses[i] = moved.Id;
+            foreach (var v in s.Villagers.Where(v => v.HomeId == b.Id)) v.HomeId = moved.Id;
+        }
+        for (int i = 0; i < w.Objects.Length; i++)
+            if (w.Objects[i].Type == ObjType.Bench) w.Objects[i] = default;
+        w.Layout.HomeByCabin = false;
+        var tobiah = s.Villagers.Single(v => v.Folk == "tobiah");
+        tobiah.Friendship = 35;
+        int people = s.Villagers.Count;
+        var oldSpots = site.Houses.Select(id => (w.BuildingById(id)!.X, w.BuildingById(id)!.Y)).ToList();
+
+        var loaded = SaveSystem.FromData(SaveSystem.ToData(s));
+        var lw = loaded.Outdoors;
+        Assert.True(lw.Layout.HomeByCabin);
+        var home = Assert.Single(lw.Layout.Villages, v => v.Home);
+        Assert.Equal(name, home.Name);
+        Assert.Equal(region, home.Region);
+        var cabin = lw.FindBuilding(BuildingKind.Cabin)!;
+        var stand = Assert.Single(lw.Buildings, b => b.Kind == BuildingKind.ShippingBin);
+        Assert.InRange(cabin.X - stand.X, 4, 8);
+        Assert.Single(lw.Buildings, b => b.Kind == BuildingKind.Fountain);
+        Assert.Equal(7, home.Houses.Count);
+        // The same people, each in their new house, friendships kept.
+        Assert.Equal(people, loaded.Villagers.Count);
+        foreach (var key in Everyone)
+        {
+            var v = loaded.Villagers.Single(v => v.Folk == key);
+            Assert.Equal(home.Houses[home.Folk.IndexOf(key)], v.HomeId);
+        }
+        Assert.Equal(35, loaded.Villagers.Single(v => v.Folk == "tobiah").Friendship);
+        // Nothing is left down the road.
+        Assert.All(oldSpots, p => Assert.Null(lw.BuildingAt(p.X, p.Y)));
+    }
+
+    [Theory]
+    [InlineData(HouseStyles.Ukrainian)]
+    [InlineData(HouseStyles.Alpine)]
+    public void The_country_picked_for_a_new_world_builds_every_village(int region)
+    {
+        var s = GameState.NewGame(9, rules: new WorldRules { HouseRegion = region });
+        var w = s.Outdoors;
+        Assert.Equal(region, w.Layout.HouseRegion);
+        Assert.All(w.Layout.Villages, v => Assert.Equal(region, v.Region));
+        foreach (var v in w.Layout.Villages)
+            foreach (int id in v.Houses)
+                Assert.Equal(region, HouseStyles.RegionOf(w.BuildingById(id)!.Style));
+        // And villages the valley grows later, too.
+        Assert.Equal(region, HouseStyles.PickRegion(w.Layout, w.Width + 200, 20));
+        // Mixed, the default, gives the villages different countries.
+        var mixed = GameState.NewGame(9).Outdoors;
+        Assert.Equal(-1, mixed.Layout.HouseRegion);
+        Assert.True(mixed.Layout.Villages.Select(v => v.Region).Distinct().Count() > 1);
     }
 
     [Fact]

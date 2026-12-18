@@ -93,10 +93,11 @@ public sealed class NewWorldScene : IScene
             _look.Back = "satchel_brown";
             _focus = 6;
         }
-        if (g.Dev.Menu is "valley" or "valley2")
+        if (g.Dev.Menu is "valley" or "valley2" or "valley3")
         {
             _page = Page.Valley;
-            _focus = g.Dev.Menu == "valley2" ? 5 : 1;
+            _focus = g.Dev.Menu switch { "valley2" => 5, "valley3" => 6, _ => 1 };
+            if (g.Dev.Menu == "valley3") _rules.HouseRegion = HouseStyles.Ukrainian;
             _rules.CropGrowth = Growth.Fast;
             _rules.HandyStart = true;
         }
@@ -151,7 +152,7 @@ public sealed class NewWorldScene : IScene
     static readonly string[] RuleNames =
     {
         "Game mode", "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint",
-        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you",
+        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you", "Village houses",
     };
     /// <summary>The rows on this page (then Next, then Back), and the first of them in <see cref="RuleNames"/>.</summary>
     int RuleRows => _page == Page.Valley ? RuleNames.Length - FirstPageRows : FirstPageRows;
@@ -230,6 +231,7 @@ public sealed class NewWorldScene : IScene
             case 7: _rules.Rain = (Rainfall)Math.Clamp((int)_rules.Rain + d, 0, 2); break;
             case 8: _rules.HandyStart = !_rules.HandyStart; break;
             case 9: _rules.GrowingMonsters = !_rules.GrowingMonsters; break;
+            case 10: _rules.HouseRegion = Wrap(_rules.HouseRegion + 1 + d, HouseStyles.Regions.Length + 1) - 1; break;
         }
     }
 
@@ -253,7 +255,8 @@ public sealed class NewWorldScene : IScene
         6 => $"{_rules.PricePercent}%",
         7 => _rules.Rain switch { Rainfall.Dry => "Seldom", Rainfall.Wet => "Often", _ => "Normal" },
         8 => _rules.HandyStart ? "Handy" : "Basic",
-        _ => _rules.GrowingMonsters ? "On" : "Off",
+        9 => _rules.GrowingMonsters ? "On" : "Off",
+        _ => _rules.HouseRegion is >= 0 and var r && r < HouseStyles.Regions.Length ? HouseStyles.Regions[r] : "Mixed",
     };
 
     string RuleNote(int row)
@@ -305,6 +308,17 @@ public sealed class NewWorldScene : IScene
         9 => _rules.GrowingMonsters
             ? "Every level you gain makes the night's monsters tougher, quicker and more numerous, with more archers, shields and brutes."
             : "Monsters stay as they are, whatever your level.",
+        10 => _rules.HouseRegion switch
+        {
+            HouseStyles.German => "Every village in the valley is German: half-timbered houses, and German names.",
+            HouseStyles.Ukrainian => "Every village in the valley is Ukrainian: whitewashed cottages under thatch.",
+            HouseStyles.Polish => "Every village in the valley is Polish: highland log houses.",
+            HouseStyles.Dutch => "Every village in the valley is Dutch: brick houses with stepped gables.",
+            HouseStyles.Nordic => "Every village in the valley is Nordic: red board houses with white trim.",
+            HouseStyles.Alpine => "Every village in the valley is Alpine: chalets with wooden balconies.",
+            HouseStyles.Mediterranean => "Every village in the valley is Mediterranean: stucco walls under curved clay tiles.",
+            _ => "Mixed: each village has a country of its own, from German to Mediterranean. Your own village too.",
+        },
         _ => _focus == RuleRows ? (_page == Page.Rules ? "On to the valley." : "On to your farmer.") : (_page == Page.Rules ? "Back to the name and seed." : "Back to how the world plays."),
     };
 

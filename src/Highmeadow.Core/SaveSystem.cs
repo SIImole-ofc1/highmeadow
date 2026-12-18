@@ -380,6 +380,13 @@ public static class SaveSystem
             WorldGen.TidyHomeVillage(s.Outdoors, s.Seed);
             s.Villagers.AddRange(VillagerDb.ForHomeVillage(home, s.Villagers));
         }
+        // Since 1.0.93 it stands round the cabin: one built down the road moves there, if all of it fits.
+        if (GameState.CanGrow(s.Outdoors) && WorldGen.MoveHomeVillage(s.Outdoors, s.Seed) is { } moved)
+        {
+            WorldGen.TidyHomeVillage(s.Outdoors, s.Seed);
+            VillagerDb.MoveIn(s.Villagers, moved.Site);
+            foreach (int id in moved.Gone) s.Interiors.Remove(id);
+        }
 
         spot = null;
         if (d.PlayerX >= 0 && d.PlayerY >= 0)

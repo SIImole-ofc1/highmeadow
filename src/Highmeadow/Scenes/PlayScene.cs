@@ -555,6 +555,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 }
                 break;
             }
+            case "chat" or "chattyping" or "chatbig" or "chatsmall" or "chatowner":
+                scene.DevChat(d.Menu);
+                break;
             case "home" or "homenight" or "homeback" or "tobiah" or "cuttobiah" or "butcher" or "seedshop":
                 scene.DevHome(d.Menu, setHour: d.Hour == null);
                 break;
@@ -1365,6 +1368,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     public void DrawHiRes(SpriteBatch sb, Rectangle view)
     {
         if (_mode == Mode.Summary) _summary.DrawHiRes(sb, view);
+        DrawChatHiRes(sb, view);
     }
 
     /// <summary>The bed the farmer last asked to sleep in, to climb into when they say yes.</summary>
@@ -1733,7 +1737,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 SongsWin.Draw(sb, t);
                 break;
         }
-        if (_mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.Invite or Mode.Pause or Mode.Friends or Mode.Songs)) DrawChat(sb, vw, vh);
+        DrawChat(sb, vw, vh);
         DrawMic(sb, vh, t);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);

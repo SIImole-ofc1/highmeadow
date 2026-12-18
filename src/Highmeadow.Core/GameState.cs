@@ -144,7 +144,7 @@ public sealed class GameState
     public static GameState NewGame(int seed, string name = "Highmeadow", Appearance? look = null, WorldRules? rules = null)
     {
         rules = rules?.Clone() ?? new WorldRules();
-        var s = new GameState(WorldGen.Create(seed), seed) { Name = name };
+        var s = new GameState(WorldGen.Create(seed, rules.HouseRegion), seed) { Name = name };
         s.Clock.Season = rules.StartSeason;
         rules.StartDay = s.Clock.TotalDays;
         s.GiveStarterKit(rules, look);

@@ -376,6 +376,9 @@ public sealed partial class PlayScene
                 // Leave some wood in Tobiah's crate at the market stand: it sells overnight.
                 var stand = w.FindBuilding(BuildingKind.ShippingBin)!;
                 BotCheck(stand.W == 3 && stand.H == 2, $"the market stand stands in the home village ({stand.W}x{stand.H}), not a box");
+                // (The stand is in the village street now: the folk are let get where they're going first,
+                // so nobody walking past is the one in reach.)
+                foreach (var a in _villagerActors.Where(a => a.Data.Folk != null)) a.SnapToWork(_s.Clock.Minutes);
                 _player.PlaceAt(stand.X + 1, stand.Y + stand.H, 1);
                 if (BotSelect("wood"))
                 {

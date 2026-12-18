@@ -79,7 +79,7 @@ public sealed class HighmeadowGame : Game
     {
         _dev = dev;
         _fixedView = dev.IsShot || dev.IconPath != null || dev.InstallerArt != null || dev.SheetPath != null;
-        Settings = dev.IsShot || dev.Bot || dev.Perf > 0 ? new Settings { Fullscreen = false } : Settings.Load();
+        Settings = dev.IsShot || dev.Bot || dev.Perf > 0 ? new Settings { Fullscreen = false, NoSave = true } : Settings.Load();
         if (dev.Login != null || dev.Owner) Settings = DevAccount(dev);
         else if (!dev.IsShot && !dev.Bot && dev.Perf == 0) AccountClient.Refresh(Settings);
         Settings.Current = Settings;

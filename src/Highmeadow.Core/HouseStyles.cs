@@ -31,6 +31,8 @@ public static class HouseStyles
     /// </summary>
     public static int PickRegion(WorldLayout l, int x, int y)
     {
+        // The country picked for the whole valley when it was made.
+        if (l.HouseRegion >= 0 && l.HouseRegion < Regions.Length) return l.HouseRegion;
         var near = l.Villages.Where(v => v.Region >= 0 && v.X != x).OrderBy(v => Math.Abs(v.X - x)).Take(2).Select(v => v.Region).ToHashSet();
         int start = Seeds.Mix(x, y, 4040) % Regions.Length;
         for (int i = 0; i < Regions.Length; i++)

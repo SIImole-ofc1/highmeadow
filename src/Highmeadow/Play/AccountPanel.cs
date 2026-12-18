@@ -391,18 +391,20 @@ public sealed class AccountPanel
     }
 
     /// <summary>The owner's little gold crown, glinting now and then.</summary>
-    public static void Crown(SpriteBatch sb, int x, int y, float time)
+    public static void Crown(SpriteBatch sb, int x, int y, float time, int scale = 1, float alpha = 1)
     {
-        var gold = Hex(0xF2C14E);
-        var dark = Hex(0xA8723F);
-        sb.Fill(new Rectangle(x, y + 3, 9, 4), gold);
-        sb.Fill(new Rectangle(x, y, 1, 3), gold);
-        sb.Fill(new Rectangle(x + 4, y - 1, 1, 4), gold);
-        sb.Fill(new Rectangle(x + 8, y, 1, 3), gold);
-        sb.Fill(new Rectangle(x + 2, y + 2, 1, 1), gold);
-        sb.Fill(new Rectangle(x + 6, y + 2, 1, 1), gold);
-        sb.Fill(new Rectangle(x, y + 7, 9, 1), dark);
-        sb.Fill(new Rectangle(x + 4, y + 4, 1, 1), Hex(0xD9502F));
-        if ((time * 0.7f) % 3f < 0.25f) sb.Fill(new Rectangle(x + 4, y - 2, 1, 1), Color.White);
+        var gold = Hex(0xF2C14E) * alpha;
+        var dark = Hex(0xA8723F) * alpha;
+        int s = scale;
+        void R(int rx, int ry, int w, int h, Color c) => sb.Fill(new Rectangle(x + rx * s, y + ry * s, w * s, h * s), c);
+        R(0, 3, 9, 4, gold);
+        R(0, 0, 1, 3, gold);
+        R(4, -1, 1, 4, gold);
+        R(8, 0, 1, 3, gold);
+        R(2, 2, 1, 1, gold);
+        R(6, 2, 1, 1, gold);
+        R(0, 7, 9, 1, dark);
+        R(4, 4, 1, 1, Hex(0xD9502F) * alpha);
+        if ((time * 0.7f) % 3f < 0.25f) R(4, -2, 1, 1, Color.White * alpha);
     }
 }

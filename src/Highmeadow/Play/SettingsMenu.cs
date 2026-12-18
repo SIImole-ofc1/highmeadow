@@ -229,6 +229,29 @@ public sealed class SettingsMenu
             Volume("Mic sensitivity", () => S.MicSensitivity, v => S.MicSensitivity = Math.Max(1, v), "Higher hears a quiet voice; lower ignores a noisy room. The mic's dots show what it hears."),
             Volume("Voices", () => S.VoiceLevel, v => S.VoiceLevel = v, "How loud the others are."),
             Choice("Mic colour", MicIcon.ColorNames, () => S.MicColor, v => S.MicColor = v, Saved, "The colour of the mic in the bottom-left corner."),
+            new Opt
+            {
+                Label = "Name colour", Help = "The colour of your name in the chat and over your head. Gold belongs to the owner, and shines.",
+                Value = () => S.AccountOwner ? "Gold, shining (owner)" : "◄ " + NameColors.Names[NameColors.Clamp(S.NameColor)] + " ►",
+                Enabled = () => !S.AccountOwner,
+                Step = d => { S.NameColor = Wrap(S.NameColor + (d == 0 ? 1 : d), NameColors.Count); Saved(); },
+            },
+            new Opt
+            {
+                Label = "Chat size", Help = "How big the chat's letters and heads are.",
+                Value = () => "◄ " + Settings.ChatSizes[S.ChatSize] + "% ►",
+                Step = d => { S.ChatSize = Math.Clamp(S.ChatSize + (d == 0 ? 1 : d), 0, Settings.ChatSizes.Length - 1); Saved(); },
+            },
+            Choice("Chat width", Settings.ChatWidthNames, () => S.ChatWidth, v => S.ChatWidth = v, Saved, "How far across the screen a message runs before it wraps."),
+            new Opt
+            {
+                Label = "Chat lines", Help = "How many messages show at once.",
+                Value = () => "◄ " + S.ChatLines + " ►",
+                Step = d => { S.ChatLines = Math.Clamp(S.ChatLines + (d == 0 ? 1 : d), Settings.MinChatLines, Settings.MaxChatLines); Saved(); },
+            },
+            Choice("Chat fades after", Settings.ChatStayNames, () => S.ChatStay, v => S.ChatStay = v, Saved, "How long a message stays before it fades away. Opening the chat (T) shows them all again."),
+            Choice("Chat backing", new[] { "Off", "Soft", "Dark" }, () => S.ChatBacking, v => S.ChatBacking = v, Saved, "A dark plate behind each message, so it reads on bright ground."),
+            Toggle("Chat heads", () => S.ChatHeads, v => S.ChatHeads = v, Saved, "Each farmer's head beside what they said."),
         };
         var updates = new List<Opt>
         {
@@ -249,7 +272,12 @@ public sealed class SettingsMenu
 
     /// <summary>For screenshots: the Account tab, with its window open or not.</summary>
     /// <summary>For a screenshot: open on one tab.</summary>
-    public void DevTab(int tab) => _tab = tab;
+    public void DevTab(int tab, int row = 0)
+    {
+        _tab = tab;
+        _sel = row;
+        _scroll.Show(_sel, Visible, Rows.Count);
+    }
 
     /// <summary>Opens the song list (from the Sound tab).</summary>
     public void OpenSongs() { _tab = 0; _songs.Open(); }

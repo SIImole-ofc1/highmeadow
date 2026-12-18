@@ -114,6 +114,31 @@ public sealed class Settings
     /// <summary>The mic is muted (N).</summary>
     public bool MicMuted { get; set; }
 
+    // The chat (playing together, and friends' messages).
+    /// <summary>The colour of this farmer's name in the chat and over their head: see <c>NameColors</c>. The owner's is always gold.</summary>
+    public int NameColor { get; set; } = 2;
+    /// <summary>How big the chat is: an index into <see cref="ChatSizes"/>.</summary>
+    public int ChatSize { get; set; } = 2;
+    /// <summary>How wide the chat is: an index into <see cref="ChatWidths"/>.</summary>
+    public int ChatWidth { get; set; } = 1;
+    /// <summary>How many messages show at once.</summary>
+    public int ChatLines { get; set; } = 6;
+    /// <summary>How long a message stays before it fades: an index into <see cref="ChatStays"/>.</summary>
+    public int ChatStay { get; set; } = 1;
+    /// <summary>A dark backing behind each message: 0 none, 1 soft, 2 dark.</summary>
+    public int ChatBacking { get; set; } = 1;
+    /// <summary>Each farmer's head beside their messages.</summary>
+    public bool ChatHeads { get; set; } = true;
+
+    public static readonly int[] ChatSizes = { 50, 75, 100, 125, 150, 175, 200, 250, 300 };
+    public static readonly string[] ChatWidthNames = { "Narrow", "Normal", "Wide", "Wider", "Widest" };
+    /// <summary>The chat's width at 100%, in the view's pixels.</summary>
+    public static readonly int[] ChatWidths = { 160, 220, 290, 360, 440 };
+    /// <summary>Seconds a message stays; 0 is for good.</summary>
+    public static readonly int[] ChatStays = { 3, 5, 8, 15, 30, 0 };
+    public static readonly string[] ChatStayNames = { "3 seconds", "5 seconds", "8 seconds", "15 seconds", "30 seconds", "Always" };
+    public const int MinChatLines = 2, MaxChatLines = 14;
+
     /// <summary>How loud the mic has to hear something before voice activation sends it (RMS, 0 to 1).</summary>
     public float MicThreshold => PushToTalk ? 0 : 0.002f + (MaxLevel - Math.Clamp(MicSensitivity, 1, MaxLevel)) * 0.0045f;
 
@@ -189,6 +214,12 @@ public sealed class Settings
                     s.MicSensitivity = Math.Clamp(s.MicSensitivity, 1, MaxLevel);
                     s.VoiceLevel = Math.Clamp(s.VoiceLevel, 0, MaxLevel);
                     s.MicColor = Math.Clamp(s.MicColor, 0, 6);
+                    s.NameColor = Math.Clamp(s.NameColor, 0, 13);
+                    s.ChatSize = Math.Clamp(s.ChatSize, 0, ChatSizes.Length - 1);
+                    s.ChatWidth = Math.Clamp(s.ChatWidth, 0, ChatWidths.Length - 1);
+                    s.ChatLines = Math.Clamp(s.ChatLines, MinChatLines, MaxChatLines);
+                    s.ChatStay = Math.Clamp(s.ChatStay, 0, ChatStays.Length - 1);
+                    s.ChatBacking = Math.Clamp(s.ChatBacking, 0, 2);
                     if (s.Version < 2)
                     {
                         // Older versions opened in a small window; the game now fills the screen.

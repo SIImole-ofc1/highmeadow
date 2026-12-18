@@ -41,6 +41,8 @@ public sealed partial class PlayScene
         public bool Owner;
         /// <summary>Their account, as the relay checked it.</summary>
         public string Account = "";
+        /// <summary>The colour they picked for their name (the owner's is gold whatever this says).</summary>
+        public int NameColor = NameColors.Default;
     }
 
     sealed class ChatLine
@@ -52,6 +54,12 @@ public sealed partial class PlayScene
         public bool Crown;
         /// <summary>A private message between friends, from wherever they are.</summary>
         public bool Private;
+        /// <summary>Who said it, for their head beside the line (none for news).</summary>
+        public Appearance? Look;
+        /// <summary>The colour of their name: see <c>NameColors</c>.</summary>
+        public int Color = NameColors.Default;
+        /// <summary>So lines said together don't shine in step.</summary>
+        public float Seed;
     }
 
     NetSession? _net;
@@ -302,8 +310,8 @@ public sealed partial class PlayScene
                 w.Watered[w.Idx(x, y)] = true;
                 w.Crops[w.Idx(x, y)] = new Crop("radish") { Stage = 2 };
             }
-        SayToChat("Planted some radishes!", MyName);
-        _net!.Send(Wire.Message(Op.Chat, m => { m.Write(_net.MyId); m.Write("Planted some radishes!"); }));
+        SayToChat("Planted some radishes!", MyName, mine: true);
+        _net!.Send(ChatMessage(_net.MyId, "Planted some radishes!", MyNameColor));
     }
 
     // ───────────────────────── The host ─────────────────────────
@@ -499,31 +507,44 @@ public sealed partial class PlayScene
         var said = Trim(r.ReadString());
         if (f.Account.Length == 0) f.Name = said;
         f.Look = JsonSerializer.Deserialize<Appearance>(r.ReadString(), SaveSystem.Options) ?? new Appearance();
+        f.NameColor = NameColors.Clamp(r.ReadByte());
         // Everything already changed goes out first, so the world sent now and the shared copies agree.
         ShareTiles(0, null);
         ShareThings(0);
         var net = _net!;
         foreach (var piece in Wire.Blobs(BlobKind.World, 1, Farmhands.WorldForGuest(_s))) net.SendTo(from, piece);
-        net.SendTo(from, InfoMessage(0, MyName, _s.Look, IsOwner));
-        foreach (var other in ReadyFarmers) net.SendTo(from, InfoMessage(other.Id, other.Name, other.Look, other.Owner));
+        net.SendTo(from, InfoMessage(0, MyName, _s.Look, IsOwner, MyNameColor));
+        foreach (var other in ReadyFarmers) net.SendTo(from, InfoMessage(other.Id, other.Name, other.Look, other.Owner, other.NameColor));
         f.Ready = true;
         f.State = new PlayerState { Location = 0, X = -9999, Y = -9999 };
-        net.Broadcast(InfoMessage(f.Id, f.Name, f.Look, f.Owner));
+        net.Broadcast(InfoMessage(f.Id, f.Name, f.Look, f.Owner, f.NameColor));
         net.SendTo(from, ClockMessage());
         _lastAnimalJson = null;
         _bedTotal = 0;
         SendBedCount();
         SayToChat(f.Owner ? $"{f.Name}, the owner, arrived." : $"{f.Name} arrived.", system: true, crown: f.Owner);
         Sfx("coin", 0.5f);
+        // A test host (--menu chatnet) greets each friend, to see the chat cross over.
+        if (_g.Dev.Menu == "chatnet")
+        {
+            const string hi = "Welcome to my valley! The fountain is by my door";
+            _g.Settings.ChatStay = Settings.ChatStays.Length - 1; // kept on screen for the picture
+            SayToChat(hi, MyName, mine: true);
+            net.Broadcast(ChatMessage(0, hi, MyNameColor));
+        }
     }
 
-    static byte[] InfoMessage(byte id, string name, Appearance look, bool owner) => Wire.Message(Op.PlayerInfo, w =>
+    static byte[] InfoMessage(byte id, string name, Appearance look, bool owner, int nameColor) => Wire.Message(Op.PlayerInfo, w =>
     {
         w.Write(id);
         w.Write(name);
         w.Write(JsonSerializer.Serialize(look, SaveSystem.Options));
         w.Write(owner);
+        w.Write((byte)NameColors.Clamp(nameColor));
     });
+
+    /// <summary>The colour picked for this farmer's name in Settings.</summary>
+    int MyNameColor => NameColors.Clamp(_g.Settings.NameColor);
 
     void FriendLeft(byte id)
     {
@@ -726,6 +747,7 @@ public sealed partial class PlayScene
                 string name = r.ReadString();
                 var look = JsonSerializer.Deserialize<Appearance>(r.ReadString(), SaveSystem.Options) ?? new Appearance();
                 bool isOwner = r.ReadBoolean();
+                int nameColor = NameColors.Clamp(r.ReadByte());
                 if (who == _net!.MyId) break;
                 if (!_farmers.TryGetValue(who, out f))
                 {
@@ -735,6 +757,7 @@ public sealed partial class PlayScene
                 f.Name = name;
                 f.Look = look;
                 f.Owner = isOwner;
+                f.NameColor = nameColor;
                 break;
             case Op.PlayerLeft when IsGuest:
                 if (_farmers.Remove(r.ReadByte(), out f))
@@ -828,13 +851,16 @@ public sealed partial class PlayScene
                 f = null;
                 byte id = r.ReadByte();
                 var text = r.ReadString();
+                int color = NameColors.Clamp(r.ReadByte());
                 if (IsHosting) id = from;
                 else if (id == _net!.MyId) break;
                 text = new string(text.Where(c => !char.IsControl(c)).Take(MaxChat).ToArray());
                 string speaker = id == 0 && IsGuest ? _hostName ?? "Host" : _farmers.TryGetValue(id, out f) ? f.Name : "Someone";
                 if (IsGuest && id == 0) _farmers.TryGetValue(0, out f);
+                // Each message carries the name's colour, so a colour changed in Settings shows at once.
+                if (f != null) f.NameColor = color;
                 SayToChat(text, speaker, f, crown: f?.Owner ?? false);
-                if (IsHosting) _net!.Broadcast(Wire.Message(Op.Chat, w => { w.Write(id); w.Write(text); }));
+                if (IsHosting) _net!.Broadcast(ChatMessage(id, text, color));
                 break;
             }
         }
@@ -933,21 +959,32 @@ public sealed partial class PlayScene
             var at = new Vector2(MathF.Round(head.X - w / 2f), MathF.Round(head.Y));
             if (f.Owner)
             {
-                // The owner's gold crown sits over their name.
+                // The owner's gold crown sits over their name, which shines.
                 AccountPanel.Crown(sb, (int)MathF.Round(head.X) - 4, (int)at.Y - 9, Bounce.Clock);
-                font.DrawOutlined(sb, f.Name, at, Hex(0xF6D47A), Hex(0x4A2E1A));
+                GoldText.Draw(sb, f.Name, at, 1, Bounce.Clock, 1, f.Id * 1.3f);
             }
-            else font.DrawOutlined(sb, f.Name, at, Hex(0xFFF3D6), Hex(0x2A1E22));
+            else font.DrawOutlined(sb, f.Name, at, NameColors.Of(f.NameColor), Hex(0x2A1E22));
             DrawTalkers(sb, f, at, w, Bounce.Clock);
             if (f.SaidT > 0 && f.Said != null)
             {
                 var lines = font.Wrap(f.Said, 120);
                 int bw = lines.Max(l => font.Measure(l)) + 8, bh = lines.Count * 10 + 6;
-                var box = new Rectangle((int)(head.X - bw / 2f), (int)head.Y - bh - 4, bw, bh);
+                var box = new Rectangle((int)(head.X - bw / 2f), (int)head.Y - bh - 4 - (f.Owner ? 9 : 0), bw, bh);
                 float a = Math.Min(1, f.SaidT * 2);
-                sb.Fill(box, Hex(0xFFF9EC) * a);
-                sb.Border(box, Hex(0x7A5636) * a);
-                for (int i = 0; i < lines.Count; i++) font.Draw(sb, lines[i], new Vector2(box.X + 4, box.Y + 3 + i * 10), Gfx.TextDark * a);
+                if (f.Owner)
+                {
+                    // The owner's words: gold on a dark plate.
+                    sb.Fill(box, Hex(0x2A1E22) * (0.92f * a));
+                    sb.Border(box, Hex(0xF2C14E) * a);
+                    for (int i = 0; i < lines.Count; i++)
+                        GoldText.Draw(sb, lines[i], new Vector2(box.X + 4, box.Y + 3 + i * 10), 1, Bounce.Clock, a, f.Id + i * 0.6f, glow: false);
+                }
+                else
+                {
+                    sb.Fill(box, Hex(0xFFF9EC) * a);
+                    sb.Border(box, NameColors.Of(f.NameColor).Mul(0.6f) * a);
+                    for (int i = 0; i < lines.Count; i++) font.Draw(sb, lines[i], new Vector2(box.X + 4, box.Y + 3 + i * 10), Gfx.TextDark * a);
+                }
             }
         }
     }
@@ -1037,128 +1074,6 @@ public sealed partial class PlayScene
         _fade = 1;
         _hud.Notice(fee > 0 ? $"A neighbour carried you home to bed. The doctor's visit cost {fee} gold." : "A neighbour carried you home to bed.", 5);
         SatchelNotice();
-    }
-
-    // ───────────────────────── Chat ─────────────────────────
-
-    const int MaxChat = 80;
-
-    void SayToChat(string text, string? name = null, Farmhand? who = null, bool system = false, bool crown = false)
-    {
-        _chat.Add(new ChatLine { Name = name ?? "", Text = text, System = system, Crown = crown });
-        if (_chat.Count > 30) _chat.RemoveAt(0);
-        if (who != null)
-        {
-            who.Said = text;
-            who.SaidT = 5;
-        }
-        if (!system) Sfx("select", 0.4f);
-    }
-
-    void OpenChat()
-    {
-        _chatText = "";
-        _mode = Mode.Chat;
-        _g.Typing = true;
-    }
-
-    void UpdateChat(float dt)
-    {
-        Idle(dt);
-        foreach (char c in In.Typed)
-        {
-            if (c == '\b')
-            {
-                if (_chatText!.Length > 0) _chatText = _chatText[..^1];
-                continue;
-            }
-            if (char.IsControl(c) || !Gfx.Font.Has(c) || _chatText!.Length >= MaxChat) continue;
-            _chatText += c;
-        }
-        if (In.Cancel)
-        {
-            CloseChat();
-            return;
-        }
-        if (In.Pressed(Keys.Enter))
-        {
-            var text = _chatText!.Trim();
-            CloseChat();
-            // The owner's "!" lines are for everyone, in big letters.
-            if (text.StartsWith('!') && IsOwner)
-            {
-                if (text.Length > 1) AskAdmin(AdminAction.Announce, 255, 0, text[1..].Trim());
-                return;
-            }
-            if (PrivateFromChat(text) || text.Length == 0 || _net == null) return;
-            SayToChat(text, MyName, crown: IsOwner);
-            if (IsHosting) _net.Broadcast(Wire.Message(Op.Chat, w => { w.Write((byte)0); w.Write(text); }));
-            else _net.Send(Wire.Message(Op.Chat, w => { w.Write(_net.MyId); w.Write(text); }));
-        }
-    }
-
-    void CloseChat()
-    {
-        _chatText = null;
-        _g.Typing = false;
-        _mode = Mode.Playing;
-        _useLocked = true;
-    }
-
-    /// <summary>The chat down the left, and who's here: fades a while after each line, shows whole while typing.</summary>
-    void DrawChat(SpriteBatch sb, int vw, int vh)
-    {
-        if (_net == null && _chat.Count == 0 && _mode != Mode.Chat) return;
-        var font = Gfx.Font;
-        // Beside the key tips while they show, else in the corner.
-        int x = _hud.ShowTips ? 136 : 8, y = vh - 64;
-        if (_net != null)
-        {
-            string who = IsHosting
-                ? _net.Code is { } code ? $"Friends join with {JoinCode.Pretty(code)}  ·  {ReadyFarmers.Count() + 1} of {Wire.MaxPlayers} farmers" : "Opening your world to friends..."
-                : $"In {_guestWorld} with {_farmers.Count} other farmer{(_farmers.Count == 1 ? "" : "s")}";
-            font.DrawOutlined(sb, who, new Vector2(x, y), Hex(0xCFE8A9), Hex(0x2A1E22));
-            y -= 12;
-        }
-        bool typing = _mode == Mode.Chat;
-        int shown = 0;
-        for (int i = _chat.Count - 1; i >= 0 && shown < 6; i--)
-        {
-            var line = _chat[i];
-            float a = typing ? 1 : Math.Clamp((12 - line.Age) / 2, 0, 1);
-            if (a <= 0) continue;
-            string text = line.System || line.Name.Length == 0 ? line.Text : $"{line.Name}: {line.Text}";
-            int tx = x;
-            if (line.Crown)
-            {
-                AccountPanel.Crown(sb, x, y + 1, Bounce.Clock);
-                tx += 12;
-            }
-            var col = line.Private ? Hex(0xF4A8CF) : line.Crown ? Hex(0xF6D47A) : line.System ? Hex(0xF2C14E) : Hex(0xFFF3D6);
-            font.DrawOutlined(sb, text, new Vector2(tx, y), col * a, Hex(0x2A1E22) * a);
-            y -= 11;
-            shown++;
-        }
-        if (typing)
-        {
-            var box = new Rectangle(x - 2, vh - 50, 260, 14);
-            sb.Fill(box, Hex(0x2A1E22) * 0.8f);
-            sb.Border(box, Hex(0xF2C14E));
-            string caret = (int)(Bounce.Clock * 2) % 2 == 0 ? "_" : " ";
-            font.Draw(sb, "Say: " + _chatText + caret, new Vector2(box.X + 4, box.Y + 3), Hex(0xFFF3D6));
-            if (_chatText!.Length == 0)
-                font.Draw(sb, _net == null ? "@Name and a message, for a friend" : "(@Name: only to a friend)", new Vector2(box.X + 4 + font.Measure("Say: _ "), box.Y + 3), Hex(0x9C8466));
-        }
-        if (_mode == Mode.SleepWait && _bedTotal > 0)
-        {
-            string text = $"Waiting for everyone to go to bed ({Math.Max(1, _bedCount)}/{_bedTotal}). Esc to get up.";
-            font.DrawOutlined(sb, text, new Vector2(vw / 2 - font.Measure(text) / 2, vh / 2 + 40), Hex(0xFFF3D6), Hex(0x2A1E22));
-        }
-        if (_mode == Mode.Door && _roomWanted != 0 && _roomWaitT > 0.6f)
-        {
-            string text = "Fetching the room from the host...";
-            font.DrawOutlined(sb, text, new Vector2(vw / 2 - font.Measure(text) / 2, vh / 2 + 30), Hex(0xFFF3D6), Hex(0x2A1E22));
-        }
     }
 
     // ───────────────────────── The invite panel ─────────────────────────

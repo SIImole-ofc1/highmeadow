@@ -151,6 +151,27 @@ public sealed class PixelFont
 
     int Advance(char c) => c == ' ' ? 3 : (_width.TryGetValue(c, out int w) ? w : _width['?']) + 1;
 
+    /// <summary>How far the pen moves after this character, in font pixels.</summary>
+    public int AdvanceOf(char c) => Advance(c);
+
+    /// <summary>How many columns of pixels this character has (0 for a space).</summary>
+    public int GlyphWidth(char c) => c == ' ' ? 0 : _width.TryGetValue(c, out int w) ? w : _width['?'];
+
+    /// <summary>
+    /// Part of one character: columns <paramref name="col"/> on, <paramref name="cols"/> wide, rows <paramref name="row"/>
+    /// on, <paramref name="rows"/> high. For text coloured pixel by pixel, such as gold that shines.
+    /// </summary>
+    public void DrawPart(SpriteBatch sb, char c, Vector2 pos, Color color, int scale, int col, int cols, int row, int rows)
+    {
+        if (c == ' ') return;
+        var src = _src.TryGetValue(c, out var r) ? r : _src['?'];
+        cols = Math.Min(cols, src.Width - col);
+        rows = Math.Min(rows, src.Height - row);
+        if (cols <= 0 || rows <= 0) return;
+        sb.Draw(_atlas, new Rectangle((int)pos.X + col * scale, (int)pos.Y + row * scale, cols * scale, rows * scale),
+            new Rectangle(src.X + col, src.Y + row, cols, rows), color);
+    }
+
     public int Measure(string text)
     {
         int best = 0, cur = 0;

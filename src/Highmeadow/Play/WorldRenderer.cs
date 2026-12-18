@@ -452,7 +452,7 @@ public sealed class WorldRenderer
                 if (b.Kind == BuildingKind.ShippingBin && b.W >= 3) _paved.Add(new TileRect(b.X - 1, b.Y + b.H, b.W + 2, 1));
             }
             _cobbled = new bool[w.Width];
-            foreach (var b in w.Buildings.Where(b => b.Kind == BuildingKind.ShippingBin && b.W >= 3))
+            foreach (var b in w.Buildings.Where(b => b is { Kind: BuildingKind.ShippingBin, W: >= 3 } or { Kind: BuildingKind.Fountain }))
                 for (int x = Math.Max(0, b.X - 4); x < Math.Min(w.Width, b.X + b.W + 4); x++) _cobbled[x] = true;
             foreach (var v in w.Layout.Villages)
             {

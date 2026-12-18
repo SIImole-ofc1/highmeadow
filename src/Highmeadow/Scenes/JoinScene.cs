@@ -288,10 +288,12 @@ public sealed class JoinScene : IScene
     void SendReady()
     {
         _step = Step.Loading;
+        if (_g.Dev.Menu == "chatnet") (_g.Settings.NameColor, _g.Settings.ChatStay) = (10, Settings.ChatStays.Length - 1); // a test friend in pink, messages kept
         _net?.Send(Wire.Message(Op.Ready, w =>
         {
             w.Write(MyName.Trim());
             w.Write(JsonSerializer.Serialize(_look ?? new Appearance(), SaveSystem.Options));
+            w.Write((byte)Play.NameColors.Clamp(_g.Settings.NameColor));
         }));
     }
 

@@ -89,6 +89,12 @@ public sealed class WorldLayout
     /// <summary>Whether the home village has been built by the farm (older worlds get it when loaded).</summary>
     public bool HomeVillage { get; set; }
 
+    /// <summary>Whether the home village stands round the cabin (since 1.0.93; before, it was down the road past the stall).</summary>
+    public bool HomeByCabin { get; set; }
+
+    /// <summary>The country all the valley's houses are built in, picked when the world was made; -1 for each village its own.</summary>
+    public int HouseRegion { get; set; } = -1;
+
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();
 

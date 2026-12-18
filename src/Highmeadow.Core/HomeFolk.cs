@@ -138,6 +138,26 @@ public static partial class VillagerDb
         return list;
     }
 
+    /// <summary>
+    /// The home village has been built again somewhere else: each of its people moves into their new house,
+    /// the same people with the same friendships. Anyone without a house there now moves out.
+    /// </summary>
+    public static void MoveIn(List<Villager> villagers, VillageSite site)
+    {
+        var lost = new List<Villager>();
+        foreach (var v in villagers.Where(v => v.Folk != null))
+        {
+            int i = site.Folk.IndexOf(v.Folk!);
+            if (i >= 0 && i < site.Houses.Count)
+            {
+                v.HomeId = site.Houses[i];
+                v.Village = site.Name;
+            }
+            else lost.Add(v);
+        }
+        foreach (var v in lost) villagers.Remove(v);
+    }
+
     /// <summary>For a world from before the home village: its people, numbered after everyone already living in the valley.</summary>
     public static List<Villager> ForHomeVillage(VillageSite site, IReadOnlyCollection<Villager> existing) =>
         HomeFolk(site, existing.Count == 0 ? 1 : existing.Max(v => v.Id) + 1);

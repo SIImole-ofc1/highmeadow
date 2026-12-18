@@ -55,6 +55,12 @@ public sealed class WorldRules
     /// <summary>Monsters grow tougher, harder-hitting and more numerous as the farmer levels up.</summary>
     public bool GrowingMonsters { get; set; } = true;
 
+    /// <summary>
+    /// The country the valley's houses are built in, home village and all (see <see cref="HouseStyles.Regions"/>),
+    /// or -1 for every village its own.
+    /// </summary>
+    public int HouseRegion { get; set; } = -1;
+
     /// <summary>How much slower the clock runs than usual: 2 for a 30-minute day.</summary>
     public double ClockPace => Math.Clamp(DayMinutes, 5, 60) / 15.0;
 

@@ -46,8 +46,8 @@ public sealed partial class PlayScene
         {
             if (news.From != null)
             {
-                _chat.Add(new ChatLine { Name = news.From, Text = news.Text[(news.From.Length + 2)..], Private = true });
-                if (_chat.Count > 30) _chat.RemoveAt(0);
+                var here = FarmerNamed(news.From);
+                AddChat(new ChatLine { Name = news.From, Text = news.Text[(news.From.Length + 2)..], Private = true, Look = here?.Look, Crown = here?.Owner ?? false });
                 _hud.Notice($"Message from {news.From}: O to answer.", 4);
                 Sfx("select", 0.6f);
             }
@@ -70,8 +70,7 @@ public sealed partial class PlayScene
             return true;
         }
         if (said.Length == 0) return true;
-        _chat.Add(new ChatLine { Name = "to " + friend.Name, Text = said, Private = true });
-        if (_chat.Count > 30) _chat.RemoveAt(0);
+        AddChat(new ChatLine { Name = "to " + friend.Name, Text = said, Private = true, Look = _player.Look });
         var send = _g.Friends.Send(friend.Name, said);
         _ = send.ContinueWith(t =>
         {

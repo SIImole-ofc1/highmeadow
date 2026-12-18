@@ -11,7 +11,10 @@ public sealed partial class PlayScene
     {
         SyncVillagers();
         var home = _s.Outdoors.Layout.Villages.FirstOrDefault(v => v.Home);
-        BotCheck(home != null && home.Houses.Count == 7, $"the home village is down the road ({home?.Name}, {home?.Houses.Count} houses)");
+        BotCheck(home != null && home.Houses.Count == 7, $"the home village is round the cabin ({home?.Name}, {home?.Houses.Count} houses)");
+        var cabin = _s.Outdoors.FindBuilding(BuildingKind.Cabin);
+        var standB = _s.Outdoors.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= 3);
+        BotCheck(cabin != null && standB != null && Math.Abs(cabin.X - standB.X) <= 8, $"the market stand is a few steps from the cabin ({(cabin != null && standB != null ? cabin.X - standB.X : -1)} tiles)");
         var tobiah = _villagerActors.FirstOrDefault(a => a.Data.KeepsStand);
         BotCheck(tobiah?.Stand != null, "Tobiah keeps the market stand");
         if (tobiah == null) yield break;
