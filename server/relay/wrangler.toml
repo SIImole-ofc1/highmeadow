@@ -5,7 +5,7 @@ main = "src/index.js"
 compatibility_date = "2025-12-01"
 
 [vars]
-OWNER_NAME = "Admin01"
+OWNER_NAME = "Admin"
 
 [[durable_objects.bindings]]
 name = "ROOMS"

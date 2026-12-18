@@ -130,6 +130,8 @@ public sealed class HighmeadowGame : Game
         WorldShader.Init(GraphicsDevice);
         WorldShader.Enabled = (Settings.Shaders || _dev.Pack > 0) && !_dev.Flat;
         WorldShader.Pack = Math.Clamp(_dev.Pack > 0 ? _dev.Pack : Settings.ShaderPack, 1, ShaderPacks.Count);
+        WorldShader.Strength = ShaderPacks.StrengthOf(_dev.Strength >= 0 ? _dev.Strength : Settings.ShaderStrength);
+        WorldShader.Sunbeams = Settings.Sunbeams;
         // A real start shows a loading screen while the art is painted; test runs paint it all at once.
         bool loadingScreen = !_dev.IsShot && !_dev.Bot && _dev.Perf == 0 && _dev.MapPath == null && _dev.IconPath == null && _dev.InstallerArt == null
             && _dev.SheetPath == null && _dev.Scene == "title";
@@ -291,7 +293,7 @@ public sealed class HighmeadowGame : Game
         }
         if (dev.Owner)
         {
-            s.AccountName = s.AccountName.Length > 0 ? s.AccountName : "Admin01";
+            s.AccountName = s.AccountName.Length > 0 ? s.AccountName : "Admin";
             s.AccountToken = s.AccountToken.Length > 0 ? s.AccountToken : "dev";
             s.AccountOwner = true;
         }

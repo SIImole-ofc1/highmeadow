@@ -149,6 +149,14 @@ public sealed class SettingsMenu
                     Saved();
                 },
             },
+            new Opt
+            {
+                Label = "Shader strength", Help = "How strong the shader's light and colour are. The middle is the pack as designed; full is everything turned up.",
+                Level = () => S.ShaderStrength, Enabled = () => WorldShader.Available && S.Shaders,
+                SetLevel = v => { S.ShaderStrength = Math.Clamp(v, 0, Settings.MaxLevel); WorldShader.Strength = ShaderPacks.StrengthOf(S.ShaderStrength); Saved(); },
+                Step = d => { S.ShaderStrength = Math.Clamp(S.ShaderStrength + d, 0, Settings.MaxLevel); WorldShader.Strength = ShaderPacks.StrengthOf(S.ShaderStrength); Saved(); },
+            },
+            Toggle("Sunbeams", () => S.Sunbeams, v => { S.Sunbeams = v; WorldShader.Sunbeams = v; }, Saved, "Shafts of sunlight through the air, with dust glittering in them (moonbeams at night)."),
             Toggle("Vertical sync", () => S.VSync, v => S.VSync = v, () => { _g.ApplyVideoSettings(); Saved(); }, "Wait for the screen between frames: no tearing."),
             Choice("Frame rate", new[] { "30", "60", "120", "Unlimited" }, () => S.FrameCap switch { 30 => 0, 120 => 2, 0 => 3, _ => 1 },
                 v => S.FrameCap = v switch { 0 => 30, 2 => 120, 3 => 0, _ => 60 }, () => { _g.ApplyVideoSettings(); Saved(); }, "Frames a second. More is smoother; fewer saves battery."),
@@ -232,6 +240,9 @@ public sealed class SettingsMenu
     }
 
     /// <summary>For screenshots: the Account tab, with its window open or not.</summary>
+    /// <summary>For a screenshot: open on one tab.</summary>
+    public void DevTab(int tab) => _tab = tab;
+
     public void DevAccount(bool open)
     {
         _tab = 4;

@@ -49,6 +49,12 @@ public readonly record struct Grade(float Saturation, float Contrast, Vector3 Ga
     public Vector3 SkyTint { get; init; } = Vector3.One;
     /// <summary>How hot lamps burn.</summary>
     public float LampHeat { get; init; } = 1f;
+    /// <summary>Sunbeams: how bright the shafts falling through the air are, 0 for none.</summary>
+    public float Beams { get; init; } = 0f;
+    /// <summary>Where the beams fan out from, in the picture's coordinates (beyond the top).</summary>
+    public Vector2 BeamFrom { get; init; } = new(0.9f, -0.45f);
+    /// <summary>How much dust glitters in the beams, 0 to 1.</summary>
+    public float Motes { get; init; } = 0f;
 }
 
 /// <summary>
@@ -81,6 +87,12 @@ public sealed class WorldShader
 
     /// <summary>The shader pack in use: see <see cref="ShaderPacks"/>.</summary>
     public static int Pack { get; set; } = ShaderPacks.Topaz;
+
+    /// <summary>How strong the pack's look is: 1 as designed, up to 2.</summary>
+    public static float Strength { get; set; } = 1.6f;
+
+    /// <summary>Whether sunbeams fall through the air.</summary>
+    public static bool Sunbeams { get; set; } = true;
 
     public static bool On => Available && Enabled;
 
@@ -308,6 +320,43 @@ public sealed class WorldShader
                 c *= 1.0 + RayP.rgb * (RayP.w * (ray - 0.7) * 1.2);
                 c += RayP.rgb * (RayP.w * ray * ray * fog * 2.5);
             }
+            // Sunbeams: soft shafts fanning out from the sun beyond the top of the picture, swaying
+            // slowly, strongest near the top and fading as they fall. Trees and roofs in the way
+            // break them up; dust glitters where they shine. They lighten like light through a
+            // window (a screen blend), so bright ground never burns out to white.
+            if (BeamP.x > 0.0)
+            {
+                vec2 v = (uv - BeamP.yz) * vec2(Frame.x, 1.0);
+                float dist = length(v);
+                float a = atan(v.x, v.y);
+                float n1 = vnoise(vec2(a * 16.0 + t * 0.025, t * 0.045));
+                float n2 = vnoise(vec2(a * 38.0 - t * 0.04, 4.7 + t * 0.06));
+                float n3 = vnoise(vec2(a * 7.0, 9.1 + t * 0.02));
+                float pat = smoothstep(0.48, 0.78, n1 * 0.6 + n2 * 0.4) * (0.6 + 0.4 * n3);
+                float fall = smoothstep(2.2, 0.3, dist);
+                float occ = mix(0.35, 1.0, smoothstep(0.35, 0.8, texture2D(Rays, uv).r));
+                float beam = BeamP.x * pat * fall * occ * 1.5;
+                vec3 light = RayP.rgb * beam;
+                // A breath of shade between the shafts, so they read as shafts.
+                c *= 1.0 - BeamP.x * 0.22 * (1.0 - pat) * fall;
+                // The air glows faintly on the sun's side.
+                light += RayP.rgb * BeamP.x * 0.14 * smoothstep(1.1, 0.15, dist);
+                // Dust: single game pixels drifting with the breeze, twinkling, only inside the beams.
+                if (BeamP.w > 0.0)
+                {
+                    vec2 drift = vec2(t * 2.4 + sin(t * 0.37) * 4.0, -t * 1.1);
+                    vec2 gp = floor(wp + drift);
+                    vec2 cell = floor(gp / 15.0);
+                    float h = hash(cell);
+                    vec2 at = floor(vec2(hash(cell + 3.1), hash(cell + 7.9)) * 15.0);
+                    if (h > 0.72 && abs(gp.x - cell.x * 15.0 - at.x) < 0.5 && abs(gp.y - cell.y * 15.0 - at.y) < 0.5)
+                    {
+                        float tw = 0.5 + 0.5 * sin(t * (1.5 + h * 2.0) + h * 40.0);
+                        light += RayP.rgb * (smoothstep(0.15, 0.6, pat) * fall * occ * BeamP.w * tw * 1.2);
+                    }
+                }
+                c = c + light * (1.0 - clamp(c, 0.0, 1.0) * 0.6);
+            }
             c *= Gain.w;
 
             // Highlights roll off gently instead of clipping.
@@ -350,7 +399,7 @@ public sealed class WorldShader
             _brightFx = GlslEffect.Build(gd, BrightCode, new[] { "Texel", "Bright" }, Array.Empty<string>());
             _downFx = GlslEffect.Build(gd, DownCode, new[] { "Texel" }, Array.Empty<string>());
             _upFx = GlslEffect.Build(gd, UpCode, new[] { "Texel" }, Array.Empty<string>());
-            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra", "FogC", "FogP", "RayP", "World", "Misc" },
+            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra", "FogC", "FogP", "RayP", "World", "Misc", "BeamP" },
                 new[] { "Bloom", "Avg", "LightMap", "Rays" });
             Available = SelfTest(gd);
             if (!Available) Console.WriteLine("Shaders drew the wrong colours here, so the world is drawn without them.");
@@ -605,7 +654,7 @@ public sealed class WorldShader
         for (int i = 1; i < AvgLevels; i++) Step(sb, _downFx!, _avg[i - 1]!, _avg[i]!, BlendState.Opaque, Color.White);
 
         // The sun's shafts, at a quarter of the size, from the soft half-size picture.
-        bool rays = g.Rays > 0.002f;
+        bool rays = g.Rays > 0.002f || g.Beams > 0.002f;
         if (rays)
         {
             gd.SetRenderTarget(_rays);
@@ -657,6 +706,7 @@ public sealed class WorldShader
         fx.Set("FogC", new Vector4(g.FogColor, g.Fog));
         fx.Set("FogP", new Vector4(g.FogScale, g.FogGlow, g.Aerial, g.Clearing));
         fx.Set("RayP", new Vector4(g.RayColor, g.Rays));
+        fx.Set("BeamP", new Vector4(g.Beams, g.BeamFrom.X, g.BeamFrom.Y, g.Motes));
         fx.Set("World", new Vector4(cam.X, cam.Y, HighmeadowGame.ViewW, HighmeadowGame.ViewH));
         fx.Set("Misc", new Vector4(g.Curve, 0, mapScale.Z, mapScale.W));
         fx.Set("Look", new Vector4(g.Saturation, g.Contrast, g.Bloom, g.Vignette));
@@ -694,5 +744,5 @@ public sealed class WorldShader
 
     /// <summary>The look of the moment in the chosen shader pack.</summary>
     public static Grade GradeFor(Season season, Weather weather, float hour, float night, bool inside)
-        => ShaderPacks.For(Pack, season, weather, hour, night, inside);
+        => ShaderPacks.For(Pack, season, weather, hour, night, inside, Strength, Sunbeams);
 }

@@ -37,6 +37,12 @@ public sealed class Settings
     /// <summary>Which shader pack lights the world when shaders are on: 1 TOPAZ, 2 TOPAZ 2, 3 LoTUS, 4 LEVAxSHADERS.</summary>
     public int ShaderPack { get; set; } = 1;
 
+    /// <summary>How strong the shader pack's look is, 0 (barely there) to 10 (everything turned up); 5 is the pack as designed.</summary>
+    public int ShaderStrength { get; set; } = 8;
+
+    /// <summary>Whether sunbeams fall through the air, with dust floating in them.</summary>
+    public bool Sunbeams { get; set; } = true;
+
     /// <summary>The settings in use, for the corners of the game that need one or two of them.</summary>
     public static Settings Current { get; set; } = new();
 
@@ -172,6 +178,7 @@ public sealed class Settings
                     s.AmbientLevel = Math.Clamp(s.AmbientLevel, 0, MaxLevel);
                     s.UiLevel = Math.Clamp(s.UiLevel, 0, MaxLevel);
                     s.Brightness = Math.Clamp(s.Brightness, 70, 150);
+                    s.ShaderStrength = Math.Clamp(s.ShaderStrength, 0, MaxLevel);
                     s.NightLight = Math.Clamp(s.NightLight, 0, 2);
                     if (s.FrameCap is not (0 or 30 or 60 or 120)) s.FrameCap = 60;
                     s.Shake = Math.Clamp(s.Shake, 0, 2);

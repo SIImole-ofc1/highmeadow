@@ -31,6 +31,8 @@ public static class ShaderPacks
         public float FogDay, FogDawn, FogDusk, FogNight, FogRain, FogInside, Aerial, Clearing = 0.7f, FogGlow, FogScale = 1 / 90f;
         public Vector3 FogTint = Vector3.One, RayTint = Vector3.One;
         public float RaysDay, RaysGold, Clouds;
+        // Sunbeams falling through the air by day, at sunrise and sunset, and moonbeams at night.
+        public float BeamsDay = 0.14f, BeamsGold = 0.34f, BeamsNight = 0.05f;
     }
 
     static readonly Style[] Styles =
@@ -44,7 +46,8 @@ public static class ShaderPacks
             NightLift = new(0, 0.004f, 0.012f), NightHighs = new(0.97f, 1.0f, 1.04f),
             SkyDay = new(1.03f, 1.01f, 0.96f), SkyGold = new(1.08f, 0.96f, 0.86f), SkyNight = new(0.90f, 0.96f, 1.08f), LampHeat = 1.0f,
             FogDay = 0.02f, FogDawn = 0.12f, FogDusk = 0.06f, FogNight = 0.05f, FogRain = 0.14f, Aerial = 0.03f, FogGlow = 0.5f,
-            FogTint = new(1, 1, 1.02f), RaysDay = 0.04f, RaysGold = 0.20f, Clouds = 0.10f,
+            FogTint = new(1, 1, 1.02f), RaysDay = 0.08f, RaysGold = 0.26f, Clouds = 0.14f,
+            BeamsDay = 0.20f, BeamsGold = 0.42f, BeamsNight = 0.04f,
         },
         // TOPAZ 2
         new()
@@ -54,7 +57,8 @@ public static class ShaderPacks
             NightLift = new(0.014f, 0.004f, 0.04f), NightHighs = new(1.02f, 0.96f, 1.10f),
             SkyDay = new(1.04f, 1.0f, 0.97f), SkyGold = new(1.10f, 0.95f, 0.84f), SkyNight = new(0.96f, 0.90f, 1.12f), LampHeat = 1.1f,
             FogDay = 0.03f, FogDawn = 0.16f, FogDusk = 0.12f, FogNight = 0.08f, FogRain = 0.18f, Aerial = 0.05f, FogGlow = 0.8f,
-            FogTint = new(1.0f, 0.96f, 1.04f), RayTint = new(1.0f, 0.9f, 0.86f), RaysDay = 0.08f, RaysGold = 0.34f, Clouds = 0.14f,
+            FogTint = new(1.0f, 0.96f, 1.04f), RayTint = new(1.0f, 0.9f, 0.86f), RaysDay = 0.12f, RaysGold = 0.40f, Clouds = 0.18f,
+            BeamsDay = 0.22f, BeamsGold = 0.46f, BeamsNight = 0.06f,
         },
         // LoTUS
         new()
@@ -63,9 +67,10 @@ public static class ShaderPacks
             Shadows = new(0.002f, 0.006f, 0.026f), Highs = new(1.02f, 1.0f, 0.98f), Lift = new(0.010f, 0.012f, 0.020f),
             NightLift = new(0.004f, 0.008f, 0.03f), NightHighs = new(0.96f, 1.0f, 1.06f),
             SkyDay = new(0.99f, 1.0f, 1.02f), SkyGold = new(1.07f, 0.95f, 0.90f), SkyNight = new(0.90f, 0.95f, 1.10f), LampHeat = 1.0f,
-            FogDay = 0.10f, FogDawn = 0.42f, FogDusk = 0.32f, FogNight = 0.34f, FogRain = 0.48f, FogInside = 0.04f, Aerial = 0.12f,
+            FogDay = 0.06f, FogDawn = 0.42f, FogDusk = 0.32f, FogNight = 0.34f, FogRain = 0.48f, FogInside = 0.04f, Aerial = 0.12f,
             Clearing = 0.75f, FogGlow = 0.8f, FogTint = new(0.97f, 0.99f, 1.04f), RayTint = new(1.0f, 0.97f, 0.94f),
-            RaysDay = 0.16f, RaysGold = 0.42f, Clouds = 0.05f,
+            RaysDay = 0.18f, RaysGold = 0.46f, Clouds = 0.06f,
+            BeamsDay = 0.24f, BeamsGold = 0.48f, BeamsNight = 0.08f,
         },
         // LEVAxSHADERS
         new()
@@ -75,7 +80,8 @@ public static class ShaderPacks
             NightLift = new(0, 0.008f, 0.02f), NightHighs = new(0.92f, 1.02f, 1.10f),
             SkyDay = new(1.04f, 1.0f, 0.93f), SkyGold = new(1.12f, 0.95f, 0.80f), SkyNight = new(0.88f, 1.0f, 1.06f), LampHeat = 1.15f,
             FogDay = 0.04f, FogDawn = 0.20f, FogDusk = 0.18f, FogNight = 0.10f, FogRain = 0.20f, FogInside = 0.02f, Aerial = 0.08f,
-            FogGlow = 1.0f, FogTint = new(1.04f, 0.98f, 0.92f), RayTint = new(1.0f, 0.88f, 0.72f), RaysDay = 0.12f, RaysGold = 0.40f, Clouds = 0.18f,
+            FogGlow = 1.0f, FogTint = new(1.04f, 0.98f, 0.92f), RayTint = new(1.0f, 0.88f, 0.72f), RaysDay = 0.16f, RaysGold = 0.46f, Clouds = 0.22f,
+            BeamsDay = 0.24f, BeamsGold = 0.52f, BeamsNight = 0.07f,
         },
     };
 
@@ -85,7 +91,10 @@ public static class ShaderPacks
     /// are cooler with blue in the shadows, grey weather takes some colour away, rooms glow warm like
     /// lamplight. The pack adds its own grade, sky light, fog, light shafts and cloud shadows on top.
     /// </summary>
-    public static Grade For(int pack, Season season, Weather weather, float hour, float night, bool inside)
+    /// <summary>The strength setting (0 to 10) as a multiplier: 5 is the pack as designed, 10 twice as strong.</summary>
+    public static float StrengthOf(int setting) => 0.25f + Math.Clamp(setting, 0, 10) * 0.175f;
+
+    public static Grade For(int pack, Season season, Weather weather, float hour, float night, bool inside, float k = 1, bool sunbeams = true)
     {
         var st = Styles[Math.Clamp(pack, 1, Count)];
         float sat, con = 1.06f;
@@ -154,28 +163,47 @@ public static class ShaderPacks
             sky = new(1.02f, 1.0f, 0.97f);
         }
 
-        return new Grade(sat * st.Sat, con * st.Con, gain * st.Gain, lift + st.Lift + st.NightLift * night,
-            vignette + st.Vignette, Math.Min(bloom * st.Bloom, 0.26f), threshold)
+        // Sunbeams: from the sun's side by day (east in the morning, west in the evening, never
+        // straight down), from the moon's at night; few through rain, none indoors.
+        float beams = inside || !sunbeams ? 0
+            : ((st.BeamsDay + (st.BeamsGold - st.BeamsDay) * golden) * (1 - night) + st.BeamsNight * night * night) * (wet ? 0.25f : 1)
+              * (season == Season.Winter ? 0.8f : 1);
+        float side = MathF.Abs(sunX) < 0.4f ? (sunX < 0 ? -0.4f : 0.4f) : sunX;
+        var beamFrom = new Vector2(0.5f + Math.Clamp(side, -1, 1) * 0.72f, -0.22f - 0.1f * (1 - golden));
+        var moon = new Vector3(0.62f, 0.76f, 1.0f);
+
+        // The strength setting pushes everything the pack does further from plain (or back toward it).
+        // Colour casts go up more gently than the rest, so a season's tint never turns into a filter.
+        float kc = 0.5f + 0.5f * k;
+        Vector3 More(Vector3 v) => Vector3.One + (v - Vector3.One) * kc;
+        float Up(float v, float max) => Math.Min(v * k, max);
+        var shade = (shadows + st.Shadows) * kc;
+        var high = More(highs * st.Highs * Vector3.Lerp(Vector3.One, st.NightHighs, night));
+        return new Grade(1 + (sat * st.Sat - 1) * (0.5f + 0.5f * k), 1 + (con * st.Con - 1) * k, More(gain * st.Gain), (lift + st.Lift + st.NightLift * night) * kc,
+            Up(vignette + st.Vignette, 0.45f), Math.Min(bloom * st.Bloom, 0.26f), threshold)
         {
-            Shadows = shadows + st.Shadows,
-            Highlights = highs * st.Highs * Vector3.Lerp(Vector3.One, st.NightHighs, night),
+            Shadows = shade,
+            Highlights = high,
             Grain = 0.006f,
-            Vibrance = vibrance + st.Vibrance,
+            Vibrance = Math.Min((vibrance + st.Vibrance) * (0.5f + 0.5f * k), 0.3f),
             Fringe = 0.001f,
-            Exposure = st.Exposure,
-            Curve = st.Curve,
-            Fog = fog,
+            Exposure = 1 + (st.Exposure - 1) * k,
+            Curve = Up(st.Curve + 0.06f, 0.6f),
+            Fog = Math.Min(fog * (0.6f + 0.4f * k), 0.75f),
             FogColor = fogCol,
             FogScale = st.FogScale,
             FogGlow = st.FogGlow,
-            Aerial = inside ? 0 : st.Aerial * (0.5f + 0.5f * (1 - night)),
+            Aerial = inside ? 0 : Math.Min(st.Aerial * (0.6f + 0.4f * k), 0.2f) * (0.5f + 0.5f * (1 - night)),
             Clearing = st.Clearing,
-            Rays = rays,
-            RayColor = rayCol,
+            Rays = Up(rays, 0.9f),
+            RayColor = Vector3.Lerp(rayCol, moon, night),
             Sun = new Vector3(0.5f + sunX * 0.8f, -0.5f, 0.28f + 0.22f * golden),
-            Clouds = inside ? 0 : st.Clouds * (1 - night) * (wet ? 0.6f : 1) * (season == Season.Winter ? 0.7f : 1),
-            SkyTint = sky,
+            Clouds = inside ? 0 : Up(st.Clouds, 0.45f) * (1 - night) * (wet ? 0.6f : 1) * (season == Season.Winter ? 0.7f : 1),
+            SkyTint = More(sky),
             LampHeat = st.LampHeat,
+            Beams = Up(beams, 1.0f),
+            BeamFrom = beamFrom,
+            Motes = wet || inside ? 0 : Math.Min(1, 0.5f + 0.5f * golden) * (1 - night * 0.7f),
         };
     }
 
