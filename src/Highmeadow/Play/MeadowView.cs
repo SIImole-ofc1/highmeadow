@@ -115,7 +115,8 @@ public sealed class MeadowView
         }
         sb.End();
 
-        if (shade) _shader.Light(sb, useMap ? _lightMap : null, dark, _fxMap, cam, time);
+        var grade = shade ? WorldShader.GradeFor(s.Clock.Season, s.Weather, hour, dark, inside) : default;
+        if (shade) _shader.Light(sb, grade, useMap ? _lightMap : null, dark, _fxMap, cam, time);
         else if (useMap)
         {
             // Darken everything the lights don't reach...
@@ -152,7 +153,7 @@ public sealed class MeadowView
             sb.End();
         }
 
-        if (shade) _shader.Finish(sb, WorldShader.GradeFor(s.Clock.Season, s.Weather, hour, dark, inside));
+        if (shade) _shader.Finish(sb, grade);
     }
 
     RenderTarget2D? _fxMap;

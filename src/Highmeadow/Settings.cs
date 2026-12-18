@@ -34,6 +34,9 @@ public sealed class Settings
     /// <summary>Whether the world is lit and coloured with shaders (glow, colour grading).</summary>
     public bool Shaders { get; set; } = true;
 
+    /// <summary>Which shader pack lights the world when shaders are on: 1 TOPAZ, 2 TOPAZ 2, 3 LoTUS, 4 LEVAxSHADERS.</summary>
+    public int ShaderPack { get; set; } = 1;
+
     /// <summary>The settings in use, for the corners of the game that need one or two of them.</summary>
     public static Settings Current { get; set; } = new();
 

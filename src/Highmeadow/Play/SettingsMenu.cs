@@ -130,10 +130,20 @@ public sealed class SettingsMenu
             Choice("Night light", new[] { "As painted", "Brighter", "Brightest" }, () => S.NightLight, v => S.NightLight = v, Saved, "How dark nights, rooms and ruins get."),
             new Opt
             {
-                Label = "Lighting", Help = "Glowing lamps, soft light and colour for the time of day.",
-                Value = () => !WorldShader.Available ? "Simple (no shaders here)" : S.Shaders ? "Shaders" : "Simple",
+                Label = "Shaders",
+                Help = "TOPAZ: bright and warm. TOPAZ 2: bold colour, light shafts. LoTUS: soft drifting fog. LEVAxSHADERS: golden and cinematic.",
+                Value = () => !WorldShader.Available ? "Simple (no shaders here)" : $"◄ {ShaderPacks.Names[S.Shaders ? Math.Clamp(S.ShaderPack, 1, ShaderPacks.Count) : 0]} ►",
                 Enabled = () => WorldShader.Available,
-                Step = _ => { S.Shaders = !S.Shaders; WorldShader.Enabled = S.Shaders; Saved(); },
+                Step = d =>
+                {
+                    int n = ShaderPacks.Count + 1, cur = S.Shaders ? Math.Clamp(S.ShaderPack, 1, ShaderPacks.Count) : 0;
+                    cur = (cur + (d < 0 ? n - 1 : 1)) % n;
+                    S.Shaders = cur > 0;
+                    if (cur > 0) S.ShaderPack = cur;
+                    WorldShader.Enabled = S.Shaders;
+                    WorldShader.Pack = S.ShaderPack;
+                    Saved();
+                },
             },
             Toggle("Vertical sync", () => S.VSync, v => S.VSync = v, () => { _g.ApplyVideoSettings(); Saved(); }, "Wait for the screen between frames: no tearing."),
             Choice("Frame rate", new[] { "30", "60", "120", "Unlimited" }, () => S.FrameCap switch { 30 => 0, 120 => 2, 0 => 3, _ => 1 },

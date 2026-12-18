@@ -37,6 +37,8 @@ public sealed class DevOptions
     /// <summary>--seconds N: the screenshot waits this long (real time), for multiplayer tests.</summary>
     public float ShotSeconds;
     public bool Farm, Merchant, Inside, Dragon, Slimes, Monsters, Flat;
+    /// <summary>The shader pack to test (1 to 4), or -1 for the one in Settings.</summary>
+    public int Pack = -1;
     /// <summary>Health to start with, for a look at the hearts.</summary>
     public int? Health;
     public string? Zoom;
@@ -91,6 +93,7 @@ public sealed class DevOptions
                 case "--merchant": o.Merchant = true; break;
                 case "--inside": o.Inside = true; break;
                 case "--flat": o.Flat = true; break;
+                case "--pack": o.Pack = int.Parse(Next()); break;
                 case "--dragon": o.Dragon = true; break;
                 case "--slimes": o.Slimes = true; break;
                 case "--monsters": o.Monsters = true; break;

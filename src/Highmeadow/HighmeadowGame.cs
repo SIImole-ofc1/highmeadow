@@ -121,7 +121,8 @@ public sealed class HighmeadowGame : Game
         Batch = new SpriteBatch(GraphicsDevice);
         Gfx.Init(GraphicsDevice);
         WorldShader.Init(GraphicsDevice);
-        WorldShader.Enabled = Settings.Shaders && !_dev.Flat;
+        WorldShader.Enabled = (Settings.Shaders || _dev.Pack > 0) && !_dev.Flat;
+        WorldShader.Pack = Math.Clamp(_dev.Pack > 0 ? _dev.Pack : Settings.ShaderPack, 1, ShaderPacks.Count);
         // A real start shows a loading screen while the art is painted; test runs paint it all at once.
         bool loadingScreen = !_dev.IsShot && !_dev.Bot && _dev.Perf == 0 && _dev.MapPath == null && _dev.IconPath == null && _dev.InstallerArt == null
             && _dev.SheetPath == null && _dev.Scene == "title";

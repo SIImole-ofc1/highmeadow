@@ -25,6 +25,30 @@ public readonly record struct Grade(float Saturation, float Contrast, Vector3 Ga
     public float Vibrance { get; init; } = 0f;
     /// <summary>A whisper of colour fringing toward the corners of the picture.</summary>
     public float Fringe { get; init; } = 0f;
+    /// <summary>An S-shaped tone curve: deeper shadows and brighter lights without clipping.</summary>
+    public float Curve { get; init; } = 0f;
+    /// <summary>How thick the drifting fog is, 0 to 1, and its colour.</summary>
+    public float Fog { get; init; } = 0f;
+    public Vector3 FogColor { get; init; } = Vector3.One;
+    /// <summary>The size of the fog's drifts: one over their width in world pixels.</summary>
+    public float FogScale { get; init; } = 1 / 90f;
+    /// <summary>How much lamps light up the fog around them.</summary>
+    public float FogGlow { get; init; } = 0f;
+    /// <summary>Haze toward the far (top) side of the picture.</summary>
+    public float Aerial { get; init; } = 0f;
+    /// <summary>How much clearer the air stays round the farmer, in the middle, 0 to 1.</summary>
+    public float Clearing { get; init; } = 0f;
+    /// <summary>Shafts of sunlight through the air, and their colour.</summary>
+    public float Rays { get; init; } = 0f;
+    public Vector3 RayColor { get; init; } = Vector3.One;
+    /// <summary>Where the sun stands, in the picture's coordinates (beyond the top), and how long its shafts are.</summary>
+    public Vector3 Sun { get; init; } = new(0.5f, -0.5f, 0.3f);
+    /// <summary>Shadows of clouds drifting over the land.</summary>
+    public float Clouds { get; init; } = 0f;
+    /// <summary>The colour of the sky's light on the land; lamps keep their own.</summary>
+    public Vector3 SkyTint { get; init; } = Vector3.One;
+    /// <summary>How hot lamps burn.</summary>
+    public float LampHeat { get; init; } = 1f;
 }
 
 /// <summary>
@@ -40,7 +64,7 @@ public readonly record struct Grade(float Saturation, float Contrast, Vector3 Ga
 /// </summary>
 public sealed class WorldShader
 {
-    static Effect? _lightFx, _brightFx, _downFx, _upFx, _finalFx;
+    static Effect? _lightFx, _brightFx, _downFx, _upFx, _finalFx, _raysFx;
     static SurfaceFormat _hdr = SurfaceFormat.Color;
 
     const int MaxW = 3840, MaxH = 2160, BloomLevels = 6, AvgLevels = 4;
@@ -54,6 +78,9 @@ public sealed class WorldShader
 
     /// <summary>The player's choice in the settings.</summary>
     public static bool Enabled { get; set; } = true;
+
+    /// <summary>The shader pack in use: see <see cref="ShaderPacks"/>.</summary>
+    public static int Pack { get; set; } = ShaderPacks.Topaz;
 
     public static bool On => Available && Enabled;
 
@@ -70,7 +97,11 @@ public sealed class WorldShader
     public static float CutZoom { get; set; } = 1;
     public static Vector2 CutFocus { get; set; }
 
-    RenderTarget2D? _scene, _lit, _out;
+    RenderTarget2D? _scene, _lit, _out, _rays;
+    Texture2D? _map;
+    Vector4 _mapScale;
+    Vector2 _cam;
+    float _time;
     readonly RenderTarget2D?[] _bloom = new RenderTarget2D?[BloomLevels];
     readonly RenderTarget2D?[] _avg = new RenderTarget2D?[AvgLevels];
     RenderTargetBinding[] _outer = Array.Empty<RenderTargetBinding>();
@@ -133,7 +164,9 @@ public sealed class WorldShader
             }
             vec4 m = texture2D(LightMap, uv * MapScale.xy);
             float lamp = m.a;
-            vec3 lit = s * m.rgb * (1.0 + lamp * Light.x) + m.rgb * (lamp * lamp * Light.y);
+            // The sky's light takes the pack's tint; where lamps shine they keep their own colour.
+            vec3 sky = mix(m.rgb * Tint.rgb, m.rgb, clamp(lamp * 1.5, 0.0, 1.0));
+            vec3 lit = s * sky * (1.0 + lamp * Light.x * Tint.w) + m.rgb * (lamp * lamp * Light.y * Tint.w);
             float l = dot(lit, {{Luma}});
             lit = mix(vec3(l), lit, 1.0 + lamp * Light.w);
             gl_FragColor = vec4(lit + ({{Noise}} - 0.5) * Light.z, 1.0);
@@ -186,7 +219,44 @@ public sealed class WorldShader
         }
         """;
 
+    // Shafts of sunlight: from each spot, a walk toward the sun beyond the top of the picture,
+    // gathering how open and bright the way is. Trees and roofs in the way leave darker streaks,
+    // open ground and sky lighter ones, so the light falls through the air in long shafts.
+    const string RaysCode = $$"""
+        void main()
+        {
+            vec2 uv = vTexCoord0.xy;
+            vec2 dir = Sun.xy - uv;
+            dir = dir / max(length(dir), 0.0001) * (Sun.z / 24.0);
+            vec2 p = uv + dir * {{Noise}};
+            float acc = 0.0, w = 1.0, sum = 0.0;
+            for (int i = 0; i < 24; i++)
+            {
+                p += dir;
+                float m = (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) ? Mask.z
+                    : smoothstep(Mask.x, Mask.y, dot(texture2D(Texture, p).rgb, {{Luma}}));
+                acc += m * w;
+                sum += w;
+                w *= Sun.w;
+            }
+            gl_FragColor = vec4(vec3(acc / sum), 1.0);
+        }
+        """;
+
     const string FinalCode = $$"""
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vnoise(vec2 p)
+        {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        float fbm(vec2 p)
+        {
+            float s = 0.0, a = 0.5;
+            for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
+            return s / 0.9375;
+        }
         void main()
         {
             vec2 uv = vTexCoord0.xy;
@@ -208,6 +278,36 @@ public sealed class WorldShader
             // The glow, then a soft mist over the light parts.
             c += bloom * Look.z;
             c = mix(c, max(c, avg * 1.05), Shade.w);
+
+            // The air, pinned to the ground: cloud shadows drifting over the land, fog in two layers
+            // drifting at their own speeds (thicker toward the far side, thinner round the farmer,
+            // lit by the lamps inside it), and the sun's shafts, brightest where the fog is.
+            vec2 wp = World.xy + uv * World.zw;
+            float t = Extra.z;
+            if (Extra.w > 0.0)
+            {
+                float cl = fbm(wp * 0.004 + vec2(t * 0.02, t * 0.008));
+                c *= 1.0 - Extra.w * smoothstep(0.52, 0.78, cl);
+            }
+            float fog = 0.0;
+            if (FogC.a > 0.0 || FogP.z > 0.0)
+            {
+                vec2 q = wp * FogP.x;
+                float n = fbm(q + vec2(t * 0.05, t * 0.012)) * 0.65 + fbm(q * 2.3 - vec2(t * 0.07, -t * 0.03) + 7.3) * 0.35;
+                fog = FogC.a * (0.3 + 0.95 * smoothstep(0.32, 0.72, n)) + FogP.z * (1.0 - uv.y) * (1.0 - uv.y);
+                fog *= mix(1.0, smoothstep(0.06, 0.55, sqrt(r2)), FogP.w);
+                fog = clamp(fog, 0.0, 0.8);
+                vec4 lm = texture2D(LightMap, uv * Misc.zw);
+                c = mix(c, FogC.rgb + min(lm.rgb * (lm.a * lm.a * FogP.y), vec3(0.3)), fog);
+            }
+            if (RayP.w > 0.0)
+            {
+                float ray = texture2D(Rays, uv).r;
+                // Open ways to the sun a little brighter, ways through trees and roofs a little darker,
+                // and the light scattered in the fog itself.
+                c *= 1.0 + RayP.rgb * (RayP.w * (ray - 0.7) * 1.2);
+                c += RayP.rgb * (RayP.w * ray * ray * fog * 2.5);
+            }
             c *= Gain.w;
 
             // Highlights roll off gently instead of clipping.
@@ -221,6 +321,8 @@ public sealed class WorldShader
             float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
             c = mix(vec3(l), c, Look.x + Extra.x * (1.0 - clamp(chroma * 2.0, 0.0, 1.0)));
             c = (c - 0.5) * Look.y + 0.5;
+            vec3 cc = clamp(c, 0.0, 1.0);
+            c = mix(c, cc * cc * (3.0 - 2.0 * cc), Misc.x);
 
             // Split toning: tinted shadows, tinted highlights.
             float lc = clamp(l, 0.0, 1.0);
@@ -243,11 +345,13 @@ public sealed class WorldShader
     {
         try
         {
-            _lightFx = GlslEffect.Build(gd, LightCode, new[] { "MapScale", "Light", "Fx", "World", "Refl" }, new[] { "LightMap", "FxMap" });
+            _lightFx = GlslEffect.Build(gd, LightCode, new[] { "MapScale", "Light", "Fx", "World", "Refl", "Tint" }, new[] { "LightMap", "FxMap" });
+            _raysFx = GlslEffect.Build(gd, RaysCode, new[] { "Sun", "Mask" }, Array.Empty<string>());
             _brightFx = GlslEffect.Build(gd, BrightCode, new[] { "Texel", "Bright" }, Array.Empty<string>());
             _downFx = GlslEffect.Build(gd, DownCode, new[] { "Texel" }, Array.Empty<string>());
             _upFx = GlslEffect.Build(gd, UpCode, new[] { "Texel" }, Array.Empty<string>());
-            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra" }, new[] { "Bloom", "Avg" });
+            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra", "FogC", "FogP", "RayP", "World", "Misc" },
+                new[] { "Bloom", "Avg", "LightMap", "Rays" });
             Available = SelfTest(gd);
             if (!Available) Console.WriteLine("Shaders drew the wrong colours here, so the world is drawn without them.");
             else
@@ -287,6 +391,7 @@ public sealed class WorldShader
             _lightFx.Set("Fx", Vector4.Zero);
             _lightFx.Set("World", Vector4.Zero);
             _lightFx.Set("Refl", Vector4.Zero);
+            _lightFx.Set("Tint", Vector4.One);
             gd.SamplerStates[1] = SamplerState.LinearClamp;
             gd.SamplerStates[2] = SamplerState.LinearClamp;
             sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _lightFx);
@@ -302,16 +407,18 @@ public sealed class WorldShader
             sb.Begin(effect: _brightFx);
             sb.Draw(Gfx.Pixel, new Rectangle(0, 0, 4, 4), Color.White);
             sb.End();
-            foreach (var fx in new[] { _downFx!, _upFx! })
+            _raysFx!.Set("Sun", new Vector4(0.5f, -0.5f, 0.3f, 0.97f));
+            _raysFx.Set("Mask", new Vector4(0.3f, 0.85f, 0.7f, 0));
+            foreach (var fx in new[] { _downFx!, _upFx!, _raysFx })
             {
-                fx.Set("Texel", new Vector4(0.25f, 0.25f, 0, 0));
+                if (fx != _raysFx) fx.Set("Texel", new Vector4(0.25f, 0.25f, 0, 0));
                 sb.Begin(effect: fx);
                 sb.Draw(Gfx.Pixel, new Rectangle(0, 0, 4, 4), Color.White);
                 sb.End();
             }
 
             gd.Clear(Color.Black);
-            SetFinal(new Grade(1, 1, Vector3.One, Vector3.Zero, 0, 0, 1), map, map, 1, 0, 0);
+            SetFinal(new Grade(1, 1, Vector3.One, Vector3.Zero, 0, 0, 1), map, map, map, map, Vector4.One, Vector2.Zero, 0, 1, 0, 0);
             sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _finalFx);
             sb.Draw(Gfx.Pixel, new Rectangle(0, 0, 4, 4), Color.White);
             sb.End();
@@ -325,6 +432,8 @@ public sealed class WorldShader
             gd.Textures[0] = null;
             gd.Textures[1] = null;
             gd.Textures[2] = null;
+            gd.Textures[3] = null;
+            gd.Textures[4] = null;
             if (previous.Length > 0) gd.SetRenderTargets(previous);
             else gd.SetRenderTarget(null);
         }
@@ -409,6 +518,7 @@ public sealed class WorldShader
         }
         for (int i = 0, bw = W / 2, bh = H / 2; i < AvgLevels; i++, bw /= 2, bh /= 2)
             Ensure(ref _avg[i], gd, bw, bh, _hdr);
+        Ensure(ref _rays, gd, W / 4, H / 4, SurfaceFormat.Color);
 
         gd.SetRenderTarget(_scene);
         gd.Clear(Color.Black);
@@ -419,7 +529,7 @@ public sealed class WorldShader
     /// target, at full size, which stays in place for the glows drawn on top.
     /// </summary>
     /// <param name="dark">How dark it is, 0 to 1: lamps brighten and warm the air more at night.</param>
-    static Texture2D? _white, _none;
+    static Texture2D? _white, _none, _black, _noLamps;
 
     static Texture2D OneTexel(GraphicsDevice gd, ref Texture2D? t, Color c)
     {
@@ -433,9 +543,14 @@ public sealed class WorldShader
 
     /// <param name="fx">The effects map (heat, water), the same size as the light map, or null for none.</param>
     /// <param name="cam">The camera, in world pixels, to pin the water's patterns to the ground.</param>
-    public void Light(SpriteBatch sb, RenderTarget2D? map, float dark, RenderTarget2D? fx = null, Vector2 cam = default, float time = 0)
+    /// <param name="g">The look of the moment, for the colour of the sky's light and the heat of lamps.</param>
+    public void Light(SpriteBatch sb, in Grade g, RenderTarget2D? map, float dark, RenderTarget2D? fx = null, Vector2 cam = default, float time = 0)
     {
         var gd = sb.GraphicsDevice;
+        _map = map;
+        _cam = cam;
+        _time = time;
+        _mapScale = map == null ? Vector4.One : new Vector4(1, 1, _w / (map.Width * 2f), _h / (map.Height * 2f));
         gd.SetRenderTarget(_lit);
         gd.Clear(Color.Black);
         if (map != null || fx != null)
@@ -451,6 +566,7 @@ public sealed class WorldShader
             _lightFx.Set("Fx", fx == null ? Vector4.Zero : new Vector4(time % 600f, 1.0f / vw, 0.35f / vw, 1 - dark));
             _lightFx.Set("World", new Vector4(cam.X, cam.Y, vw, vh));
             _lightFx.Set("Refl", fx == null ? Vector4.Zero : new Vector4(0, 2f / vh, 0.34f, 0));
+            _lightFx.Set("Tint", new Vector4(g.SkyTint, g.LampHeat));
             gd.SamplerStates[1] = SamplerState.LinearClamp;
             gd.SamplerStates[2] = SamplerState.LinearClamp;
             sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _lightFx);
@@ -488,15 +604,32 @@ public sealed class WorldShader
         Step(sb, _downFx!, _lit, _avg[0]!, BlendState.Opaque, Color.White);
         for (int i = 1; i < AvgLevels; i++) Step(sb, _downFx!, _avg[i - 1]!, _avg[i]!, BlendState.Opaque, Color.White);
 
+        // The sun's shafts, at a quarter of the size, from the soft half-size picture.
+        bool rays = g.Rays > 0.002f;
+        if (rays)
+        {
+            gd.SetRenderTarget(_rays);
+            _raysFx!.Set("Sun", new Vector4(g.Sun.X, g.Sun.Y, g.Sun.Z, 0.97f));
+            _raysFx.Set("Mask", new Vector4(0.3f, 0.85f, 0.7f, 0));
+            sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.LinearClamp, effect: _raysFx);
+            sb.Draw(_avg[0]!, new Rectangle(0, 0, _rays!.Width, _rays.Height), Color.White);
+            sb.End();
+        }
+
         // The grade, into the finished picture.
         gd.SetRenderTarget(_out);
-        SetFinal(g, _bloom[0]!, _avg[AvgLevels - 1]!, _w / (float)_h, (_frame % 997) * 0.37f, Hdr ? 1 : 0);
+        var gdv = gd;
+        SetFinal(g, _bloom[0]!, _avg[AvgLevels - 1]!, _map ?? OneTexel(gdv, ref _noLamps, new Color(255, 255, 255, 0)),
+            rays ? _rays! : OneTexel(gdv, ref _black, Color.Black), _mapScale, _cam, _time,
+            _w / (float)_h, (_frame % 997) * 0.37f, Hdr ? 1 : 0);
         sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _finalFx);
         sb.Draw(_lit, Vector2.Zero, Color.White);
         sb.End();
         gd.Textures[0] = null;
         gd.Textures[1] = null;
         gd.Textures[2] = null;
+        gd.Textures[3] = null;
+        gd.Textures[4] = null;
 
         if (_outer.Length > 0) gd.SetRenderTargets(_outer);
         else gd.SetRenderTarget(null);
@@ -513,20 +646,27 @@ public sealed class WorldShader
         sb.End();
     }
 
-    static void SetFinal(in Grade g, Texture2D bloom, Texture2D avg, float aspect, float time, float hdr)
+    static void SetFinal(in Grade g, Texture2D bloom, Texture2D avg, Texture2D lamps, Texture2D rays, Vector4 mapScale, Vector2 cam, float time,
+        float aspect, float noise, float hdr)
     {
         var fx = _finalFx!;
         fx.Set("Bloom", bloom);
         fx.Set("Avg", avg);
+        fx.Set("LightMap", lamps);
+        fx.Set("Rays", rays);
+        fx.Set("FogC", new Vector4(g.FogColor, g.Fog));
+        fx.Set("FogP", new Vector4(g.FogScale, g.FogGlow, g.Aerial, g.Clearing));
+        fx.Set("RayP", new Vector4(g.RayColor, g.Rays));
+        fx.Set("World", new Vector4(cam.X, cam.Y, HighmeadowGame.ViewW, HighmeadowGame.ViewH));
+        fx.Set("Misc", new Vector4(g.Curve, 0, mapScale.Z, mapScale.W));
         fx.Set("Look", new Vector4(g.Saturation, g.Contrast, g.Bloom, g.Vignette));
         fx.Set("Gain", new Vector4(g.Gain, g.Exposure));
         fx.Set("Lift", new Vector4(g.Lift, g.Clarity));
         fx.Set("Shade", new Vector4(g.Shadows, g.Mist));
         fx.Set("High", new Vector4(g.Highlights, g.Grain));
-        fx.Set("Frame", new Vector4(aspect, time, g.Fringe, hdr));
-        fx.Set("Extra", new Vector4(g.Vibrance, 0.78f, 0, 0));
-        fx.GraphicsDevice.SamplerStates[1] = SamplerState.LinearClamp;
-        fx.GraphicsDevice.SamplerStates[2] = SamplerState.LinearClamp;
+        fx.Set("Frame", new Vector4(aspect, noise, g.Fringe, hdr));
+        fx.Set("Extra", new Vector4(g.Vibrance, 0.78f, time % 3600f, g.Clouds));
+        for (int i = 1; i <= 4; i++) fx.GraphicsDevice.SamplerStates[i] = SamplerState.LinearClamp;
     }
 
     /// <summary>
@@ -552,76 +692,7 @@ public sealed class WorldShader
         sb.End();
     }
 
-    /// <summary>
-    /// The colour of the moment. Each season has its own palette: fresh green spring, warm and
-    /// rich summer, golden autumn, cool and pale winter. Sunrise and sunset warm everything and
-    /// gild the highlights, nights are cooler with blue in the shadows and a soft mist around the
-    /// lamps, grey weather takes some colour and contrast away and softens the air, and rooms
-    /// glow warm like lamplight.
-    /// </summary>
+    /// <summary>The look of the moment in the chosen shader pack.</summary>
     public static Grade GradeFor(Season season, Weather weather, float hour, float night, bool inside)
-    {
-        float sat, con = 1.06f;
-        Vector3 gain, shadows, highs;
-        switch (season)
-        {
-            case Season.Spring: sat = 1.07f; gain = new(0.99f, 1.02f, 1.00f); shadows = new(-0.004f, 0.004f, 0.012f); highs = new(1.02f, 1.02f, 0.98f); break;
-            case Season.Summer: sat = 1.08f; gain = new(1.04f, 1.02f, 0.95f); shadows = new(-0.006f, 0.002f, 0.016f); highs = new(1.04f, 1.01f, 0.95f); break;
-            case Season.Fall: sat = 1.08f; gain = new(1.06f, 0.99f, 0.90f); shadows = new(0.004f, -0.002f, 0.010f); highs = new(1.05f, 1.00f, 0.92f); break;
-            default: sat = 0.94f; gain = new(0.97f, 0.99f, 1.04f); shadows = new(-0.004f, 0.002f, 0.020f); highs = new(1.00f, 1.01f, 1.03f); break;
-        }
-        var lift = Vector3.Zero;
-        float vignette, bloom, threshold, clarity, mist, vibrance = 0.10f;
-        if (inside)
-        {
-            gain *= new Vector3(1.04f, 1.0f, 0.94f);
-            lift = new Vector3(0.025f, 0.010f, 0f) * night;
-            shadows = new Vector3(0.010f, 0.002f, -0.004f);
-            highs = new Vector3(1.05f, 1.0f, 0.92f);
-            vignette = 0.30f;
-            bloom = 0.16f;
-            threshold = 0.97f;
-            clarity = 0f;
-            mist = 0f;
-        }
-        else
-        {
-            float golden = Bell(hour, 6.6f, 0.9f) + Bell(hour, 18.6f, 1.1f);
-            gain += new Vector3(0.07f, 0.01f, -0.07f) * golden;
-            highs += new Vector3(0.05f, 0.01f, -0.06f) * golden;
-            shadows += new Vector3(-0.004f, 0.006f, 0.030f) * night + new Vector3(0.004f, -0.004f, 0.012f) * golden;
-            sat += 0.06f * golden - 0.12f * night;
-            lift = new Vector3(0.004f, 0.014f, 0.04f) * night;
-            // No haze and no local-contrast halos: the picture stays clear, and only real lights glow,
-            // a little, after dark. Snow and bright sand sit below the threshold and never bloom.
-            clarity = 0f;
-            mist = 0f;
-            if (weather != Weather.Sunny)
-            {
-                sat -= 0.10f;
-                con -= 0.04f;
-                vibrance = 0.04f;
-            }
-            vignette = 0.16f + 0.18f * night;
-            bloom = MathHelper.Lerp(0.04f, 0.22f, night);
-            threshold = MathHelper.Lerp(1.0f, 0.96f, night);
-        }
-        return new Grade(sat, con, gain, lift, vignette, bloom, threshold)
-        {
-            Shadows = shadows,
-            Highlights = highs,
-            Clarity = clarity,
-            Mist = mist,
-            Grain = 0.006f,
-            Vibrance = vibrance,
-            Fringe = 0.001f,
-            Exposure = 1.0f,
-        };
-    }
-
-    static float Bell(float x, float centre, float width)
-    {
-        float d = (x - centre) / width;
-        return MathF.Exp(-d * d);
-    }
+        => ShaderPacks.For(Pack, season, weather, hour, night, inside);
 }
