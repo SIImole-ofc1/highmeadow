@@ -27,8 +27,8 @@ public sealed partial class PlayScene
     /// cutscenes on, the fury is longer: the camera closes in on the boss and it says its piece.
     /// </summary>
     float IntroAngry => _introSpeech ? 3.1f : 1.3f;
-    float IntroFight => IntroAngry + 2.4f;
-    float IntroEnd => IntroAngry + 3.5f;
+    float IntroFight => IntroAngry + 3.0f;
+    float IntroEnd => IntroAngry + 4.3f;
     bool _introSpeech;
 
     /// <summary>What each boss says as it rises.</summary>
@@ -86,12 +86,24 @@ public sealed partial class PlayScene
             _shake = Math.Max(_shake, 0.18f);
             if (_rng.NextDouble() < 0.25) Parts.Burst(b.Pos - new Vector2(_rng.Next(-14, 15), _rng.Next(0, 20)), Hex(0x8A8478), 2, 40, 30, 1);
         }
-        if (before < IntroAngry && _introT >= IntroAngry) Sfx("vs", 0.9f);
+        // The card's big moments, each with its sound and a jolt.
+        bool At(float card) => before < IntroAngry + card && _introT >= IntroAngry + card;
+        if (At(VsCard.SwordUp)) Sfx("swordraise", 0.7f);
+        if (At(VsCard.BossLand))
+        {
+            Sfx("slam", 0.8f);
+            _shake = Math.Max(_shake, 0.45f);
+        }
+        if (At(VsCard.Roar)) Sfx(_introBoss is King ? "kingwake" : "golemroar", 0.7f);
+        if (At(VsCard.VsLand - 0.08f)) Sfx("vs", 0.9f);
+        if (At(VsCard.VsLand)) _shake = Math.Max(_shake, 0.35f);
         if (before < IntroFight && _introT >= IntroFight)
         {
             Sfx("fight", 0.9f);
             _shake = Math.Max(_shake, 0.3f);
         }
+        for (int i = 1; i < 6; i++)
+            if (before < IntroFight + i * VsCard.LetterGap && _introT >= IntroFight + i * VsCard.LetterGap) _shake = Math.Max(_shake, 0.2f);
         // Past the fury it can be skipped; its speech can be cut short.
         bool press = In.Confirm || In.Cancel || In.InteractPressed;
         if (press && _introSpeech && _introT > 0.8f && _introT < IntroAngry) _introT = IntroAngry;
@@ -148,87 +160,25 @@ public sealed partial class PlayScene
             return;
         }
 
-        // The card: in fast, held, and out as FIGHT! lands.
-        float cin = EaseOut((k - IntroAngry) / 0.3f), cout = EaseOut((IntroFight + 0.25f - k) / 0.25f);
-        float card = Math.Min(cin, cout);
-        if (card > 0)
-        {
-            sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * (0.55f * card));
-            int bandH = Math.Min(150, vh - 60), top = vh / 2 - bandH / 2;
-            float slide = (1 - cin) * vw * 0.6f + (1 - cout) * vw * 0.6f;
-            float grow = EaseOut((k - IntroAngry - 0.15f) / 0.35f);
-            // Two panels split by a slanted line: the farmer's in blue on the left, the boss's in red on the right.
-            for (int y = 0; y < bandH; y += 2)
-            {
-                int edge = vw / 2 + (int)((bandH / 2 - y) * 0.35f);
-                sb.Fill(new Rectangle(-(int)slide, top + y, edge, 2), Hex(0x18203A) * card);
-                sb.Fill(new Rectangle(edge + (int)slide, top + y, vw - edge, 2), Hex(0x3A0E16) * card);
-                // The red slash, growing out from the middle.
-                if (MathF.Abs(y - bandH / 2) <= grow * bandH / 2)
-                {
-                    sb.Fill(new Rectangle(edge - 3, top + y, 7, 2), new Color(255, 40, 30) * (0.35f * card));
-                    sb.Fill(new Rectangle(edge - 1, top + y, 3, 2), new Color(255, 70, 50) * card);
-                }
-            }
-            sb.Fill(new Rectangle(0, top - 2, vw, 2), new Color(200, 30, 30) * (card * grow));
-            sb.Fill(new Rectangle(0, top + bandH, vw, 2), new Color(200, 30, 30) * (card * grow));
+        // The card, then FIGHT!
+        VsCard.Draw(sb, vw, vh, k - IntroAngry, k - IntroFight, IntroEnd - k, t, MyVsLook(), VsLookOf(m));
+    }
 
-            // The farmer, facing out, and the boss, turned towards them.
-            const int fs = 3;
-            var src = Sprites.FarmerFrame(0, 0);
-            var fat = new Vector2(vw / 4 - Sprites.FarmerW * fs / 2 - slide, vh / 2 - Sprites.FarmerH * fs / 2 - 6);
-            sb.Draw(Sprites.FarmerSheet(_s.Look), fat + new Vector2(3, 3), src, Color.Black * (0.6f * card), 0, Vector2.Zero, fs, SpriteEffects.None, 0);
-            sb.Draw(Sprites.FarmerSheet(_s.Look), fat, src, Color.White * card, 0, Vector2.Zero, fs, SpriteEffects.None, 0);
-            var (sheet, w, h, frame) = m is King ? (Sprites.King, Sprites.KingW, Sprites.KingH, Sprites.KingWindup) : (Sprites.Golem, Sprites.GolemW, Sprites.GolemH, Sprites.GolemWindup);
-            int bs = Math.Max(1, (int)MathF.Floor((bandH - 10) / (float)h));
-            var bat = new Vector2(vw * 3 / 4 - w * bs / 2 + slide, top + bandH - h * bs - 4);
-            var bsrc = new Rectangle(frame * w, 0, w, h);
-            float rage = 0.5f + 0.5f * MathF.Sin(t * 10);
-            sb.Draw(sheet, bat + new Vector2(-3, 3), bsrc, Color.Black * (0.6f * card), 0, Vector2.Zero, bs, SpriteEffects.FlipHorizontally, 0);
-            sb.Draw(sheet, bat, bsrc, Color.White * card, 0, Vector2.Zero, bs, SpriteEffects.FlipHorizontally, 0);
-            sb.Draw(sheet, bat, bsrc, new Color(255, 30, 20, 0) * (0.25f * rage * card), 0, Vector2.Zero, bs, SpriteEffects.FlipHorizontally, 0);
+    /// <summary>The farmer as the VS card shows them: with their best sword drawn.</summary>
+    VsCard.FarmerLook MyVsLook()
+    {
+        var best = _s.Inventory.Slots.Where(st => st != null && ItemDb.Exists(st.Id) && ItemDb.Get(st.Id).Tool == ToolType.Sword)
+            .Select(st => ItemDb.Get(st!.Id)).OrderByDescending(d => d.Damage).FirstOrDefault();
+        return new VsCard.FarmerLook(Sprites.FarmerSheet(_s.Look), best == null ? null : Sprites.Icon(best.Id),
+            _net == null && !_g.Settings.SignedIn && _g.Settings.PlayerName is not { Length: > 0 } ? "You" : MyName, Math.Max(1, _s.Level));
+    }
 
-            // Names along the bottom of each panel.
-            var boss = (IBoss)m;
-            var f = Gfx.Font;
-            string you = "YOU";
-            f.DrawShadowed(sb, you, new Vector2(vw / 4 - f.Measure(you) - slide + f.Measure(you) / 2, top + bandH - 12), Hex(0xBFD4FF) * card, Color.Black * card);
-            string them = boss.Title.ToUpperInvariant();
-            int ts = f.Measure(them) * 2 <= vw / 2 - 16 ? 2 : 1;
-            var tat = new Vector2(vw * 3 / 4 - f.Measure(them) * ts / 2 + slide, top + 6);
-            f.Draw(sb, them, tat + new Vector2(0, ts), Color.Black * card, ts);
-            f.Draw(sb, them, tat, Hex(0xFF8A6A) * card, ts);
-            string ep = boss.Epithet;
-            f.DrawShadowed(sb, ep, new Vector2(vw * 3 / 4 - f.Measure(ep) / 2 + slide, tat.Y + 9 * ts + 2), Hex(0xF2D488) * card, Color.Black * card);
-
-            // VS, punched in big and settling.
-            float vk = k - IntroAngry - 0.3f;
-            if (vk > 0)
-            {
-                int vs = vk < 0.05f ? 9 : vk < 0.1f ? 7 : vk < 0.15f ? 6 : 5;
-                const string text = "VS";
-                var at = new Vector2(vw / 2 - f.Measure(text) * vs / 2, vh / 2 - 4 * vs);
-                float jit = vk < 0.2f ? (_rng.Next(3) - 1) * 2 : 0;
-                f.Draw(sb, text, at + new Vector2(vs, vs), Color.Black * card, vs);
-                f.Draw(sb, text, at + new Vector2(jit - 2, 0), new Color(255, 40, 30) * (0.7f * card), vs);
-                f.Draw(sb, text, at + new Vector2(jit, 0), Hex(0xFFF3D6) * card, vs);
-            }
-        }
-
-        // FIGHT!
-        if (k >= IntroFight)
-        {
-            float fk = k - IntroFight, fa = Math.Clamp((IntroEnd - k) / 0.4f, 0, 1);
-            if (fk < 0.08f) sb.Fill(new Rectangle(0, 0, vw, vh), Color.White * (0.5f * (1 - fk / 0.08f)));
-            int fs = fk < 0.05f ? 10 : fk < 0.1f ? 8 : 6;
-            const string text = "FIGHT!";
-            var f = Gfx.Font;
-            if (f.Measure(text) * fs > vw - 20) fs = Math.Max(2, (vw - 20) / f.Measure(text));
-            var at = new Vector2(vw / 2 - f.Measure(text) * fs / 2, vh / 2 - 4 * fs);
-            f.Draw(sb, text, at + new Vector2(fs / 2, fs / 2 + 1), Color.Black * fa, fs);
-            f.Draw(sb, text, at + new Vector2(-2, 0), new Color(200, 20, 20) * fa, fs);
-            f.Draw(sb, text, at, Hex(0xFFD86A) * fa, fs);
-        }
+    static VsCard.BossLook VsLookOf(Monster m)
+    {
+        var boss = (IBoss)m;
+        return m is King
+            ? new VsCard.BossLook(Sprites.King, Sprites.KingW, Sprites.KingH, Sprites.KingWalk, 4, Sprites.KingWindup, boss.Title, boss.Epithet)
+            : new VsCard.BossLook(Sprites.Golem, Sprites.GolemW, Sprites.GolemH, Sprites.GolemWalk, 4, Sprites.GolemWindup, boss.Title, boss.Epithet);
     }
 
     /// <summary>The boss music: in once the entrance is over, for as long as a boss stands near.</summary>
@@ -279,7 +229,7 @@ public sealed partial class PlayScene
             _introduced.Add(k);
             _introBoss = k;
             _introSpeech = how == "bossspeech";
-            _introT = _introSpeech ? 0 : IntroAngry + 1.2f;
+            _introT = _introSpeech ? 0 : IntroAngry + _g.Dev.VsAt;
             _mode = Mode.BossIntro;
             return;
         }

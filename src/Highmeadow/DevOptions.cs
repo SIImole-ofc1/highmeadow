@@ -49,6 +49,8 @@ public sealed class DevOptions
     /// <summary>The shader pack to test (1 to 4), or -1 for the one in Settings.</summary>
     public int Pack = -1;
     public int Strength = -1;
+    /// <summary>Where on the VS card the "bossintro" look starts, in seconds.</summary>
+    public float VsAt = 1.2f;
     /// <summary>Health to start with, for a look at the hearts.</summary>
     public int? Health;
     public string? Zoom;
@@ -110,6 +112,7 @@ public sealed class DevOptions
                 case "--flat": o.Flat = true; break;
                 case "--pack": o.Pack = int.Parse(Next()); break;
                 case "--strength": o.Strength = int.Parse(Next()); break;
+                case "--vsat": o.VsAt = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--dragon": o.Dragon = true; break;
                 case "--slimes": o.Slimes = true; break;
                 case "--monsters": o.Monsters = true; break;
