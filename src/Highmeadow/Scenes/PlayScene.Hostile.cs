@@ -24,15 +24,25 @@ public sealed partial class PlayScene
         public int Damage;
         public float Fuse = -1;            // a bomb on the ground: seconds until it goes off
         public bool Done;
+        /// <summary>Let fly by a boss: what it leaves behind (fire, venom) burns only the farmer, not its own brood or itself.</summary>
+        public bool Boss;
     }
 
-    /// <summary>A patch of burning ground left by a fire bottle.</summary>
+    /// <summary>A patch of burning ground left by a fire bottle or molten iron, or a bubbling pool of venom.</summary>
     sealed class Fire
     {
         public Vector2 Pos;
         public float Age, Tick;
         public int Damage;
         public int Seed;
+        /// <summary>A pool of green venom, not flames.</summary>
+        public bool Venom;
+        /// <summary>A little splash (a drip of molten iron): smaller and soon out.</summary>
+        public bool Small;
+        /// <summary>Burns only the farmer (left by a boss).</summary>
+        public bool FarmerOnly;
+        public float Radius => Small ? 11 : FireRadius;
+        public float Lasts => Small ? 2.5f : Venom ? 5.5f : FireLasts;
     }
 
     readonly List<Flying> _flying = new();
@@ -41,6 +51,7 @@ public sealed partial class PlayScene
     const float ArrowSpeed = 170, ArrowRange = 230, ArrowLift = 11;
     const float BoltSpeed = 115, BoltRange = 260;
     const float WebSpeed = 150, WebRange = 210;
+    const float FrostSpeed = 150, FrostRange = 230;
     const float LobTime = 0.75f, LobHeight = 30, BombFuse = 0.75f, BombBlast = 30;
     const float FireRadius = 20, FireLasts = 4.5f, FireEvery = 0.7f;
     const float BoulderBlast = 20, QuakeTime = 0.45f;
@@ -49,30 +60,33 @@ public sealed partial class PlayScene
     void Launch(Monster m, Launch l)
     {
         int damage = m.Champion ? l.Damage * 3 / 2 : l.Damage;
+        bool boss = m is IBoss;
         if (l.Kind == Missile.Quake)
         {
             // A golem's fists hit the floor: a ring of heaving stone runs out from them.
-            _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From, Pos = l.From, Dur = QuakeTime, Damage = damage });
+            _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From, Pos = l.From, Dur = QuakeTime, Damage = damage, Boss = boss });
             _shake = Math.Max(_shake, 0.35f);
             Parts.Burst(l.From - new Vector2(0, 2), Hex(0x8E8C80), 12, 70, 30, 2);
             Parts.Smoke(l.From, 1);
             return;
         }
-        if (l.Kind is Missile.Arrow or Missile.Bolt or Missile.Web)
+        if (l.Kind is Missile.Arrow or Missile.Bolt or Missile.Web or Missile.Frost)
         {
             var dir = l.To - l.From;
             dir = dir.LengthSquared() < 0.01f ? Vector2.UnitX : Vector2.Normalize(dir);
-            bool bolt = l.Kind == Missile.Bolt, web = l.Kind == Missile.Web;
-            float speed = bolt ? BoltSpeed : web ? WebSpeed : ArrowSpeed, range = bolt ? BoltRange : web ? WebRange : ArrowRange;
+            bool bolt = l.Kind == Missile.Bolt, web = l.Kind == Missile.Web, frost = l.Kind == Missile.Frost;
+            float speed = bolt ? BoltSpeed : web ? WebSpeed : frost ? FrostSpeed : ArrowSpeed, range = bolt ? BoltRange : web ? WebRange : frost ? FrostRange : ArrowRange;
+            float lift = bolt ? 18 : web ? 9 : frost ? 12 : ArrowLift;
             _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From + dir * range, Pos = l.From, Vel = dir * speed,
-                Dur = range / speed, Lift = (bolt ? 18 : web ? 9 : ArrowLift) * m.Size, Damage = damage });
+                Dur = range / speed, Lift = lift * m.Size * (boss && !bolt ? 1.4f : 1), Damage = damage, Boss = boss });
             if (bolt) SfxAt("bolt", l.From, 0.5f, 0.1f);
             return;
         }
-        // Lobbed: a little longer in the air the further it has to go.
+        // Lobbed: a little longer in the air the further it has to go. A drip of molten iron just falls off the golem.
         float far = Vector2.Distance(l.From, l.To);
-        _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.To, Pos = l.From, Dur = LobTime * (0.7f + far / 300),
-            Lift = l.Kind == Missile.Boulder ? 40 : 24 * m.Size, Damage = damage });
+        bool drip = l.Kind == Missile.Drip;
+        _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.To, Pos = l.From, Dur = drip ? 0.35f : LobTime * (0.7f + far / 300),
+            Lift = drip ? 22 : l.Kind is Missile.Boulder or Missile.Slag ? 40 : boss ? 32 : 24 * m.Size, Damage = damage, Boss = boss });
     }
 
     /// <summary>Can the farmer be hurt just now? Not while rolling, high in a jump, or still reeling from the last blow.</summary>
@@ -92,7 +106,7 @@ public sealed partial class PlayScene
             if (f.Done) continue;
             f.T += dt;
             if (f.Kind == Missile.Quake) Shockwave(f);
-            else if (f.Kind is Missile.Arrow or Missile.Bolt or Missile.Web) FlyArrow(f, w, dt);
+            else if (f.Kind is Missile.Arrow or Missile.Bolt or Missile.Web or Missile.Frost) FlyArrow(f, w, dt);
             else if (f.Fuse >= 0)
             {
                 f.Fuse -= dt;
@@ -120,19 +134,25 @@ public sealed partial class PlayScene
             var fire = _fires[i];
             fire.Age += dt;
             fire.Tick -= dt;
-            if (_rng.NextDouble() < dt * 14)
+            if (_rng.NextDouble() < dt * (fire.Small ? 6 : 14))
             {
-                float a = (float)_rng.NextDouble() * MathHelper.TwoPi, r = (float)_rng.NextDouble() * FireRadius * 0.8f;
-                Parts.Ember(fire.Pos + new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r * 0.6f - 3));
+                float a = (float)_rng.NextDouble() * MathHelper.TwoPi, r = (float)_rng.NextDouble() * fire.Radius * 0.8f;
+                var at = fire.Pos + new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r * 0.6f - 3);
+                if (fire.Venom) Parts.Burst(at, Hex(0xB8F05A), 1, 10, -25, 1);
+                else Parts.Ember(at);
             }
             if (fire.Tick <= 0)
             {
                 fire.Tick = FireEvery;
-                // Burns whatever stands in it: the farmer, and monsters too.
-                if (FarmerOpen && InFire(fire, _player.Pos)) HurtFrom(fire.Pos, fire.Damage, knock: 90, shake: 0.1f, burnt: true, ward: Boost.FireWard);
-                HitMonsters(Math.Max(1, fire.Damage / 2), fire.Pos - new Vector2(0, 6), FireRadius - 4, 20, fire.Pos);
+                // Burns whatever stands in it: the farmer, and monsters too (unless a boss left it).
+                if (FarmerOpen && InFire(fire, _player.Pos))
+                {
+                    if (fire.Venom) HurtFrom(fire.Pos, fire.Damage, knock: 60, shake: 0.08f);
+                    else HurtFrom(fire.Pos, fire.Damage, knock: 90, shake: 0.1f, burnt: true, ward: Boost.FireWard);
+                }
+                if (!fire.FarmerOnly) HitMonsters(Math.Max(1, fire.Damage / 2), fire.Pos - new Vector2(0, 6), fire.Radius - 4, 20, fire.Pos);
             }
-            if (fire.Age >= FireLasts) _fires.RemoveAt(i);
+            if (fire.Age >= fire.Lasts) _fires.RemoveAt(i);
         }
     }
 
@@ -140,13 +160,14 @@ public sealed partial class PlayScene
     {
         var d = at - fire.Pos;
         d.Y *= 1.5f; // the patch is wider than it is deep
-        return d.LengthSquared() < FireRadius * FireRadius;
+        return d.LengthSquared() < fire.Radius * fire.Radius;
     }
 
     void FlyArrow(Flying f, World w, float dt)
     {
-        bool bolt = f.Kind == Missile.Bolt, web = f.Kind == Missile.Web;
+        bool bolt = f.Kind == Missile.Bolt, web = f.Kind == Missile.Web, frost = f.Kind == Missile.Frost;
         if (web && _rng.NextDouble() < 0.35) Parts.Burst(f.Pos - new Vector2(0, f.Lift), new Color(236, 236, 244), 1, 8, 20, 1);
+        if (frost && _rng.NextDouble() < 0.6) Parts.Burst(f.Pos - new Vector2(0, f.Lift), Hex(0xBFF2FF), 1, 10, 10, 1);
         if (bolt)
         {
             // A bolt bends a little toward the farmer as it goes, and trails violet sparks.
@@ -172,6 +193,12 @@ public sealed partial class PlayScene
                     Parts.Burst(f.Pos - new Vector2(0, f.Lift), new Color(230, 230, 238), 6, 30, 30, 1);
                     return;
                 }
+                if (frost)
+                {
+                    SfxAt("icecrack", f.Pos, 0.4f, 0.1f);
+                    Parts.Burst(f.Pos - new Vector2(0, f.Lift), Hex(0xBFF2FF), 8, 40, 40, 1);
+                    return;
+                }
                 SfxAt(bolt ? "boltpop" : "arrowhit", f.Pos, 0.4f, 0.1f);
                 Parts.Burst(f.Pos - new Vector2(0, f.Lift), bolt ? Hex(0xC89AFF) : Hex(0xC9A46A), bolt ? 8 : 4, bolt ? 50 : 30, 40, 1);
                 return;
@@ -182,6 +209,11 @@ public sealed partial class PlayScene
                 if (web)
                 {
                     WebbedBy(f);
+                    return;
+                }
+                if (frost)
+                {
+                    FrozenBy(f);
                     return;
                 }
                 Sfx(bolt ? "boltpop" : "arrowhit", 0.6f, 0.1f);
@@ -233,7 +265,34 @@ public sealed partial class PlayScene
             Parts.Dust(f.Pos, new Color(150, 140, 120), 0);
             _shake = Math.Max(_shake, Vector2.Distance(_player.Pos, f.Pos) < 100 ? 0.25f : 0.1f);
             if (FarmerOpen && Vector2.Distance(_player.Pos, f.Pos) < BoulderBlast) HurtFrom(f.Pos, f.Damage, knock: 200, shake: 0.3f, ward: Boost.ArrowWard);
-            HitMonsters(f.Damage, f.Pos - new Vector2(0, 6), BoulderBlast - 6, 150, f.Pos);
+            if (!f.Boss) HitMonsters(f.Damage, f.Pos - new Vector2(0, 6), BoulderBlast - 6, 150, f.Pos);
+            return;
+        }
+        if (f.Kind is Missile.Slag or Missile.Drip)
+        {
+            // Molten iron splashes, and the floor burns where it lands.
+            f.Done = true;
+            bool drip = f.Kind == Missile.Drip;
+            SfxAt("sizzle", f.Pos, drip ? 0.35f : 0.8f, 0.1f);
+            Parts.Burst(f.Pos - new Vector2(0, 3), Hex(0xFFB040), drip ? 4 : 12, drip ? 30 : 60, 60, drip ? 1 : 2);
+            Parts.Burst(f.Pos - new Vector2(0, 3), Hex(0xFFE27A), drip ? 2 : 6, 40, 70, 1);
+            if (!drip)
+            {
+                Parts.Smoke(f.Pos, 1);
+                if (FarmerOpen && Vector2.Distance(_player.Pos, f.Pos) < 16) HurtFrom(f.Pos, f.Damage, knock: 160, shake: 0.25f, burnt: true, ward: Boost.FireWard);
+            }
+            _fires.Add(new Fire { Pos = f.Pos, Damage = Monsters.FireDamage, Seed = _rng.Next(1000), Small = drip, FarmerOnly = true, Tick = drip ? 0.3f : 0 });
+            return;
+        }
+        if (f.Kind == Missile.Venom)
+        {
+            // The glob bursts into a pool of venom that bubbles and burns.
+            f.Done = true;
+            SfxAt("venomsplat", f.Pos, 0.8f, 0.1f);
+            Parts.Burst(f.Pos - new Vector2(0, 3), Hex(0x9AE04A), 12, 55, 60, 2);
+            Parts.Burst(f.Pos - new Vector2(0, 3), Hex(0xB46AE0), 5, 40, 60, 1);
+            if (FarmerOpen && Vector2.Distance(_player.Pos, f.Pos) < 16) HurtFrom(f.Pos, f.Damage, knock: 120, shake: 0.2f);
+            _fires.Add(new Fire { Pos = f.Pos, Damage = Monsters.FireDamage + 1, Seed = _rng.Next(1000), Venom = true, FarmerOnly = true });
             return;
         }
         if (f.Kind == Missile.Bomb)
@@ -251,7 +310,7 @@ public sealed partial class PlayScene
         Parts.Burst(f.Pos - new Vector2(0, 4), Hex(0xFF9A3C), 12, 55, 60, 2);
         // A champion's bottle (it hits harder) burns hotter too.
         bool fierce = f.Damage > Monsters.Damage(SkeletonType.Brute);
-        _fires.Add(new Fire { Pos = f.Pos, Damage = fierce ? Monsters.FireDamage * 3 / 2 : Monsters.FireDamage, Seed = _rng.Next(1000) });
+        _fires.Add(new Fire { Pos = f.Pos, Damage = fierce ? Monsters.FireDamage * 3 / 2 : Monsters.FireDamage, Seed = _rng.Next(1000), FarmerOnly = f.Boss });
     }
 
     void Explode(Flying f)
@@ -265,7 +324,7 @@ public sealed partial class PlayScene
         float near = Vector2.Distance(_player.Pos, f.Pos);
         _shake = Math.Max(_shake, near < 120 ? 0.3f : 0.12f);
         if (FarmerOpen && near < BombBlast) HurtFrom(f.Pos, f.Damage, knock: 230, shake: 0.35f, ward: Boost.FireWard);
-        HitMonsters(f.Damage, f.Pos - new Vector2(0, 6), BombBlast, 200, f.Pos);
+        if (!f.Boss) HitMonsters(f.Damage, f.Pos - new Vector2(0, 6), BombBlast, 200, f.Pos);
     }
 
     /// <summary>
@@ -306,8 +365,23 @@ public sealed partial class PlayScene
     {
         foreach (var fire in _fires)
         {
-            float life = Math.Min(1, Math.Min(fire.Age * 6, (FireLasts - fire.Age) * 1.5f));
+            float life = Math.Min(1, Math.Min(fire.Age * 6, (fire.Lasts - fire.Age) * 1.5f));
             var p = fire.Pos - cam;
+            if (fire.Venom)
+            {
+                DrawVenomPool(sb, p, fire, life, time);
+                continue;
+            }
+            if (fire.Small)
+            {
+                // A splash of molten iron, glowing and cooling.
+                sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 12, (int)p.Y - 5, 24, 10), new Color(40, 16, 8) * (0.5f * life));
+                sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 14, (int)p.Y - 8, 28, 14), new Color(255, 120, 30, 0) * (0.5f * life));
+                sb.Fill(new Rectangle((int)p.X - 4, (int)p.Y - 1, 8, 2), new Color(255, 150, 50) * life);
+                sb.Fill(new Rectangle((int)p.X - 2, (int)p.Y - 1, 3, 1), new Color(255, 230, 130) * life);
+                for (int i = 0; i < 3; i++) Flame(sb, p + new Vector2(-4 + i * 4, 0), (3 + 2 * MathF.Sin(time * 9 + i * 2 + fire.Seed)) * life, time + i);
+                continue;
+            }
             // Scorched ground, then a ring of flickering tongues of flame.
             sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 24, (int)p.Y - 9, 48, 18), new Color(30, 14, 8) * (0.55f * life));
             sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 28, (int)p.Y - 14, 56, 26), new Color(255, 110, 30, 0) * (0.5f * life));
@@ -321,6 +395,32 @@ public sealed partial class PlayScene
             // Back ones first, so the nearer tongues overlap them.
             foreach (var (at, phase, size) in spots.OrderBy(s => s.At.Y))
                 Flame(sb, at, (6 + 4 * (0.5f + 0.5f * MathF.Sin(time * 9 + phase * 3))) * size * life, time + phase);
+        }
+    }
+
+    /// <summary>A pool of venom: dark green, bubbling, its rim glistening, bubbles swelling and popping.</summary>
+    static void DrawVenomPool(SpriteBatch sb, Vector2 p, Fire fire, float life, float time)
+    {
+        sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 26, (int)p.Y - 11, 52, 22), new Color(20, 40, 10) * (0.6f * life));
+        sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 24, (int)p.Y - 12, 48, 22), new Color(150, 230, 70, 0) * (0.3f * life));
+        var r = new Random(fire.Seed);
+        for (int i = 0; i < 9; i++)
+        {
+            float a = (float)r.NextDouble() * MathHelper.TwoPi, rad = (float)Math.Sqrt(r.NextDouble()) * (fire.Radius - 6);
+            var at = p + new Vector2(MathF.Cos(a) * rad, MathF.Sin(a) * rad * 0.55f);
+            int w = 6 + r.Next(6);
+            sb.Fill(new Rectangle((int)at.X - w / 2, (int)at.Y - 1, w, 3), new Color(70, 130, 40) * life);
+            sb.Fill(new Rectangle((int)at.X - w / 2 + 1, (int)at.Y - 1, w - 2, 1), new Color(150, 220, 80) * life);
+        }
+        for (int i = 0; i < 5; i++)
+        {
+            // Bubbles swelling up and popping, each on its own beat.
+            float beat = (time * 1.6f + i * 0.37f + fire.Seed * 0.01f) % 1;
+            float a = i * 1.3f + fire.Seed, rad = (i * 7 % 13);
+            var at = p + new Vector2(MathF.Cos(a) * rad, MathF.Sin(a) * rad * 0.5f);
+            int size = (int)(1 + beat * 3);
+            if (beat < 0.9f) sb.Fill(new Rectangle((int)at.X - size / 2, (int)at.Y - size, size, size), new Color(190, 250, 110) * life);
+            if (beat < 0.9f && size > 2) sb.Fill(new Rectangle((int)at.X - size / 2, (int)at.Y - size, 1, 1), Color.White * life);
         }
     }
 
@@ -371,6 +471,18 @@ public sealed partial class PlayScene
                 DrawWebBall(sb, p, f, time);
                 continue;
             }
+            if (f.Kind == Missile.Frost)
+            {
+                // A shard of ice: a pale blue sliver pointing the way it flies, glinting, with a cold glow.
+                var air = new Vector2(MathF.Round(p.X), MathF.Round(p.Y - f.Lift));
+                var dir = Vector2.Normalize(f.Vel);
+                sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 2, 8, 4), Color.Black * 0.3f);
+                sb.Draw(Gfx.Glow, new Rectangle((int)air.X - 8, (int)air.Y - 8, 16, 16), new Color(150, 230, 255, 0) * 0.5f);
+                for (int i = -4; i <= 4; i++) Px(sb, air + dir * i + new Vector2(0, 1), 1, new Color(40, 90, 140) * 0.8f);
+                for (int i = -4; i <= 4; i++) Px(sb, air + dir * i, Math.Abs(i) < 2 ? 2 : 1, i > 1 ? new Color(236, 250, 255) : new Color(140, 210, 245));
+                Px(sb, air + dir * 5, 1, Color.White);
+                continue;
+            }
             if (f.Kind == Missile.Bolt)
             {
                 // A ball of violet fire with a white-hot heart, flickering as it flies.
@@ -386,8 +498,8 @@ public sealed partial class PlayScene
             }
             float k = f.Fuse >= 0 ? 1 : Math.Min(1, f.T / f.Dur);
             // Where it's coming down: a red ring the size of the blast, growing bolder as it falls.
-            float ring = f.Kind switch { Missile.Bomb => BombBlast, Missile.Boulder => BoulderBlast, _ => FireRadius };
-            if (f.Fuse >= 0 || k > 0.05f) DrawLandingRing(sb, f.To - cam, ring, 0.25f + 0.5f * k, time);
+            float ring = f.Kind switch { Missile.Bomb => BombBlast, Missile.Boulder => BoulderBlast, Missile.Drip => 0, _ => FireRadius };
+            if (ring > 0 && (f.Fuse >= 0 || k > 0.05f)) DrawLandingRing(sb, f.To - cam, ring, 0.25f + 0.5f * k, time);
             float lift = f.Fuse >= 0 ? 0 : MathHelper.Lerp(f.Lift, 0, k) + LobHeight * 4 * k * (1 - k);
             sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 2, 8, 4), Color.Black * 0.35f);
             var at = new Vector2(MathF.Round(p.X), MathF.Round(p.Y - 3 - lift));
@@ -398,6 +510,24 @@ public sealed partial class PlayScene
                 Px(sb, at + new Vector2(-1, -1), 5, new Color(184, 182, 168));
                 Px(sb, at + new Vector2(2, 2), 4, new Color(104, 102, 93));
                 Px(sb, at + new Vector2((int)(f.T * 12) % 2 == 0 ? -2 : 1, -3), 3, new Color(108, 156, 58));
+            }
+            else if (f.Kind is Missile.Slag or Missile.Drip)
+            {
+                // A glowing gob of molten iron, crusting dark as it flies.
+                int size = f.Kind == Missile.Drip ? 3 : 7;
+                sb.Draw(Gfx.Glow, new Rectangle((int)at.X - size * 2, (int)at.Y - size * 2, size * 4, size * 4), new Color(255, 140, 40, 0) * 0.6f);
+                Px(sb, at, size, new Color(255, 140, 40));
+                Px(sb, at + new Vector2(-1, -1), Math.Max(1, size - 3), new Color(255, 226, 120));
+                if (size > 3) Px(sb, at + new Vector2(2, 2), 2, new Color(120, 50, 30));
+            }
+            else if (f.Kind == Missile.Venom)
+            {
+                // A wobbling glob of green venom, a drop trailing off it.
+                bool wob = (int)(f.T * 12) % 2 == 0;
+                Px(sb, at, wob ? 6 : 5, new Color(110, 190, 50));
+                Px(sb, at + new Vector2(-1, -1), 2, new Color(210, 255, 140));
+                Px(sb, at + new Vector2(1, 2), 2, new Color(150, 80, 200));
+                Px(sb, at + new Vector2(-3, 4), 1, new Color(140, 220, 70));
             }
             else if (f.Kind == Missile.Bomb)
             {
@@ -455,9 +585,15 @@ public sealed partial class PlayScene
     {
         foreach (var fire in _fires)
         {
-            float life = Math.Min(1, (FireLasts - fire.Age) * 1.5f);
+            float life = Math.Min(1, (fire.Lasts - fire.Age) * 1.5f);
             float flick = 1 + 0.12f * MathF.Sin(time * 17 + fire.Seed);
-            lights.Add(fire.Pos - cam - new Vector2(0, 6), 52 * flick, new Color(255, 130, 50), 0.6f * life);
+            if (fire.Venom) lights.Add(fire.Pos - cam - new Vector2(0, 4), 40, new Color(150, 230, 80), 0.3f * life);
+            else lights.Add(fire.Pos - cam - new Vector2(0, 6), (fire.Small ? 26 : 52) * flick, new Color(255, 130, 50), (fire.Small ? 0.4f : 0.6f) * life);
+        }
+        foreach (var f in _flying)
+        {
+            if (f.Kind == Missile.Frost) lights.Add(f.Pos - cam - new Vector2(0, f.Lift), 20, new Color(150, 230, 255), 0.4f);
+            if (f.Kind is Missile.Slag or Missile.Drip) lights.Add(f.Pos - cam - new Vector2(0, 8), f.Kind == Missile.Drip ? 12 : 26, new Color(255, 150, 60), 0.5f);
         }
         foreach (var f in _flying)
         {
@@ -467,7 +603,7 @@ public sealed partial class PlayScene
             lights.Add(f.Pos - cam, r + 30, new Color(230, 210, 170), 0);
         }
         foreach (var f in _flying)
-            if (f.Kind is Missile.Bomb or Missile.Molotov or Missile.Boulder)
+            if (f.Kind is Missile.Bomb or Missile.Molotov or Missile.Boulder or Missile.Slag or Missile.Venom)
             {
                 if (f.Kind != Missile.Boulder) lights.Add(f.Pos - cam - new Vector2(0, 6), 18, new Color(255, 170, 70), 0.45f);
                 // A dim red glow where it will land, so the ring can be seen at night.

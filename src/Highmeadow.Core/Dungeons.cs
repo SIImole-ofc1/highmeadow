@@ -460,10 +460,10 @@ public static class Dungeons
             i++;
         }
 
-        // Pillars round the golem's chamber, and the golem asleep in the middle of it, a mound of mossy stone.
+        // Pillars round the great chamber, and its boss asleep in the middle of it (a golem's a mound of mossy stone).
         foreach (var (px, py) in new[] { (vault.X + 1, vault.Y + 2), (vault.X + vault.W - 2, vault.Y + 2), (vault.X + 1, vault.Y + vault.H - 2), (vault.X + vault.W - 2, vault.Y + vault.H - 2) })
             if (Free(w, px, py)) Put(w, px, py, "stone_pillar");
-        w.Lairs.Add(new Lair { X = vault.Cx, Y = vault.Cy + 1, Kind = MonsterKind.Golem, Guard = true });
+        w.Lairs.Add(new Lair { X = vault.Cx, Y = vault.Cy + 1, Kind = Monsters.VaultBoss(w.BuildingId), Guard = true });
 
         // Monsters: a few in every room but the first, and guards around the great chest in grander ruins.
         foreach (var r in rooms)

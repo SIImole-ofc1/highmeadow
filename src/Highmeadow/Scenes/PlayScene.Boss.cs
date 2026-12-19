@@ -32,12 +32,15 @@ public sealed partial class PlayScene
     bool _introSpeech;
 
     /// <summary>What each boss says as it rises.</summary>
-    static string BossLine(Monster m) => m is King
-        ? "Who dares wake the Hollow King? Kneel... or be broken!"
-        : "STONE... WAKES. THIEF... CRUSHED.";
+    static string BossLine(Monster m) => m.Kind switch
+    {
+        MonsterKind.King => "Who dares wake the Hollow King? Kneel... or be broken!",
+        MonsterKind.Golem => "STONE... WAKES. THIEF... CRUSHED.",
+        _ => TitanLine(m.Kind),
+    };
 
     /// <summary>The boss's face, in world pixels, for the close-up.</summary>
-    static Vector2 BossFace(Monster m) => m.Pos - new Vector2(0, m is King ? 30 : 26);
+    static Vector2 BossFace(Monster m) => m.Pos - new Vector2(0, m is King ? 30 : m is Golem ? 26 : m.Height * 0.7f);
 
     Vector2 BossFocus(Monster m) => _introSpeech && _introT < IntroAngry + 0.3f
         ? Vector2.Lerp(_player.Pos, BossFace(m) + new Vector2(0, 18), 0.75f)
@@ -94,7 +97,7 @@ public sealed partial class PlayScene
             Sfx("slam", 0.8f);
             _shake = Math.Max(_shake, 0.45f);
         }
-        if (At(VsCard.Roar)) Sfx(_introBoss is King ? "kingwake" : "golemroar", 0.7f);
+        if (At(VsCard.Roar) && _introBoss != null) Sfx(BossRoar(_introBoss), 0.7f);
         if (At(VsCard.VsLand - 0.08f)) Sfx("vs", 0.9f);
         if (At(VsCard.VsLand)) _shake = Math.Max(_shake, 0.35f);
         if (before < IntroFight && _introT >= IntroFight)
@@ -176,9 +179,11 @@ public sealed partial class PlayScene
     static VsCard.BossLook VsLookOf(Monster m)
     {
         var boss = (IBoss)m;
-        return m is King
-            ? new VsCard.BossLook(Sprites.King, Sprites.KingW, Sprites.KingH, Sprites.KingWalk, 4, Sprites.KingWindup, boss.Title, boss.Epithet)
-            : new VsCard.BossLook(Sprites.Golem, Sprites.GolemW, Sprites.GolemH, Sprites.GolemWalk, 4, Sprites.GolemWindup, boss.Title, boss.Epithet);
+        if (m is King) return new VsCard.BossLook(Sprites.King, Sprites.KingW, Sprites.KingH, Sprites.KingWalk, 4, Sprites.KingWindup, boss.Title, boss.Epithet);
+        if (m is Golem g)
+            return new VsCard.BossLook(g.Iron ? Sprites.IronGolem : Sprites.Golem, Sprites.GolemW, Sprites.GolemH, Sprites.GolemWalk, 4, Sprites.GolemWindup, boss.Title, boss.Epithet);
+        var look = Sprites.Titan(m.Kind);
+        return new VsCard.BossLook(look.Sheet, look.W, look.H, Sprites.TitanWalk, 4, Sprites.TitanCast, boss.Title, boss.Epithet);
     }
 
     /// <summary>The boss music: in once the entrance is over, for as long as a boss stands near.</summary>

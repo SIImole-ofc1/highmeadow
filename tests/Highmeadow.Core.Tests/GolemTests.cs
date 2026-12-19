@@ -24,7 +24,7 @@ public class GolemTests
         Assert.Equal(size.H, w.Height);
         Assert.True(size.W >= 56 && size.H >= 36, "bigger than the old 46 by 30");
 
-        var golem = Assert.Single(w.Lairs, l => l.Kind == MonsterKind.Golem);
+        var golem = Assert.Single(w.Lairs, l => Monsters.IsVaultBoss(l.Kind));
         Assert.True(golem.Guard);
         Assert.True(golem.Y < Dungeons.BossRoomH + 3, $"the golem sleeps in the chamber at the top (row {golem.Y})");
         int chest = Enumerable.Range(0, w.Objects.Length).Single(i => w.Objects[i] is { Type: ObjType.Placed, Item: Dungeons.TreasureChest, Variant: 2 });
@@ -85,7 +85,7 @@ public class GolemTests
         Assert.False(back.Interiors.ContainsKey(b.Id));
         var rebuilt = back.InteriorOf(back.Outdoors.BuildingById(b.Id)!);
         Assert.Equal(Dungeons.InteriorSize(true).W, rebuilt.Width);
-        Assert.Contains(rebuilt.Lairs, l => l.Kind == MonsterKind.Golem);
+        Assert.Contains(rebuilt.Lairs, l => Monsters.IsVaultBoss(l.Kind));
 
         // Saved standing inside the old one: it stays as it was, so the farmer isn't stuck in a wall.
         var kept = SaveSystem.FromData(SaveSystem.ToData(s, new SavedSpot(b.Id, 100, 100)));

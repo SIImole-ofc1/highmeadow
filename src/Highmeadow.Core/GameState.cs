@@ -1482,7 +1482,10 @@ public sealed class GameState
         int xp = kind switch
         {
             MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6,
-            MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, MonsterKind.Mimic => 30, MonsterKind.Spider => 5, MonsterKind.Weaver => 16, _ => 4,
+            MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, MonsterKind.Mimic => 30, MonsterKind.Spider => 5, MonsterKind.Weaver => 16,
+            MonsterKind.IronGolem => 170, MonsterKind.Archmage => 170, MonsterKind.WraithLord => 150, MonsterKind.BoneColossus => 150,
+            MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother or MonsterKind.DireAlpha => 135,
+            MonsterKind.SlimeSovereign => 125, _ => 4,
         };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
@@ -1490,7 +1493,7 @@ public sealed class GameState
         _lootTimes = 1 + Lucky(Boost.LootLuck);
         if (kind != MonsterKind.Gnome && Lucky(Boost.GoldFind) > 0)
         {
-            int found = 2 + Rng.Next(5) + (kind == MonsterKind.Golem ? 30 : kind == MonsterKind.King ? 60 : 0);
+            int found = 2 + Rng.Next(5) + (kind == MonsterKind.King ? 60 : Monsters.IsVaultBoss(kind) ? 30 : 0);
             Gold += found;
             ev.Add(new(Fx.Loot, 0, 0, $"+{found}g", null, found));
         }
@@ -1568,6 +1571,68 @@ public sealed class GameState
                 Loot("crystal", 1 + Rng.Next(2), ev);
                 Loot("coal", 4, ev);
                 break;
+            case MonsterKind.IronGolem:
+                // Plates of good iron, the coal in its furnace of a chest, and the ruby that was its eye.
+                Bump(Achievements.Golems);
+                Loot("iron_bar", 4 + Rng.Next(3), ev);
+                Loot("iron_ore", 4, ev);
+                Loot("coal", 6, ev);
+                Loot("gold_ore", 2 + Rng.Next(2), ev);
+                Loot("ruby", 1, ev);
+                break;
+            case MonsterKind.BroodQueen:
+                Loot("silk", 8 + Rng.Next(4), ev);
+                Loot("spider_eye", 3 + Rng.Next(2), ev);
+                Loot("ruby", 1, ev);
+                BossPurse(60, ev);
+                break;
+            case MonsterKind.FrostWidow:
+                Loot("silk", 7 + Rng.Next(3), ev);
+                Loot("spider_eye", 2 + Rng.Next(2), ev);
+                Loot("sapphire", 1 + Rng.Next(2), ev);
+                Loot("crystal", 1, ev);
+                break;
+            case MonsterKind.VenomMother:
+                Loot("silk", 7 + Rng.Next(3), ev);
+                Loot("spider_eye", 3, ev);
+                Loot("emerald", 1 + Rng.Next(2), ev);
+                Loot("jade", 1, ev);
+                break;
+            case MonsterKind.BoneColossus:
+                Loot("bone", 12 + Rng.Next(5), ev);
+                Loot("coal", 4, ev);
+                Loot("iron_ore", 3, ev);
+                Loot("gold_ore", 2, ev);
+                Loot("topaz", 1, ev);
+                break;
+            case MonsterKind.SlimeSovereign:
+                // Its crown, melted down to a purse of gold, and the gem that was set in it.
+                Loot("shadow_essence", 6 + Rng.Next(3), ev);
+                Loot(Rng.NextDouble() < 0.5 ? "jade" : "amethyst", 1, ev);
+                Loot("coal", 2, ev);
+                BossPurse(90, ev);
+                break;
+            case MonsterKind.WraithLord:
+                Loot("shadow_essence", 8 + Rng.Next(3), ev);
+                Loot("crystal", 2 + Rng.Next(2), ev);
+                Loot("amethyst", 2, ev);
+                Loot("silver_bar", 1 + Rng.Next(2), ev);
+                break;
+            case MonsterKind.DireAlpha:
+                Loot("game_meat", 3, ev);
+                Loot("wool", 4 + Rng.Next(3), ev);
+                Loot("bone", 4, ev);
+                Loot("topaz", 1, ev);
+                break;
+            case MonsterKind.Archmage:
+                // A purse of old gold, his crystals and gems, and now and then the staff itself.
+                BossPurse(110, ev);
+                Loot("shadow_essence", 5, ev);
+                Loot("crystal", 3, ev);
+                Loot("sapphire", 1, ev);
+                Loot("amethyst", 1, ev);
+                if (Rng.NextDouble() < 0.3) Loot(Rng.NextDouble() < 0.5 ? "frost_staff" : "fire_staff", 1, ev);
+                break;
             case MonsterKind.King:
                 // The king's hoard: a purse of gold, with gold and gems from his crown.
                 Bump(Achievements.Kings);
@@ -1583,6 +1648,15 @@ public sealed class GameState
     }
 
     int _lootTimes = 1;
+
+    /// <summary>A boss's purse of gold: more in later years, and more again with the gold-finding perk.</summary>
+    void BossPurse(int at, List<GameEvent> ev)
+    {
+        int purse = (int)MathF.Round((at + Rng.Next(at / 2 + 1) + (Clock.Year - 1) * 30) * (1 + Bonus(Boost.GoldFind)));
+        Gold += purse;
+        TotalEarned += purse;
+        ev.Add(new(Fx.Loot, 0, 0, $"+{purse}g", null, purse));
+    }
 
     void Loot(string id, int n, List<GameEvent> ev)
     {

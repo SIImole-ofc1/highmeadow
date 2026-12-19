@@ -47,7 +47,13 @@ public sealed partial class PlayScene
     void GolemRoars(Golem g)
     {
         _shake = Math.Max(_shake, 0.45f);
-        foreach (var petal in new[] { 0xF48FB4, 0xF6D64A, 0xF6F2E8 })
+        if (g.Iron)
+        {
+            // Sparks and embers burst out of its seams, and the furnace in its chest flares.
+            Parts.Burst(g.Pos - new Vector2(0, 30), Hex(0xFFD27A), 12, 80, 40, 1);
+            Parts.Burst(g.Pos - new Vector2(0, 24), Hex(0xFF8A2E), 10, 60, 50, 1);
+        }
+        else foreach (var petal in new[] { 0xF48FB4, 0xF6D64A, 0xF6F2E8 })
             Parts.Burst(g.Pos - new Vector2(0, 30), Hex((uint)petal), 4, 50, 30, 1);
         Parts.Smoke(g.Pos - new Vector2(0, 10), 1);
         _hud.Notice($"{g.Title} roars, and quickens!", 2.5f);
@@ -75,7 +81,7 @@ public sealed partial class PlayScene
             // What the last blows took, in pale gold, then the health left.
             sb.Fill(new Rectangle(x, y, (int)(w * bar.Shown), 5), Hex(0xF2D488) * a);
             bool angry = boss.Enraged;
-            var fill = angry ? Color.Lerp(Hex(0xE0502E), Hex(0xFF8040), 0.5f + 0.5f * MathF.Sin(t * 8)) : g is King ? Hex(0xC23040) : Hex(0x7CC24A);
+            var fill = angry ? Color.Lerp(Hex(0xE0502E), Hex(0xFF8040), 0.5f + 0.5f * MathF.Sin(t * 8)) : BossBarColor(g);
             sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 5), fill * a);
             sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 1), Color.White * (0.35f * a));
         }
@@ -87,6 +93,7 @@ public sealed partial class PlayScene
     /// </summary>
     void DevGolem(bool asleep)
     {
+        _devVaultBoss = MonsterKind.Golem;
         DevDungeon(BuildingKind.Castle, "vault");
         if (_monsters.OfType<Golem>().FirstOrDefault() is not { } g) return;
         if (asleep)

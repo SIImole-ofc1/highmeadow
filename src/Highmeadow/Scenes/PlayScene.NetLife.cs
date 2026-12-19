@@ -99,7 +99,7 @@ public sealed partial class PlayScene
         if (_netMonstersT >= 0.1f && someoneOut && _outdoorMonsters == null && !_s.World.IsDungeon)
         {
             _netMonstersT = 0;
-            var list = _monsters.Where(m => m.Kind is not (MonsterKind.Golem or MonsterKind.King) && !m.Gone).ToList();
+            var list = _monsters.Where(m => !Monsters.IsBoss(m.Kind) && !m.Gone).ToList();
             foreach (var m in list)
                 if (m.NetId == 0) m.NetId = ++_monsterIds;
             net.Broadcast(Wire.Message(Op.Monsters, w =>

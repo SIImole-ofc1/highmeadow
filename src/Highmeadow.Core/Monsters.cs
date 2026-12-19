@@ -1,7 +1,14 @@
 namespace Highmeadow.Core;
 
-/// <summary>The things that come out after dark, and the stone golems that sleep at the heart of old ruins.</summary>
-public enum MonsterKind { Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage, Mimic, Spider, Weaver }
+/// <summary>
+/// The things that come out after dark, and the bosses that guard the great chest at the heart of every
+/// old ruin (the stone golem and, after it, the nine others: new kinds go on the end, as saves keep the number).
+/// </summary>
+public enum MonsterKind
+{
+    Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage, Mimic, Spider, Weaver,
+    IronGolem, BroodQueen, FrostWidow, VenomMother, BoneColossus, SlimeSovereign, WraithLord, DireAlpha, Archmage,
+}
 
 /// <summary>
 /// The kinds of skeleton: the plain one with a bone club; a quick one with a knife; one behind a
@@ -30,13 +37,91 @@ public static class Monsters
         MonsterKind.Mimic => 24 + (year - 1) * 8,
         MonsterKind.Spider => 4 + (year - 1) * 2,
         MonsterKind.Weaver => 18 + (year - 1) * 6,
+        MonsterKind.IronGolem => 130 + (year - 1) * 40,
+        MonsterKind.BroodQueen or MonsterKind.VenomMother => 110 + (year - 1) * 35,
+        MonsterKind.FrostWidow => 105 + (year - 1) * 35,
+        MonsterKind.BoneColossus => 125 + (year - 1) * 40,
+        MonsterKind.SlimeSovereign => 100 + (year - 1) * 30,
+        MonsterKind.WraithLord => 100 + (year - 1) * 35,
+        MonsterKind.DireAlpha => 105 + (year - 1) * 35,
+        MonsterKind.Archmage => 95 + (year - 1) * 30,
         _ => 10 + (year - 1) * 4,
     };
 
     /// <summary>Health a hit from it takes: half a heart, or a whole one for a skeleton's club.</summary>
     public static int Damage(MonsterKind kind) => kind switch
     {
-        MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, MonsterKind.Mimic => 12, MonsterKind.Spider => 6, MonsterKind.Weaver => 10, _ => 5,
+        MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, MonsterKind.Mimic => 12, MonsterKind.Spider => 6, MonsterKind.Weaver => 10,
+        MonsterKind.IronGolem => 18, MonsterKind.BoneColossus => 16, MonsterKind.DireAlpha => 14,
+        MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother or MonsterKind.SlimeSovereign => 12,
+        MonsterKind.WraithLord or MonsterKind.Archmage => 11, _ => 5,
+    };
+
+    /// <summary>
+    /// The ten bosses that can be found asleep before the great chest at the heart of a ruin. Which one
+    /// guards which ruin is fixed by the ruin, so a ruin always has the same boss.
+    /// </summary>
+    public static readonly MonsterKind[] VaultBosses =
+    {
+        MonsterKind.Golem, MonsterKind.IronGolem, MonsterKind.BroodQueen, MonsterKind.FrostWidow, MonsterKind.VenomMother,
+        MonsterKind.BoneColossus, MonsterKind.SlimeSovereign, MonsterKind.WraithLord, MonsterKind.DireAlpha, MonsterKind.Archmage,
+    };
+
+    /// <summary>The boss asleep in a ruin's great chamber, the same each visit.</summary>
+    public static MonsterKind VaultBoss(int buildingId) => VaultBosses[(int)((uint)(buildingId * 7 + 3) * 2654435761u % (uint)VaultBosses.Length)];
+
+    /// <summary>One of the ten ruin bosses (not the hollow king, who has his own throne).</summary>
+    public static bool IsVaultBoss(MonsterKind kind) => Array.IndexOf(VaultBosses, kind) >= 0;
+
+    /// <summary>Any boss: the ten of the great chambers, and the hollow king.</summary>
+    public static bool IsBoss(MonsterKind kind) => kind == MonsterKind.King || IsVaultBoss(kind);
+
+    /// <summary>The giant spiders: the brood queen, the frost widow and the venom mother.</summary>
+    public static bool IsGiantSpider(MonsterKind kind) => kind is MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother;
+
+    /// <summary>A frost widow's shard: it stings, and freezes the farmer where they stand for a moment.</summary>
+    public const int FrostDamage = 7;
+    public const float FrostHold = 0.9f;
+    /// <summary>A venom mother's glob: it bursts into a pool of poison that burns like fire.</summary>
+    public const int VenomDamage = 8;
+    /// <summary>A gob of molten iron from an iron golem: it splashes into a patch of burning ground.</summary>
+    public const int SlagDamage = 10;
+
+    static readonly Dictionary<MonsterKind, string[]> BossNames = new()
+    {
+        [MonsterKind.IronGolem] = new[] { "Anvilheart", "Old Clangor", "Rivetjaw", "Cinderplate", "Slagfist", "Hammerfall", "Bellowsback", "Ironsides" },
+        [MonsterKind.BroodQueen] = new[] { "Skreeva", "Mother Nettle", "Vexa", "Ossira", "Krith", "Old Many-Eyes", "Thessaly", "Grimsilk" },
+        [MonsterKind.FrostWidow] = new[] { "Rimeweb", "Sister Sleet", "Hoarveil", "Glissa", "Wintersilk", "Isolde Frostfang", "Nivra", "Old Icemother" },
+        [MonsterKind.VenomMother] = new[] { "Mother Blight", "Gall", "Nightshade", "Vireen", "Bilefang", "Hemlock", "Old Sickle", "Murka" },
+        [MonsterKind.BoneColossus] = new[] { "Marrowmount", "Old Ribcage", "Ossuary", "Gravejaw", "Calcifax", "Tombshank", "Knucklebones", "Skullhorn" },
+        [MonsterKind.SlimeSovereign] = new[] { "King Glob", "Queen Ooze", "His Wobbliness", "Gloopus the Great", "Lord Squelch", "Dame Jellica", "Big Burble", "Emperor Splotch" },
+        [MonsterKind.WraithLord] = new[] { "Morvane", "Duke Pallor", "Hollowcrown", "Ysmeer", "Lord Gloam", "Vesperine", "Count Shroud", "Old Grief" },
+        [MonsterKind.DireAlpha] = new[] { "Greyfang", "Old Scar", "Ashmane", "Howlmother", "Rend", "Moonjaw", "Blackruff", "Frostpelt" },
+        [MonsterKind.Archmage] = new[] { "Zerathis", "Malvoren", "Ysolde the Grey", "Corvin Ashe", "Nethra", "Orlok the Learned", "Sabeth", "Quillon Vane" },
+    };
+
+    /// <summary>The name of the boss in a ruin's great chamber, the same each visit: a golem's own name, or one of its kind's.</summary>
+    public static string BossName(MonsterKind kind, int buildingId)
+    {
+        if (!BossNames.TryGetValue(kind, out var names)) return GolemName(buildingId);
+        return names[(int)((uint)(buildingId + 11) * 2246822519u % (uint)names.Length)];
+    }
+
+    /// <summary>What a boss is, after its name on its bar: "Anvilheart, the Iron Golem".</summary>
+    public static string Epithet(MonsterKind kind) => kind switch
+    {
+        MonsterKind.Golem => "the stone golem",
+        MonsterKind.King => "the Hollow King",
+        MonsterKind.IronGolem => "the Iron Golem",
+        MonsterKind.BroodQueen => "the Brood Queen",
+        MonsterKind.FrostWidow => "the Frost Widow",
+        MonsterKind.VenomMother => "the Venom Mother",
+        MonsterKind.BoneColossus => "the Bone Colossus",
+        MonsterKind.SlimeSovereign => "the Slime Sovereign",
+        MonsterKind.WraithLord => "the Wraith Lord",
+        MonsterKind.DireAlpha => "the Dire Alpha",
+        MonsterKind.Archmage => "the Archmage",
+        _ => "",
     };
 
     /// <summary>A weaver spider's web: a sting as it hits, then it holds the farmer fast.</summary>
@@ -177,6 +262,18 @@ public static class Monsters
         MonsterKind.Wolf => "grey wolf",
         MonsterKind.Ghost => "crypt ghost",
         MonsterKind.Mage => "dark mage",
+        MonsterKind.Mimic => "mimic",
+        MonsterKind.Spider => "spider",
+        MonsterKind.Weaver => "weaver spider",
+        MonsterKind.IronGolem => "iron golem",
+        MonsterKind.BroodQueen => "brood queen",
+        MonsterKind.FrostWidow => "frost widow",
+        MonsterKind.VenomMother => "venom mother",
+        MonsterKind.BoneColossus => "bone colossus",
+        MonsterKind.SlimeSovereign => "slime sovereign",
+        MonsterKind.WraithLord => "wraith lord",
+        MonsterKind.DireAlpha => "dire alpha",
+        MonsterKind.Archmage => "archmage",
         _ => "night skeleton",
     };
 }

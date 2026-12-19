@@ -57,8 +57,14 @@ public static partial class Sprites
         var c = new Canvas(GolemW, GolemH);
         if (f >= GolemCrumble + 1) return GolemRubble(c, f - GolemCrumble - 1);
         if (f == GolemSleep) return GolemMound(c);
-
         int sway = f < 8 ? new[] { 0, 1, 0, -1 }[f % 4] : 0;
+        PaintGolem(c, GolemPoseOf(f), sway, f);
+        return c;
+    }
+
+    /// <summary>Where the golem's body, head, fists and legs are in a frame (the iron golem moves the same way).</summary>
+    static GolemPose GolemPoseOf(int f)
+    {
         int bob = f < 4 ? new[] { 0, -1, -1, 0 }[f] : f < 8 ? new[] { 0, -1, 0, -1 }[f - 4] : 0;
         var p = new GolemPose
         {
@@ -147,8 +153,7 @@ public static partial class Sprites
                 p.Eyes = false;
                 break;
         }
-        PaintGolem(c, p, sway, f);
-        return c;
+        return p;
     }
 
     static void PaintGolem(Canvas c, GolemPose p, int sway, int f)

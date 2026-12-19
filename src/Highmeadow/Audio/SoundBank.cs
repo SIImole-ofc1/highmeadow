@@ -172,6 +172,7 @@ public static class SoundBank
         LifeSounds.Add(d);
         CatchSounds.Add(d);
         SpiderSounds.Add(d);
+        TitanSounds.Add(d);
         return d;
     }
 

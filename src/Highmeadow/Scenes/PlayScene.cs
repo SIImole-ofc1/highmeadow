@@ -292,6 +292,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 }
                 break;
             case "golem": scene.DevGolem(asleep: false); break;
+            case string bm when bm.StartsWith("boss") && bm.Contains(':'): scene.DevBoss(bm); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
             case "king" or "kingsleep" or "kingswing" or "bossintro" or "bossspeech" or "twobosses": scene.DevKing(d.Menu); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
@@ -750,11 +751,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
             }
             case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;
-            case "journey" or "journeyweaver" or "journeyboss":
+            case "journey" or "journeyweaver" or "journeyboss" or "journeyalpha" or "journeycolossus":
                 scene.OpenBackpack(Backpack.Tab.Journey, near);
                 scene._s.Counters["beast:slime"] = 14;
                 scene._s.Counters["beast:spider"] = 3;
-                scene._backpack.DevPage(d.Menu switch { "journeyweaver" => "weaver", "journeyboss" => "king", _ => "slime" });
+                scene._backpack.DevPage(d.Menu switch { "journeyweaver" => "weaver", "journeyboss" => "king", "journeyalpha" => "dire_alpha", "journeycolossus" => "bone_colossus", _ => "slime" });
                 break;
             case "wardrobe": // every piece owned, to see the grid full and scrolling
                 foreach (var cl in ClothingDb.All) s.OwnedClothes.Add(cl.Id);

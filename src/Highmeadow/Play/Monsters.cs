@@ -6,8 +6,11 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-/// <summary>What a monster can let fly: an arrow, a bomb, or a bottle of fire.</summary>
-public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake, Bolt, Web }
+/// <summary>
+/// What a monster can let fly: an arrow, a bomb, a bottle of fire, a boulder, a golem's quake, a bolt, a web;
+/// and from the great bosses, an ice shard, a glob of venom, a lump of molten slag, or a drip of molten iron.
+/// </summary>
+public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake, Bolt, Web, Frost, Venom, Slag, Drip }
 
 /// <summary>Something a monster has let fly, from where (on the ground below it) and at where, and how much it hurts.</summary>
 public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int Damage);
@@ -48,6 +51,15 @@ public abstract class Monster : IActor
 
     /// <summary>Something it let fly this update (an arrow, a bomb, a fire bottle), for the scene to send on its way.</summary>
     public Launch? Throw;
+
+    /// <summary>More it let fly this update all at once (a fan of webs, a rain of molten iron), for the scene to send.</summary>
+    public readonly List<Launch> Volley = new();
+
+    /// <summary>Monsters it called out of the dark this update (a boss's brood), for the scene to bring.</summary>
+    public (MonsterKind Kind, int Count)? Call;
+
+    /// <summary>How many of the brood it called are still about: the scene counts them.</summary>
+    public int Minions;
 
     /// <summary>
     /// Which side of the farmer to come at them from, as a direction out from the farmer: mostly behind
@@ -134,6 +146,8 @@ public abstract class Monster : IActor
     {
         Say = null;
         Throw = null;
+        Volley.Clear();
+        Call = null;
         SinceHit += dt;
         Fade = Leaving || Dead ? Math.Max(0, Fade - dt * FadeOutRate) : Math.Min(1, Fade + dt * 1.5f);
         HurtTimer = Math.Max(0, HurtTimer - dt);
@@ -162,7 +176,7 @@ public abstract class Monster : IActor
         {
             if (HurtTimer <= 0 && Vector2.DistanceSquared(Pos, farmer) > WakeRange * WakeRange) return;
             WakeRange = 0;
-            Say = Kind switch { MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", MonsterKind.Bat => "bat", MonsterKind.Wolf => "growl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magecast", MonsterKind.Spider or MonsterKind.Weaver => "spiderskitter", _ => "slime" };
+            Say = Kind switch { MonsterKind.IronGolem => "forgeroar", MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", MonsterKind.Bat => "bat", MonsterKind.Wolf => "growl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magecast", MonsterKind.Spider or MonsterKind.Weaver => "spiderskitter", _ => "slime" };
         }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.
@@ -320,7 +334,7 @@ public abstract class Monster : IActor
         var scale = Bounce.Scale(w, h, Size);
         var effects = FaceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         bool warnOn = Warn && (int)(Anim * 8) % 2 == 0;
-        var tint = warnOn ? new Color(255, 120, 110)
+        var tint = warnOn ? WarnTint
             : HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170)
             : Chill > 0 ? new Color(165, 215, 255)
             : Champion ? new Color(255, 185, 170) : Color.White;
@@ -328,8 +342,13 @@ public abstract class Monster : IActor
         // Added on top with no alpha, the same picture brightens to white for a moment.
         if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade * Opacity), 0, origin, scale, effects, 0);
         // A brute's warning: it blazes red, on and off, before it throws.
-        if (warnOn) sb.Draw(sheet, at, src, new Color(255, 40, 20, 0) * (0.85f * Fade * Opacity), 0, origin, scale, effects, 0);
+        if (warnOn) sb.Draw(sheet, at, src, new Color(WarnGlow.R, WarnGlow.G, WarnGlow.B, (byte)0) * (WarnShine * Fade * Opacity), 0, origin, scale, effects, 0);
     }
+
+    /// <summary>How it looks while it warns of something coming: tinted, then blazing on and off in a colour.</summary>
+    protected virtual Color WarnTint => new(255, 120, 110);
+    public virtual Color WarnGlow => new(255, 40, 20);
+    protected virtual float WarnShine => 0.85f;
 
     int _pose = -1;
 
@@ -348,7 +367,7 @@ public abstract class Monster : IActor
     /// </summary>
     public void DrawBar(SpriteBatch sb, Vector2 cam)
     {
-        if (_barShow <= 0 || Fade <= 0 || Kind is MonsterKind.Golem or MonsterKind.King) return;
+        if (_barShow <= 0 || Fade <= 0 || Monsters.IsBoss(Kind)) return;
         float a = _barShow * Fade;
         int w = Champion ? 30 : 22;
         int x = (int)MathF.Round(Pos.X - cam.X) - w / 2, y = (int)MathF.Round(Pos.Y - Height * Size - 9 - cam.Y);
@@ -854,14 +873,23 @@ public sealed class Skeleton : Monster
 /// </summary>
 public sealed class Golem : Monster, IBoss
 {
-    enum State { Asleep, Rising, Walk, Windup, Slam, Recover, Lift, Hurl, Roar }
+    enum State { Asleep, Rising, Walk, Windup, Slam, Recover, Lift, Hurl, Roar, Fury, FurySlam }
     State _state = State.Asleep;
-    float _timer, _steps, _slamCool = 0.5f, _throwCool = 2.5f;
+    float _timer, _steps, _slamCool = 0.5f, _throwCool = 2.5f, _drip = 1, _furyCool = 3;
+    int _furySlams;
     bool _moving;
 
     /// <summary>Its name, shown over its health bar.</summary>
     public string Title { get; }
-    public string Epithet => "the stone golem";
+    public string Epithet => Monsters.Epithet(Kind);
+    /// <summary>
+    /// The iron golem: it moves like the stone one, but it hurls lumps of molten slag, drips burning iron as it
+    /// walks, and once half beaten, every so often it stands blazing red-hot and then slams three times and
+    /// brings down a rain of molten iron round the farmer.
+    /// </summary>
+    public bool Iron => Kind == MonsterKind.IronGolem;
+    /// <summary>Standing still and blazing red-hot, about to unleash its forge fury.</summary>
+    public bool Furious => _state == State.Fury && !Dead;
     /// <summary>Half beaten: quicker on its feet and with its fists.</summary>
     public bool Enraged { get; private set; }
     /// <summary>Up and about (not still a sleeping mound, or a heap of rubble).</summary>
@@ -873,7 +901,18 @@ public sealed class Golem : Monster, IBoss
 
     public const float ShockRadius = 58, RiseTime = 1.6f, RoarTime = 1.4f;
 
-    public Golem(Vector2 pos, int hp, int seed, string title) : base(MonsterKind.Golem, pos, hp, seed) => Title = title;
+    public Golem(Vector2 pos, int hp, int seed, string title, bool iron = false) : base(iron ? MonsterKind.IronGolem : MonsterKind.Golem, pos, hp, seed) => Title = title;
+
+    /// <summary>For a look at it (and the bot): an iron golem straight into its forge fury, glowing red-hot.</summary>
+    public void FuryNow()
+    {
+        WakeNow();
+        Enraged = true;
+        Go(State.Fury, FuryTime);
+        Warn = true;
+    }
+
+    public const float FuryTime = 1.4f;
 
     /// <summary>For a look at it: straight up and about.</summary>
     public void WakeNow()
@@ -895,20 +934,56 @@ public sealed class Golem : Monster, IBoss
     protected override float Weight => 14;
     protected override float FadeOutRate => 0.3f; // the rubble lies there a good while
     public override Vector2 Eyes => Pos + new Vector2(FaceLeft ? -11 : 11, -32);
-    public override Color EyeColor => Enraged ? new(255, 150, 70) : new(200, 255, 130);
+    // The iron golem blazes the orange of its furnace, softly enough to still be seen.
+    protected override Color WarnTint => Iron ? Color.White : base.WarnTint;
+    public override Color WarnGlow => Iron ? new(255, 110, 30) : base.WarnGlow;
+    protected override float WarnShine => Iron ? 0.5f : base.WarnShine;
+    public override Color EyeColor => Iron ? (Enraged ? new(255, 150, 60) : new(255, 60, 40)) : Enraged ? new(255, 150, 70) : new(200, 255, 130);
 
     protected override void Think(float dt, World w, Vector2 farmer, Func<Vector2, bool> avoid)
     {
         _timer -= dt;
         _slamCool -= dt;
         _throwCool -= dt;
+        _furyCool -= dt;
+        _drip -= dt;
         _moving = false;
         float dist = Vector2.Distance(Pos, farmer);
         switch (_state)
         {
             case State.Asleep:
                 Go(State.Rising, RiseTime);
-                Say = "golemwake";
+                Say = Iron ? "forgeroar" : "golemwake";
+                break;
+
+            case State.Fury:
+                FaceLeft = farmer.X < Pos.X;
+                if (_timer <= 0)
+                {
+                    Warn = false;
+                    _furySlams = 3;
+                    Go(State.FurySlam, 0);
+                }
+                break;
+
+            case State.FurySlam:
+                if (_timer > 0) break;
+                // Three slams, each its own ring, then molten iron comes raining down round the farmer.
+                Throw = new Launch(Missile.Quake, Pos + new Vector2(FaceLeft ? -12 : 12, 0), Pos, Monsters.Damage(Kind));
+                Say = "slam";
+                if (--_furySlams > 0)
+                {
+                    Go(State.FurySlam, 0.5f);
+                    break;
+                }
+                for (int i = 0; i < 7; i++)
+                {
+                    float a = i / 7f * MathHelper.TwoPi + (float)Rng.NextDouble();
+                    var at = i == 0 ? farmer : farmer + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.7f) * (24 + Rng.Next(40));
+                    Volley.Add(new Launch(Missile.Slag, Pos, at, Monsters.SlagDamage));
+                }
+                _furyCool = 10 + (float)Rng.NextDouble() * 3;
+                Go(State.Recover, 1.3f);
                 break;
 
             case State.Rising:
@@ -921,7 +996,15 @@ public sealed class Golem : Monster, IBoss
                 {
                     Enraged = true;
                     Go(State.Roar, RoarTime);
-                    Say = "golemroar";
+                    Say = Iron ? "forgeroar" : "golemroar";
+                    _furyCool = 3;
+                    break;
+                }
+                if (Iron && Enraged && _furyCool <= 0 && dist < 200)
+                {
+                    Go(State.Fury, FuryTime);
+                    Warn = true;
+                    Say = "forgeroar";
                     break;
                 }
                 if (dist < 38 && _slamCool <= 0)
@@ -943,6 +1026,13 @@ public sealed class Golem : Monster, IBoss
                     Walk(w, step, avoid);
                     FaceLeft = farmer.X < Pos.X;
                     _moving = true;
+                    if (Iron && _drip <= 0)
+                    {
+                        // Molten iron drips from its seams as it stomps along, and burns where it falls.
+                        _drip = Enraged ? 0.9f : 1.6f;
+                        var at = Pos + new Vector2(FaceLeft ? 8 : -8, 2);
+                        Volley.Add(new Launch(Missile.Drip, at, at + new Vector2(FaceLeft ? 6 : -6, 3), Monsters.FireDamage));
+                    }
                 }
                 break;
 
@@ -965,7 +1055,9 @@ public sealed class Golem : Monster, IBoss
                 FaceLeft = farmer.X < Pos.X;
                 if (_timer <= 0)
                 {
-                    Throw = new Launch(Missile.Boulder, Pos + new Vector2(FaceLeft ? -6 : 6, 0), farmer, Monsters.BoulderDamage);
+                    Throw = Iron
+                        ? new Launch(Missile.Slag, Pos + new Vector2(FaceLeft ? -6 : 6, 0), farmer, Monsters.SlagDamage)
+                        : new Launch(Missile.Boulder, Pos + new Vector2(FaceLeft ? -6 : 6, 0), farmer, Monsters.BoulderDamage);
                     Say = "throw";
                     Go(State.Hurl, 0.35f);
                     _throwCool = (Enraged ? 3 : 4.5f) + (float)Rng.NextDouble() * 1.5f;
@@ -994,8 +1086,10 @@ public sealed class Golem : Monster, IBoss
 
     protected override void Hurt(Vector2 from)
     {
-        Say = Dead ? "golemdie" : "stonehit";
-        if (Dead) _timer = 0;
+        Say = Dead ? "golemdie" : Iron ? "clang" : "stonehit";
+        if (!Dead) return;
+        _timer = 0;
+        Warn = false;
     }
 
     protected override void Dying(float dt) => _timer += dt;
@@ -1009,17 +1103,18 @@ public sealed class Golem : Monster, IBoss
         {
             State.Asleep => Sprites.GolemSleep,
             State.Rising => _timer > RiseTime * 0.66f ? Sprites.GolemSleep : _timer > RiseTime * 0.33f ? Sprites.GolemRise : Sprites.GolemRise + 1,
-            State.Windup or State.Roar => Sprites.GolemWindup,
+            State.Windup or State.Roar or State.Fury => Sprites.GolemWindup,
+            State.FurySlam => _timer > 0.25f ? Sprites.GolemSlam : Sprites.GolemWindup,
             State.Slam => Sprites.GolemSlam,
             State.Recover => _timer > 0.4f ? Sprites.GolemSlam : (int)(Anim * 4) % 4,
             State.Lift => Sprites.GolemLift,
             State.Hurl => Sprites.GolemHurl,
             _ => _moving ? Sprites.GolemWalk + (int)(_steps / 6) % 4 : (int)(Anim * 3) % 4,
         };
-        float shake = !Dead && _state is State.Windup or State.Roar or State.Rising ? MathF.Sin(Anim * 55) * 0.7f : 0;
-        Pose((int)_state, _state switch { State.Windup or State.Roar or State.Lift or State.Rising => 1.4f, State.Slam or State.Hurl => -2.6f, _ => 0 });
+        float shake = !Dead && _state is State.Windup or State.Roar or State.Rising or State.Fury ? MathF.Sin(Anim * 55) * (_state == State.Fury ? 1.2f : 0.7f) : 0;
+        Pose(_state == State.FurySlam ? (int)_state * 10 + _furySlams : (int)_state, _state switch { State.Windup or State.Roar or State.Lift or State.Rising or State.Fury => 1.4f, State.Slam or State.Hurl or State.FurySlam => -2.6f, _ => 0 });
         DrawShadow(sb, cam, 34);
-        DrawFrame(sb, cam, Sprites.Golem, frame, Sprites.GolemW, Sprites.GolemH, Sprites.GolemFeetX, shake);
+        DrawFrame(sb, cam, Iron ? Sprites.IronGolem : Sprites.Golem, frame, Sprites.GolemW, Sprites.GolemH, Sprites.GolemFeetX, shake);
     }
 }
 

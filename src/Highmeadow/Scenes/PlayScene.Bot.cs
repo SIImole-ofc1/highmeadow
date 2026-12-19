@@ -559,9 +559,12 @@ public sealed partial class PlayScene
                 foreach (var x in BotBrews()) yield return x;
                 foreach (var x in BotCreative()) yield return x;
                 foreach (var x in BotLooks()) yield return x;
+                _devVaultBoss = MonsterKind.Golem;   // these two checks meet the stone golem in every great chamber
                 foreach (var x in BotCrypt()) yield return x;
                 BotLands();
                 foreach (var x in BotKing()) yield return x;
+                _devVaultBoss = null;
+                foreach (var x in BotBosses()) yield return x;
             }
 
             Vector2 upAt = default;

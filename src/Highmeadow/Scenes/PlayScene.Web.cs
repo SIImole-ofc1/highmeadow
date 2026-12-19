@@ -21,6 +21,10 @@ public partial class PlayScene
     /// <summary>For a screenshot: the web held on without running out.</summary>
     bool _webHold;
 
+    /// <summary>Held fast in ice from a frost widow's shard, not a web.</summary>
+    bool _iced;
+    bool _toldIce;
+
     bool Webbed => _webbed > 0;
 
     static readonly Color Silk = new(238, 238, 246), SilkShade = new(176, 178, 196);
@@ -35,12 +39,33 @@ public partial class PlayScene
         Stick(Monsters.WebHold);
     }
 
-    void Stick(float seconds)
+    /// <summary>An ice shard has reached the farmer: it stings, and freezes them where they stand for a moment.</summary>
+    void FrozenBy(Flying f)
+    {
+        int before = _s.Health;
+        HurtFrom(f.Pos - f.Vel * 0.1f, f.Damage, knock: 30, shake: 0.14f);
+        if (_s.Health >= before || _fainted) return;
+        Stick(Monsters.FrostHold, ice: true);
+    }
+
+    void Stick(float seconds, bool ice = false)
     {
         StopFishing();
         _webbed = seconds;
+        _iced = ice;
         _webSeed = _rng.Next(1000);
         _knock = Vector2.Zero;
+        if (ice)
+        {
+            Sfx("icecrack", 0.9f, 0.1f);
+            Parts.Burst(_player.Pos - new Vector2(0, 10), IceLight, 12, 50, 30, 1);
+            if (!_toldIce)
+            {
+                _toldIce = true;
+                _hud.Notice("Frozen solid! Roll through the ice shards, or get behind something.", 4f);
+            }
+            return;
+        }
         Sfx("webhit", 0.9f, 0.1f);
         Parts.Burst(_player.Pos - new Vector2(0, 10), Silk, 12, 50, 30, 1);
         if (!_toldWeb)
@@ -63,10 +88,20 @@ public partial class PlayScene
         if (_rng.NextDouble() < dt * 3) _player.Bounce.Kick(_rng.NextDouble() < 0.5 ? 0.8f : -0.8f);
         if (_webbed > 0) return;
         _webbed = 0;
+        if (_iced)
+        {
+            // The ice shatters.
+            Sfx("icecrack", 0.8f, 0.1f);
+            Parts.Burst(_player.Pos - new Vector2(0, 10), IceLight, 16, 70, 50, 1);
+            Parts.Burst(_player.Pos - new Vector2(0, 4), IceShade, 8, 50, 40, 2);
+            return;
+        }
         Sfx("webbreak", 0.8f, 0.1f);
         Parts.Burst(_player.Pos - new Vector2(0, 10), Silk, 14, 60, 40, 1);
         Parts.Burst(_player.Pos - new Vector2(0, 2), SilkShade, 6, 40, 20, 1);
     }
+
+    static readonly Color IceLight = new(200, 240, 255), IceShade = new(110, 180, 230);
 
     /// <summary>The web spread on the ground under a stuck farmer, drawn before them.</summary>
     void DrawWebGround(SpriteBatch sb, Vector2 cam)
@@ -74,6 +109,18 @@ public partial class PlayScene
         if (_webbed <= 0) return;
         float a = Math.Min(1, _webbed * 3);
         var c = _player.Pos - cam;
+        if (_iced)
+        {
+            // Frost spread out over the floor round the farmer's feet.
+            sb.Draw(Gfx.Glow, new Rectangle((int)c.X - 20, (int)c.Y - 7, 40, 14), new Color(180, 230, 255) * (0.55f * a));
+            var rr = new Random(_webSeed);
+            for (int i = 0; i < 8; i++)
+            {
+                float ang = (float)rr.NextDouble() * MathHelper.TwoPi;
+                Line(sb, c, c + new Vector2(MathF.Cos(ang) * 16, MathF.Sin(ang) * 7), IceLight * (0.8f * a));
+            }
+            return;
+        }
         const int Spokes = 9;
         var r = new Random(_webSeed);
         var tips = new Vector2[Spokes];
@@ -96,6 +143,22 @@ public partial class PlayScene
         if (_webbed <= 0) return;
         float a = Math.Min(1, _webbed * 3);
         var feet = _player.Pos - cam;
+        if (_iced)
+        {
+            // A block of ice round the farmer: pale and see-through, with bright edges and glints.
+            var box = new Rectangle((int)feet.X - 9, (int)feet.Y - 28, 18, 29);
+            sb.Fill(box, new Color(170, 225, 255) * (0.45f * a));
+            sb.Fill(new Rectangle(box.X, box.Y, box.Width, 1), Color.White * (0.85f * a));
+            sb.Fill(new Rectangle(box.X, box.Y, 1, box.Height), new Color(230, 248, 255) * (0.8f * a));
+            sb.Fill(new Rectangle(box.Right - 1, box.Y, 1, box.Height), new Color(90, 160, 220) * (0.8f * a));
+            sb.Fill(new Rectangle(box.X, box.Bottom - 1, box.Width, 1), new Color(90, 160, 220) * (0.8f * a));
+            Line(sb, new Vector2(box.X + 3, box.Y + 4), new Vector2(box.X + 8, box.Y + 12), Color.White * (0.7f * a));
+            Line(sb, new Vector2(box.Right - 5, box.Y + 15), new Vector2(box.Right - 3, box.Y + 19), Color.White * (0.6f * a));
+            float leftIce = _webbed / Monsters.FrostHold;
+            sb.Fill(new Rectangle((int)feet.X - 10, (int)feet.Y - 36, 20, 4), new Color(20, 16, 28) * (0.7f * a));
+            sb.Fill(new Rectangle((int)feet.X - 9, (int)feet.Y - 35, (int)MathF.Ceiling(18 * Math.Min(1, leftIce)), 2), IceLight * a);
+            return;
+        }
         // A little shake as they strain.
         var jig = new Vector2((int)(time * 14) % 3 - 1, 0);
         var r = new Random(_webSeed + 1);

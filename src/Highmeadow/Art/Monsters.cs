@@ -58,6 +58,8 @@ public static partial class Sprites
         }
         Skeleton = Skeletons[0];
         BuildGolem();
+        BuildIronGolem();
+        BuildTitans();
         BuildKing();
         BuildMoreMonsters();
 
