@@ -46,7 +46,7 @@ public sealed partial class PlayScene
         if (_hutSmoke <= 0)
         {
             _hutSmoke = 0.32f;
-            Parts.Smoke(new Vector2(left + 2 + lean + Sprites.HutChimney.X, hutTop + Sprites.HutChimney.Y), 0.8f, new Color(120, 210, 140));
+            Parts.Smoke(new Vector2(left + 2 + lean + Sprites.HutChimney.X, hutTop - Sprites.HutRise + Sprites.HutChimney.Y), 0.8f, new Color(120, 210, 140));
             var cp = WorldRenderer.CauldronAt(left, bottom);
             Parts.Mote(cp + new Vector2(6 + Random.Shared.Next(12), 4), SpellGreen, rising: true);
         }

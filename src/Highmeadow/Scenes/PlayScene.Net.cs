@@ -96,6 +96,22 @@ public sealed partial class PlayScene
 
     IEnumerable<Farmhand> ReadyFarmers => _farmers.Values.Where(f => f.Ready);
 
+    readonly Dictionary<byte, Vector2> _walkerLast = new();
+
+    /// <summary>The other farmers on their feet here, for the bushes they push through.</summary>
+    void GatherWalkers(List<(Vector2 Feet, Vector2 Vel, float Z)> into, float dt)
+    {
+        into.Clear();
+        foreach (var f in ReadyFarmers)
+        {
+            if (!f.Placed || f.State.Location != _s.World.BuildingId) continue;
+            var pos = f.Actor.Pos;
+            var vel = _walkerLast.TryGetValue(f.Id, out var last) && dt > 0 ? (pos - last) / dt : Vector2.Zero;
+            _walkerLast[f.Id] = pos;
+            into.Add((pos, vel, f.Actor.Z));
+        }
+    }
+
     // ───────────────────────── Starting ─────────────────────────
 
     /// <summary>A friend's game in someone else's world, straight from the join screen.</summary>

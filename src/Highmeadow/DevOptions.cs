@@ -18,6 +18,8 @@ public sealed class DevOptions
     public Weather? Weather;
     public int? Day;
     public string? Menu;
+    /// <summary>Settings to try in a screenshot, as Name=number pairs split by commas (e.g. MountainSize=5,MoonSize=2).</summary>
+    public string? Set;
     public (int X, int Y)? Pos;
     /// <summary>Where the mouse sits in the view during a screenshot, for hover effects.</summary>
     public (int X, int Y)? MousePos;
@@ -82,6 +84,7 @@ public sealed class DevOptions
                 case "--weather": o.Weather = Enum.Parse<Weather>(Next(), ignoreCase: true); break;
                 case "--day": o.Day = int.Parse(Next()); break;
                 case "--menu": o.Menu = Next(); break;
+                case "--set": o.Set = Next(); break;
                 case "--pos":
                     var p = Next().Split(',');
                     o.Pos = (int.Parse(p[0]), int.Parse(p[1]));

@@ -625,6 +625,14 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 }
                 break;
             }
+            case "bushjelly": // walking through a bush, which squashes and wobbles like jelly
+                if (scene.BushToJump(bushOnly: true) is { } jb)
+                {
+                    scene._player.PlaceAt(jb.X - 1, jb.Y, 3);
+                    scene.SnapCamera();
+                    scene._botMove = new Vector2(1, 0);
+                }
+                break;
             case "hop": // jumping over a rock, caught in the air
                 if (scene.BushToJump() is { } rock)
                 {
@@ -883,7 +891,11 @@ public sealed partial class PlayScene : IScene, IHiResScene
             _view.Renderer.Feet = _player.Pos;
             _view.Renderer.FeetVel = _player.Velocity;
             _view.Renderer.FeetZ = _player.Z;
+            _view.Renderer.Jelly = _g.Settings.BushJelly / (float)Settings.MaxLevel;
+            _view.Backdrop.Look = SkyLook.From(_g.Settings);
+            GatherWalkers(_view.Renderer.Walkers, dt);
             _view.Update(dt, _s, BaseCam, _player.Pos - new Vector2(0, 12));
+            if (_view.Renderer.Rustle > 0) Sfx("bushrustle", 0.25f + 0.3f * _view.Renderer.Rustle * _view.Renderer.Jelly);
             Prof.Mark("view");
             UpdateLife(dt, hour);
             Prof.Mark("life");

@@ -217,7 +217,11 @@ public sealed class MeadowView
         // shader uses to brighten and warm what the lamps touch.
         gd.Clear(new Color(ambient, 0));
         sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateScale(0.5f));
-        foreach (var l in _lights.Items) Lights.Glow(sb, l.Pos, l.Radius, l.Color * 0.9f);
+        foreach (var l in _lights.Items)
+        {
+            if (l.Shape is { } shape) sb.Draw(shape, l.Pos, l.Source, l.Color);
+            else Lights.Glow(sb, l.Pos, l.Radius, l.Color * 0.9f);
+        }
         sb.End();
         if (previous.Length > 0) gd.SetRenderTargets(previous);
         else gd.SetRenderTarget(null);

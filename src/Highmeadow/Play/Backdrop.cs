@@ -57,13 +57,57 @@ public static class DayLight
     }
 }
 
+/// <summary>The Environment settings the sky is drawn with: how much of the mountains, how big and far, and the sun and moon.</summary>
+public struct SkyLook
+{
+    /// <summary>0 no mountains, 1 all four ranges.</summary>
+    public float Mountains = 1;
+    public float MountainScale = 1;
+    /// <summary>-1 very near, 0 as painted, 1 very far.</summary>
+    public float MountainFar = 0;
+    /// <summary>Indexes into Sprites.SunSizes and MoonSizes (0 hidden).</summary>
+    public int SunSize = 3, MoonSize = 4;
+    /// <summary>How high the sun and moon climb: 0 low, 1 middle, 2 high.</summary>
+    public int Path = 1;
+    /// <summary>-1 very near, 1 very far.</summary>
+    public float SkyFar = 0;
+    /// <summary>How much they light the sky round them, 0 to 1.</summary>
+    public float Glow = 0.6f;
+
+    public SkyLook() { }
+
+    public static SkyLook From(Settings s) => new()
+    {
+        Mountains = s.Mountains / (float)Settings.MaxLevel,
+        MountainScale = Settings.MountainSizes[Math.Clamp(s.MountainSize, 0, Settings.MountainSizes.Length - 1)],
+        MountainFar = (s.MountainDistance - 2) / 2f,
+        SunSize = Math.Clamp(s.SunSize, 0, Sprites.SunSizes.Length - 1),
+        MoonSize = Math.Clamp(s.MoonSize, 0, Sprites.MoonSizes.Length - 1),
+        Path = Math.Clamp(s.SkyPath, 0, 2),
+        SkyFar = (s.SkyDistance - 2) / 2f,
+        Glow = s.SkyGlow / (float)Settings.MaxLevel,
+    };
+}
+
 /// <summary>
-/// The sky behind the meadow: gradient, stars, sun and moon, drifting clouds, birds, a dragon now
-/// and then, and four layers of mountains standing on the horizon. At night, fires burn on the
-/// hills with smoke rising from them.
+/// The sky behind the meadow: gradient, stars, a big sun by day and a giant moon by night rising from
+/// behind the peaks and crossing the sky, drifting clouds, birds, a dragon now and then, and four
+/// layers of mountains standing on the horizon. At night, fires burn on the hills with smoke rising
+/// from them. How it all looks follows <see cref="Look"/> (Settings, Environment).
 /// </summary>
 public sealed class Backdrop
 {
+    /// <summary>The Environment settings, set by the scene every frame.</summary>
+    public SkyLook Look = new();
+    // The sun and moon slide a little as the camera moves, then drift back to their place in the sky.
+    float _skyDrift, _lastCamX = float.NaN;
+    // Where the moon was drawn, so the night's darkness can be lifted off it: centre, size, how much it shows.
+    Vector2 _moonAt;
+    float _moonShown;
+    Sprite? _moonTex;
+    // For each column of the moon, how many rows from its top show above the mountains and meadow.
+    int[] _moonRows = Array.Empty<int>();
+
     static readonly int[] LayerOverlap = { 8, 10, 10, 12 };
     static readonly float[] LayerHaze = { 0.38f, 0.24f, 0.12f, 0.04f };
     const float StarSpan = 1600, DragonParallax = 0.26f;
@@ -109,6 +153,10 @@ public sealed class Backdrop
     public void Update(float dt, bool daytime, float hour, float camX)
     {
         DragonArrived = false;
+        float moved = float.IsNaN(_lastCamX) ? 0 : camX - _lastCamX;
+        _lastCamX = camX;
+        if (MathF.Abs(moved) > 200) moved = 0; // a door or a teleport, not a walk
+        _skyDrift = Math.Clamp((_skyDrift - moved * SkyParallax) * MathF.Exp(-dt * 0.12f), -70, 70);
         _cloudDrift += dt * 3f;
         int viewW = HighmeadowGame.ViewW;
 
@@ -197,8 +245,12 @@ public sealed class Backdrop
     }
 
     /// <summary>Draws everything behind the meadow. horizonY is the world y of the meadow's far edge.</summary>
+    int _season;
+    Vector2 _cam;
+
     public void Draw(SpriteBatch sb, Vector2 cam, int season, Lighting light, float hour, Weather weather, float horizonY, float time)
     {
+        (_season, _cam) = (season, cam);
         int w = HighmeadowGame.ViewW, h = HighmeadowGame.ViewH;
         float horizonScreen = horizonY - cam.Y;
         if (horizonScreen <= -10) return; // the sky is out of view
@@ -225,28 +277,7 @@ public sealed class Backdrop
             }
         }
 
-        // Sun and moon arc over the valley.
-        float arc = Math.Min(260, horizonScreen - 30);
-        if (weather == Weather.Sunny || weather == Weather.Snow)
-        {
-            float alpha = weather == Weather.Snow ? 0.4f : 1f;
-            if (hour > 5.5f && hour < 20.5f)
-            {
-                float t = (hour - 5.5f) / 15f;
-                var p = new Vector2(w * 0.08f + t * w * 0.84f - cam.X * 0.03f, horizonScreen - 6 - MathF.Sin(t * MathF.PI) * arc);
-                var glowCol = Color.Lerp(new Color(255, 240, 200), light.SkyHorizon, 0.4f);
-                sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 34, (int)p.Y - 34, 68, 68), glowCol * (0.45f * alpha));
-                sb.Draw(Sprites.Sun, new Vector2(MathF.Round(p.X - 8), MathF.Round(p.Y - 8)), Color.White * alpha);
-            }
-            if (hour > 19 || hour < 6)
-            {
-                float hh = hour < 12 ? hour + 24 : hour;
-                float t = (hh - 19) / 11f;
-                var p = new Vector2(w * 0.1f + t * w * 0.8f - cam.X * 0.03f, horizonScreen - 10 - MathF.Sin(t * MathF.PI) * arc * 0.9f);
-                sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 22, (int)p.Y - 22, 44, 44), new Color(200, 210, 255) * (0.3f * alpha));
-                sb.Draw(Sprites.Moon, new Vector2(MathF.Round(p.X - 6), MathF.Round(p.Y - 6)), Color.White * alpha);
-            }
-        }
+        DrawSunAndMoon(sb, light, hour, weather, horizonScreen, time);
 
         // Clouds
         int cloudCount = weather == Weather.Sunny ? Math.Max(4, w / 130) : _clouds.Length;
@@ -277,22 +308,28 @@ public sealed class Backdrop
         // Mountains, far to near. The dragon flies between the far peaks and the near ones.
         for (int layer = 0; layer < 4; layer++)
         {
+            float vis = LayerShown(layer);
+            if (vis <= 0)
+            {
+                if (layer == 1 && _dragon) DrawDragon(sb, cam, light, horizonScreen, time);
+                continue;
+            }
             var tex = Sprites.Mountain(season, layer);
-            float f = Sprites.LayerParallax[layer];
-            float y = LayerTop(layer, horizonScreen);
-            var tint = Color.Lerp(Color.White, light.SkyHorizon, LayerHaze[layer] + light.Night * 0.12f);
+            var (y, scale, f) = Place(layer, horizonScreen);
+            var tint = Color.Lerp(Color.White, light.SkyHorizon, Math.Clamp(LayerHaze[layer] + light.Night * 0.12f + Look.MountainFar * 0.14f, 0, 0.85f));
             if (weather == Weather.Rain) tint = tint.Multiply(new Color(0.85f, 0.87f, 0.9f));
             // The valley never ends, so neither do the mountains: the range repeats, every other copy
             // mirrored so that each join meets itself. The first valley sees only the first copy.
             float u = cam.X * f;
-            int period = tex.Width, k = (int)MathF.Floor(u / period);
-            float local = u - k * (float)period;
-            for (int j = 0; j < 2; j++)
+            float period = tex.Width * scale;
+            int k = (int)MathF.Floor(u / period);
+            float local = u - k * period;
+            for (int j = 0; j < 4; j++)
             {
                 float x = MathF.Round(-local + j * period);
                 if (x >= HighmeadowGame.ViewW) break;
                 var fx = ((k + j) & 1) != 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-                sb.Draw(tex, new Vector2(x, MathF.Round(y)), null, tint, 0, Vector2.Zero, 1f, fx, 0);
+                sb.Draw(tex, new Vector2(x, MathF.Round(y)), null, tint * vis, 0, Vector2.Zero, scale, fx, 0);
             }
 
             if (layer == 1 && _dragon) DrawDragon(sb, cam, light, horizonScreen, time);
@@ -362,15 +399,138 @@ public sealed class Backdrop
         }
     }
 
+    /// <summary>How much of a range shows (0 to 1): as the Mountains setting goes down the far ranges fade first.</summary>
+    float LayerShown(int layer) => Math.Clamp((Look.Mountains - (3 - layer) / 4f) * 4, 0, 1);
+
+    /// <summary>
+    /// Where a range stands on screen: its top, how much it is scaled and how fast it slides with the
+    /// camera. Bigger ranges grow up from where their feet were; far ones sink lower, shrink a little
+    /// and slide slower; near ones loom and slide faster.
+    /// </summary>
+    (float Top, float Scale, float Parallax) Place(int layer, float horizonScreen)
+    {
+        float far = Look.MountainFar;
+        float scale = Look.MountainScale * (1 - far * 0.15f);
+        float feet = LayerTop(layer, horizonScreen) + Sprites.LayerHeight[layer];
+        float top = feet - Sprites.LayerHeight[layer] * scale + Math.Max(0, far) * 12;
+        return (top, scale, Sprites.LayerParallax[layer] * (1 - far * 0.3f));
+    }
+
+    /// <summary>How fast the sun and moon slide as the camera moves: hardly at all when they're far.</summary>
+    float SkyParallax => 0.03f * (1 - Look.SkyFar * 0.9f);
+
+    /// <summary>
+    /// The sun crosses by day and the moon by night, each rising from behind the peaks on the left and
+    /// setting behind them on the right, reddened low over the hills. Hidden by cloud and rain.
+    /// </summary>
+    void DrawSunAndMoon(SpriteBatch sb, Lighting light, float hour, Weather weather, float horizonScreen, float time)
+    {
+        _moonShown = 0;
+        if (weather is not (Weather.Sunny or Weather.Snow)) return;
+        int w = HighmeadowGame.ViewW;
+        float alpha = weather == Weather.Snow ? 0.4f : 1f;
+        float climb = Look.Path switch { 0 => 0.45f, 2 => 1f, _ => 0.72f };
+        float haze = Math.Clamp(0.06f + Look.SkyFar * 0.22f, 0, 0.5f);
+        float glow = Look.Glow;
+
+        if (Look.SunSize > 0 && hour > 5.5f && hour < 20.5f)
+        {
+            var tex = Sprites.BigSun[Look.SunSize];
+            float t = (hour - 5.5f) / 15f, low = Math.Clamp(1 - MathF.Min(t, 1 - t) / 0.16f, 0, 1);
+            var p = Spot(t, w, horizonScreen, tex.Width, climb, 0.08f, 0.84f, 4);
+            var warm = Color.Lerp(new Color(255, 240, 200), new Color(255, 150, 80), low);
+            var outer = Color.Lerp(warm, light.SkyHorizon, 0.4f);
+            float d = tex.Width, pulse = 1 + 0.04f * MathF.Sin(time * 1.3f);
+            if (glow > 0)
+            {
+                Halo(sb, p, d * (5.5f + glow * 3) * pulse, outer * (0.22f * glow * alpha));
+                Halo(sb, p, d * 2.6f * pulse, warm * (0.5f * glow * alpha));
+            }
+            var tint = Color.Lerp(Color.White, new Color(255, 170, 110), low * 0.55f);
+            tint = Color.Lerp(tint, light.SkyHorizon, haze);
+            sb.Draw(tex, new Vector2(MathF.Round(p.X - d / 2), MathF.Round(p.Y - d / 2)), tint * alpha);
+        }
+        if (Look.MoonSize > 0 && (hour > 19 || hour < 6))
+        {
+            var tex = Sprites.BigMoon[Look.MoonSize];
+            float hh = hour < 12 ? hour + 24 : hour;
+            float t = (hh - 19) / 11f, low = Math.Clamp(1 - MathF.Min(t, 1 - t) / 0.16f, 0, 1);
+            var p = Spot(t, w, horizonScreen, tex.Width, climb * 0.92f, 0.1f, 0.8f, 2);
+            float d = tex.Width;
+            // Rising out of the dark it fades in, so it never pops up all at once.
+            float rise = Math.Clamp(Math.Min(hh - 19, 30 - hh) / 0.5f, 0, 1);
+            var cool = Color.Lerp(new Color(200, 210, 255), new Color(255, 220, 170), low * 0.6f);
+            if (glow > 0)
+            {
+                Halo(sb, p, d * (3.6f + glow * 2.5f), cool * (0.16f * glow * alpha * rise));
+                Halo(sb, p, d * 1.7f, cool * (0.32f * glow * alpha * rise));
+            }
+            var tint = Color.Lerp(Color.White, new Color(255, 214, 160), low * 0.45f);
+            tint = Color.Lerp(tint, light.SkyHorizon, haze);
+            sb.Draw(tex, new Vector2(MathF.Round(p.X - d / 2), MathF.Round(p.Y - d / 2)), tint * (alpha * rise));
+            // It shines on through the dark of the night (a little dimmer low over the hills), wherever
+            // the mountains in front don't hide it.
+            (_moonAt, _moonTex, _moonShown) = (new Vector2(MathF.Round(p.X - d / 2), MathF.Round(p.Y - d / 2)), tex, alpha * rise * (1 - low * 0.45f));
+            MeasureMoon(_season, _cam, horizonScreen);
+        }
+    }
+
+    /// <summary>Where the sun or moon is at t (0 rising, 1 setting): along an arch, kept wholly inside the top of the view.</summary>
+    Vector2 Spot(float t, int w, float horizonScreen, int size, float climb, float from, float across, float sink)
+    {
+        float r = size / 2f;
+        float arc = Math.Max(0, (horizonScreen - sink - (r + 4)) * climb);
+        arc = Math.Min(arc, 260 * climb);
+        return new Vector2(w * from + t * w * across + _skyDrift, horizonScreen - sink - MathF.Sin(t * MathF.PI) * arc);
+    }
+
+    /// <summary>
+    /// How much of each column of the moon shows: down to the highest of the mountain skylines in
+    /// front of it, the near meadow's ridge, and the horizon.
+    /// </summary>
+    void MeasureMoon(int season, Vector2 cam, float horizonScreen)
+    {
+        var tex = _moonTex!;
+        int d = tex.Width;
+        if (_moonRows.Length != d) _moonRows = new int[d];
+        int top = (int)_moonAt.Y;
+        float meadowOff = (cam.X * 0.78f) % Sprites.MeadowW;
+        if (meadowOff < 0) meadowOff += Sprites.MeadowW;
+        for (int i = 0; i < d; i++)
+        {
+            int sx = (int)_moonAt.X + i;
+            float hide = horizonScreen + 4 - Sprites.MeadowRidge((sx + meadowOff) % Sprites.MeadowW);
+            for (int layer = 0; layer < 4; layer++)
+            {
+                if (LayerShown(layer) < 0.5f) continue;
+                var line = Sprites.Skyline(season, layer);
+                var (ly, scale, par) = Place(layer, horizonScreen);
+                float period = line.Length * scale, u = cam.X * par;
+                int k = (int)MathF.Floor(u / period);
+                float local = u - k * period;
+                float into = sx + local;                 // from the start of copy k
+                int j = (int)MathF.Floor(into / period);
+                int tx = Math.Clamp((int)((into - j * period) / scale), 0, line.Length - 1);
+                if (((k + j) & 1) != 0) tx = line.Length - 1 - tx;
+                hide = Math.Min(hide, ly + line[tx] * scale);
+            }
+            _moonRows[i] = Math.Clamp((int)MathF.Floor(hide) - top, 0, d);
+        }
+    }
+
+    static void Halo(SpriteBatch sb, Vector2 at, float size, Color c) =>
+        sb.Draw(Gfx.Glow, new Rectangle((int)(at.X - size / 2), (int)(at.Y - size / 2), (int)size, (int)size), c);
+
     Vector2 FireScreen(int i, Vector2 cam, float horizonScreen)
     {
         var f = Sprites.HillFires[i];
-        return new Vector2(f.X - cam.X * Sprites.LayerParallax[2], LayerTop(2, horizonScreen) + f.Y);
+        var (top, scale, par) = Place(2, horizonScreen);
+        return new Vector2(f.X * scale - cam.X * par, top + f.Y * scale);
     }
 
     void DrawFiresAndSmoke(SpriteBatch sb, Vector2 cam, Lighting light, float horizonScreen, float time)
     {
-        if (_fires <= 0.01f) return;
+        if (_fires <= 0.01f || LayerShown(2) < 0.5f) return;
         int w = HighmeadowGame.ViewW;
         var smokeCol = Color.Lerp(new Color(150, 150, 160), light.SkyHorizon, 0.4f);
         foreach (var p in _smoke)
@@ -402,7 +562,7 @@ public sealed class Backdrop
     {
         float horizonScreen = horizonY - cam.Y;
         if (horizonScreen <= -10) return;
-        if (_fires > 0.01f)
+        if (_fires > 0.01f && LayerShown(2) >= 0.5f)
         {
             for (int i = 0; i < Sprites.HillFires.Length; i++)
             {
@@ -410,6 +570,13 @@ public sealed class Backdrop
                 float flicker = 0.85f + 0.15f * MathF.Sin(time * 7 + i * 1.7f);
                 lights.Add(at - new Vector2(0, 2), 34 * flicker, new Color(255, 165, 85) * _fires, 0.8f * _fires);
             }
+        }
+        // The moon shines through the dark of the night instead of being dimmed by it.
+        if (_moonShown > 0.01f && _moonTex != null)
+        {
+            var col = new Color(150, 148, 150) * _moonShown;
+            for (int x = 0; x < _moonRows.Length; x++)
+                if (_moonRows[x] > 0) lights.AddShape(_moonAt + new Vector2(x, 0), _moonTex, new Rectangle(x, 0, 1, _moonRows[x]), col);
         }
         if (_dragon && _breath > 0)
         {

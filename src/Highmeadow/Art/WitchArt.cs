@@ -21,8 +21,26 @@ public static partial class Sprites
 
     /// <summary>The lit spots on the hut, from its top-left: two windows, the round gable window and two lanterns.</summary>
     public static readonly Point[] HutLights = { new(17, 37), new(43, 37), new(30, 17), new(3, 32), new(56, 32) };
-    /// <summary>The top of the crooked chimney, from the hut's top-left.</summary>
-    public static readonly Point HutChimney = new(47, 3);
+    /// <summary>The top of the chimney, on the hut's picture (roof included).</summary>
+    public static Point HutChimney;
+    /// <summary>How far the hut's roof runs back above the top of its walls and gable (the picture is this much taller than HutH).</summary>
+    public const int HutRise = 22;
+
+    /// <summary>Mossy shingles in rows down the slope, moss gathering in the hollows; leaves on them in autumn.</summary>
+    static RoofSkin MossShingles(bool fall)
+    {
+        var tiles = Shingles(ShingleDark, Shingle, ShingleLight, 818);
+        return (down, back, side, x, y) =>
+        {
+            var col = tiles(down, back, side, x, y);
+            // Moss in a few soft cushions, thickest low on the slope where the damp gathers.
+            float moss = Noise.Smooth(x * 0.3f, y * 0.3f, 815) + down * 0.003f;
+            if (moss > 0.74f) col = Color.Lerp(col, moss > 0.8f ? HutMossLight : HutMoss, 0.7f);
+            else if (moss > 0.68f && Noise.Hash(x, y, 813) < 0.35f) col = Color.Lerp(col, HutMoss, 0.6f);
+            if (fall && Noise.Hash(x, y, 816) < 0.04f) col = Noise.Hash(x, y, 817) < 0.5f ? Hex(0xD9822E) : Hex(0xB0582A);
+            return col;
+        };
+    }
     /// <summary>Where the legs join the hut, from its left edge.</summary>
     public static readonly int[] HutLegX = { 16, 44 };
 
@@ -34,8 +52,13 @@ public static partial class Sprites
 
     static void BuildWitch()
     {
-        WitchHut = Enumerable.Range(0, 4).Select(s => Bake(MakeWitchHut(s, false), $"witchhut{s}")).ToArray();
-        WitchHutGlow = Bake(MakeWitchHut(0, true), "witchhutglow");
+        WitchHut = Enumerable.Range(0, 4).Select(s =>
+        {
+            var hut = Bake(Raised(() => MakeWitchHut(s, false), rise: HutRise), $"witchhut{s}");
+            HutChimney = _chimney;
+            return hut;
+        }).ToArray();
+        WitchHutGlow = Bake(Raised(() => MakeWitchHut(0, true), glow: true, rise: HutRise), "witchhutglow");
         ChickenLeg = new[] { Bake(MakeChickenLeg(false), "chickenleg0"), Bake(MakeChickenLeg(true), "chickenleg1") };
         Cauldron = Bake(MakeCauldron(), "cauldron");
         WitchMortar = Bake(MakeMortar(), "witchmortar");
@@ -163,15 +186,10 @@ public static partial class Sprites
             // Snow lies along the eaves, icicles below them.
             if (snow)
                 for (int x = 6; x < 55; x += 4) c.VLine(x, Eave + 1, Eave + 1 + (x / 4) % 3, Hex(0xCFE4F4));
-            // The crooked stone chimney on the right slope.
-            for (int y = 3; y < 17; y++)
-            {
-                int lean = (17 - y) / 6;
-                for (int x = 44 + lean; x < 50 + lean; x++)
-                    c.Set(x, y, (y % 3 == 0 || (x + y / 3) % 4 == 0) ? StoneDark : Noise.Hash(x, y, 819) < 0.5f ? Stone : StoneLight);
-            }
-            c.Rect(45, 2, 7, 2, StoneDark);
-            if (snow) c.HLine(45, 51, 2, Snow);
+            // The mossy roof running back from the gable, and the stone chimney on its right slope.
+            var mossy = MossShingles(fall);
+            GableRoof(c, 30, 2, 28, 30, 12, snow ? Snowed(mossy, 30) : mossy, ShingleLight, ShingleDark, 1);
+            StackChimney(c, 41, 3, 8, StoneLight, StoneDark, snow);
             // A crescent moon on the ridge.
             c.Set(29, 0, HutBone); c.Set(30, 0, HutBone); c.Set(28, 1, HutBone); c.Set(28, 2, HutBone); c.Set(29, 3, HutBone); c.Set(30, 3, HutBone);
             c.Set(31, 1, Teal);

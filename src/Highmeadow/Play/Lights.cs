@@ -10,7 +10,7 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class Lights
 {
-    public readonly record struct Light(Vector2 Pos, float Radius, Color Color, float Halo);
+    public readonly record struct Light(Vector2 Pos, float Radius, Color Color, float Halo, Sprite? Shape = null, Rectangle Source = default);
 
     readonly List<Light> _items = new();
     public IReadOnlyList<Light> Items => _items;
@@ -24,6 +24,17 @@ public sealed class Lights
         int w = HighmeadowGame.ViewW, h = HighmeadowGame.ViewH;
         if (pos.X + radius < 0 || pos.Y + radius < 0 || pos.X - radius > w || pos.Y - radius > h) return;
         _items.Add(new Light(pos, radius, color, halo));
+    }
+
+    /// <summary>
+    /// Light in the shape of part of a picture (source), its top-left at pos, evenly over all of it: the
+    /// moon, which the night mustn't dim, a column at a time down to where the mountains hide it.
+    /// </summary>
+    public void AddShape(Vector2 pos, Sprite shape, Rectangle source, Color color)
+    {
+        int w = HighmeadowGame.ViewW, h = HighmeadowGame.ViewH;
+        if (source.Width <= 0 || source.Height <= 0 || pos.X + source.Width < 0 || pos.Y + source.Height < 0 || pos.X > w || pos.Y > h) return;
+        _items.Add(new Light(pos, Math.Max(source.Width, source.Height) / 2f, color, 0, shape, source));
     }
 
     public static void Glow(SpriteBatch sb, Vector2 center, float radius, Color c) =>

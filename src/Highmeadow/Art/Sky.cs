@@ -29,7 +29,26 @@ public static partial class Sprites
         var c = layer switch { 0 or 1 => MakePeaks(season, layer), 2 => MakeHills(season), _ => MakeTreeline(season) };
         t = c.ToTexture(_gd);
         MountainCache[season][layer] = t;
+        // Its skyline: the first solid row down each column (its height where the column is empty).
+        var line = new int[c.W];
+        for (int x = 0; x < c.W; x++)
+        {
+            int y = 0;
+            while (y < c.H && c.Px[y * c.W + x].A < 128) y++;
+            line[x] = y;
+        }
+        SkylineCache[season][layer] = line;
         return t;
+    }
+
+    static readonly int[]?[][] SkylineCache = { new int[]?[4], new int[]?[4], new int[]?[4], new int[]?[4] };
+
+    /// <summary>A mountain layer's skyline: for each column of its picture, how far down its first solid pixel is.</summary>
+    public static int[] Skyline(int season, int layer)
+    {
+        if (SkylineCache[season][layer] is { } line) return line;
+        Mountain(season, layer);
+        return SkylineCache[season][layer]!;
     }
 
     /// <summary>
@@ -88,6 +107,7 @@ public static partial class Sprites
         Dragon = Bake(dragon, "dragon");
         Fog = Bake(MakeFog(), "fog");
         SunBeam = Bake(MakeSunBeam(), "sunbeam");
+        BuildHeavens();
     }
 
     static Canvas MakePeaks(int s, int layer)

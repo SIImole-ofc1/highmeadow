@@ -35,10 +35,10 @@ public static partial class Sprites
     {
         Castle = new Sprite[CastleLooks][];
         for (int look = 0; look < CastleLooks; look++)
-            Castle[look] = Enumerable.Range(0, 4).Select(s => Bake(MakeCastle(look, s), $"castle{look}_{s}")).ToArray();
+            Castle[look] = Enumerable.Range(0, 4).Select(s => Bake(TallCastle(look, s), $"castle{look}_{s}")).ToArray();
         Crypt = new Sprite[CryptLooks][];
         for (int look = 0; look < CryptLooks; look++)
-            Crypt[look] = Enumerable.Range(0, 4).Select(s => Bake(MakeCrypt(look, s), $"crypt{look}_{s}")).ToArray();
+            Crypt[look] = Enumerable.Range(0, 4).Select(s => Bake(Raised(() => MakeCrypt(look, s), rise: 22), $"crypt{look}_{s}")).ToArray();
 
         DungeonFloor = new[]
         {
@@ -107,6 +107,119 @@ public static partial class Sprites
                 c.HLine(x, x + 4, y, Snow);
                 c.Set(x + 1, y + 1, SnowShade);
             }
+        }
+    }
+
+    /// <summary>How much further back up the picture a castle runs behind its front wall.</summary>
+    const int CastleRise = 44;
+
+    /// <summary>
+    /// A castle seen from above at an angle: its front (towers, curtain wall and gatehouse), and behind it,
+    /// running back up the picture, the walks along the side walls, the courtyard, the great keep, and the
+    /// back wall with towers at its corners.
+    /// </summary>
+    static Canvas TallCastle(int look, int s)
+    {
+        var body = MakeCastle(look, s);
+        var c = new Canvas(body.W, body.H + CastleRise);
+        CastleBack(c, look, s);
+        c.Blit(body, 0, CastleRise);
+        c.Outline(Outline);
+        return c;
+    }
+
+    static void CastleBack(Canvas c, int look, int s)
+    {
+        var p = Pal[s];
+        bool snow = p.Snow;
+        var (cloth, _, _) = BannerColors[look];
+        var (rd, rm, rl) = look switch
+        {
+            0 => (Hex(0x2C3A52), Hex(0x3E5274), Hex(0x5A7298)),
+            1 => (Hex(0x5E2420), Hex(0x8A3A2E), Hex(0xB0503C)),
+            _ => (Hex(0x2E3238), Hex(0x3E434C), Hex(0x50565F)),
+        };
+        int R = CastleRise;
+        // The courtyard, down between the walls, mostly in their shade.
+        for (int y = 38; y < R + 40; y++)
+            for (int x = 22; x < 122; x++)
+            {
+                var g = snow ? Snow : Noise.Hash(x / 2, y / 2, 160) < 0.3f ? p.GrassDark : p.Grass;
+                if ((x * 7 + y * 3) % 23 == 0 && !snow) g = Hex(0x8A8478);
+                c.Set(x, y, Lit(g, 0.62f + 0.2f * (y - 38) / (R + 2f)));
+            }
+        // The back wall: its walk on top behind a parapet, and its inner face towards us.
+        Parapet(c, 10, 133, 8, snow);
+        Walkway(c, 10, 133, 15, 21, snow);
+        Blocks(c, 10, 22, 124, 16, KeepL, KeepM, KeepD, KeepMortar, 170 + look);
+        Bevel(c, 10, 22, 124, 16, 8, 5, 171);
+        Overhang(c, 10, 133, 22, 3, 0.6f);
+        // The side walls' walks, running back from the front towers to the back corners.
+        foreach (int x0 in new[] { 6, 122 })
+        {
+            for (int y = 15; y < R + 40; y++)
+                for (int x = x0; x < x0 + 16; x++)
+                {
+                    int row = (y - 15) / 4;
+                    bool joint = (y - 15) % 4 == 3 || (x + row * 3) % 8 == 0;
+                    var col = joint ? KeepMortar : Noise.Hash((x + row * 3) / 8, row, 161) < 0.3f ? KeepM : Lit(KeepL, 1.04f);
+                    if (snow) col = Noise.Hash(x, y, 162) < 0.12f ? SnowShade : Snow;
+                    c.Set(x, y, col);
+                }
+            // Merlons along the outer edge, their tops lit.
+            int ox = x0 == 6 ? x0 : x0 + 12;
+            for (int y = 18; y < R + 36; y += 7)
+            {
+                c.Rect(ox, y, 4, 5, KeepM);
+                c.HLine(ox, ox + 3, y, snow ? Snow : Lit(KeepL, 1.2f));
+                c.VLine(ox, y, y + 4, Lit(KeepL, 1.05f));
+                c.VLine(ox + 3, y + 1, y + 4, KeepD);
+                c.HLine(ox, ox + 3, y + 5, KeepD);
+            }
+            // The inner edge drops away to the courtyard.
+            int ix = x0 == 6 ? x0 + 15 : x0;
+            c.VLine(ix, 15, R + 39, KeepD);
+        }
+        // The great keep behind the gatehouse, square and tall, under a pyramid roof.
+        int kx = 52, kw = 40, kFace = 30;
+        Blocks(c, kx, kFace, kw, R + 14 - kFace, KeepL, KeepM, KeepD, KeepMortar, 180 + look);
+        Bevel(c, kx, kFace, kw, R + 14 - kFace, 8, 5, 181);
+        Solid(c, kx, kx + kw - 1, kFace, R + 13, 0);
+        foreach (int wx in new[] { kx + 9, kx + kw - 13 })
+        {
+            c.Rect(wx, kFace + 8, 4, 7, Gloom);
+            c.HLine(wx + 1, wx + 2, kFace + 7, Gloom);
+        }
+        // Its roof: four slopes up to a point; the front one faces us, the left is in the sun.
+        float cxk = kx + kw / 2f;
+        for (int y = 0; y <= kFace; y++)
+        {
+            float t = y / (float)kFace;
+            float half = 1 + t * (kw / 2f + 1);
+            for (int x = (int)(cxk - half); x <= (int)(cxk + half); x++)
+            {
+                float dx = x + 0.5f - cxk;
+                bool front = MathF.Abs(dx) < half * 0.55f + (y - kFace * 0.45f) * 0.6f;
+                int side = front ? 0 : dx < 0 ? -1 : 1;
+                int course = y / 3;
+                var col = y % 3 == 2 ? rd : Noise.Hash((x + course * 2) / 4, course, 182) < 0.3f ? rl : rm;
+                if (snow) col = Noise.Hash(x, y, 183) < 0.15f ? SnowShade : Snow;
+                c.Set(x, y, Lit(col, side < 0 ? 1.08f : side > 0 ? 0.7f : 0.92f));
+            }
+        }
+        c.Set((int)cxk, 0, Gfx.Gold);
+        c.HLine(kx - 2, kx + kw + 1, kFace, rd);
+        Overhang(c, kx, kx + kw - 1, kFace + 1, 3, 0.6f);
+        // Towers at the back corners.
+        foreach (int tx in new[] { 0, 112 })
+        {
+            bool spire = look != 2;
+            int top = spire ? 22 : 12;
+            Blocks(c, tx, top, 32, 40 - top, KeepL, KeepM, KeepD, KeepMortar, 190 + tx);
+            Bevel(c, tx, top, 32, 40 - top, 8, 5, 191 + tx, 1.1f, 0.8f);
+            Round(c, tx, top, 32, 40 - top);
+            if (spire) Spire(c, tx + 16, 0, top, 16, rd, rm, rl, cloth, snow);
+            else RoundBattlements(c, tx + 16, top, 17, snow);
         }
     }
 

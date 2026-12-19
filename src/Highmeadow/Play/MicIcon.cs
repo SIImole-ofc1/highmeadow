@@ -24,16 +24,35 @@ public static class MicIcon
     /// Draws the mic. <paramref name="level"/> is what the mic hears (0 to 1), <paramref name="talking"/>
     /// whether the voice is going out, <paramref name="talkT"/> how long it has been talking or quiet.
     /// </summary>
-    public static void Draw(SpriteBatch sb, int vh, int colorIndex, float level, bool talking, bool muted, bool pushToTalk, float time, float talkT, string? key)
+    public static void Draw(SpriteBatch sb, int vh, int colorIndex, float level, bool talking, bool muted, bool pushToTalk, float time, float talkT, string? key,
+        bool held = false, float pressT = 9)
     {
         var spot = Spot(vh);
+        // V held: the button pops in as it's pressed and stays live while it's down, even before the mic
+        // hears anything. Pressed while muted, it shakes its head.
+        bool live = held && !muted;
+        if (live) talking = true;
+        if (live) level = Math.Max(level, 0.3f + 0.15f * MathF.Sin(time * 9));
+        if (held && muted && pressT < 0.35f) spot.X += (int)MathF.Round(MathF.Sin(pressT * 60) * 2 * (1 - pressT / 0.35f));
+        if (held) spot.Y += pressT < 0.08f ? 2 : 1;
         var tint = ColorOf(colorIndex);
         var outline = Hex(0x2A1E22);
         // A soft round plate behind, so it reads on grass and snow alike.
         var plate = new Rectangle(spot.X, spot.Y, spot.Width, spot.Height);
-        sb.Fill(new Rectangle(plate.X + 2, plate.Y, plate.Width - 4, plate.Height), outline * 0.55f);
-        sb.Fill(new Rectangle(plate.X, plate.Y + 2, plate.Width, plate.Height - 4), outline * 0.55f);
-        if (talking) sb.Border(new Rectangle(plate.X + 1, plate.Y + 1, plate.Width - 2, plate.Height - 2), tint * (0.5f + 0.5f * MathF.Abs(MathF.Sin(time * 6))));
+        sb.Fill(new Rectangle(plate.X + 2, plate.Y, plate.Width - 4, plate.Height), outline * (held ? 0.75f : 0.55f));
+        sb.Fill(new Rectangle(plate.X, plate.Y + 2, plate.Width, plate.Height - 4), outline * (held ? 0.75f : 0.55f));
+        if (live)
+        {
+            // Pressed in: a steady ring, and a flash of light the moment it goes down.
+            sb.Border(new Rectangle(plate.X + 1, plate.Y + 1, plate.Width - 2, plate.Height - 2), tint * 0.9f);
+            if (pressT < 0.3f)
+            {
+                float k = pressT / 0.3f;
+                int grow = (int)(k * 6);
+                sb.Border(new Rectangle(plate.X - grow, plate.Y - grow, plate.Width + grow * 2, plate.Height + grow * 2), tint * (0.8f * (1 - k)));
+            }
+        }
+        else if (talking) sb.Border(new Rectangle(plate.X + 1, plate.Y + 1, plate.Width - 2, plate.Height - 2), tint * (0.5f + 0.5f * MathF.Abs(MathF.Sin(time * 6))));
 
         // Idle it breathes; talking it bobs with the voice.
         float breathe = muted ? 0.45f : talking ? 1f : 0.7f + 0.15f * MathF.Sin(time * 2.2f);
@@ -57,10 +76,20 @@ public static class MicIcon
         sb.Fill(new Rectangle(cx, cy + 4, 1, 3), body);
         sb.Fill(new Rectangle(cx - 3, cy + 7, 7, 1), body);
 
+        if (live)
+        {
+            // On air: a red light blinking in the corner.
+            if (time % 0.8f < 0.55f)
+            {
+                sb.Fill(new Rectangle(spot.Right - 5, spot.Y + 2, 3, 3), Hex(0xE0483A));
+                sb.Fill(new Rectangle(spot.Right - 4, spot.Y + 2, 1, 1), Hex(0xFFB0A0));
+            }
+        }
         if (muted)
         {
-            // A red line, corner to corner.
-            for (int i = 0; i < 16; i++) sb.Fill(new Rectangle(spot.X + 3 + i, spot.Y + 3 + i, 2, 1), Hex(0xE0483A));
+            // A red line, corner to corner (flashing brighter when V is pressed while muted).
+            var red = held && pressT < 0.6f && time % 0.2f < 0.1f ? Hex(0xFF8070) : Hex(0xE0483A);
+            for (int i = 0; i < 16; i++) sb.Fill(new Rectangle(spot.X + 3 + i, spot.Y + 3 + i, 2, 1), red);
         }
         else if (talking)
         {
@@ -91,7 +120,7 @@ public static class MicIcon
         if (key != null)
         {
             var f = Gfx.Font;
-            string text = muted ? $"{key}: unmute" : pushToTalk ? $"hold {key}" : "";
+            string text = muted ? $"{key}: unmute" : live ? "talking" : pushToTalk ? $"hold {key}" : "";
             if (text.Length > 0) f.DrawOutlined(sb, text, new Vector2(spot.Right + 7, spot.Y + 7), muted ? Hex(0xF4A8A0) : Hex(0xFFF3D6) * 0.8f, outline);
         }
     }

@@ -82,6 +82,7 @@ public sealed class HighmeadowGame : Game
         Settings = dev.IsShot || dev.Bot || dev.Perf > 0 ? new Settings { Fullscreen = false, NoSave = true } : Settings.Load();
         if (dev.Login != null || dev.Owner) Settings = DevAccount(dev);
         else if (!dev.IsShot && !dev.Bot && dev.Perf == 0) AccountClient.Refresh(Settings);
+        if (dev.Set != null && Settings.NoSave) ApplyDevSettings(Settings, dev.Set);
         Settings.Current = Settings;
         Friends = new FriendsService(Settings);
         _gdm = new GraphicsDeviceManager(this)
@@ -281,6 +282,18 @@ public sealed class HighmeadowGame : Game
     }
 
     /// <summary>A test run's own account: signed in with --login, or a pretend owner with --owner.</summary>
+    /// <summary>For screenshots: whole-number settings given on the command line (never saved).</summary>
+    static void ApplyDevSettings(Settings s, string pairs)
+    {
+        foreach (var pair in pairs.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = pair.Split('=');
+            var prop = typeof(Settings).GetProperty(kv[0]);
+            if (kv.Length == 2 && prop?.PropertyType == typeof(int) && int.TryParse(kv[1], out int v)) prop.SetValue(s, v);
+            else Console.WriteLine($"--set: can't set {pair}");
+        }
+    }
+
     static Settings DevAccount(DevOptions dev)
     {
         var s = new Settings { Fullscreen = false, NoSave = true };

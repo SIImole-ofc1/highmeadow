@@ -26,19 +26,35 @@ public class JumpTests
     }
 
     [Fact]
-    public void A_jump_carries_over_a_bush_that_blocks_walking()
+    public void A_jump_carries_over_a_log_that_blocks_walking()
     {
         var w = GameState.NewGame(1234).Outdoors;
-        var (bx, by) = FindBetweenOpen(w, o => o.Type is ObjType.Bush or ObjType.Rock);
+        var (bx, by) = FindBetweenOpen(w, o => o.Type is ObjType.Log or ObjType.Stump);
         float px = (bx - 1) * T + 8, py = by * T + 8;
         var f = Physics.Footing.At(w, px, py);
         var (mx, _) = Physics.Move(w, px, py, 24, 0, ref f);
-        Assert.True(mx + Physics.HalfWidth <= bx * T + 0.01f, "walking stops at the bush");
+        Assert.True(mx + Physics.HalfWidth <= bx * T + 0.01f, "walking stops at the log");
 
         var hop = Physics.HopTarget(w, mx, py, 1, 0, f);
         Assert.NotNull(hop);
-        Assert.True(hop.Value.X - Physics.HalfWidth >= (bx + 1) * T, "lands past the bush");
+        Assert.True(hop.Value.X - Physics.HalfWidth >= (bx + 1) * T, "lands past the log");
         Assert.Equal(f.Level, hop.Value.Foot.Level);
+    }
+
+    [Theory]
+    [InlineData(ObjType.Bush)]
+    [InlineData(ObjType.BerryBush)]
+    [InlineData(ObjType.Rock)]
+    public void Bushes_and_small_rocks_are_walked_straight_through(ObjType type)
+    {
+        var w = GameState.NewGame(1234).Outdoors;
+        var (bx, by) = FindBetweenOpen(w, o => o.Type == ObjType.None);
+        w.ObjectAt(bx, by) = WorldObject.Of(type, 0, 1);
+        Assert.False(w.IsSolid(bx, by));
+        float px = (bx - 1) * T + 8, py = by * T + 8;
+        var f = Physics.Footing.At(w, px, py);
+        var (mx, _) = Physics.Move(w, px, py, 2 * T, 0, ref f);
+        Assert.True(mx - Physics.HalfWidth >= (bx + 1) * T - 0.01f, $"walked through the {type} to {mx}");
     }
 
     [Fact]

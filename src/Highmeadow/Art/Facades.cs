@@ -64,6 +64,15 @@ public static partial class Sprites
         return inRow < 1 ? Color.Lerp(col, light, 0.35f) : col;
     };
 
+    /// <summary>Standing-seam metal: long sheets running from the ridge to the eave, each seam a raised rib.</summary>
+    static RoofSkin Seams(Color dark, Color mid, Color light, int seed = 906) => (down, back, side, x, y) =>
+    {
+        int k = ((int)MathF.Floor(down) % 4 + 4) % 4;
+        var col = k == 0 ? dark : k == 1 ? light : mid;
+        if (k > 1 && Noise.Hash((int)down / 4, (int)(back / 6), seed) < 0.2f) col = Color.Lerp(col, dark, 0.2f);
+        return col;
+    };
+
     /// <summary>Straw thatch: streaks running down the slope, tied on in bands, the ends cut ragged.</summary>
     static RoofSkin Thatch(Color dark, Color mid, Color light, Color hi, int seed = 902) => (down, back, side, x, y) =>
     {
@@ -99,6 +108,100 @@ public static partial class Sprites
         return Noise.Hash(x / 2, y / 2, 905) < 0.15f ? SnowShade : Snow;
     };
 
+    // ───────────────────────── Tall roofs ─────────────────────────
+    // A house is painted in two goes. First its body (walls, gable, door and windows) on a picture the size
+    // of its old self, with every roof and chimney it asks for only noted down. Then that picture is set at
+    // the bottom of a taller one, and the roofs are put on running far back up the picture, the way a roof
+    // is seen from above at an angle: the gable towards us, the ridge running straight away, both slopes
+    // showing as long planes, and the chimney a box standing up out of the slope with its top showing.
+
+    /// <summary>How many pixels taller a house becomes: its roof runs this much further back.</summary>
+    const int RoofRise = 26;
+
+    static List<Action<Canvas, int>>? _roofs;
+    static List<(int Left, int Width, Color Light, Color Dark, bool Snow, bool Brick)>? _chimneys;
+    /// <summary>The first roof put on: where its front edge runs, and how deep it is, for chimneys to stand on.</summary>
+    static (float Cx, Func<float, float> Front, float Depth, float Half)? _mainRoof;
+
+    /// <summary>Paints a building's body, then puts its roofs on, tall, as described above.</summary>
+    static Canvas Raised(Func<Canvas> paint, bool glow = false, int rise = RoofRise)
+    {
+        var roofs = _roofs = new List<Action<Canvas, int>>();
+        var chimneys = _chimneys = new List<(int, int, Color, Color, bool, bool)>();
+        Canvas body;
+        try { body = paint(); }
+        finally { _roofs = null; _chimneys = null; }
+        var c = new Canvas(body.W, body.H + rise);
+        c.Blit(body, 0, rise);
+        if (glow) return c;
+        _mainRoof = null;
+        foreach (var roof in roofs) roof(c, rise);
+        foreach (var (left, width, light, dark, snow, brick) in chimneys) BoxChimney(c, left, width, light, dark, snow, brick);
+        c.Outline(Outline);
+        return c;
+    }
+
+    /// <summary>
+    /// A chimney standing up out of the main roof, halfway back along its slope: a front face of stone or
+    /// brick whose foot follows the slope, a top you can see down into, and its shadow across the roof.
+    /// </summary>
+    static void BoxChimney(Canvas c, int left, int width, Color light, Color dark, bool snow, bool brick)
+    {
+        width = Math.Max(width, 7);
+        var (cx, front, depth, half) = _mainRoof ?? (c.W / 2f, ax => c.H * 0.5f, 20f, c.W / 2f);
+        var mid = Color.Lerp(light, dark, 0.35f);
+        float back = depth * 0.42f;
+        var foot = new int[width];
+        int highest = int.MaxValue;
+        for (int i = 0; i < width; i++)
+        {
+            float ax = MathF.Min(MathF.Abs(left + i + 0.5f - cx), half);
+            foot[i] = (int)MathF.Round(front(ax) - back);
+            highest = Math.Min(highest, foot[i]);
+        }
+        int face = highest - 11, topH = 4;
+        // The front face, down to where it meets the slope.
+        for (int i = 0; i < width; i++)
+        {
+            int x = left + i;
+            for (int y = face; y <= foot[i]; y++)
+            {
+                var col = i == 0 ? Lit(light, 1.05f) : i == width - 1 ? dark : i == width - 2 ? Color.Lerp(mid, dark, 0.45f) : mid;
+                int row = (y - face) / 3;
+                if (brick ? ((y - face) % 3 == 2 || ((i + row % 2 * 2) % 4 == 0 && i != 0)) : ((y - face) % 4 == 3 || ((i + row % 2 * 3) % 5 == 0 && i != 0)))
+                    col = Color.Lerp(col, dark, 0.45f);
+                c.Set(x, y, col);
+            }
+            // Its shadow on the roof where it stands.
+            Shade(c, x, foot[i] + 1, 0.78f);
+        }
+        // A band of darker stone where the stack narrows to its cap.
+        c.HLine(left, left + width - 1, face, dark);
+        // The top: a lit rim round the dark flue, seen from above.
+        int t0 = face - topH;
+        for (int y = t0; y < face; y++)
+            for (int x = left - 1; x <= left + width; x++)
+            {
+                bool rim = y == t0 || y == face - 1 || x <= left || x >= left + width - 1;
+                var col = rim ? (y == t0 ? Lit(light, 1.18f) : x <= left ? Lit(light, 1.1f) : light) : Hex(0x161218);
+                if (!rim && y == t0 + 1) col = Hex(0x0C0A0E);
+                c.Set(x, y, col);
+            }
+        c.HLine(left - 1, left + width, face, Lit(dark, 0.9f));
+        if (snow)
+        {
+            c.HLine(left - 1, left + width, t0, Snow);
+            c.Set(left - 1, t0 + 1, SnowShade);
+            c.Set(left + width, t0 + 1, SnowShade);
+            c.HLine(left - 1, left + width, face - 1, SnowShade);
+        }
+        // Its shadow falls across the slope to the right.
+        for (int y = face; y <= foot[width - 1] + 2; y++)
+            for (int x = left + width; x < left + width + 2; x++)
+                if (c.Has(x, y)) Shade(c, x, y, 0.72f + (x - left - width) * 0.1f);
+        _chimney = new Point(left + width / 2, t0 + 1);
+    }
+
     // ───────────────────────── Roofs ─────────────────────────
 
     /// <summary>
@@ -114,7 +217,7 @@ public static partial class Sprites
         float slope = (eave - apex) / half;
         GableRoofBy(c, cx, half, depth, ax => apex + ax * slope, skin, board, boardDark, boardW, shadow);
         // A little hip at the very top (a jerkinhead), as on the highland houses.
-        if (hipTop)
+        if (hipTop && _roofs == null)
             for (int y = apex - 1; y < apex + 5; y++)
                 for (int x = 0; x < c.W; x++)
                 {
@@ -130,6 +233,13 @@ public static partial class Sprites
     static void GableRoofBy(Canvas c, float cx, float half, int depth, Func<float, float> rake, RoofSkin skin,
         Color board, Color boardDark, int boardW = 2, float shadow = 0.62f)
     {
+        if (_roofs != null)
+        {
+            // Painting the body: put this roof on afterwards, running far back.
+            _roofs.Add((t, rise) => GableRoofBy(t, cx, half, depth + rise, ax => rake(ax) + rise, skin, board, boardDark, boardW, shadow));
+            return;
+        }
+        _mainRoof ??= (cx, rake, depth, half);
         // The two slopes.
         for (int y = 0; y < c.H; y++)
             for (int x = 0; x < c.W; x++)
@@ -141,10 +251,12 @@ public static partial class Sprites
                 if (py > yf || py < yf - depth) continue;
                 float back = yf - py;
                 var col = skin(ax, back, side, x, y);
-                float k = side < 0 ? 1.06f : 0.72f;
-                if (ax > half - 3) k *= 0.88f;                                   // the eave, turning away
-                if (back > depth - 1.2f) k *= 0.82f;                             // the far edge
-                if (ax < 1.2f) k = side < 0 ? 1.18f : 0.9f;                     // the ridge cap
+                float k = side < 0 ? 1.04f : 0.8f;
+                k *= 1.04f - 0.12f * back / depth;                               // further back, a little duskier
+                if (ax > half - 2) k *= 0.86f;                                   // the eave, turning away
+                if (back > depth - 1.2f) k *= 0.8f;                              // the far edge
+                if (ax < 1.5f) k = side < 0 ? 1.16f : 0.92f;                    // the ridge cap
+                else if (ax < 2.5f) k *= 0.82f;                                  // its shadow
                 c.Set(x, y, Lit(col, k));
             }
         // The bargeboards along the front edge, lit on top, and their shadow on the gable under them.
@@ -178,6 +290,19 @@ public static partial class Sprites
     static void HipRoof(Canvas c, float cx, int ridge, int eave, float ridgeHalf, float half, RoofSkin skin,
         Color fascia, float shadow = 0.6f, int round = 0, int endDepth = 12)
     {
+        if (_roofs != null)
+        {
+            // Painting the body: the roof goes on afterwards with its gable to the front like the others, the
+            // gable filled in to match the wall under it.
+            float slope = (eave - ridge) / half;
+            _roofs.Add((t, rise) =>
+            {
+                float apex = ridge + rise, foot = eave + rise;
+                FillGable(t, cx, apex, foot, half);
+                GableRoofBy(t, cx, half, endDepth + rise + 4, ax => apex + ax * slope, skin, Lit(fascia, 1.25f), fascia, 2, shadow);
+            });
+            return;
+        }
         int h = Math.Max(1, eave - ridge);
         var low = new int[c.W];
         Array.Fill(low, -1);
@@ -214,6 +339,41 @@ public static partial class Sprites
             c.Set(x, y, fascia);
             for (int i = 1; i <= 3; i++) Shade(c, x, y + i, shadow + (i - 1) * 0.13f);
         }
+    }
+
+    /// <summary>
+    /// Fills a gable that a hipped roof used to cover: upright boards in the colour of the wall below it,
+    /// and a small vent near the top.
+    /// </summary>
+    static void FillGable(Canvas c, float cx, float apex, float foot, float half)
+    {
+        // The wall's commonest colour, just under the eave.
+        var counts = new Dictionary<Color, int>();
+        for (int y = (int)foot + 3; y < (int)foot + 12; y++)
+            for (int x = (int)(cx - half + 2); x < (int)(cx + half - 2); x++)
+            {
+                var px = c.Get(x, y);
+                if (px.A == 0 || px.R + px.G + px.B < 200) continue;
+                counts[px] = counts.TryGetValue(px, out int n) ? n + 1 : 1;
+            }
+        var wall = counts.Count > 0 ? counts.MaxBy(kv => kv.Value).Key : Hex(0xD8CCB0);
+        float slope = (foot - apex) / half;
+        for (int x = 0; x < c.W; x++)
+        {
+            float ax = MathF.Abs(x + 0.5f - cx);
+            if (ax > half) continue;
+            for (int y = (int)(apex + ax * slope); y <= foot; y++)
+            {
+                if (c.Has(x, y)) continue;
+                int k = ((x % 4) + 4) % 4;
+                c.Set(x, y, k == 0 ? Lit(wall, 0.84f) : k == 1 ? Lit(wall, 1.06f) : wall);
+            }
+        }
+        // A beam where the gable sits on the wall, and a little vent.
+        c.HLine((int)(cx - half + 1), (int)(cx + half - 1), (int)foot, Lit(wall, 0.62f));
+        int vy = (int)(apex + (foot - apex) * 0.45f);
+        c.Rect((int)cx - 3, vy, 6, 5, Lit(wall, 0.5f));
+        for (int y = vy + 1; y < vy + 5; y += 2) c.HLine((int)cx - 2, (int)cx + 1, y, Lit(wall, 0.3f));
     }
 
     // ───────────────────────── Walls ─────────────────────────
@@ -281,6 +441,11 @@ public static partial class Sprites
     /// </summary>
     static void StackChimney(Canvas c, int left, int top, int width, Color light, Color dark, bool snow, bool brick = false)
     {
+        if (_chimneys != null)
+        {
+            _chimneys.Add((left, width, light, dark, snow, brick));
+            return;
+        }
         _chimney = new Point(left + width / 2, top);
         var mid = Color.Lerp(light, dark, 0.35f);
         for (int x = left; x < left + width; x++)

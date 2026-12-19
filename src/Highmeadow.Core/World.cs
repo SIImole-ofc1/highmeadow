@@ -365,9 +365,12 @@ public sealed class World
     public Building? FindBuilding(BuildingKind kind) => Buildings.FirstOrDefault(b => b.Kind == kind);
     public Building? BuildingById(int id) => Buildings.FirstOrDefault(b => b.Id == id);
 
+    /// <summary>
+    /// What stops a walker. Bushes and small rocks don't: the farmer pushes through a bush (which
+    /// wobbles) and steps over a rock without needing to jump.
+    /// </summary>
     public static bool IsSolidType(ObjType t) => t is ObjType.Pine or ObjType.Birch or ObjType.Oak or ObjType.Stump
-        or ObjType.Rock or ObjType.Boulder or ObjType.Fence or ObjType.Lantern or ObjType.Bush or ObjType.Bench
-        or ObjType.BerryBush or ObjType.Log or ObjType.Ore;
+        or ObjType.Boulder or ObjType.Fence or ObjType.Lantern or ObjType.Bench or ObjType.Log or ObjType.Ore;
 
     /// <summary>
     /// Low things a jump clears: bushes, rocks, logs, stumps, fences, benches, and placed things

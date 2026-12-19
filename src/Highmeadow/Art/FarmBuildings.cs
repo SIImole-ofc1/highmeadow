@@ -17,7 +17,8 @@ public static partial class Sprites
     /// <summary>Where smoke leaves each cottage's chimney (on its 64x64 picture), or -1 for none.</summary>
     public static Point[] CottageChimney = null!;
     /// <summary>The chimney tops of the farmer's cabin and their bigger house.</summary>
-    public static readonly Point CabinChimney = new(48, 5), HouseChimney = new(46, 4);
+    /// <summary>Where smoke leaves each chimney, on its picture.</summary>
+    public static Point CabinChimney, HouseChimney;
     static Point _chimney = new(-1, -1);
     public static Sprite[] CottageGlow = null!; // [style] their windows lit at night
     public static int CottageStyles => HouseStyles.Count;
@@ -33,24 +34,30 @@ public static partial class Sprites
         Barn = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
-            House[s] = Bake(MakeHouse(s, false), $"house{s}");
-            Coop[s] = Bake(MakeCoop(s), $"coop{s}");
-            Barn[s] = Bake(MakeBarn(s), $"barn{s}");
+            int season = s;
+            House[s] = Bake(Raised(() => MakeHouse(season, false)), $"house{s}");
+            HouseChimney = _chimney;
+            Coop[s] = Bake(Raised(() => MakeCoop(season), rise: 16), $"coop{s}");
+            Barn[s] = Bake(Raised(() => MakeBarn(season)), $"barn{s}");
         }
-        HouseGlow = Bake(MakeHouse(0, true), "houseglow");
+        HouseGlow = Bake(Raised(() => MakeHouse(0, true), glow: true), "houseglow");
         Cottage = new Sprite[CottageStyles][];
         CottageGlow = new Sprite[CottageStyles];
-        var oldGlow = Bake(MakeCottage(0, 0, true), "cottageglow");
+        var oldGlow = Bake(Raised(() => MakeCottage(0, 0, true), glow: true), "cottageglow");
         CottageChimney = new Point[CottageStyles];
         for (int st = 0; st < CottageStyles; st++)
         {
             _chimney = new Point(-1, -1);
             Cottage[st] = new Sprite[4];
             int region = HouseStyles.RegionOf(st), variant = HouseStyles.VariantOf(st);
+            int style = st;
             for (int s = 0; s < 4; s++)
-                Cottage[st][s] = Bake(region < 0 ? MakeCottage(st, s, false) : MakeRegionalCottage(region, variant, s, false), $"cottage{st}_{s}");
+            {
+                int season = s;
+                Cottage[st][s] = Bake(Raised(() => region < 0 ? MakeCottage(style, season, false) : MakeRegionalCottage(region, variant, season, false)), $"cottage{st}_{s}");
+            }
             CottageChimney[st] = _chimney;
-            CottageGlow[st] = region < 0 ? oldGlow : Bake(MakeRegionalCottage(region, variant, 0, true), $"cottageglow{st}");
+            CottageGlow[st] = region < 0 ? oldGlow : Bake(Raised(() => MakeRegionalCottage(region, variant, 0, true), glow: true), $"cottageglow{st}");
         }
     }
 
@@ -158,12 +165,12 @@ public static partial class Sprites
     /// <summary>Where each building's sprite sits, relative to the bottom-left of its footprint.</summary>
     public static (Sprite Tex, int Height) BuildingSprite(BuildingKind kind, int season) => kind switch
     {
-        BuildingKind.House => (House[season], 72),
-        BuildingKind.Coop => (Coop[season], 44),
-        BuildingKind.Barn => (Barn[season], 66),
-        BuildingKind.Cabin => (Cabin[season], 64),
-        BuildingKind.VillagerHouse => (Cottage[0][season], 64),
-        _ => (Cabin[season], 64),
+        BuildingKind.House => (House[season], House[season].Height),
+        BuildingKind.Coop => (Coop[season], Coop[season].Height),
+        BuildingKind.Barn => (Barn[season], Barn[season].Height),
+        BuildingKind.Cabin => (Cabin[season], Cabin[season].Height),
+        BuildingKind.VillagerHouse => (Cottage[0][season], Cottage[0][season].Height),
+        _ => (Cabin[season], Cabin[season].Height),
     };
 
     /// <summary>

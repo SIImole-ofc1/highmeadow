@@ -1,3 +1,4 @@
+using Highmeadow.Audio;
 using Highmeadow.Core;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
@@ -7,8 +8,9 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// Settings, in six tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
-/// brightness, night light, lighting, frame rate, shake, particles), Game (night monsters, boss entrances,
+/// Settings, in seven tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
+/// brightness, night light, lighting, frame rate, shake, particles), Environment (the mountains, the sun
+/// and moon, how bushes wobble), Game (night monsters, boss entrances,
 /// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers), Online (account, voice chat) and
 /// Updates. Rows scroll smoothly with a bar down the side. Left and right change a row, Q and R (or a click)
 /// change tab.
@@ -28,16 +30,27 @@ public sealed class SettingsMenu
         public Func<bool>? Enabled;
     }
 
-    static readonly string[] TabNames = { "Sound", "Screen", "Game", "Interface", "Online", "Updates" };
+    static readonly string[] TabNames = { "Sound", "Screen", "Environment", "Game", "Interface", "Online", "Updates" };
     static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi", "Dark fantasy" };
 
     /// <summary>Open on the Updates tab (with the update button picked).</summary>
     public const int UpdateRow = -2;
 
-    const int UpdatesTab = 5;
+    public const int EnvironmentTab = 2, OnlineTab = 5, UpdatesTab = 6;
 
-    static Rectangle Box => Ui.Center(320, Math.Min(HighmeadowGame.ViewH - 12, 252));
-    static Rectangle TabRect(int i) => new(Box.X + 8 + i * 51, Box.Y + 22, 49, 14);
+    static Rectangle Box => Ui.Center(340, Math.Min(HighmeadowGame.ViewH - 12, 252));
+
+    /// <summary>A tab: as wide as its name, the room left over shared out between them all.</summary>
+    static Rectangle TabRect(int i)
+    {
+        var f = Gfx.Font;
+        int n = TabNames.Length, total = 0;
+        foreach (var name in TabNames) total += f.Measure(name) + 8;
+        int extra = Math.Max(0, (Box.Width - 16 - total - (n - 1) * 2) / n);
+        int x = Box.X + 8;
+        for (int j = 0; j < i; j++) x += f.Measure(TabNames[j]) + 8 + extra + 2;
+        return new Rectangle(x, Box.Y + 22, f.Measure(TabNames[i]) + 8 + extra, 14);
+    }
     const int RowH = 15;
     static int ListTop => Box.Y + 42;
     static int Visible => Math.Max(3, (Box.Bottom - 52 - ListTop) / RowH);
@@ -190,6 +203,20 @@ public sealed class SettingsMenu
             Choice("Screen shake", new[] { "Off", "Gentle", "Full" }, () => S.Shake, v => S.Shake = v, Saved, "How much the screen shakes at big blows and falling trees."),
             Choice("Particles", new[] { "Fewer", "Normal" }, () => S.Particles, v => S.Particles = v, Saved, "Dust, chips, sparks and leaves."),
         };
+        var environment = new List<Opt>
+        {
+            Level("Mountains", () => S.Mountains, v => S.Mountains = v, "How much of the mountains you see behind the valley. The far ranges fade first; empty hides them all."),
+            Choice("Mountain size", Settings.MountainSizeNames, () => S.MountainSize, v => S.MountainSize = v, Saved, "How big the mountains stand over the valley."),
+            Choice("Mountain distance", Settings.DistanceNames, () => S.MountainDistance, v => S.MountainDistance = v, Saved,
+                "How far away the mountains are. Far ones sit lower and hazier and slide by slower; near ones loom."),
+            Choice("Sun", Settings.SkySizeNames, () => S.SunSize, v => S.SunSize = v, Saved, "How big the sun is as it crosses the sky by day."),
+            Choice("Moon", Settings.SkySizeNames, () => S.MoonSize, v => S.MoonSize = v, Saved, "How big the moon is as it crosses the sky at night."),
+            Choice("Sun and moon path", Settings.SkyPathNames, () => S.SkyPath, v => S.SkyPath = v, Saved, "How high the sun and moon climb on their way across the sky."),
+            Choice("Sun and moon distance", Settings.DistanceNames, () => S.SkyDistance, v => S.SkyDistance = v, Saved,
+                "How far away the sun and moon are. Far away they're hazier and hardly move as you walk; near, they slide by."),
+            Level("Sun and moon glow", () => S.SkyGlow, v => S.SkyGlow = v, "How much the sun and moon light up the sky round them. Empty: no halo at all."),
+            Level("Bush wobble", () => S.BushJelly, v => S.BushJelly = v, "How much bushes wobble like jelly when someone walks through them. Empty: they stand still."),
+        };
         var game = new List<Opt>
         {
             Toggle("Night monsters", () => S.NightCreatures, v => S.NightCreatures = v, Saved, "Slimes, gnomes and skeletons come out after dark."),
@@ -243,7 +270,21 @@ public sealed class SettingsMenu
             },
             Toggle("Voice chat", () => S.VoiceChat, v => S.VoiceChat = v, Saved, "Talk with your mic while playing together, and hear the others. N mutes your mic."),
             Choice("Talk", new[] { "When I speak", "Hold V to talk" }, () => S.PushToTalk ? 1 : 0, v => S.PushToTalk = v == 1, Saved,
-                "When I speak: the mic sends whenever it hears your voice. Hold V: only while the key is down."),
+                "When I speak: the mic sends whenever it hears your voice (holding V sends even a whisper). Hold V: only while the key is down."),
+            new Opt
+            {
+                Label = "Microphone", Help = "Which microphone your voice comes from. Default follows your computer's own choice.",
+                Value = () => "◄ " + (S.MicDevice.Length == 0 ? "Default" : VoiceChat.ShortName(S.MicDevice)) + " ►",
+                Step = d =>
+                {
+                    var names = VoiceChat.Microphones();
+                    names.Insert(0, "");
+                    if (!names.Contains(S.MicDevice)) names.Add(S.MicDevice); // picked before, unplugged now
+                    int at = Math.Max(0, names.IndexOf(S.MicDevice));
+                    S.MicDevice = names[Wrap(at + (d == 0 ? 1 : d), names.Count)];
+                    Saved();
+                },
+            },
             Volume("Mic sensitivity", () => S.MicSensitivity, v => S.MicSensitivity = Math.Max(1, v), "Higher hears a quiet voice; lower ignores a noisy room. The mic's dots show what it hears."),
             Volume("Voices", () => S.VoiceLevel, v => S.VoiceLevel = v, "How loud the others are."),
             Choice("Mic colour", MicIcon.ColorNames, () => S.MicColor, v => S.MicColor = v, Saved, "The colour of the mic in the bottom-left corner."),
@@ -275,7 +316,7 @@ public sealed class SettingsMenu
         {
             new Opt { Label = "Updates", Value = () => UpdateLabel(_g.Updater), Act = UpdateAction, Help = "Look for a new version, and install it." },
         };
-        return new[] { sound, screen, game, ui, account, updates };
+        return new[] { sound, screen, environment, game, ui, account, updates };
     }
 
     List<Opt> Rows => _tabs[_tab];
@@ -302,7 +343,7 @@ public sealed class SettingsMenu
 
     public void DevAccount(bool open)
     {
-        _tab = 4;
+        _tab = OnlineTab;
         if (open) _account.Open();
     }
 

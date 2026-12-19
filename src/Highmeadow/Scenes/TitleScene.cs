@@ -54,13 +54,15 @@ public sealed class TitleScene : IScene, IHiResScene
         g.Friends.World = "";
         g.Friends.Code = "";
         if (g.Dev.Menu == "friends") _friends.Open();
-        if (g.Dev.Menu is "settings" or "account" or "accounttab" or "screentab" or "soundtab" or "songs" or "chattab")
+        if (g.Dev.Menu is "settings" or "account" or "accounttab" or "screentab" or "soundtab" or "songs" or "chattab" or "envtab" or "mictab")
         {
             _settings.Open();
             _inSettings = true;
             if (g.Dev.Menu is "account" or "accounttab") _settings.DevAccount(g.Dev.Menu == "account");
             if (g.Dev.Menu == "screentab") _settings.DevTab(1);
-            if (g.Dev.Menu == "chattab") _settings.DevTab(4, 9);
+            if (g.Dev.Menu == "chattab") _settings.DevTab(SettingsMenu.OnlineTab, 10);
+            if (g.Dev.Menu == "envtab") _settings.DevTab(SettingsMenu.EnvironmentTab);
+            if (g.Dev.Menu == "mictab") _settings.DevTab(SettingsMenu.OnlineTab, 4);
             if (g.Dev.Menu == "songs") _settings.OpenSongs();
         }
         if (g.Dev.Menu == "worlds") _inWorlds = true;
@@ -450,6 +452,7 @@ public sealed class TitleBackdrop
     public void Update(float dt, float musicLevel)
     {
         Time += dt;
+        _view.Backdrop.Look = SkyLook.From(Settings.Current);
         _view.Update(dt, _s, Cam(Time), Vector2.Zero);
         _g.Audio.Echo = false;
         _g.Audio.Update(dt, new MusicContext(true, 9, _s.Clock.Season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, false),

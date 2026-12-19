@@ -56,6 +56,13 @@ public static class SoundBank
             Tone(b, 0, 0.15f, 1600, 1500, 0.15f, decay: 25);
             Tone(b, 0, 0.2f, 140, 80, 0.4f, decay: 20);
         });
+        // Pushing into a bush: leaves brushing, and a soft wobbly boing as it squashes.
+        d["bushrustle"] = Make(0.42f, b =>
+        {
+            Noise(b, 0, 0.32f, 0.3f, 2800, 1300, attack: 0.03f, decay: 7, seed: 71);
+            Noise(b, 0.05f, 0.2f, 0.18f, 5200, 3000, attack: 0.02f, decay: 12, highpass: true, seed: 72);
+            Tone(b, 0, 0.36f, 190, 150, 0.12f, attack: 0.02f, decay: 7, vibratoHz: 11, vibratoDepth: 22);
+        });
         d["cut"] = Make(0.18f, b => Noise(b, 0, 0.16f, 0.55f, 2500, 6000, attack: 0.02f, decay: 18, highpass: true, seed: 15));
         d["swing"] = Make(0.16f, b => Noise(b, 0, 0.15f, 0.25f, 800, 3000, attack: 0.04f, decay: 14, highpass: true, seed: 17));
         d["plant"] = Make(0.15f, b =>

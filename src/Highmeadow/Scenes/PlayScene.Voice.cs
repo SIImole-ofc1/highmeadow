@@ -18,6 +18,9 @@ public sealed partial class PlayScene
     VoiceChat? _voice;
     bool _voiceWarned;
     float _talkT, _voiceLogT;
+    // V held down: the mic button is pressed in and live, whatever the mic is hearing.
+    bool _micHeld;
+    float _micPressT = 9;
 
     bool VoiceWanted => _net is { Open: true } && _g.Settings.VoiceChat && (!_g.IsDevRun || _g.Dev.Voice);
 
@@ -53,10 +56,20 @@ public sealed partial class PlayScene
             _hud.Notice(s.MicMuted ? "Your mic is muted (N to unmute)." : "Your mic is on.", 2);
             Sfx("select", 0.5f);
         }
+        // Holding V always talks: with push to talk it's the only way, with voice activation it sends
+        // even a quiet voice for as long as the key is down.
         bool held = !_g.Typing && In.Down(Keys.V);
+        if (held && In.Pressed(Keys.V))
+        {
+            _micPressT = 0;
+            if (s.MicMuted) _hud.Notice("Your mic is muted: press N to unmute it.", 2);
+        }
+        _micPressT += dt;
+        _micHeld = held;
+        _voice.Device = s.MicDevice;
         bool open = !s.MicMuted && (!s.PushToTalk || held);
         bool wasTalking = _voice.Talking;
-        _voice.Update(dt, on: true, open, s.MicThreshold);
+        _voice.Update(dt, on: true, open, held ? 0 : s.MicThreshold);
         _talkT = _voice.Talking == wasTalking ? _talkT + dt : 0;
         if (_g.Dev.VoiceTone && (_voiceLogT += dt) > 3)
         {
@@ -123,7 +136,7 @@ public sealed partial class PlayScene
         if (_voice == null || _mode is Mode.Summary or Mode.Dead) return;
         var s = _g.Settings;
         MicIcon.Draw(sb, vh, s.MicColor, _voice.Level, _voice.Talking, s.MicMuted, s.PushToTalk, t, _talkT,
-            s.MicMuted ? "N" : s.PushToTalk ? "V" : null);
+            s.MicMuted ? "N" : s.PushToTalk || _micHeld ? "V" : null, _micHeld, _micPressT);
     }
 
     /// <summary>Little waves by the names of the farmers talking.</summary>

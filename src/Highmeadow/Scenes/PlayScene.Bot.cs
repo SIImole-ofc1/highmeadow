@@ -85,7 +85,7 @@ public sealed partial class PlayScene
     }
 
     /// <summary>A bush or rock near the cabin with open ground either side of it, east to west.</summary>
-    Point? BushToJump()
+    Point? BushToJump(bool bushOnly = false)
     {
         var w = _s.Outdoors;
         var home = w.Layout.CabinDoorFront;
@@ -96,7 +96,7 @@ public sealed partial class PlayScene
                 foreach (int dx in new[] { -r, r })
                 {
                     int x = home.X + dx, y = home.Y + dy;
-                    if (!w.InBounds(x, y) || w.ObjectAt(x, y).Type is not (ObjType.Bush or ObjType.Rock)) continue;
+                    if (!w.InBounds(x, y) || w.ObjectAt(x, y).Type is not (ObjType.Bush or ObjType.Rock) || bushOnly && w.ObjectAt(x, y).Type != ObjType.Bush) continue;
                     int l = w.LevelAt(x, y);
                     if (open(x - 1, y, l) && open(x + 1, y, l) && open(x + 2, y, l) && !w.IsSolid(x - 1, y - 1) && !w.IsSolid(x - 1, y + 1))
                         return new Point(x, y);
@@ -120,6 +120,23 @@ public sealed partial class PlayScene
             foreach (var x in BotJump(new Vector2(1, 0), 0.8f)) yield return x;
             BotCheck(_player.Tile.X > b.X && _player.Tile.Y == b.Y && !_player.InAir, $"jumped over the {w.ObjectAt(b.X, b.Y).Type.ToString().ToLower()} at {b.X},{b.Y}");
         }
+
+        // Straight through a bush on foot, no jump needed, and it wobbles like jelly.
+        if (BushToJump(bushOnly: true) is { } through)
+        {
+            _player.PlaceAt(through.X - 1, through.Y, 3);
+            _botMove = new Vector2(1, 0);
+            bool wobbled = false;
+            for (float wt = 0; wt < 0.6f; wt += 0.05f)
+            {
+                yield return 0.05f;
+                wobbled |= _view.Renderer.Wobbling > 0;
+            }
+            _botMove = null;
+            BotCheck(_player.Tile.X > through.X && _player.Tile.Y == through.Y, $"walked straight through the bush at {through.X},{through.Y} (now at {_player.Tile.X},{_player.Tile.Y})");
+            BotCheck(wobbled, "the bush wobbled like jelly");
+        }
+        else BotCheck(false, "found a bush to walk through");
 
         // Down a ledge and back up.
         Point? cliff = null;

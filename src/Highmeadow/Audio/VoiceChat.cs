@@ -60,6 +60,28 @@ public sealed class VoiceChat : IDisposable
     public bool Tone;
     double _toneT;
 
+    /// <summary>The microphone to listen to, by name; empty for the computer's default. Changing it reopens the mic.</summary>
+    public string Device = "";
+    string _opened = "";
+
+    /// <summary>The names of the microphones this computer has (none if it can't tell).</summary>
+    public static List<string> Microphones()
+    {
+        try
+        {
+            return Microphone.All.Select(m => m.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NoMicrophoneConnectedException or NullReferenceException
+            or TypeInitializationException or DllNotFoundException or NoAudioHardwareException)
+        {
+            return new List<string>();
+        }
+    }
+
+    /// <summary>A microphone's name without what the sound library puts in front of it.</summary>
+    public static string ShortName(string name) =>
+        name.StartsWith("OpenAL Soft on ", StringComparison.Ordinal) ? name["OpenAL Soft on ".Length..] : name;
+
     public VoiceChat()
     {
         _enc = OpusCodecFactory.CreateEncoder(Rate, 1, OpusApplication.OPUS_APPLICATION_VOIP);
@@ -76,7 +98,8 @@ public sealed class VoiceChat : IDisposable
         _openT = 3; // not again for a while, if it fails
         try
         {
-            var mic = Microphone.Default;
+            var mic = Device.Length > 0 ? Microphone.All.FirstOrDefault(m => m.Name == Device) ?? Microphone.Default : Microphone.Default;
+            _opened = Device;
             if (mic == null)
             {
                 Problem = "No microphone found.";
@@ -124,6 +147,12 @@ public sealed class VoiceChat : IDisposable
         {
             if (_mic != null) CloseMic();
             return;
+        }
+        if (_mic != null && _opened != Device)
+        {
+            // Another microphone was picked: listen to that one from now on.
+            CloseMic();
+            _openT = 0;
         }
         _openT = Math.Max(0, _openT - dt);
         int got;

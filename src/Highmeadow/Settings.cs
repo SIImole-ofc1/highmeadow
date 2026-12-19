@@ -120,6 +120,34 @@ public sealed class Settings
     public int MicColor { get; set; }
     /// <summary>The mic is muted (N).</summary>
     public bool MicMuted { get; set; }
+    /// <summary>Which microphone to listen to, by its name; empty is the computer's default.</summary>
+    public string MicDevice { get; set; } = "";
+
+    // Environment: the sky and the land round the valley.
+    /// <summary>How much of the mountain ranges shows: 0 none, 10 all four ranges (the far ones go first).</summary>
+    public int Mountains { get; set; } = MaxLevel;
+    /// <summary>How big the mountains stand: an index into <see cref="MountainSizes"/>.</summary>
+    public int MountainSize { get; set; } = 2;
+    /// <summary>How far away the mountains stand: an index into <see cref="DistanceNames"/>.</summary>
+    public int MountainDistance { get; set; } = 2;
+    /// <summary>How big the sun is: an index into <see cref="SkySizeNames"/> (0 hides it).</summary>
+    public int SunSize { get; set; } = 3;
+    /// <summary>How big the moon is: an index into <see cref="SkySizeNames"/> (0 hides it).</summary>
+    public int MoonSize { get; set; } = 4;
+    /// <summary>How high the sun and moon climb: an index into <see cref="SkyPathNames"/>.</summary>
+    public int SkyPath { get; set; } = 1;
+    /// <summary>How far away the sun and moon are: an index into <see cref="DistanceNames"/> (further is hazier and slower across the sky).</summary>
+    public int SkyDistance { get; set; } = 2;
+    /// <summary>How brightly the sun and moon glow: 0 none, 10 a great halo.</summary>
+    public int SkyGlow { get; set; } = 4;
+    /// <summary>How jelly bushes wobble when someone walks through them: 0 they stand still, 10 very wobbly.</summary>
+    public int BushJelly { get; set; } = 6;
+
+    public static readonly string[] MountainSizeNames = { "Small", "Smaller", "Normal", "Big", "Bigger", "Huge" };
+    public static readonly float[] MountainSizes = { 0.6f, 0.8f, 1f, 1.25f, 1.5f, 2f };
+    public static readonly string[] DistanceNames = { "Very near", "Near", "Normal", "Far", "Very far" };
+    public static readonly string[] SkySizeNames = { "Hidden", "Small", "Normal", "Big", "Giant" };
+    public static readonly string[] SkyPathNames = { "Low", "Middle", "High" };
 
     // The chat (playing together, and friends' messages).
     /// <summary>The colour of this farmer's name in the chat and over their head: see <c>NameColors</c>. The owner's is always gold.</summary>
@@ -221,6 +249,16 @@ public sealed class Settings
                     s.MicSensitivity = Math.Clamp(s.MicSensitivity, 1, MaxLevel);
                     s.VoiceLevel = Math.Clamp(s.VoiceLevel, 0, MaxLevel);
                     s.MicColor = Math.Clamp(s.MicColor, 0, 6);
+                    s.MicDevice ??= "";
+                    s.Mountains = Math.Clamp(s.Mountains, 0, MaxLevel);
+                    s.MountainSize = Math.Clamp(s.MountainSize, 0, MountainSizes.Length - 1);
+                    s.MountainDistance = Math.Clamp(s.MountainDistance, 0, DistanceNames.Length - 1);
+                    s.SunSize = Math.Clamp(s.SunSize, 0, SkySizeNames.Length - 1);
+                    s.MoonSize = Math.Clamp(s.MoonSize, 0, SkySizeNames.Length - 1);
+                    s.SkyPath = Math.Clamp(s.SkyPath, 0, SkyPathNames.Length - 1);
+                    s.SkyDistance = Math.Clamp(s.SkyDistance, 0, DistanceNames.Length - 1);
+                    s.SkyGlow = Math.Clamp(s.SkyGlow, 0, MaxLevel);
+                    s.BushJelly = Math.Clamp(s.BushJelly, 0, MaxLevel);
                     s.NameColor = Math.Clamp(s.NameColor, 0, 13);
                     s.ChatSize = Math.Clamp(s.ChatSize, 0, ChatSizes.Length - 1);
                     s.ChatWidth = Math.Clamp(s.ChatWidth, 0, ChatWidths.Length - 1);

@@ -38,7 +38,27 @@ public sealed class WorldRenderer
     public Vector2 Feet, FeetVel;
     public float FeetZ = 99;
 
-    static bool Bends(ObjType t) => t is ObjType.TallGrass or ObjType.Fern or ObjType.Reed or ObjType.TallFlower or ObjType.Flower or ObjType.BerryBush;
+    static bool Bends(ObjType t) => t is ObjType.TallGrass or ObjType.Fern or ObjType.Reed or ObjType.TallFlower or ObjType.Flower;
+
+    // Bushes someone walks through wobble like jelly: squashed down and shoved over as they push in, then
+    // springing back up and wobbling to and fro until they settle. Sq: how squashed (below 0) or stretched;
+    // Lean: how far the top leans, in pixels.
+    struct Wobble { public float Sq, SqV, Lean, LeanV; }
+    readonly Dictionary<int, Wobble> _jelly = new();
+    readonly Dictionary<int, float> _jellyLean = new();
+    HashSet<int> _inBush = new(), _wasInBush = new();
+
+    /// <summary>How jelly the bushes are, 0 (they stand still) to 1 (Settings, Environment).</summary>
+    public float Jelly = 0.6f;
+    /// <summary>The other farmers walking about here: feet, how fast they're going, how high off the ground.</summary>
+    public readonly List<(Vector2 Feet, Vector2 Vel, float Z)> Walkers = new();
+    /// <summary>Bushes the farmer walked into this frame, and how hard (for the rustle).</summary>
+    public float Rustle;
+
+    static bool Jiggles(ObjType t) => t is ObjType.Bush or ObjType.BerryBush;
+
+    /// <summary>How many bushes are wobbling right now.</summary>
+    public int Wobbling => _jelly.Count;
 
     float Lean(int idx) => _bend.TryGetValue(idx, out var b) ? b.X : 0;
 
@@ -60,6 +80,9 @@ public sealed class WorldRenderer
         {
             _shake.Clear();
             _bend.Clear();
+            _jelly.Clear();
+            _inBush.Clear();
+            _wasInBush.Clear();
             _keyedFor = w;
             _keyedGrowth = w.Growth;
         }
@@ -69,6 +92,98 @@ public sealed class WorldRenderer
             if (_shake[k] <= 0) _shake.Remove(k);
         }
         UpdateBend(dt, w);
+        UpdateJelly(dt, w);
+    }
+
+    void UpdateJelly(float dt, World w)
+    {
+        Rustle = 0;
+        if (Jelly <= 0)
+        {
+            _jelly.Clear();
+            _wasInBush.Clear();
+            return;
+        }
+        (_inBush, _wasInBush) = (_wasInBush, _inBush);
+        _inBush.Clear();
+        _jellyLean.Clear();
+        PushBushes(w, Feet, FeetVel, FeetZ, true);
+        foreach (var (feet, vel, z) in Walkers) PushBushes(w, feet, vel, z, false);
+        // Walking out the far side lets it spring up tall.
+        foreach (int k in _wasInBush)
+            if (!_inBush.Contains(k) && _jelly.TryGetValue(k, out var j))
+            {
+                j.SqV += 2.6f * Jelly;
+                _jelly[k] = j;
+            }
+        if (_jelly.Count == 0) return;
+        // A soft spring: the more jelly, the less it's damped and the longer it wobbles.
+        float damp = MathHelper.Lerp(18, 2.6f, Jelly), stiff = 190;
+        foreach (var k in _jelly.Keys.ToList())
+        {
+            var j = _jelly[k];
+            bool inside = _inBush.Contains(k);
+            float sqTo = inside ? -0.1f * Jelly : 0, leanTo = _jellyLean.TryGetValue(k, out float lt) ? lt : 0;
+            float steps = MathF.Ceiling(dt / 0.008f), h = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                j.SqV += (stiff * (sqTo - j.Sq) - damp * j.SqV) * h;
+                j.Sq = Math.Clamp(j.Sq + j.SqV * h, -0.42f, 0.42f);
+                j.LeanV += (stiff * 0.7f * (leanTo - j.Lean) - damp * j.LeanV) * h;
+                j.Lean = Math.Clamp(j.Lean + j.LeanV * h, -7, 7);
+            }
+            if (!inside && MathF.Abs(j.Sq) < 0.006f && MathF.Abs(j.SqV) < 0.05f && MathF.Abs(j.Lean) < 0.08f && MathF.Abs(j.LeanV) < 0.4f) _jelly.Remove(k);
+            else _jelly[k] = j;
+        }
+    }
+
+    /// <summary>Someone on their feet among the bushes: the ones they're in are pushed aside, and a bush walked into squashes.</summary>
+    void PushBushes(World w, Vector2 feet, Vector2 vel, float z, bool farmer)
+    {
+        if (z >= 8) return;
+        int fx = (int)MathF.Floor(feet.X / 16), fy = (int)MathF.Floor(feet.Y / 16);
+        for (int y = fy - 1; y <= fy + 1; y++)
+            for (int x = fx - 1; x <= fx + 1; x++)
+            {
+                if (!w.InBounds(x, y) || !Jiggles(w.ObjectAt(x, y).Type)) continue;
+                float dx = x * 16 + 8 - feet.X, dy = y * 16 + 10 - feet.Y;
+                if (MathF.Abs(dx) >= 13 || MathF.Abs(dy) >= 9) continue;
+                int idx = w.Idx(x, y);
+                float side = MathF.Abs(dx) < 1.5f ? MathF.Sign(vel.X) : MathF.Sign(dx);
+                float push = (13 - MathF.Abs(dx)) / 13;
+                _jellyLean[idx] = side * push * 3.2f * Jelly + Math.Clamp(vel.X * 0.012f, -1.2f, 1.2f) * Jelly;
+                if (!_inBush.Add(idx) || _wasInBush.Contains(idx)) continue;
+                // Just walked in: a squash, and a shove the way they're going.
+                var j = _jelly.TryGetValue(idx, out var e) ? e : default;
+                float speed = vel.Length();
+                j.SqV -= (3.8f + speed * 0.032f) * Jelly;
+                j.LeanV += (vel.X * 0.14f + side * 4) * Jelly;
+                _jelly[idx] = j;
+                if (farmer) Rustle = Math.Max(Rustle, Math.Clamp(0.4f + speed / 160f, 0, 1));
+            }
+    }
+
+    /// <summary>A bush, wobbling if someone has been through it: squashed or stretched from its roots, its top leaning.</summary>
+    void DrawJelly(SpriteBatch sb, Sprite tex, Vector2 at, int idx, float foot)
+    {
+        if (!_jelly.TryGetValue(idx, out var j) || (MathF.Abs(j.Sq) < 0.015f && MathF.Abs(j.Lean) < 0.35f))
+        {
+            Stand(sb, tex, at, 0, Color.White, foot);
+            return;
+        }
+        Sun.Cast(sb, tex, at, foot, 1);
+        float sy = 1 + j.Sq, sx = 1 - j.Sq * 0.85f;
+        int h = tex.Height, wd = tex.Width;
+        float bottom = at.Y + h, mid = at.X + wd / 2f;
+        for (int y = 0; y < h; y++)
+        {
+            float k = 1 - (y + 0.5f) / h; // 1 at the top, 0 at the roots
+            float off = MathF.Round(j.Lean * MathF.Pow(k, 1.2f));
+            // The roots hold: the bottom rows spread less than the top.
+            float rx = 1 + (sx - 1) * (0.4f + 0.6f * k);
+            var pos = new Vector2(MathF.Round(mid - wd * rx / 2 + off), bottom - (h - y) * sy);
+            sb.Draw(tex, pos, new Rectangle(0, y, wd, 1), Color.White, 0, Vector2.Zero, new Vector2(rx, sy), SpriteEffects.None, 0);
+        }
     }
 
     void UpdateBend(float dt, World w)
@@ -81,17 +196,16 @@ public sealed class WorldRenderer
                 for (int x = fx - 1; x <= fx + 1; x++)
                 {
                     if (!w.InBounds(x, y) || !Bends(w.ObjectAt(x, y).Type)) continue;
-                    bool bush = w.ObjectAt(x, y).Type == ObjType.BerryBush;
-                    float dx = x * 16 + 8 - Feet.X, dy = y * 16 + 12 - Feet.Y, reach = bush ? 14 : 11;
+                    float dx = x * 16 + 8 - Feet.X, dy = y * 16 + 12 - Feet.Y, reach = 11;
                     if (MathF.Abs(dx) >= reach || MathF.Abs(dy) >= 9) continue;
                     // Pushed away from the farmer, harder the closer they are, and dragged along the way they're going.
                     float side = MathF.Abs(dx) < 1.5f ? (FeetVel.X < 0 ? -1 : 1) : MathF.Sign(dx);
                     float push = (reach - MathF.Abs(dx)) / reach;
-                    float target = side * push * (bush ? 1.2f : 3.5f) + Math.Clamp(FeetVel.X * 0.015f, -1.5f, 1.5f) * (bush ? 0.3f : 1);
+                    float target = side * push * 3.5f + Math.Clamp(FeetVel.X * 0.015f, -1.5f, 1.5f);
                     int idx = w.Idx(x, y);
                     _bendTarget[idx] = target;
                     // Walking into it gives it a flick.
-                    if (!_bend.ContainsKey(idx)) _bend[idx] = new Vector2(0, FeetVel.X * (bush ? 0.03f : 0.08f));
+                    if (!_bend.ContainsKey(idx)) _bend[idx] = new Vector2(0, FeetVel.X * 0.08f);
                 }
         }
         if (_bend.Count == 0) return;
@@ -758,7 +872,7 @@ public sealed class WorldRenderer
                 break;
             }
             case ObjType.BerryBush:
-                Stand(sb, Sprites.BerryBush[season][o.Hp > 0 ? 1 : 0], new Vector2(bx + sh + MathF.Round(Lean(idx) * 0.7f), by - 16), 0, Color.White, by - 2);
+                DrawJelly(sb, Sprites.BerryBush[season][o.Hp > 0 ? 1 : 0], new Vector2(bx + sh, by - 16), idx, by - 2);
                 break;
             case ObjType.Log:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 6, (int)by - 5, 28, 7), Color.Black * 0.28f);
@@ -771,7 +885,7 @@ public sealed class WorldRenderer
                 sb.Draw(Sprites.Twig[o.Variant % 2], new Vector2(bx, by - 16), Color.White);
                 break;
             case ObjType.Bush:
-                Stand(sb, Sprites.Bush[season][o.Variant % Sprites.BushKinds], new Vector2(bx + sh, by - 16), 0, Color.White, by - 2);
+                DrawJelly(sb, Sprites.Bush[season][o.Variant % Sprites.BushKinds], new Vector2(bx + sh, by - 16), idx, by - 2);
                 break;
             case ObjType.Fence:
                 Stand(sb, Sprites.FenceJoin[season][FenceMask(w, tx, ty)], new Vector2(bx, by - 16), 0, Color.White, by - 2);
@@ -936,20 +1050,21 @@ public sealed class WorldRenderer
         {
             case BuildingKind.Cabin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, 76, 16), Color.Black * 0.3f);
-                Stand(sb, Sprites.Cabin[season], new Vector2(left, bottom - 64), 10, Color.White, bottom - 2);
-                if (_smoky) DrawSmoke(sb, new Vector2(left, bottom - 64) + Sprites.CabinChimney.ToVector2(), b.Id, time);
+                var cabin = Sprites.Cabin[season];
+                Stand(sb, cabin, new Vector2(left, bottom - cabin.Height), 10, Color.White, bottom - 2);
+                if (_smoky) DrawSmoke(sb, new Vector2(left, bottom - cabin.Height) + Sprites.CabinChimney.ToVector2(), b.Id, time);
                 break;
             case BuildingKind.VillagerHouse:
             {
                 int style = Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1);
                 var tex = Sprites.Cottage[style][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
-                Stand(sb, tex, new Vector2(left, bottom - 64), 10, Color.White, bottom - 2);
+                Stand(sb, tex, new Vector2(left, bottom - tex.Height), 10, Color.White, bottom - 2);
                 if (_yardWorld is { IsInterior: false } && _shops.TryGetValue(b.Id, out var keeper)) DrawShopfront(sb, b, keeper, left, bottom, time);
                 else DrawYard(sb, b, left, bottom, season, time);
                 var chim = Sprites.CottageChimney[style];
                 if (_smoky && chim.X >= 0 && Noise.Hash(b.Id, (int)(time / 90), 971) < 0.8f)
-                    DrawSmoke(sb, new Vector2(left, bottom - 64) + chim.ToVector2(), b.Id, time);
+                    DrawSmoke(sb, new Vector2(left, bottom - tex.Height) + chim.ToVector2(), b.Id, time);
                 break;
             }
             case BuildingKind.House:
@@ -991,20 +1106,20 @@ public sealed class WorldRenderer
             }
             case BuildingKind.Well:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 7, 36, 9), Color.Black * 0.3f);
-                Stand(sb, Sprites.Well[season], new Vector2(left, bottom - 40), 0, Color.White, bottom - 2);
+                Stand(sb, Sprites.Well[season], new Vector2(left, bottom - Sprites.Well[season].Height), 0, Color.White, bottom - 2);
                 break;
             case BuildingKind.Castle:
             {
                 var tex = Sprites.Castle[Math.Clamp(Dungeons.Look(b), 0, Sprites.CastleLooks - 1)][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 8, (int)bottom - 12, tex.Width + 16, 18), Color.Black * 0.32f);
-                Stand(sb, tex, new Vector2(left, bottom - Sprites.CastleHeight), 14, Color.White, bottom - 2);
+                Stand(sb, tex, new Vector2(left, bottom - tex.Height), 14, Color.White, bottom - 2);
                 break;
             }
             case BuildingKind.Crypt:
             {
                 var tex = Sprites.Crypt[Math.Clamp(Dungeons.Look(b), 0, Sprites.CryptLooks - 1)][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
-                Stand(sb, tex, new Vector2(left, bottom - Sprites.CryptHeight), 10, Color.White, bottom - 2);
+                Stand(sb, tex, new Vector2(left, bottom - tex.Height), 10, Color.White, bottom - 2);
                 break;
             }
         }
@@ -1152,7 +1267,7 @@ public sealed class WorldRenderer
             var dest = new Rectangle((int)MathF.Round(left + 2 + Sprites.HutLegX[i] - Sprites.LegW / 2f), top, Sprites.LegW, h);
             sb.Draw(Sprites.ChickenLeg[up ? 1 : 0], dest, null, Color.White, 0, Vector2.Zero, i == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
         }
-        sb.Draw(Sprites.WitchHut[season], new Vector2(left + 2 + lean, hutBase - Sprites.HutH), Color.White);
+        sb.Draw(Sprites.WitchHut[season], new Vector2(left + 2 + lean, hutBase - Sprites.HutH - Sprites.HutRise), Color.White);
 
         // The cauldron: flames licking round it and a green brew heaving and popping.
         var cp = CauldronAt(left, bottom);
@@ -1417,13 +1532,17 @@ public sealed class WorldRenderer
             float left = b.X * 16 - cam.X, bottom = (b.Y + b.H) * 16 - cam.Y;
             if (left < -120 || left > HighmeadowGame.ViewW + 60) continue;
             var glow = Color.White * (night * Flicker(time, b.Id * 13 + 5, false));
-            if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - 64), glow);
-            else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - 72), glow);
-            else if (b.Kind == BuildingKind.VillagerHouse) sb.Draw(Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)], new Vector2(left, bottom - 64), glow);
+            if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - Sprites.CabinGlow.Height), glow);
+            else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - Sprites.HouseGlow.Height), glow);
+            else if (b.Kind == BuildingKind.VillagerHouse)
+            {
+                var g = Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)];
+                sb.Draw(g, new Vector2(left, bottom - g.Height), glow);
+            }
             else if (b.Kind == BuildingKind.WitchHut)
             {
                 var (_, lean, bob) = HutPose(b.Id, time);
-                sb.Draw(Sprites.WitchHutGlow, new Vector2(left + 2 + lean, HutBase(bottom, bob) - Sprites.HutH), glow * 0.85f);
+                sb.Draw(Sprites.WitchHutGlow, new Vector2(left + 2 + lean, HutBase(bottom, bob) - Sprites.HutH - Sprites.HutRise), glow * 0.85f);
                 // The fire under the cauldron and the brew in it shine in the dark.
                 var cp = CauldronAt(left, bottom);
                 for (int i = 0; i < 4; i++)

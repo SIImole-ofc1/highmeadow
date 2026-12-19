@@ -27,13 +27,15 @@ public static partial class Sprites
         Well = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
-            Cabin[s] = Bake(MakeCabin(s, glowOnly: false), $"cabin{s}");
+            int season = s;
+            Cabin[s] = Bake(Raised(() => MakeCabin(season, glowOnly: false)), $"cabin{s}");
+            CabinChimney = _chimney;
             StallBack[s] = Bake(MakeStallBack(s), $"stallback{s}");
             StallFront[s] = Bake(MakeStallFront(s), $"stallfront{s}");
             ShippingBin[s] = Bake(MakeBin(s), $"bin{s}");
-            Well[s] = Bake(MakeWell(s), $"well{s}");
+            Well[s] = Bake(Raised(() => MakeWell(season), rise: 12), $"well{s}");
         }
-        CabinGlow = Bake(MakeCabin(0, glowOnly: true), "cabinglow");
+        CabinGlow = Bake(Raised(() => MakeCabin(0, glowOnly: true), glow: true), "cabinglow");
         BuildMarket();
     }
 
@@ -103,9 +105,9 @@ public static partial class Sprites
         }
         Solid(c, 6, 57, 14, 57, 0);
 
-        // The roof: two slopes of shingles running back from the gable.
-        var shingles = Shingles(RoofDark, Roof, RoofLight);
-        GableRoof(c, cx, (int)apex, (int)eave, half, 12, p.Snow ? Snowed(shingles, half) : shingles, WoodLight, WoodDark, 2);
+        // The roof: green standing-seam metal running back from the gable, edged with a green board.
+        var metal = Seams(Hex(0x24502A), Hex(0x3C7A36), Hex(0x5E9E48));
+        GableRoof(c, cx, (int)apex, (int)eave, half, 12, p.Snow ? Snowed(metal, half) : metal, Hex(0x6CAA4C), Hex(0x1E3E20), 3);
 
         // Log ends at the corners, standing out from the wall.
         for (int log = 0; log < 6; log++)
@@ -128,7 +130,7 @@ public static partial class Sprites
         Overhang(c, 50, 60, 34, 3, 0.62f);
 
         // The chimney, a stone stack rising through the shingles.
-        StackChimney(c, 46, 5, 6, StoneLight, StoneDark, p.Snow, brick: true);
+        StackChimney(c, 13, 5, 9, StoneLight, StoneDark, p.Snow, brick: true);
 
         // Attic window, round, set into the gable.
         c.Ellipse(atticX, atticY, atticR + 1, atticR + 1, WoodHi);
@@ -350,21 +352,15 @@ public static partial class Sprites
         c.Rect(14, 18, 5, 4, Wood);
         c.HLine(14, 18, 18, WoodHi);
         c.Set(19, 19, MetalLight);
-        // Little roof
-        for (int y = 0; y < 9; y++)
+        // The little roof: its open gable dark underneath, its two slopes running back.
+        for (int y = 1; y < 10; y++)
             for (int x = 0; x < 32; x++)
-                if (InTri(x + 0.5f, y + 0.5f, 16, -1, -1, 9.5f, 33, 9.5f))
-                    c.Set(x, y, (x + y) % 3 == 0 ? RoofDark : y < 3 ? RoofLight : Roof);
-        c.HLine(0, 31, 8, RoofDark);
+                if (InTri(x + 0.5f, y + 0.5f, 16, 0, -1, 10, 33, 10)) c.Set(x, y, Hex(0x2A1C16));
+        c.HLine(3, 28, 9, WoodDark);
+        var tiles = Shingles(RoofDark, Roof, RoofLight);
+        GableRoof(c, 16, 0, 10, 17, 4, Pal[s].Snow ? Snowed(tiles, 17) : tiles, WoodLight, WoodDark, 1);
         c.Outline(Outline);
-        if (Pal[s].Snow)
-        {
-            for (int y = 0; y < 6; y++)
-                for (int x = 0; x < 32; x++)
-                    if (c.Has(x, y) && InTri(x + 0.5f, y + 0.5f, 16, -1, -1, 9.5f, 33, 9.5f) && y < 4 + (x % 3 == 0 ? 1 : 0))
-                        c.Set(x, y, Snow);
-            c.HLine(4, 27, 21, Snow);
-        }
+        if (Pal[s].Snow) c.HLine(4, 27, 21, Snow);
         return c;
     }
 }
