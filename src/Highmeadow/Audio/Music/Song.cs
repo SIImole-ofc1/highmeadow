@@ -153,9 +153,12 @@ public sealed class Song
             Style.Dark => (0.6f, 0.93f, 0.55f),
             Style.Chiptune => (0.16f, 0.35f, 0.55f),
             Style.Lofi => (0.3f, 0.55f, 0.6f),
+            // A big, soft room for the quiet piano.
+            Style.Calm => (0.42f, 0.9f, 0.5f),
             _ => (0.3f, 0.62f, 0.45f),
         };
-        Dsp.Master(mix, wet, room, damp, style == Style.Lofi, StableHash(Spec.Name), 0.05f, 1.2f);
+        // The quiet piano sits a little lower, so its hammers never reach the limiter.
+        Dsp.Master(mix, wet, room, damp, style == Style.Lofi, StableHash(Spec.Name), 0.05f, 1.2f, style == Style.Calm ? 0.14f : 0.17f);
         if (timings != null) timings["master"] = clock.Elapsed.TotalMilliseconds;
         var pcm = Dsp.ToPcm(mix);
         Mix.Return(mix);

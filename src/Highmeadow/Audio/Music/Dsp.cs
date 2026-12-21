@@ -87,7 +87,7 @@ public static class Dsp
     /// Finishes a track: the reverb from the send, tape and vinyl for lo-fi, the fades, then
     /// loudness evened out to the same level as every other track, with a soft limiter on top.
     /// </summary>
-    public static void Master(Mix m, float wet, float room, float damp, bool lofi, int seed, float fadeIn, float fadeOut)
+    public static void Master(Mix m, float wet, float room, float damp, bool lofi, int seed, float fadeIn, float fadeOut, float target = 0.17f)
     {
         int n = m.Length;
         // Reverb: the send loses its lows (less mud) and comes in a moment late (a sense of space).
@@ -149,7 +149,7 @@ public static class Dsp
         }
         levels.Sort();
         float loud = levels.Count > 0 ? levels[(int)(levels.Count * 0.85f)] : 0.1f;
-        float gain = 0.17f / Math.Max(0.0005f, loud);
+        float gain = target / Math.Max(0.0005f, loud);
         for (int i = 0; i < n; i++)
         {
             m.L[i] = SoftLimit(m.L[i] * gain);

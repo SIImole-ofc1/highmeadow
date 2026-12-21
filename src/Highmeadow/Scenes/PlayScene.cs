@@ -355,6 +355,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
             case "songs": scene.SongsWin.Open(); scene._mode = Mode.Songs; break;
+            case "songscalm": scene.SongsWin.Open(); scene.SongsWin.DevTab("calm"); scene._mode = Mode.Songs; break;
             case "skills":
             case "levelup":
                 // A farmer a few levels in, with points to spend; "levelup" catches the show mid-burst.

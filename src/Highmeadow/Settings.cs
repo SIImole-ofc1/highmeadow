@@ -235,7 +235,7 @@ public sealed class Settings
                     s.MusicLevel = Math.Clamp(s.MusicLevel, 0, MaxLevel);
                     s.SoundLevel = Math.Clamp(s.SoundLevel, 0, MaxLevel);
                     s.Zoom = Math.Clamp(s.Zoom, 0, 12);
-                    s.MusicStyle = Math.Clamp(s.MusicStyle, 0, 5);
+                    s.MusicStyle = Math.Clamp(s.MusicStyle, 0, 6);
                     s.MasterLevel = Math.Clamp(s.MasterLevel, 0, MaxLevel);
                     s.AmbientLevel = Math.Clamp(s.AmbientLevel, 0, MaxLevel);
                     s.UiLevel = Math.Clamp(s.UiLevel, 0, MaxLevel);

@@ -82,6 +82,8 @@ public sealed class Composer
 
     public static Song Compose(TrackSpec t)
     {
+        // The calm piano pieces are written out by hand.
+        if (t.Style == Style.Calm) return Calm.Write(t);
         var c = new Composer(t);
         return c.Write();
     }

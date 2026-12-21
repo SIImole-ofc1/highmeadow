@@ -17,6 +17,7 @@ public sealed class MusicPanel
     static readonly (string Name, Func<TrackSpec, bool> Has)[] Tabs =
     {
         ("All", _ => true),
+        ("Calm", t => t.Style == Style.Calm),
         ("Dark", t => t.Style == Style.Dark && !t.Moods.HasFlag(Moods.Dungeon)),
         ("Orchestral", t => t.Style == Style.Orchestral && !t.Moods.HasFlag(Moods.Dungeon)),
         ("Acoustic", t => t.Style == Style.Acoustic && !t.Moods.HasFlag(Moods.Dungeon)),
@@ -26,7 +27,18 @@ public sealed class MusicPanel
     };
 
     static Rectangle Box => Ui.Center(448, 244);
-    static Rectangle TabRect(int i) => new(Box.X + 8 + i * 61, Box.Y + 22, 59, 14);
+    /// <summary>A tab, as wide as its name and an even share of the room left over.</summary>
+    static Rectangle TabRect(int i)
+    {
+        const int Gap = 2;
+        var f = Gfx.Font;
+        int names = 0;
+        foreach (var t in Tabs) names += f.Measure(t.Name) + 6;
+        int extra = (Box.Width - 16 - names - Gap * (Tabs.Length - 1)) / Tabs.Length;
+        int x = Box.X + 8;
+        for (int k = 0; k < i; k++) x += f.Measure(Tabs[k].Name) + 6 + extra + Gap;
+        return new(x, Box.Y + 22, f.Measure(Tabs[i].Name) + 6 + extra, 14);
+    }
     const int RowH = 12, Visible = 13;
     static int ListTop => Box.Y + 40;
     static Rectangle RowRect(int slot) => new(Box.X + 8, ListTop + slot * RowH, Box.Width - 24, RowH - 1);
@@ -61,6 +73,13 @@ public sealed class MusicPanel
     }
 
     public void Close() => IsOpen = false;
+
+    /// <summary>For the dev screenshots: shows the tab of that name.</summary>
+    public void DevTab(string name)
+    {
+        int i = Array.FindIndex(Tabs, t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (i >= 0) SetTab(i);
+    }
 
     void SetTab(int t)
     {
@@ -274,7 +293,7 @@ public sealed class MusicPanel
                 f.Draw(sb, num, new Vector2(r.X + 18 - f.Measure(num), r.Y + 2), Ui.Muted);
             }
             f.Draw(sb, Fit(t.Name, 168), new Vector2(r.X + 24, r.Y + 2), text);
-            f.Draw(sb, t.StyleName, new Vector2(r.X + 198, r.Y + 2), t.Style == Style.Dark ? Hex(0x6A3A6E) : Gfx.TextMid);
+            f.Draw(sb, t.StyleName, new Vector2(r.X + 198, r.Y + 2), t.Style == Style.Dark ? Hex(0x6A3A6E) : t.Style == Style.Calm ? Hex(0x2F5E7A) : Gfx.TextMid);
             string right = wanted ? "composing" + new string('.', (int)(time * 3) % 4) : Moodwords(t.Moods);
             f.Draw(sb, Fit(right, r.Right - 4 - (r.X + 276)), new Vector2(r.X + 276, r.Y + 2), wanted ? Hex(0x2E6B2A) : Ui.Muted);
         }

@@ -31,7 +31,7 @@ public sealed class SettingsMenu
     }
 
     static readonly string[] TabNames = { "Sound", "Screen", "Environment", "Game", "Interface", "Online", "Updates" };
-    static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi", "Dark fantasy" };
+    static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi", "Dark fantasy", "Calm piano" };
 
     /// <summary>Open on the Updates tab (with the update button picked).</summary>
     public const int UpdateRow = -2;

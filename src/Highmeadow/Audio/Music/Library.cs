@@ -2,10 +2,10 @@ using Highmeadow.Core;
 
 namespace Highmeadow.Audio.Music;
 
-public enum Style { Acoustic, Orchestral, Chiptune, Lofi, Dark }
+public enum Style { Acoustic, Orchestral, Chiptune, Lofi, Dark, Calm }
 
 /// <summary>Which styles the player wants to hear (the Settings menu's "Music style").</summary>
-public enum StylePick { Mixed, Acoustic, Orchestral, Chiptune, Lofi, Dark }
+public enum StylePick { Mixed, Acoustic, Orchestral, Chiptune, Lofi, Dark, Calm }
 
 /// <summary>When and where a track suits best.</summary>
 [Flags]
@@ -53,6 +53,7 @@ public sealed record TrackSpec(
         Style.Chiptune => "chiptune",
         Style.Lofi => "lo-fi",
         Style.Dark => "dark fantasy",
+        Style.Calm => "calm piano",
         _ => "acoustic",
     };
 }
@@ -79,7 +80,7 @@ public sealed record MusicContext(bool Title, float Hour, Season Season, bool Ra
 public static class Library
 {
     const Mode Maj = Mode.Major, Min = Mode.Minor, Dor = Mode.Dorian, Mix = Mode.Mixolydian, Lyd = Mode.Lydian, Hm = Mode.HarmonicMinor, Phr = Mode.Phrygian;
-    const Style Ac = Style.Acoustic, Or = Style.Orchestral, Ch = Style.Chiptune, Lo = Style.Lofi, Dk = Style.Dark;
+    const Style Ac = Style.Acoustic, Or = Style.Orchestral, Ch = Style.Chiptune, Lo = Style.Lofi, Dk = Style.Dark, Ca = Style.Calm;
     const Moods Mo = Moods.Morning, Dy = Moods.Day, Ev = Moods.Evening, Ni = Moods.Night, Sp = Moods.Spring, Su = Moods.Summer,
         Fa = Moods.Fall, Wi = Moods.Winter, Ra = Moods.Rain, Sn = Moods.Snow, In = Moods.Indoors, Ti = Moods.Title;
 
@@ -265,6 +266,19 @@ public static class Library
         new("Echoes of the Fallen", Dk, "F#", Hm, 56, 4, "i bVI i bVI iv bVI V V", "iv iv i i bVI bVI V V", "voice", "duduk", "ensemble", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
         new("The Ossuary Waltz", Dk, "Bb", Min, 60, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "glass", "felt", "harp", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
         new("Veil of Ash", Dk, "D", Phr, 52, 4, "i bII i bII bVII bII i i", "iv bII i bVII iv bII bVII i", "duduk", "glass", "drone", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
+
+        // ── Calm piano: slow and quiet, written out note by note (see Calm.cs): a felt piano with the
+        //    pedal down, and now and then a warm pad, glass bells, a music box or a soft synth ──
+        new("Snowmelt", Ca, "D", Maj, 72, 4, "", "", "piano", "piano", "pedal", "piano", "none", Mo | Sp | Ti),
+        new("Hayloft", Ca, "Eb", Lyd, 64, 4, "", "", "piano", "piano", "pedal", "piano", "none", Dy | Su | In),
+        new("Woodsmoke", Ca, "B", Min, 60, 4, "", "", "piano", "piano", "pedal", "piano", "none", Ev | Fa | Wi),
+        new("Paper Boats", Ca, "Eb", Maj, 84, 4, "", "", "piano", "musicbox", "pedal", "piano", "none", Ra | Sp | Dy),
+        new("Wren", Ca, "G", Maj, 80, 4, "", "", "piano", "celesta", "pedal", "piano", "none", Mo | Sp | Su),
+        new("Sundial", Ca, "E", Dor, 92, 4, "", "", "piano", "glass", "pedal", "piano", "none", Dy | Su | Fa),
+        new("Long Shadows", Ca, "A", Mix, 58, 4, "", "", "piano", "sine", "pedal", "piano", "none", Ev | Fa),
+        new("Dandelion Clock", Ca, "Ab", Maj, 76, 3, "", "", "piano", "musicbox", "pedal", "piano", "none", Ev | Ni | Su),
+        new("Weathervane", Ca, "C", Dor, 76, 4, "", "", "sine", "piano", "pedal", "piano", "none", Dy | Fa | Ra),
+        new("Sleeping Hills", Ca, "Bb", Maj, 54, 4, "", "", "piano", "glass", "pedal", "piano", "none", Ni | Wi | In | Ti),
 
         new("Starlight Radio", Lo, "B", Dor, 74, 4, "i9 IV9 bVIImaj7 i9 i9 IV9 bIIImaj7 i9", "bIIImaj7 IV9 i9 bVIImaj7 bIIImaj7 IV9 v7 IV9", "softlead", "epiano", "lofikeys", "sub", "lazy", Ni | Ti),
     };
