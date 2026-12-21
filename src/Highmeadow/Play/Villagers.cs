@@ -328,6 +328,7 @@ public sealed class VillagerPanel
 
     Villager _v = null!;
     Appearance _look = null!;
+    BustLook? _bust;
     string _text = "";
     float _shown, _blink;
     int _sel;
@@ -341,6 +342,7 @@ public sealed class VillagerPanel
     {
         _v = v;
         _look = look;
+        _bust = Portraits.Of(v, look);
         Say(text);
         _sel = 0;
         _options.Clear();
@@ -403,10 +405,19 @@ public sealed class VillagerPanel
         var box = Box;
         sb.Panel(box);
         var frame = new Rectangle(box.X + 8, box.Y + 8, 42, 56);
-        sb.Fill(frame, Hex(0xBFD9E8));
-        sb.Fill(new Rectangle(frame.X, frame.Bottom - 16, frame.Width, 16), Hex(0x8FBF6A));
-        sb.Border(frame, Hex(0x5E3A20));
-        sb.Draw(Sprites.FarmerSheet(_look), new Rectangle(frame.X + 5, frame.Y - 2, Sprites.FarmerW * 2, Sprites.FarmerH * 2), Sprites.FarmerFrame(0, 0), Color.White);
+        if (_bust != null)
+        {
+            // Someone with a trade: their portrait, talking while their words come out.
+            Portraits.Draw(sb, frame, _bust, time, _shown < _text.Length);
+            sb.Border(frame, Hex(0x5E3A20));
+        }
+        else
+        {
+            sb.Fill(frame, Hex(0xBFD9E8));
+            sb.Fill(new Rectangle(frame.X, frame.Bottom - 16, frame.Width, 16), Hex(0x8FBF6A));
+            sb.Border(frame, Hex(0x5E3A20));
+            sb.Draw(Sprites.FarmerSheet(_look), new Rectangle(frame.X + 5, frame.Y - 2, Sprites.FarmerW * 2, Sprites.FarmerH * 2), Sprites.FarmerFrame(0, 0), Color.White);
+        }
         // Hearts under the portrait.
         for (int i = 0; i < 5; i++)
         {

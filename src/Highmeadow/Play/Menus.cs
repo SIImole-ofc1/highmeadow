@@ -76,6 +76,8 @@ public sealed class ShopMenu
     string _greeting = "";
     MerchantActor? _merchant;
     Appearance? _merchantLook;
+    /// <summary>The shopkeeper's portrait, head and shoulders (none: their little figure).</summary>
+    BustLook? _bust;
     Villager? _villager;
     bool _selling;
     bool _witch;
@@ -106,6 +108,7 @@ public sealed class ShopMenu
         _villager = v;
         _selling = selling;
         _merchantLook = look;
+        _bust = Portraits.Of(v, look);
         _greeting = selling
             ? v.Role switch
             {
@@ -133,6 +136,7 @@ public sealed class ShopMenu
         _witch = true;
         _witchStock = WitchHut.Stock(s.Seed, hut);
         _merchantLook = WitchActor.Look;
+        _bust = Portraits.Witch;
         bool night = s.Clock.Minutes >= 20 * 60 || s.Clock.Minutes < 5 * 60;
         _greeting = s.OwnedClothes.Any(id => ClothingDb.Get(id) is { Magic: true })
             ? "Back again, little dove? The marsh told me you were coming. A spell-stitched coat? A brew? A tool that works by itself?"
@@ -151,6 +155,7 @@ public sealed class ShopMenu
         _selling = false;
         _merchant = merchant;
         _merchantLook = merchant != null && s.Merchant != null ? Appearance.Random(new Random(s.Merchant.LookSeed)) : null;
+        _bust = _merchantLook != null ? Portraits.Merchant(_merchantLook, s.Merchant!.LookSeed) : merchant == null ? Portraits.Bruno : null;
         if (merchant != null)
         {
             _greeting = "Wares from over the passes! Fine clothes, curios and seeds for the coming season. Have a look.";
@@ -244,7 +249,12 @@ public sealed class ShopMenu
         sb.Fill(new Rectangle(frame.X, frame.Bottom - 16, frame.Width, 16), Hex(0x8FBF6A));
         sb.Border(frame, Hex(0x5E3A20));
         int blink = (_blink % 4f) > 3.85f ? 1 : 0;
-        if (_merchantLook != null)
+        if (_bust != null)
+        {
+            Portraits.Draw(sb, frame, _bust, time, talking: false);
+            sb.Border(frame, Hex(0x5E3A20));
+        }
+        else if (_merchantLook != null)
             sb.Draw(Sprites.FarmerSheet(_merchantLook), new Rectangle(frame.X + 4, frame.Y - 2, 32, 56), Sprites.FarmerFrame(0, 0), Color.White);
         else
             sb.Draw(Sprites.Bruno, new Rectangle(frame.X + 4, frame.Y + 5, 32, 48), new Rectangle(blink * 16, 0, 16, 24), Color.White);

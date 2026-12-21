@@ -19,7 +19,7 @@ public sealed class Cutscene
 
     readonly string[] _lines;
     readonly float _voice;
-    readonly Action<SpriteBatch, Rectangle, float> _portrait;
+    readonly Action<SpriteBatch, Rectangle, float, bool> _portrait;
     float _t, _typed, _out = -1, _blink;
     int _line;
 
@@ -33,7 +33,7 @@ public sealed class Cutscene
     /// <summary>Keeps the speaker moving while they talk.</summary>
     public Action<float>? Animate { get; set; }
 
-    public Cutscene(string name, string title, Func<Vector2> focus, float voice, Action<SpriteBatch, Rectangle, float> portrait, params string[] lines)
+    public Cutscene(string name, string title, Func<Vector2> focus, float voice, Action<SpriteBatch, Rectangle, float, bool> portrait, params string[] lines)
     {
         Name = name;
         Title = title;
@@ -44,8 +44,12 @@ public sealed class Cutscene
     }
 
     /// <summary>A portrait of someone drawn like the farmer, from their look.</summary>
-    public static Action<SpriteBatch, Rectangle, float> Person(Appearance look) =>
-        (sb, r, _) => sb.Draw(Sprites.FarmerSheet(look), new Rectangle(r.X + 4, r.Y - 2, 32, 56), Sprites.FarmerFrame(0, 0), Color.White);
+    public static Action<SpriteBatch, Rectangle, float, bool> Person(Appearance look) =>
+        (sb, r, _, _) => sb.Draw(Sprites.FarmerSheet(look), new Rectangle(r.X + 4, r.Y - 2, 32, 56), Sprites.FarmerFrame(0, 0), Color.White);
+
+    /// <summary>Someone's portrait, head and shoulders, moving their mouth while they talk.</summary>
+    public static Action<SpriteBatch, Rectangle, float, bool> Bust(BustLook b) =>
+        (sb, r, time, talking) => Portraits.Draw(sb, r, b, time, talking);
 
     public bool Done => _out >= ZoomOut;
     public bool Leaving => _out >= 0;
@@ -133,7 +137,7 @@ public sealed class Cutscene
         var frame = new Rectangle(box.X + 8, box.Y + 8, 40, 54);
         sb.Fill(frame, Hex(0x3A2E3A) * fade);
         sb.Fill(new Rectangle(frame.X, frame.Bottom - 14, frame.Width, 14), Hex(0x4A5A3A) * fade);
-        if (fade > 0.99f) _portrait(sb, frame, time);
+        if (fade > 0.99f) _portrait(sb, frame, time, Typing && _out < 0);
         sb.Border(frame, Hex(0x8A6A3E) * fade);
 
         int tx = frame.Right + 10;

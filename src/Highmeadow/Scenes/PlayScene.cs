@@ -252,7 +252,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
         switch (d.Menu)
         {
             case "shop": scene.OpenShop(null); break;
-            case "merchant": if (scene.SyncMerchant() is { } m) scene.OpenShop(m); break;
+            case "merchant":
+                scene._s.Merchant ??= MerchantVisit.Roll(new Random(7), 99, scene._s.OwnedClothes, scene._s.Clock.Season);
+                if (scene.SyncMerchant() is { } m) scene.OpenShop(m); break;
             case "pause": scene.OpenPause(); break;
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
             case "achievements":

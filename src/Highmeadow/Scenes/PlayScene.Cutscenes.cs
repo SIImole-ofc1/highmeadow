@@ -75,7 +75,7 @@ public sealed partial class PlayScene
     Cutscene WitchScene(WitchActor w)
     {
         bool night = _s.Clock.Minutes >= 20 * 60 || _s.Clock.Minutes < 5 * 60;
-        return new Cutscene(WitchHut.Witch, "the witch of the marsh", () => w.Pos - new Vector2(0, 18), -0.35f, Cutscene.Person(WitchActor.Look),
+        return new Cutscene(WitchHut.Witch, "the witch of the marsh", () => w.Pos - new Vector2(0, 18), -0.35f, Cutscene.Bust(Portraits.Witch),
             night
                 ? "Fu-fu-fu! A farmer at my door, in the dead of night, and not even trembling. Bold. I like bold."
                 : "Fu-fu-fu! I smell a farmer. A farmer at my door, and not even trembling. Bold. I like bold.",
@@ -89,8 +89,7 @@ public sealed partial class PlayScene
     {
         var stall = _s.World.FindBuilding(BuildingKind.Stall);
         var face = stall == null ? _player.Pos - new Vector2(0, 40) : new Vector2(stall.X * World.Tile + 24, (stall.Y + stall.H) * World.Tile - 30);
-        return new Cutscene("Bruno", "the seed seller", () => face, -0.2f,
-            (sb, r, time) => sb.Draw(Sprites.Bruno, new Rectangle(r.X + 4, r.Y + 5, 32, 48), new Rectangle((time % 4f) > 3.85f ? 16 : 0, 0, 16, 24), Color.White),
+        return new Cutscene("Bruno", "the seed seller", () => face, -0.2f, Cutscene.Bust(Portraits.Bruno),
             "Well, look at that! The new farmer from the old cabin up the hill. I'm Bruno. I've sold seeds at this stall for thirty years.",
             "Radishes for the impatient, pumpkins for the patient, and frost kale for the stubborn. I'm here from eight every morning.",
             "Plant it, water it, sell it. Then come back and buy more from me. That's farming!");
@@ -99,7 +98,8 @@ public sealed partial class PlayScene
     Cutscene MerchantScene(MerchantActor m)
     {
         var look = _s.Merchant != null ? Appearance.Random(new Random(_s.Merchant.LookSeed)) : new Appearance();
-        return new Cutscene(m.Name, "a travelling merchant", () => m.KeeperPos - new Vector2(0, 18), 0.1f, Cutscene.Person(look),
+        return new Cutscene(m.Name, "a travelling merchant", () => m.KeeperPos - new Vector2(0, 18), 0.1f,
+            Cutscene.Bust(Portraits.Merchant(look, _s.Merchant?.LookSeed ?? 0)),
             $"Whoa there, friend! {m.Name}, at your service. I drive the high passes with whatever's worth the carrying.",
             "Fine clothes from over the mountains, curios you won't find in any village, and seeds for the season to come.",
             "I'm only here till dusk, then it's on down the road. So have a good look!");
@@ -152,7 +152,8 @@ public sealed partial class PlayScene
                 "And if you've anything to sell, I'll take most things. Not for much, mind!",
             },
         };
-        return new Cutscene(v.Name, $"the {v.Village} {v.ShopName.ToLowerInvariant()}", () => a.Pos - new Vector2(0, 18), v.Voice, Cutscene.Person(a.Look), lines)
+        return new Cutscene(v.Name, $"the {v.Village} {v.ShopName.ToLowerInvariant()}", () => a.Pos - new Vector2(0, 18), v.Voice,
+            Portraits.Of(v, a.Look) is { } bust ? Cutscene.Bust(bust) : Cutscene.Person(a.Look), lines)
         { Animate = _ => a.Chat(_player.Pos) };
     }
 
@@ -178,6 +179,7 @@ public sealed partial class PlayScene
                 Meet("bruno", BrunoScene, () => OpenShop(null));
                 break;
             case "cutmerchant":
+                _s.Merchant ??= MerchantVisit.Roll(new Random(7), 99, _s.OwnedClothes, _s.Clock.Season);
                 if (SyncMerchant() is { } m) Meet("merchant:" + m.Name, () => MerchantScene(m), () => OpenShop(m));
                 break;
             case "cutbaker":

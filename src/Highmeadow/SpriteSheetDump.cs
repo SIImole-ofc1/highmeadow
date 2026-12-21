@@ -97,6 +97,53 @@ public static class SpriteSheetDump
             scale = 5;
             pageH = 1100;
         }
+        if (names != null && names.Any(n => n.StartsWith("bust")))
+        {
+            // busts: the valley's named people; busthair: every hair style; bustwear: one of each kind of clothes.
+            var list = new List<string>();
+            void Add(string n, BustLook b)
+            {
+                sprites.Add((n, Sprites.BustPreview(b)));
+                list.Add(n);
+            }
+            if (names.Contains("busts"))
+            {
+                Add("bruno", Play.Portraits.Bruno);
+                Add("witch", Play.Portraits.Witch);
+                foreach (var f in Core.VillagerDb.Folk)
+                {
+                    var v = new Core.Villager { Id = 1, Name = f.Name, Role = f.Role, Folk = f.Key };
+                    Add(f.Key, Play.Portraits.Of(v, f.Look.Clone())!);
+                }
+                foreach (var role in Enum.GetValues<Core.VillagerRole>().Where(r => r != Core.VillagerRole.Neighbor))
+                {
+                    var v = new Core.Villager { Id = 50 + (int)role, LookSeed = 777 + (int)role * 31, Role = role, Name = role.ToString() };
+                    Add(role.ToString().ToLowerInvariant(), Play.Portraits.Of(v, Core.VillagerDb.LookOf(v))!);
+                }
+                for (int i = 0; i < 4; i++)
+                    Add($"merchant{i}", Play.Portraits.Merchant(Core.Appearance.Random(new Random(100 + i)), 100 + i));
+            }
+            if (names.Contains("busthair"))
+                for (int style = 0; style < Core.Appearance.HairStyleCount; style++)
+                    Add(Sprites.HairStyleNames[style].ToLowerInvariant(), new BustLook($"hair{style}", new Core.Appearance
+                    {
+                        HairStyle = style, HairColor = (style * 3) % Core.Appearance.HairColorCount, Body = style % 2, Skin = style % 6,
+                        Eyes = style % 5, Hat = "", Top = "tunic_blue", Lips = style % 3, Blush = style % 2, Marks = style % 4,
+                    }, BustScene.Village));
+            if (names.Contains("bustwear"))
+            {
+                var slots = new[] { Core.ClothingSlot.Hat, Core.ClothingSlot.Top, Core.ClothingSlot.Cloak, Core.ClothingSlot.Glasses, Core.ClothingSlot.Neck, Core.ClothingSlot.Back };
+                foreach (var d in Core.ClothingDb.All.Where(c => slots.Contains(c.Slot)).GroupBy(c => (c.Slot, c.Style)).Select(g => g.First()))
+                {
+                    var look = new Core.Appearance { HairStyle = 0, HairColor = 1, Hat = "", Top = "tunic_green", Body = d.Id.Length % 2 };
+                    look.Wear(d.Slot, d.Id);
+                    Add(d.Id, new BustLook("wear" + d.Id, look, BustScene.Village));
+                }
+            }
+            names = list.ToArray();
+            scale = 3;
+            pageH = 1400;
+        }
         if (names != null && names.Contains("outfits"))
         {
             // The newer clothes, one look each, with all their poses.
