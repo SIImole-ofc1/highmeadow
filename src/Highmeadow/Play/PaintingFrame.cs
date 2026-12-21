@@ -61,7 +61,7 @@ public sealed class PaintingFrame
             {
                 _last?.Dispose();
                 _tex = _last = new Texture2D(gd, _pw, _ph);
-                _tex.SetData(_job.Result);
+                GlUpload.Set(_tex, null, _job.Result);
             }
             _job = null;
         }

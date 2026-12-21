@@ -61,6 +61,10 @@ public sealed class DevOptions
     public int? Health;
     public string? Zoom;
     public int Perf;
+    /// <summary>Print every frame that takes too long, with what it spent the time on (--hitches).</summary>
+    public bool Hitches;
+    /// <summary>--gl-setdata: upload textures through MonoGame's SetData (which waits for the graphics card), to compare.</summary>
+    public bool GlSetData;
     /// <summary>For a screenshot: put the minimap in this corner (0 top left .. 3 bottom right), without saving it.</summary>
     public int? MinimapCorner;
     public string? MapPath;
@@ -131,6 +135,8 @@ public sealed class DevOptions
                 case "--seed": o.MapSeed = int.Parse(Next()); break;
                 case "--grow": o.MapGrow = int.Parse(Next()); break;
                 case "--perf": o.Perf = int.Parse(Next()); o.Silent = true; break;
+                case "--hitches": o.Hitches = true; break;
+                case "--gl-setdata": o.GlSetData = true; break;
                 case "--minimap": o.MinimapCorner = int.Parse(Next()); break;
                 case "--sound": sound = true; break;
             }

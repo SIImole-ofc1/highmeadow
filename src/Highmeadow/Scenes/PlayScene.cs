@@ -886,13 +886,16 @@ public sealed partial class PlayScene : IScene, IHiResScene
     public void Update(float dt)
     {
         Prof.Start();
+        if (Prof.On) Prof.Note = _mode + (_s.World.IsDungeon ? " (ruin)" : _s.World.IsInterior ? " (indoors)" : "");
         if (_mode == Mode.Playing) Bounce.Clock += dt;
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         // The morning's fade always finishes, even if the farmer walks out of the door or opens the
         // backpack before it has (left behind, it kept the whole screen dim for the rest of the session).
         if (_fade > 0 && _mode is not (Mode.FadeOut or Mode.Summary or Mode.FadeIn)) _fade = Math.Max(0, _fade - dt / 1.2f);
         UpdateBot(dt);
+        Prof.Mark("bot");
         UpdateNet(dt);
+        Prof.Mark("net");
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
         bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills)
             && !(_mode is Mode.Friends or Mode.Songs && !Together);
@@ -905,6 +908,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             _view.Renderer.Jelly = _g.Settings.BushJelly / (float)Settings.MaxLevel;
             _view.Backdrop.Look = SkyLook.From(_g.Settings);
             GatherWalkers(_view.Renderer.Walkers, dt);
+            Prof.Mark("walkers");
             _view.Update(dt, _s, BaseCam, _player.Pos - new Vector2(0, 12));
             if (_view.Renderer.Rustle > 0) Sfx("bushrustle", 0.25f + 0.3f * _view.Renderer.Rustle * _view.Renderer.Jelly);
             Prof.Mark("view");
@@ -1082,6 +1086,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 if (_fade <= 0 && _mode == Mode.FadeIn) _mode = Mode.Playing;
                 break;
         }
+        Prof.Mark("mode");
 
         var target = CamTarget();
         _cam = Vector2.Lerp(_cam, target, 1 - MathF.Exp(-dt * Settings.Current.Camera switch { 0 => 16f, 2 => 3.5f, _ => 7f }));
@@ -1679,6 +1684,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 sb.End();
             }
             else DrawWorld(sb, cam, t);
+            Prof.Mark("world");
             if (!WorldShader.On)
             {
                 sb.Begin(samplerState: SamplerState.LinearClamp);
@@ -1713,7 +1719,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             Hud.MinimapShown = _g.Settings.Minimap && !_s.World.IsInterior;
             Minimap.Corner = (Minimap.Place)Math.Clamp(_g.Settings.MinimapCorner, 0, 3);
             _hud.Draw(sb, _s, t);
+            Prof.Mark("hud");
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
+            Prof.Mark("minimap");
             _hud.ShowTips = tips;
             if (layered)
             {

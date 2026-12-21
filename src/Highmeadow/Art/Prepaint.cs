@@ -1,0 +1,83 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Highmeadow.Core;
+using Highmeadow.Engine;
+
+namespace Highmeadow.Art;
+
+/// <summary>
+/// Paints people's sheets and portraits on worker threads before they're wanted, so that a village
+/// coming into view, a merchant's wagon or a friend in new clothes doesn't stop the game for the
+/// milliseconds each one takes to paint. What's finished is uploaded a little at a time, at the
+/// start of a frame. Anything drawn before its turn comes is simply painted then, as before.
+/// </summary>
+public static class Prepaint
+{
+    enum Kind { Farmer, Bust, Backdrop }
+
+    static readonly ConcurrentQueue<(Kind Kind, string Key, Canvas? Picture)> Done = new();
+    // Being painted now; touched only on the main thread.
+    static readonly HashSet<string> Asked = new();
+    const int MaxAsked = 32;
+
+    /// <summary>How many pictures were painted ahead of time (for the perf run).</summary>
+    public static int Painted { get; private set; }
+
+    public static void Farmer(Appearance look)
+    {
+        var key = look.Key;
+        if (Sprites.HasFarmerSheet(key) || !Ask("f" + key)) return;
+        var copy = look.Clone();
+        Task.Run(() => Finish(Kind.Farmer, key, () => Sprites.PaintFarmerSheet(copy)));
+    }
+
+    public static void Bust(BustLook? b)
+    {
+        if (b == null) return;
+        var key = b.SheetKey;
+        if (Sprites.HasBust(key) || !Ask("b" + key)) return;
+        var copy = b with { Look = b.Look.Clone() };
+        Task.Run(() => Finish(Kind.Bust, key, () => Sprites.PaintBust(copy)));
+    }
+
+    /// <summary>The pictures behind the portraits: few, so they're all painted once, early.</summary>
+    public static void Backdrops()
+    {
+        foreach (var scene in Enum.GetValues<BustScene>())
+        {
+            if (Sprites.HasBustBackdrop(scene) || !Ask("s" + scene)) continue;
+            var s = scene;
+            Task.Run(() => Finish(Kind.Backdrop, s.ToString(), () => Sprites.PaintBustScene(s)));
+        }
+    }
+
+    static bool Ask(string key) => Asked.Count < MaxAsked && Asked.Add(key);
+
+    static void Finish(Kind kind, string key, Func<Canvas> paint)
+    {
+        Canvas? picture = null;
+        try { picture = paint(); }
+        catch (Exception) { /* it's painted when it's first drawn instead */ }
+        Done.Enqueue((kind, key, picture));
+    }
+
+    /// <summary>Once a frame, on the main thread: uploads what's finished, for at most about a millisecond.</summary>
+    public static void Upload()
+    {
+        if (Done.IsEmpty) return;
+        long start = Stopwatch.GetTimestamp();
+        while (Done.TryDequeue(out var d))
+        {
+            Asked.Remove(d.Kind switch { Kind.Farmer => "f", Kind.Bust => "b", _ => "s" } + d.Key);
+            if (d.Picture == null) continue;
+            switch (d.Kind)
+            {
+                case Kind.Farmer: Sprites.KeepFarmerSheet(d.Key, d.Picture); break;
+                case Kind.Bust: Sprites.KeepBust(d.Key, d.Picture); break;
+                default: Sprites.KeepBustBackdrop(Enum.Parse<BustScene>(d.Key), d.Picture); break;
+            }
+            Painted++;
+            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > 1) break;
+        }
+    }
+}

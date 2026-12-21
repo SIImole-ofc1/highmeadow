@@ -93,6 +93,7 @@ public sealed partial class PlayScene
 
         UpdateWitch(dt);
         UpdateVillagers(dt, minutes, inside);
+        PrepaintNear(dt);
         // A cutscene or a boss's entrance holds every monster, bolt and spell still: nothing attacks meanwhile.
         if (!Frozen)
         {

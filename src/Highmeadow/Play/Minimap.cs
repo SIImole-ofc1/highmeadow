@@ -164,7 +164,7 @@ public sealed class Minimap
     {
         if (w.IsInterior || w != _world) return;
         _tex ??= new Texture2D(sb.GraphicsDevice, Cols, Rows);
-        if (_dirty) _tex.SetData(_px);
+        if (_dirty) GlUpload.Set(_tex, null, _px);
         _dirty = false;
         var box = Box;
         sb.Panel(box);

@@ -68,6 +68,44 @@ public sealed partial class PlayScene
         _g.Audio.PlayAt($"babble{_rng.Next(5)}", volume, pitch, pan);
     }
 
+    float _prepaintT;
+
+    /// <summary>
+    /// Four times a second: has the sheets of the people within a couple of screens, and the
+    /// portraits of those near enough to talk to, painted ahead on worker threads (see Art.Prepaint),
+    /// so walking into a village or up to a merchant doesn't stop the game while they're painted.
+    /// </summary>
+    void PrepaintNear(float dt)
+    {
+        _prepaintT -= dt;
+        if (_prepaintT > 0) return;
+        _prepaintT = 0.25f;
+        if (!_backdropsAsked)
+        {
+            _backdropsAsked = true;
+            Art.Prepaint.Backdrops();
+        }
+        var (vw, vh) = WorldView;
+        float cx = _cam.X + vw / 2f, cy = _cam.Y + vh / 2f;
+        foreach (var a in _villagerActors)
+        {
+            float dx = Math.Abs(a.Pos.X - cx), dy = Math.Abs(a.Pos.Y - cy);
+            if (dx < vw * 2 && dy < vh * 2) Art.Prepaint.Farmer(a.Look);
+            if (dx < vw && dy < vh) Art.Prepaint.Bust(Portraits.Of(a.Data, a.Look));
+        }
+        foreach (var f in _farmers.Values) Art.Prepaint.Farmer(f.Look);
+        if (_s.Merchant is { } visit)
+        {
+            var look = Appearance.Random(new Random(visit.LookSeed));
+            Art.Prepaint.Farmer(look);
+            Art.Prepaint.Bust(Portraits.Merchant(look, visit.LookSeed));
+        }
+        Art.Prepaint.Bust(Portraits.Bruno);
+        Art.Prepaint.Bust(Portraits.Witch);
+    }
+
+    bool _backdropsAsked;
+
     void AddVillagerActors()
     {
         var (vw, _) = WorldView;

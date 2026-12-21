@@ -51,21 +51,27 @@ public static partial class Sprites
 {
     public const int BustW = 40, BustH = 54, BustFrames = 3;
 
-    static readonly Dictionary<string, Sprite> BustSheets = new();
+    static readonly PaintedCache BustSheets = new(64);
     static readonly Dictionary<BustScene, Sprite> BustBacks = new();
 
     /// <summary>Someone's portrait, three frames across: as they are, blinking, and mid-word.</summary>
     public static Sprite Bust(BustLook b)
     {
         string key = b.SheetKey;
-        if (BustSheets.TryGetValue(key, out var tex)) return tex;
+        return BustSheets.TryGet(key, out var have) ? have : BustSheets.Keep(_gd, key, PaintBust(b));
+    }
+
+    public static bool HasBust(string sheetKey) => BustSheets.Has(sheetKey);
+
+    /// <summary>Paints a portrait sheet; like a farmer sheet it can be painted on a worker thread.</summary>
+    public static Canvas PaintBust(BustLook b)
+    {
         var sheet = new Canvas(BustW * BustFrames, BustH);
         for (int f = 0; f < BustFrames; f++) sheet.Blit(new BustPainter(b, f == 1, f == 2).Paint(), f * BustW, 0);
-        tex = sheet.ToTexture(_gd);
-        if (BustSheets.Count > 48) BustSheets.Clear();
-        BustSheets[key] = tex;
-        return tex;
+        return sheet;
     }
+
+    public static void KeepBust(string sheetKey, Canvas sheet) => BustSheets.Keep(_gd, sheetKey, sheet);
 
     /// <summary>What's behind someone in their portrait.</summary>
     public static Sprite BustBackdrop(BustScene scene)
@@ -74,6 +80,13 @@ public static partial class Sprites
         tex = PaintBustScene(scene).ToTexture(_gd);
         BustBacks[scene] = tex;
         return tex;
+    }
+
+    public static bool HasBustBackdrop(BustScene scene) => BustBacks.ContainsKey(scene);
+
+    public static void KeepBustBackdrop(BustScene scene, Canvas picture)
+    {
+        if (!BustBacks.ContainsKey(scene)) BustBacks[scene] = picture.ToTexture(_gd);
     }
 
     /// <summary>For checking looks: the three frames of a bust side by side, each over its backdrop.</summary>
@@ -1635,7 +1648,7 @@ public static partial class Sprites
 
     // ───────────────────────── Backdrops ─────────────────────────
 
-    static Canvas PaintBustScene(BustScene scene)
+    internal static Canvas PaintBustScene(BustScene scene)
     {
         var c = new Canvas(BustW, BustH);
         void Gradient(Color top, Color bottom, int y0 = 0, int y1 = BustH - 1)

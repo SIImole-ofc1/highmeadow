@@ -68,5 +68,25 @@ public sealed partial class PlayScene
         _s.OwnedClothes.Remove("dragonfly_wings");
         _player.Look = _s.Look;
         HandleEvents();
+
+        // Two hundred strangers' looks, more than the sheets kept: the ones drawn longest ago give up
+        // their place and their patch of the atlas, so the atlas doesn't grow past the cache, and the
+        // farmer's own sheet, drawn all along, stays where it was.
+        long area = Engine.Atlas.PackedArea;
+        var mine = Sprites.FarmerSheet(_s.Look);
+        for (int i = 0; i < 200; i++)
+        {
+            Sprites.FarmerSheet(Appearance.Random(new Random(5000 + i)));
+            if (i % 20 == 19)
+            {
+                Sprites.FarmerSheet(_s.Look);
+                yield return 0;
+            }
+        }
+        var still = Sprites.FarmerSheet(_s.Look);
+        long patch = (long)Sprites.FarmerW * Sprites.FarmerFrames * Sprites.FarmerH * 3, grew = Engine.Atlas.PackedArea - area;
+        BotCheck(grew <= patch * 170 && still.Texture == mine.Texture && still.Src == mine.Src,
+            $"painted 200 looks into {grew / patch} new patches of the atlas, the farmer's own kept");
+        BotCheck(Prepaint.Painted > 0, $"{Prepaint.Painted} people, portraits and backdrops painted ahead of time");
     }
 }

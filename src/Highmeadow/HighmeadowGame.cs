@@ -95,6 +95,8 @@ public sealed class HighmeadowGame : Game
         IsMouseVisible = true;
         IsFixedTimeStep = true;
         TargetElapsedTime = TimeSpan.FromSeconds(1 / 60.0);
+        if (dev.Hitches) Prof.On = true;
+        if (dev.GlSetData) GlUpload.Allowed = false;
         if (dev.Perf > 0)
         {
             Prof.On = true;
@@ -385,7 +387,9 @@ public sealed class HighmeadowGame : Game
     protected override void Update(GameTime gameTime)
     {
         if (_scene == null) return;
+        if (_dev.Hitches) _hitchPart.Restart();
         Audio.Pump();
+        Art.Prepaint.Upload();
         float dt = Math.Min(0.05f, (float)gameTime.ElapsedGameTime.TotalSeconds);
         if (_dev.IsShot) dt = 1 / 60f;
         Time += dt;
@@ -459,6 +463,50 @@ public sealed class HighmeadowGame : Game
             _nextScene = null;
         }
         base.Update(gameTime);
+        if (_dev.Hitches)
+        {
+            _hitchUpdate += _hitchPart.Elapsed.TotalMilliseconds;
+            _hitchUpdates++;
+            _hitchReport = Prof.Report();
+        }
+    }
+
+    // --hitches: every frame that takes long, with what it spent the time on.
+    readonly System.Diagnostics.Stopwatch _hitchFrame = new(), _hitchPart = new();
+    double _hitchUpdate;
+    int _hitchUpdates, _hitchGc0, _hitchGc1, _hitchGc2, _hitchAtlas;
+    string _hitchReport = "", _hitchDrawReport = "";
+
+    double _hitchPresent;
+    int _hitchPages;
+
+    /// <summary>Times the hand-over of the finished picture to the screen (it waits there when the graphics card is behind).</summary>
+    protected override void EndDraw()
+    {
+        if (!_dev.Hitches)
+        {
+            base.EndDraw();
+            return;
+        }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        base.EndDraw();
+        _hitchPresent = sw.Elapsed.TotalMilliseconds;
+    }
+
+    void HitchRecord(double draw)
+    {
+        double frame = _hitchFrame.Elapsed.TotalMilliseconds;
+        _hitchFrame.Restart();
+        int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
+        if (_frame > 30 && frame > 45)
+            Console.WriteLine($"HITCH {frame:0} ms: update {_hitchUpdate:0} (x{_hitchUpdates}), draw {draw:0}, present before {_hitchPresent:0}, pages {Atlas.PageCount - _hitchPages:+0;-0;0}, gc {g0 - _hitchGc0}/{g1 - _hitchGc1}/{g2 - _hitchGc2}, " +
+                $"new sprites {Atlas.Added - _hitchAtlas}, {_scene?.GetType().Name} {Prof.Note} [{_hitchReport}] draw [{_hitchDrawReport}]" +
+                (Atlas.Callers.Count > 0 ? " {" + string.Join(", ", Atlas.Callers.Distinct()) + "}" : ""));
+        Atlas.Callers.Clear();
+        Prof.NewFrame();
+        (_hitchGc0, _hitchGc1, _hitchGc2, _hitchAtlas, _hitchPages) = (g0, g1, g2, Atlas.Added, Atlas.PageCount);
+        _hitchUpdate = 0;
+        _hitchUpdates = 0;
     }
 
     readonly System.Diagnostics.Stopwatch _perfWatch = new(), _perfFrame = new();
@@ -513,6 +561,7 @@ public sealed class HighmeadowGame : Game
         Console.WriteLine($"  alloc  {_perfLog.Average(p => p.Alloc) / 1024:0.0} KB/frame   gen0 GCs {GC.CollectionCount(0) - _perfGc0}   gen2 GCs {GC.CollectionCount(2) - _perfGc2}");
         int n = _perfLog.Count;
         Console.WriteLine($"  gpu    {_perfDraws / n} draw calls, {_perfSprites / n} sprites, {_perfTargets / n} target switches per frame");
+        Console.WriteLine($"  upload {(GlUpload.Direct ? "straight to OpenGL" : "through SetData")}, {Art.Prepaint.Painted} pictures painted ahead");
         Exit();
     }
 
@@ -520,13 +569,20 @@ public sealed class HighmeadowGame : Game
     {
         if (_scene == null) return;
         if (_dev.Perf > 0) _perfWatch.Restart();
+        if (_dev.Hitches) _hitchPart.Restart();
         // The view starts clear: when the shaders finish the world at full resolution, it waits
         // to be shown under the view instead of inside it.
         GraphicsDevice.SetRenderTarget(_view);
         GraphicsDevice.Clear(Color.Transparent);
         WorldShader.NewFrame();
         WorldShader.CutZoom = 1;
+        if (_dev.Hitches) Prof.Start();
         _scene.Draw(Batch);
+        if (_dev.Hitches)
+        {
+            Prof.Mark("rest");
+            _hitchDrawReport = Prof.Report();
+        }
         if (Settings.ShowFps) DrawFps(gameTime);
         GraphicsDevice.SetRenderTarget(null);
 
@@ -543,6 +599,7 @@ public sealed class HighmeadowGame : Game
 
         _frame++;
         if (_dev.Perf > 0) PerfRecord(_perfWatch.Elapsed.TotalMilliseconds);
+        if (_dev.Hitches) HitchRecord(_hitchPart.Elapsed.TotalMilliseconds);
         if (_dev.IsShot && _frame >= _dev.Frames && (_dev.ShotSeconds <= 0 || _shotClock.Elapsed.TotalSeconds >= _dev.ShotSeconds))
         {
             if (_scene is IHiResScene shotHi)

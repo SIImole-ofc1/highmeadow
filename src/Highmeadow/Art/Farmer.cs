@@ -77,7 +77,8 @@ public static partial class Sprites
         "Pixie", "Pigtails", "Wavy", "Very long", "Afro", "Buzz", "Top knot", "Side braid", "Swept", "Space buns", "Bald",
     };
 
-    static readonly Dictionary<string, Sprite> FarmerSheets = new();
+    /// <summary>Painted farmer sheets by look; see <see cref="PaintedCache"/>.</summary>
+    static readonly PaintedCache FarmerSheets = new(160);
 
     /// <summary>Source rectangle on a farmer sheet. dir: 0 down, 1 up, 2 left, 3 right (left is drawn flipped).</summary>
     public static Rectangle FarmerFrame(int dir, int frame)
@@ -96,16 +97,28 @@ public static partial class Sprites
 
     public static Sprite FarmerSheet(Appearance look)
     {
-        if (FarmerSheets.TryGetValue(look.Key, out var tex)) return tex;
+        var key = look.Key;
+        return FarmerSheets.TryGet(key, out var have) ? have : FarmerSheets.Keep(_gd, key, PaintFarmerSheet(look));
+    }
+
+    /// <summary>Whether this look's sheet is painted already (so drawing it costs nothing).</summary>
+    public static bool HasFarmerSheet(string key) => FarmerSheets.Has(key);
+
+    /// <summary>
+    /// Paints a whole sheet into a canvas. It touches nothing shared, so it can run on a worker
+    /// thread; <see cref="KeepFarmerSheet"/> then uploads it.
+    /// </summary>
+    public static Canvas PaintFarmerSheet(Appearance look)
+    {
         var sheet = new Canvas(FarmerW * FarmerFrames, FarmerH * 3);
         for (int dir = 0; dir < 3; dir++)
             for (int frame = 0; frame < FarmerFrames; frame++)
                 sheet.Blit(PaintFarmer(look, dir, frame), frame * FarmerW, dir * FarmerH);
-        tex = sheet.ToTexture(_gd);
-        if (FarmerSheets.Count > 64) FarmerSheets.Clear(); // the character creator makes lots of them
-        FarmerSheets[look.Key] = tex;
-        return tex;
+        return sheet;
     }
+
+    /// <summary>Uploads a sheet painted ahead of time (unless that look got painted meanwhile).</summary>
+    public static void KeepFarmerSheet(string key, Canvas sheet) => FarmerSheets.Keep(_gd, key, sheet);
 
     // ───────────────────────── Palettes ─────────────────────────
 

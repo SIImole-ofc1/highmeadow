@@ -82,7 +82,7 @@ public static class Vignette
                     a = a + sa - a * sa;
                     _px[y * W + x] = new Color(rgb.X, rgb.Y, rgb.Z, a);
                 }
-            _tex.SetData(_px);
+            GlUpload.Set(_tex, null, _px);
         }
         sb.Draw(_tex, new Rectangle(0, 0, vw, vh), null, Color.White);
     }

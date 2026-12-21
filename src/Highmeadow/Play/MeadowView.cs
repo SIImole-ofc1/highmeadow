@@ -87,6 +87,7 @@ public sealed class MeadowView
             }
             extraLights?.Invoke(_lights, dark);
             PaintLightMap(sb, ambient);
+            Prof.Mark("lightmap");
         }
         Sun.Lamps.Clear();
         Sun.LampDark = useMap ? dark : 0;
@@ -98,13 +99,16 @@ public sealed class MeadowView
         bool shade = WorldShader.On;
         if (shade) PaintFxMap(sb, s, w, cam);
         if (shade) _shader.BeginScene(sb.GraphicsDevice);
+        Prof.Mark("fxmap");
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         if (!inside) Backdrop.Draw(sb, cam, season, light, hour, s.Weather, horizonY, time);
         Renderer.DrawGround(sb, w, season, cam, time);
         onGround?.Invoke(sb);
+        Prof.Mark("ground");
         Sun.Set(hour, light.Night, s.Weather, inside || w.IsDungeon);
         Renderer.DrawStanding(sb, s, cam, time, actors, player, brunoHere);
+        Prof.Mark("standing");
         if (!inside) Ambient.DrawWorld(sb, cam, time);
         Fx.Draw(sb, cam);
         overlay?.Invoke(sb);
@@ -115,6 +119,7 @@ public sealed class MeadowView
         }
         sb.End();
 
+        Prof.Mark("flush");
         var grade = shade ? WorldShader.GradeFor(s.Clock.Season, s.Weather, hour, dark, inside) : default;
         if (shade) _shader.Light(sb, grade, useMap ? _lightMap : null, dark, _fxMap, cam, time);
         else if (useMap)
@@ -124,6 +129,7 @@ public sealed class MeadowView
             sb.Draw(_lightMap!, new Rectangle(0, 0, _lightMap!.Width * 2, _lightMap.Height * 2), Color.White);
             sb.End();
         }
+        Prof.Mark("shader");
 
         // ...then a soft glow around flames and lamps, the things that shine by themselves,
         // and sunbeams by day.
