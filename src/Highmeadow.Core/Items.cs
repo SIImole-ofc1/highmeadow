@@ -52,6 +52,9 @@ public sealed record ItemDef(
     /// <summary>For the witch's tools: what the enchantment does.</summary>
     public Enchant Enchant { get; init; }
 
+    /// <summary>Kept to the bag: it can't be dropped, put in a chest, thrown away or sold (the summoning items).</summary>
+    public bool Bound { get; init; }
+
     /// <summary>A potion: drunk from the hotbar for a boost or a spell.</summary>
     public bool IsPotion => Witchcraft.Potion(Id) != null;
 
@@ -82,6 +85,9 @@ public static class ItemDb
         Items.TryGetValue(id, out var def) ? def : throw new KeyNotFoundException($"Unknown item '{id}'");
 
     public static bool Exists(string id) => Items.ContainsKey(id);
+
+    /// <summary>A summoning item: it stays in its farmer's bag (no chest, no ground, no trash, no selling).</summary>
+    public static bool IsBound(string id) => Items.TryGetValue(id, out var d) && d.Bound;
 
     public static readonly string[] Ores =
     {
@@ -363,6 +369,7 @@ public static class ItemDb
         Decor("shadow_lamp", "Shadow Lamp", 60, new PlaceInfo(true, 80), "A dark orb that glows violet. Monsters keep out of its light.");
 
         AddWitchcraft();
+        Summons.AddItems(Add);
 
         foreach (var c in ClothingDb.All)
             Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));

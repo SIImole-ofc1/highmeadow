@@ -99,7 +99,8 @@ public sealed partial class PlayScene
         if (_netMonstersT >= 0.1f && someoneOut && _outdoorMonsters == null && !_s.World.IsDungeon)
         {
             _netMonstersT = 0;
-            var list = _monsters.Where(m => !Monsters.IsBoss(m.Kind) && !m.Gone).ToList();
+            // The bosses of the ruins stay with whoever went down there; the ones called up in the valley are everyone's.
+            var list = _monsters.Where(m => (!Monsters.IsBoss(m.Kind) || Summons.IsSummoned(m.Kind)) && !m.Gone).ToList();
             foreach (var m in list)
                 if (m.NetId == 0) m.NetId = ++_monsterIds;
             net.Broadcast(Wire.Message(Op.Monsters, w =>
@@ -232,6 +233,7 @@ public sealed partial class PlayScene
     /// <summary>A friend's copy of one of the host's monsters, from the same seed so it looks the same.</summary>
     static Monster Puppet(MonsterKind kind, SkeletonType type, Vector2 at, int hp, int seed) => kind switch
     {
+        _ when Summons.ForBoss(kind) is { } sd => new Titan(kind, at, hp, seed, sd.Name),
         MonsterKind.Gnome => new Gnome(at, hp, seed),
         MonsterKind.Skeleton => new Skeleton(at, hp, seed, type),
         MonsterKind.Bat => new Bat(at, hp, seed),

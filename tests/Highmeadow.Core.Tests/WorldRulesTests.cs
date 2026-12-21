@@ -115,6 +115,24 @@ public class WorldRulesTests
     }
 
     [Fact]
+    public void A_summoning_item_stays_in_the_bag_when_the_rest_goes_into_satchels()
+    {
+        var s = GameState.NewGame(77, rules: new WorldRules { KeepItems = false });
+        s.Inventory.Add("wood", 20);
+        s.Inventory.Add("harvest_lantern", 1);
+        var (x, y) = ClearGrass(s);
+
+        var spots = s.DropSatchels(x, y);
+
+        Assert.True(ItemDb.IsBound("harvest_lantern"));
+        Assert.False(ItemDb.IsBound("wood"));
+        Assert.False(ItemDb.IsBound("no_such_item"));
+        Assert.Equal(1, s.Inventory.Count("harvest_lantern"));
+        Assert.Equal(0, s.Inventory.Count("wood"));
+        Assert.DoesNotContain(spots.SelectMany(p => s.Outdoors.ChestAt(p.X, p.Y)), st => st?.Id == "harvest_lantern");
+    }
+
+    [Fact]
     public void A_satchel_opens_like_a_chest_and_cannot_be_picked_up_full()
     {
         var s = GameState.NewGame(77, rules: new WorldRules { KeepItems = false });

@@ -81,7 +81,7 @@ public sealed partial class Backpack
         MonsterKind.Golem => (Sprites.Golem, Sprites.GolemW, Sprites.GolemH, Sprites.GolemWalk, 4),
         MonsterKind.King => (Sprites.King, Sprites.KingW, Sprites.KingH, Sprites.KingWalk, 4),
         MonsterKind.IronGolem => (Sprites.IronGolem, Sprites.GolemW, Sprites.GolemH, Sprites.GolemWalk, 4),
-        _ when Monsters.IsVaultBoss(p.Kind) => (Sprites.Titan(p.Kind).Sheet, Sprites.Titan(p.Kind).W, Sprites.Titan(p.Kind).H, Sprites.TitanWalk, 4),
+        _ when Monsters.IsVaultBoss(p.Kind) || Summons.IsSummoned(p.Kind) => (Sprites.Titan(p.Kind).Sheet, Sprites.Titan(p.Kind).W, Sprites.Titan(p.Kind).H, Sprites.TitanWalk, 4),
         _ => (Sprites.Slime, Sprites.SlimeW, Sprites.SlimeH, 0, 3),
     };
 

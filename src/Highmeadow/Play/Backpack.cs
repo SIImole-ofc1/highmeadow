@@ -44,6 +44,19 @@ public sealed partial class Backpack
     bool _canBuild;
     float _time;
     string? _hoverText;
+    /// <summary>Why the last move was refused (a summoning item kept out of a chest or the trash), shown a moment at the bottom.</summary>
+    string? _refused;
+    float _refusedT;
+
+    /// <summary>A summoning item stays in the bag: it can't go in a chest, in the trash or on the ground. True if it was refused.</summary>
+    bool KeptInBag(ItemStack? st, string where)
+    {
+        if (st == null || !st.Def.Bound) return false;
+        _refused = $"The {st.Def.Name} stays in your bag: it can't go {where}. Lift it up out in the valley to call its boss.";
+        _refusedT = 3.5f;
+        Sfx("fail", 0.5f);
+        return true;
+    }
     ItemDef? _tipDef; // the item the mouse rests on, for the tooltip card
     int _tipSlot = -1;
     float _tipT;
@@ -305,6 +318,7 @@ public sealed partial class Backpack
         // A held stack clicked down outside the pack is dropped on the ground.
         if (_held != null && In.LeftPressed && In.MouseInView && !Box.Contains(In.Mouse) && _openT >= 1)
         {
+            if (KeptInBag(_held, "on the ground")) return true;
             Dropped.Add(_held);
             Burst(_heldPos, 6, Hex(0xE9D3A6));
             _held = null;
@@ -332,6 +346,7 @@ public sealed partial class Backpack
 
         _hoverText = null;
         _tipDef = null;
+        _refusedT = Math.Max(0, _refusedT - dt);
         switch (_tab)
         {
             case Tab.Bag: UpdateBag(s); break;
@@ -370,7 +385,7 @@ public sealed partial class Backpack
     {
         if (_held == null) return;
         int left = Inventory.AddTo(s.Inventory.Slots, _held.Id, _held.Count);
-        if (left > 0 && _chest != null) left = Inventory.AddTo(_chest, _held.Id, left);
+        if (left > 0 && _chest != null && !_held.Def.Bound) left = Inventory.AddTo(_chest, _held.Id, left);
         if (left > 0) s.Shipped.Add(new ItemStack(_held.Id, left)); // nowhere to go: it goes to the bin, not the void
         _held = null;
     }
@@ -438,6 +453,7 @@ public sealed partial class Backpack
             // Delete throws the stack under the cursor away (into the trash slot, where it can still be fished out).
             if (_chest == null && _cursor != TorchIndex && (In.Pressed(Keys.Delete) || In.Pressed(Keys.Back)))
             {
+                if (KeptInBag(st, "in the trash")) return;
                 _trash[0] = st;
                 arr[idx] = null;
                 Sfx("remove", 0.6f);
@@ -686,6 +702,7 @@ public sealed partial class Backpack
         {
             if (_held != null)
             {
+                if (KeptInBag(_held, "in the trash")) return;
                 _trash[0] = _held;
                 _held = null;
                 Sfx("remove", 0.6f);
@@ -719,6 +736,7 @@ public sealed partial class Backpack
         {
             // Send the stack across: chest <-> bag, or hotbar <-> the rest of the bag.
             bool moved;
+            if (_chest != null && slot >= Inventory.ChestSize && KeptInBag(arr[idx], "in a chest")) return;
             if (_chest != null) moved = slot < Inventory.ChestSize ? Inventory.Transfer(arr, idx, s.Inventory.Slots) : Inventory.Transfer(arr, idx, _chest);
             else
             {
@@ -732,6 +750,7 @@ public sealed partial class Backpack
             return;
         }
 
+        if (_held != null && _chest != null && slot < Inventory.ChestSize && KeptInBag(_held, "in a chest")) return;
         var here = arr[idx];
         if (_held == null)
         {
@@ -1062,7 +1081,14 @@ public sealed partial class Backpack
         }
 
         // Info line at the bottom of the lining (the tooltip card tells more about the item under the mouse).
-        if (_hoverText != null && (_tab == Tab.Clothes || _tab == Tab.Bag && _tipDef == null))
+        if (_refusedT > 0 && _refused != null && _tab == Tab.Bag)
+        {
+            var lines = f.Wrap(_refused, inside.Width - 12);
+            float fade = Math.Min(1, _refusedT / 0.4f);
+            for (int i = 0; i < lines.Count && i < 3; i++)
+                f.Draw(sb, lines[i], new Vector2(inside.X + 6, inside.Bottom - 32 + i * 10), Hex(0xC0402E) * fade);
+        }
+        else if (_hoverText != null && (_tab == Tab.Clothes || _tab == Tab.Bag && _tipDef == null))
         {
             var lines = f.Wrap(_hoverText, inside.Width - 12);
             for (int i = 0; i < lines.Count && i < 3; i++)

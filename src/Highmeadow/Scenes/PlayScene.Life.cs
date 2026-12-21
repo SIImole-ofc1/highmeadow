@@ -101,6 +101,7 @@ public sealed partial class PlayScene
             UpdateHostile(dt);
         }
         UpdateBossBar(dt);
+        KeepSummonLocks(dt);
         UpdateAnims(dt);
         UpdatePastimes(dt);
         UpdateMimicAmbush(dt);
@@ -403,6 +404,7 @@ public sealed partial class PlayScene
                         Parts.Sparkle(over, new Color(255, 190, 90), 4);
                     }
                     if (e.ItemId != null) _hud.Pickup(e.ItemId, e.Amount);
+                    if (e.ItemId != null && Summons.IsSummon(e.ItemId)) SummonMade(e.ItemId);
                     break;
                 case Fx.Build:
                     Sfx("build");

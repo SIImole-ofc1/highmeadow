@@ -35,7 +35,7 @@ public enum TitanMove
 /// Every big move is given away first, by a crouch, a red glow or a rearing up, so it can be dodged.
 /// Half beaten, it roars and rages: quicker, with bigger versions of its moves.
 /// </summary>
-public sealed class Titan : Monster, IBoss
+public sealed partial class Titan : Monster, IBoss
 {
     /// <summary>What makes one boss different from another.</summary>
     sealed record Spec(float Height, float Radius, float Weight, float Speed, int Shadow, TitanMove[] Moves,
@@ -54,9 +54,29 @@ public sealed class Titan : Monster, IBoss
         /// <summary>How close it likes to be: right up for the biters, well back for the archmage.</summary>
         public float Keep { get; init; } = 22;
         public float LeapHeight { get; init; } = 32;
+        /// <summary>The colour of its bolts or stingers (none: their own colour).</summary>
+        public Color Tint { get; init; }
+        /// <summary>The colour it blazes when it warns of a big move.</summary>
+        public Color? WarnColor { get; init; }
+        /// <summary>Blinks well away from the farmer (rather than close behind them).</summary>
+        public bool BlinkFar { get; init; }
+        /// <summary>More bursts after the first in a volley (and one more in a rage).</summary>
+        public int Bursts { get; init; }
+        /// <summary>How many more things it lobs in a rage, and how widely they scatter.</summary>
+        public int RageLobs { get; init; } = 1;
+        public float LobSpread { get; init; } = 38;
+        public string? BiteWarn { get; init; }
+        public string? BiteHit { get; init; }
+        public string? PounceWarn { get; init; }
+        public string? SpringSound { get; init; }
+        public string? LandSound { get; init; }
+        public string? ChargeWarn { get; init; }
+        public string? ChargeGo { get; init; }
+        public string? ShotSound { get; init; }
+        public string? BlinkSound { get; init; }
     }
 
-    static Spec For(MonsterKind kind) => kind switch
+    static Spec For(MonsterKind kind) => Summons.IsSummoned(kind) ? Called(kind) : kind switch
     {
         MonsterKind.BroodQueen => new(26, 18, 8, 30, 50, new[] { TitanMove.Bite, TitanMove.Pounce, TitanMove.Volley, TitanMove.Summon },
             "screech", "screech", "spiderhurt", "spiderdie", "spiderhiss", new(255, 60, 60), new(14, -16))
@@ -81,7 +101,8 @@ public sealed class Titan : Monster, IBoss
             { Brood = MonsterKind.Wolf, BroodCount = 2, Cap = 3 },
         _ => new(48, 9, 5, 20, 26, new[] { TitanMove.Volley, TitanMove.Blink, TitanMove.Summon, TitanMove.Lob },   // the archmage
             "magelaugh", "magelaugh", "magehurt", "magedie", "magecast", new(154, 232, 255), new(3, -39))
-            { Brood = MonsterKind.Bat, BroodCount = 3, Cap = 5, Shot = Missile.Bolt, Shots = 3, Spread = 0.35f, Lobbed = Missile.Molotov, Lobs = 1, Keep = 110 },
+            { Brood = MonsterKind.Bat, BroodCount = 3, Cap = 5, Shot = Missile.Bolt, Shots = 3, Spread = 0.35f, Lobbed = Missile.Molotov, Lobs = 1, Keep = 110,
+              BlinkFar = true, Bursts = 1, RageLobs = 4, LobSpread = 70 },
     };
 
     enum State { Asleep, Rising, Walk, Windup, Act, Recover, Leap, Dash, Stagger, FadeOut, FadeIn, Roar }
@@ -105,12 +126,16 @@ public sealed class Titan : Monster, IBoss
     public bool Dashing => _state == State.Dash && !Dead;
     /// <summary>In the air on a pounce.</summary>
     public bool Leaping => _state == State.Leap && !Dead;
+    /// <summary>Striking out at the farmer up close.</summary>
+    public bool Biting => _state == State.Act && _move == TitanMove.Bite && !Dead;
     /// <summary>Glowing red, gathering itself for something big: the scene lights it up.</summary>
     public bool Glowing => Warn && !Dead;
     /// <summary>Rearing up to cast or call: the scene sparkles round it.</summary>
     public bool Casting => _state == State.Windup && _move is TitanMove.Volley or TitanMove.Summon or TitanMove.Lob && !Dead;
     public Vector2 DashDir => _dashDir;
     public Color Glow => _spec.Eye;
+    /// <summary>The roar the VS card ends on.</summary>
+    public string RoarSound => _spec.Roar;
     /// <summary>What it calls out of the dark.</summary>
     public MonsterKind BroodKind => _spec.Brood;
     /// <summary>The most of its brood it will have about at once.</summary>
@@ -134,7 +159,7 @@ public sealed class Titan : Monster, IBoss
     public override Vector2 Eyes => Pos + new Vector2(FaceLeft ? -_spec.EyeAt.X : _spec.EyeAt.X, _spec.EyeAt.Y - Lift);
     // Each warns in its own colour, keeping its look: the frost widow blinks ice-blue, the venom mother acid-green.
     protected override Color WarnTint => Color.White;
-    public override Color WarnGlow => Kind switch
+    public override Color WarnGlow => _spec.WarnColor ?? Kind switch
     {
         MonsterKind.BroodQueen => new(255, 50, 40),
         MonsterKind.FrostWidow => new(80, 200, 255),
@@ -167,6 +192,14 @@ public sealed class Titan : Monster, IBoss
     {
         WakeRange = 0;
         _state = State.Walk;
+    }
+
+    /// <summary>Called up out in the valley: it climbs up out of the ground (or comes down out of the sky) and rages.</summary>
+    public void Emerge()
+    {
+        WakeRange = 0;
+        Go(State.Rising, RiseTime);
+        Say = _spec.Wake;
     }
 
     /// <summary>For a look at it: caught in the middle of one of its moves, gathering itself.</summary>
@@ -278,7 +311,7 @@ public sealed class Titan : Monster, IBoss
                 {
                     // Down it comes: the floor heaves.
                     Throw = new Launch(Missile.Quake, Pos, Pos, Monsters.Damage(Kind));
-                    Say = Kind == MonsterKind.SlimeSovereign ? "boing" : "slam";
+                    Say = _spec.LandSound ?? (Kind == MonsterKind.SlimeSovereign ? "boing" : "slam");
                     if (_hops > 0)
                     {
                         // In a rage, the slime sovereign bounces again and again.
@@ -315,7 +348,7 @@ public sealed class Titan : Monster, IBoss
                 {
                     BlinkAway(w, farmer, avoid);
                     Go(State.FadeIn, 0.35f);
-                    Say = "blink";
+                    Say = _spec.BlinkSound ?? "blink";
                 }
                 break;
 
@@ -365,7 +398,7 @@ public sealed class Titan : Monster, IBoss
                 TitanMove.Volley => dist is > 40 and < 240 && clear ? 2 : 0,
                 TitanMove.Lob => dist is > 50 and < 210 && lobClear ? 1.5f : 0,
                 TitanMove.Summon => Minions < BroodCap ? 1.2f : 0,
-                TitanMove.Blink => Kind == MonsterKind.Archmage ? (dist < 70 ? 4 : 0.6f) : dist > 70 ? 1.5f : 0,
+                TitanMove.Blink => _spec.BlinkFar ? (dist < 70 ? 4 : 0.6f) : dist > 70 ? 1.5f : 0,
                 _ => 0,
             };
             if (weight > 0) ready.Add((mv, weight));
@@ -387,7 +420,7 @@ public sealed class Titan : Monster, IBoss
         {
             case TitanMove.Bite:
                 Go(State.Windup, 0.45f);
-                Say = _spec.Cast == "magecast" ? "swing" : Kind is MonsterKind.DireAlpha ? "growl" : Kind == MonsterKind.WraithLord ? "swing" : "spiderhiss";
+                Say = _spec.BiteWarn ?? (_spec.Cast == "magecast" ? "swing" : Kind is MonsterKind.DireAlpha ? "growl" : Kind == MonsterKind.WraithLord ? "swing" : "spiderhiss");
                 break;
             case TitanMove.Slam:
                 Go(State.Windup, 0.85f);
@@ -397,12 +430,12 @@ public sealed class Titan : Monster, IBoss
             case TitanMove.Pounce:
                 Go(State.Windup, 0.6f);
                 Warn = true;
-                Say = Kind == MonsterKind.DireAlpha ? "growl" : Kind == MonsterKind.SlimeSovereign ? "slime" : "spiderhiss";
+                Say = _spec.PounceWarn ?? (Kind == MonsterKind.DireAlpha ? "growl" : Kind == MonsterKind.SlimeSovereign ? "slime" : "spiderhiss");
                 break;
             case TitanMove.Charge:
                 Go(State.Windup, 1.1f);
                 Warn = true;
-                Say = Kind == MonsterKind.DireAlpha ? "growl" : "kingbrace";
+                Say = _spec.ChargeWarn ?? (Kind == MonsterKind.DireAlpha ? "growl" : "kingbrace");
                 break;
             case TitanMove.Volley:
             case TitanMove.Lob:
@@ -416,7 +449,7 @@ public sealed class Titan : Monster, IBoss
                 break;
             case TitanMove.Blink:
                 Go(State.FadeOut, 0.35f);
-                Say = "blink";
+                Say = _spec.BlinkSound ?? "blink";
                 break;
         }
         if (_cool.ContainsKey(mv))
@@ -435,7 +468,7 @@ public sealed class Titan : Monster, IBoss
         {
             case TitanMove.Bite:
                 Go(State.Act, 0.25f);
-                Say = Kind is MonsterKind.DireAlpha or MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother ? "spiderbite" : "bigswing";
+                Say = _spec.BiteHit ?? (Kind is MonsterKind.DireAlpha or MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother ? "spiderbite" : "bigswing");
                 break;
             case TitanMove.Slam:
                 Throw = new Launch(Missile.Quake, Front(14), Pos, Monsters.Damage(Kind));
@@ -450,7 +483,7 @@ public sealed class Titan : Monster, IBoss
                 if (to.Length() > 170) to = Vector2.Normalize(to) * 170;
                 _leapTo = Pos + to;
                 Go(State.Leap, LeapTime);
-                Say = Kind == MonsterKind.SlimeSovereign ? "jump" : "swing";
+                Say = _spec.SpringSound ?? (Kind == MonsterKind.SlimeSovereign ? "jump" : "swing");
                 if (Kind == MonsterKind.SlimeSovereign && Enraged && _hops == 0 && !_struck)
                 {
                     _hops = 2;
@@ -461,22 +494,22 @@ public sealed class Titan : Monster, IBoss
                 _dashDir = Toward(Pos, farmer);
                 if (_dashDir == Vector2.Zero) _dashDir = new(FaceLeft ? -1 : 1, 0);
                 Go(State.Dash, DashTime);
-                Say = Kind == MonsterKind.DireAlpha ? "growl" : "kingdash";
+                Say = _spec.ChargeGo ?? (Kind == MonsterKind.DireAlpha ? "growl" : "kingdash");
                 break;
             case TitanMove.Volley:
                 Fire(farmer);
                 // The archmage looses three bursts in a rage, two otherwise.
-                _bursts = Kind == MonsterKind.Archmage ? (Enraged ? 2 : 1) : 0;
+                _bursts = _spec.Bursts > 0 ? _spec.Bursts + (Enraged ? 1 : 0) : 0;
                 Go(State.Act, 0.3f);
                 break;
             case TitanMove.Lob:
             {
-                int n = _spec.Lobs + (Enraged ? (Kind == MonsterKind.Archmage ? 4 : 1) : 0);
+                int n = _spec.Lobs + (Enraged ? _spec.RageLobs : 0);
                 var lobbed = _spec.Lobbed;
-                int damage = lobbed switch { Missile.Venom => Monsters.VenomDamage, Missile.Boulder => Monsters.BoulderDamage, _ => Monsters.FireDamage * 2 };
+                int damage = lobbed switch { Missile.Venom => Monsters.VenomDamage, Missile.Boulder => Monsters.BoulderDamage, Missile.Slag => Monsters.SlagDamage, _ => Monsters.FireDamage * 2 };
                 for (int i = 0; i < n; i++)
                 {
-                    var off = i == 0 ? Vector2.Zero : new Vector2((float)Rng.NextDouble() * 2 - 1, (float)Rng.NextDouble() * 2 - 1) * (Kind == MonsterKind.Archmage ? 70 : 38);
+                    var off = i == 0 ? Vector2.Zero : new Vector2((float)Rng.NextDouble() * 2 - 1, (float)Rng.NextDouble() * 2 - 1) * _spec.LobSpread;
                     Volley.Add(new Launch(lobbed, Pos + new Vector2(FaceLeft ? -8 : 8, 0), farmer + off, damage));
                 }
                 Say = lobbed == Missile.Boulder ? "throw" : "throw";
@@ -498,26 +531,29 @@ public sealed class Titan : Monster, IBoss
         if (dir == Vector2.Zero) dir = new(FaceLeft ? -1 : 1, 0);
         int n = _spec.Shots + (Enraged ? 2 : 0);
         float spread = _spec.Spread * (Enraged ? 1.25f : 1);
-        int damage = _spec.Shot switch { Missile.Web => Monsters.WebDamage, Missile.Frost => Monsters.FrostDamage, _ => Monsters.BoltDamage };
+        int damage = _spec.Shot switch { Missile.Web => Monsters.WebDamage, Missile.Frost => Monsters.FrostDamage, Missile.Sting => Monsters.StingDamage, _ => Monsters.BoltDamage };
         var from = Pos + new Vector2(FaceLeft ? -10 : 10, 0);
         for (int i = 0; i < n; i++)
         {
             float a = n == 1 ? 0 : -spread / 2 + spread * i / (n - 1);
             float c = MathF.Cos(a), s = MathF.Sin(a);
             var d = new Vector2(dir.X * c - dir.Y * s, dir.X * s + dir.Y * c);
-            Volley.Add(new Launch(_spec.Shot, from, from + d * 100, damage));
+            Volley.Add(new Launch(_spec.Shot, from, from + d * 100, damage, _spec.Tint));
         }
-        Say = _spec.Shot switch { Missile.Web => "webspit", Missile.Frost => "icecrack", _ => "magecast" };
+        Say = _spec.ShotSound ?? _spec.Shot switch { Missile.Web => "webspit", Missile.Frost => "icecrack", _ => "magecast" };
     }
 
     /// <summary>Somewhere else: close behind the farmer for a wraith, well away from them for the archmage.</summary>
     void BlinkAway(World w, Vector2 farmer, Func<Vector2, bool> avoid)
     {
-        bool far = Kind == MonsterKind.Archmage;
-        for (int i = 0; i < 20; i++)
+        bool far = _spec.BlinkFar;
+        // In a tight chamber its own ring can be all wall: then nearer in, rather than back where it stood.
+        for (int i = 0; i < 40; i++)
         {
             float a = (float)Rng.NextDouble() * MathHelper.TwoPi;
-            var p = farmer + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.7f) * (far ? 100 + Rng.Next(50) : 34 + Rng.Next(16));
+            float reach = i < 20 ? (far ? 100 + Rng.Next(50) : 34 + Rng.Next(16)) : (far ? 56 + Rng.Next(44) : 26 + Rng.Next(40));
+            var p = farmer + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.7f) * reach;
+            if (Vector2.DistanceSquared(p, Pos) < 28 * 28) continue;
             int tx = (int)MathF.Floor(p.X / 16), ty = (int)MathF.Floor(p.Y / 16);
             if (!w.InBounds(tx, ty) || w.IsSolid(tx, ty) || w.GroundAt(tx, ty) is Ground.Water or Ground.Cliff || avoid(p)) continue;
             if (!Physics.ClearShot(w, p.X, p.Y, farmer.X, farmer.Y, lobbed: true)) continue;

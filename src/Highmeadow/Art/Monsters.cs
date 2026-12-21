@@ -60,6 +60,7 @@ public static partial class Sprites
         BuildGolem();
         BuildIronGolem();
         BuildTitans();
+        BuildSummoned();
         BuildKing();
         BuildMoreMonsters();
 

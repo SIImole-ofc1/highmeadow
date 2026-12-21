@@ -69,6 +69,14 @@ public enum Op : byte
     Notice,
     /// <summary>Both ways: a moment of someone's voice, as Opus. Who it is, then the packet.</summary>
     Voice,
+    /// <summary>Host to each friend: who holds which summoning item and which called bosses are up, each marked if it's theirs.</summary>
+    Summons,
+    /// <summary>Guest to host: I made this summoning item.</summary>
+    SummonClaim,
+    /// <summary>Host to a friend: somebody else has that summoning item already; yours comes apart again. The item, and why.</summary>
+    SummonDenied,
+    /// <summary>Guest to host: I lifted this summoning item up here: call its boss.</summary>
+    Summon,
 }
 
 /// <summary>What the owner can do from the Admin tab of the cheat window.</summary>
@@ -86,7 +94,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 7;
+    public const int Protocol = 8;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

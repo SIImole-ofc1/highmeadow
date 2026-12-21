@@ -602,6 +602,9 @@ public sealed partial class PlayScene
             case var boss when Monsters.IsVaultBoss(boss):
                 BossDefeated(m);
                 break;
+            case var called when Summons.IsSummoned(called):
+                CalledDefeated(m);
+                break;
             default:
                 Sfx("bones", 0.8f, 0.08f);
                 Parts.Burst(m.Pos - new Vector2(0, 4), Hex(0xD9D1B8), 10, 45, 40, 2);

@@ -28,6 +28,7 @@ public sealed partial class PlayScene
             MonsterKind.Golem => new Golem(at, hp, _rng.Next(), Monsters.GolemName(id)),
             MonsterKind.IronGolem => new Golem(at, hp, _rng.Next(), Monsters.BossName(kind, id), iron: true),
             MonsterKind.King => new King(at, hp, _rng.Next(), "King " + Monsters.KingName(id)),
+            _ when Summons.ForBoss(kind) is { } sd => new Titan(kind, at, hp, _rng.Next(), sd.Name) { Summoned = true },
             _ => new Titan(kind, at, hp, _rng.Next(), Monsters.BossName(kind, id)),
         };
     }
@@ -36,7 +37,8 @@ public sealed partial class PlayScene
     void BossTurn(Monster m)
     {
         foreach (var l in m.Volley) Launch(m, l);
-        if (m.Call is { } call) CallBrood(m, call.Kind, call.Count);
+        // A friend's copy of a boss leaves its brood to the host's game, which sends them over.
+        if (m.Call is { } call && !(IsGuest && m.NetId != 0)) CallBrood(m, call.Kind, call.Count);
         if (m is Golem { Iron: true, Furious: true } && _rng.NextDouble() < 0.6)
             Parts.Burst(m.Pos - new Vector2(_rng.Next(-14, 15), 10 + _rng.Next(30)), new Color(255, 140, 50), 1, 30, 50, 1);
         if (m is not Titan t) return;
@@ -90,6 +92,7 @@ public sealed partial class PlayScene
             if (!w.InBounds(tx, ty) || w.IsSolid(tx, ty) || w.GroundAt(tx, ty) is Ground.Water or Ground.Cliff) continue;
             var m = MakeMonster(kind, at, forceChampion: false);
             m.Noticed = true;
+            m.Summoned = boss.Summoned;   // a called boss's brood stays out in daylight as long as it does
             _monsters.Add(m);
             Parts.Smoke(at, 1);
             Parts.Burst(at - new Vector2(0, 6), kind switch
@@ -135,6 +138,10 @@ public sealed partial class PlayScene
                 Parts.Burst(mid, Hex(0x3A2A7C), 5, 45, 40, 1);
                 Parts.Sparkle(mid, Hex(0xFF8AF0), 3);
                 return true;
+            case var called when CalledLooks.TryGetValue(called, out var look):
+                Parts.Burst(mid, look.Main, 7, 50, 40, 1);
+                Parts.Burst(mid, look.Bright, 4, 40, 30, 1);
+                return true;
         }
         return false;
     }
@@ -149,7 +156,7 @@ public sealed partial class PlayScene
         MonsterKind.WraithLord => "ghosthurt",
         MonsterKind.DireAlpha => "wolfhurt",
         MonsterKind.Archmage => "magehurt",
-        _ => null,
+        _ => CalledLooks.TryGetValue(m.Kind, out var look) ? look.Hit : null,
     };
 
     /// <summary>A boss of a great chamber goes down: it stays beaten, and leaves its hoard.</summary>
@@ -245,6 +252,9 @@ public sealed partial class PlayScene
             case MonsterKind.FrostWidow:
                 lights.Add(ti.Center - cam, 44, new Color(170, 230, 255), 0.18f * m.Shown);
                 break;
+            case var called when CalledLooks.TryGetValue(called, out var look) && look.Light is { } glow:
+                lights.Add(ti.Center - cam, look.LightSize, glow, 0.14f * m.Shown);
+                break;
         }
     }
 
@@ -260,7 +270,7 @@ public sealed partial class PlayScene
         MonsterKind.WraithLord => "The living walk into my halls... and never walk out.",
         MonsterKind.DireAlpha => "*a howl that shakes dust from the ceiling*",
         MonsterKind.Archmage => "A farmer? Come to steal from me? How very amusing.",
-        _ => "",
+        _ => CalledLooks.TryGetValue(kind, out var look) ? look.Line : "",
     };
 
     /// <summary>The roar the VS card ends on.</summary>
@@ -273,7 +283,7 @@ public sealed partial class PlayScene
         MonsterKind.WraithLord => "wail",
         MonsterKind.DireAlpha => "howl",
         MonsterKind.Archmage => "magelaugh",
-        _ => "titanroar",
+        _ => m is Titan t && Summons.IsSummoned(t.Kind) ? t.RoarSound : "titanroar",
     };
 
     /// <summary>The colour of a boss's health bar, before it rages.</summary>
@@ -289,7 +299,7 @@ public sealed partial class PlayScene
         MonsterKind.WraithLord => Hex(0x8A7AD8),
         MonsterKind.DireAlpha => Hex(0xA8A8B4),
         MonsterKind.Archmage => Hex(0xD85AD0),
-        _ => Hex(0x7CC24A),
+        _ => CalledLooks.TryGetValue(m.Kind, out var look) ? look.Bar : Hex(0x7CC24A),
     };
 
     /// <summary>

@@ -293,6 +293,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "golem": scene.DevGolem(asleep: false); break;
             case string bm when bm.StartsWith("boss") && bm.Contains(':'): scene.DevBoss(bm); break;
+            case string cm when cm.StartsWith("called") && cm.Contains(':'): scene.DevCalled(cm); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
             case "king" or "kingsleep" or "kingswing" or "bossintro" or "bossspeech" or "twobosses": scene.DevKing(d.Menu); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
@@ -749,6 +750,12 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 scene._wild.Spawn(CritterKind.Rabbit, hw, me + new Vector2(-18, 46));
                 break;
             }
+            case string jm when jm.StartsWith("journey:"):
+                // Any page of the journey book by its id ("journey:pumpkin_king"), once met.
+                scene.OpenBackpack(Backpack.Tab.Journey, near);
+                if (Bestiary.All.FirstOrDefault(p => p.Id == jm[8..]) is { } page) scene._s.Counters[page.Counter] = 1;
+                scene._backpack.DevPage(jm[8..]);
+                break;
             case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;
             case "journey" or "journeyweaver" or "journeyboss" or "journeyalpha" or "journeycolossus":

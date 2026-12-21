@@ -262,7 +262,7 @@ public sealed partial class PlayScene
             return;
         }
 
-        if (UsePastime(item, pressed)) return;
+        if (UsePastime(item, pressed) || UseSummon(item, pressed)) return;
         switch (item)
         {
             case { Tool: ToolType.WateringCan }:

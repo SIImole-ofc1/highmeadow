@@ -10,10 +10,11 @@ namespace Highmeadow.Play;
 /// What a monster can let fly: an arrow, a bomb, a bottle of fire, a boulder, a golem's quake, a bolt, a web;
 /// and from the great bosses, an ice shard, a glob of venom, a lump of molten slag, or a drip of molten iron.
 /// </summary>
-public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake, Bolt, Web, Frost, Venom, Slag, Drip }
+public enum Missile { Arrow, Bomb, Molotov, Boulder, Quake, Bolt, Web, Frost, Venom, Slag, Drip, Sting }
 
 /// <summary>Something a monster has let fly, from where (on the ground below it) and at where, and how much it hurts.</summary>
-public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int Damage);
+/// <summary>Something thrown, shot or lobbed. A tint colours a bolt or a stinger for the boss that looses it.</summary>
+public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int Damage, Color Tint = default);
 
 /// <summary>
 /// Something that comes out after dark: it fades in, keeps away from lights, comes after the

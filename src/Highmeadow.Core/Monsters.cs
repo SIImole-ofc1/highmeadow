@@ -8,6 +8,9 @@ public enum MonsterKind
 {
     Slime, Gnome, Skeleton, Golem, King, Bat, Wolf, Ghost, Mage, Mimic, Spider, Weaver,
     IronGolem, BroodQueen, FrostWidow, VenomMother, BoneColossus, SlimeSovereign, WraithLord, DireAlpha, Archmage,
+    // Called up out in the valley with a summoning item (see Summons).
+    PumpkinKing, ScarecrowBaron, ElderTreant, HiveEmpress, MoleTyrant, BogMonarch, StormRoc, MagmaSalamander, Yeti,
+    MushroomMatriarch, ClockworkKnight, MoonMoth, CrystalBasilisk, ShadowStag, AmberScorpion,
 }
 
 /// <summary>
@@ -45,6 +48,7 @@ public static class Monsters
         MonsterKind.WraithLord => 100 + (year - 1) * 35,
         MonsterKind.DireAlpha => 105 + (year - 1) * 35,
         MonsterKind.Archmage => 95 + (year - 1) * 30,
+        _ when Summons.ForBoss(kind) is { } sd => sd.Hp + (year - 1) * sd.Hp / 3,
         _ => 10 + (year - 1) * 4,
     };
 
@@ -54,7 +58,9 @@ public static class Monsters
         MonsterKind.Skeleton => 10, MonsterKind.Golem => 15, MonsterKind.King => 18, MonsterKind.Wolf => 8, MonsterKind.Ghost => 6, MonsterKind.Mimic => 12, MonsterKind.Spider => 6, MonsterKind.Weaver => 10,
         MonsterKind.IronGolem => 18, MonsterKind.BoneColossus => 16, MonsterKind.DireAlpha => 14,
         MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother or MonsterKind.SlimeSovereign => 12,
-        MonsterKind.WraithLord or MonsterKind.Archmage => 11, _ => 5,
+        MonsterKind.WraithLord or MonsterKind.Archmage => 11,
+        _ when Summons.ForBoss(kind) is { } sd => sd.Damage,
+        _ => 5,
     };
 
     /// <summary>
@@ -73,8 +79,8 @@ public static class Monsters
     /// <summary>One of the ten ruin bosses (not the hollow king, who has his own throne).</summary>
     public static bool IsVaultBoss(MonsterKind kind) => Array.IndexOf(VaultBosses, kind) >= 0;
 
-    /// <summary>Any boss: the ten of the great chambers, and the hollow king.</summary>
-    public static bool IsBoss(MonsterKind kind) => kind == MonsterKind.King || IsVaultBoss(kind);
+    /// <summary>Any boss: the ten of the great chambers, the hollow king, and the fifteen called up with summoning items.</summary>
+    public static bool IsBoss(MonsterKind kind) => kind == MonsterKind.King || IsVaultBoss(kind) || Summons.IsSummoned(kind);
 
     /// <summary>The giant spiders: the brood queen, the frost widow and the venom mother.</summary>
     public static bool IsGiantSpider(MonsterKind kind) => kind is MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother;
@@ -121,7 +127,7 @@ public static class Monsters
         MonsterKind.WraithLord => "the Wraith Lord",
         MonsterKind.DireAlpha => "the Dire Alpha",
         MonsterKind.Archmage => "the Archmage",
-        _ => "",
+        _ => Summons.ForBoss(kind)?.Epithet ?? "",
     };
 
     /// <summary>A weaver spider's web: a sting as it hits, then it holds the farmer fast.</summary>
@@ -140,6 +146,8 @@ public static class Monsters
 
     /// <summary>A mage's bolt of violet fire.</summary>
     public const int BoltDamage = 9;
+    /// <summary>A summoned boss's stinger, crow, brass bolt or crystal shard: it flies straight and stings.</summary>
+    public const int StingDamage = 7;
 
     /// <summary>The king's charge: the whole weight of him behind the sword.</summary>
     public const int DashDamage = 26;
@@ -274,6 +282,7 @@ public static class Monsters
         MonsterKind.WraithLord => "wraith lord",
         MonsterKind.DireAlpha => "dire alpha",
         MonsterKind.Archmage => "archmage",
-        _ => "night skeleton",
+        MonsterKind.Skeleton => "night skeleton",
+        _ => Summons.ForBoss(kind)?.Kind ?? "night skeleton",
     };
 }

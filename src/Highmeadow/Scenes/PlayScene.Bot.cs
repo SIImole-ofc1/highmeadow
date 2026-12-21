@@ -199,6 +199,12 @@ public sealed partial class PlayScene
 
     IEnumerator<float> BotScript()
     {
+        if (_g.Dev.BotOnly is "summons" or "bosses")
+        {
+            foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+            foreach (var x in _g.Dev.BotOnly == "bosses" ? BotBosses() : BotSummons()) yield return x;
+            yield break;
+        }
         var w = _s.Outdoors;
         var field = _s.Outdoors.Layout.PreTilled;
         int days = 0;
@@ -565,6 +571,7 @@ public sealed partial class PlayScene
                 foreach (var x in BotKing()) yield return x;
                 _devVaultBoss = null;
                 foreach (var x in BotBosses()) yield return x;
+                foreach (var x in BotSummons()) yield return x;
             }
 
             Vector2 upAt = default;

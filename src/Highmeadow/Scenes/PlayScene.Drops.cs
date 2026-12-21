@@ -22,7 +22,10 @@ public partial class PlayScene
         _backpack.Dropped.Clear();
 
         // From the hand.
-        if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { } held)
+        // A summoning item stays in the bag until it's used.
+        if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { Def.Bound: true } bound)
+            _hud.Info($"The {bound.Def.Name} stays in your bag. Lift it up out in the valley to call its boss.");
+        else if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { } held)
         {
             int n = In.Shift ? held.Count : 1;
             held.Count -= n;

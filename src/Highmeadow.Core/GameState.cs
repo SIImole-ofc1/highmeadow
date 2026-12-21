@@ -269,6 +269,13 @@ public sealed class GameState
     /// <summary>The castles and crypts whose stone golem has been toppled: it doesn't come back.</summary>
     public HashSet<int> BossesBeaten { get; } = new();
 
+    /// <summary>The world's summoning items that somebody holds, or whose boss is up, by item (see <see cref="Summons"/>).</summary>
+    public Dictionary<string, SummonRecord> SummonLocks { get; } = new();
+
+    /// <summary>Who this game's farmer is to the world, for the summoning items: a friend's id, or "" for the host's own.</summary>
+    public string FarmerId { get; set; } = "";
+    public string FarmerName { get; set; } = "";
+
     public World InteriorOf(Building b)
     {
         if (!Interiors.TryGetValue(b.Id, out var room))
@@ -1311,6 +1318,12 @@ public sealed class GameState
             ev.Add(new(Fx.Fail, 0, 0, "You don't have everything for that yet."));
             return false;
         }
+        // Only one of each summoning item in the world at a time.
+        if (Summons.Locked(this, r.Output, FarmerId) is { } locked)
+        {
+            ev.Add(new(Fx.Fail, 0, 0, locked));
+            return false;
+        }
         if (r.Def.Kind == ItemKind.Clothing)
         {
             // Clothes go straight to the wardrobe, and one of each is plenty.
@@ -1337,12 +1350,13 @@ public sealed class GameState
         // Workshop perks: now and then the ingredients are spared, or one more comes out.
         bool spared = Lucky(Boost.CraftSave) > 0;
         if (!spared) foreach (var n in r.Needs) Inventory.Remove(n);
-        int made = r.Count + Lucky(Boost.CraftExtra) + (r.Station == Station.Furnace ? Lucky(Boost.SmeltExtra) : 0);
+        int made = r.Def.Bound ? r.Count : r.Count + Lucky(Boost.CraftExtra) + (r.Station == Station.Furnace ? Lucky(Boost.SmeltExtra) : 0);
         if (made > r.Count && !Inventory.CanAdd(r.Output, made)) made = r.Count;
         Inventory.Add(r.Output, made);
         string extra = made > r.Count ? " (one extra!)" : "";
         if (spared) extra += " and kept the ingredients!";
         ev.Add(new(Fx.Craft, 0, 0, $"Made {(made > 1 ? made + " " : "")}{r.Def.Name}{extra}", r.Output, made));
+        if (Summons.IsSummon(r.Output)) Summons.Claim(this, r.Output, FarmerId, FarmerName);
         GainXp(2, 0, 0, ev);
         return true;
     }
@@ -1485,7 +1499,9 @@ public sealed class GameState
             MonsterKind.Wolf => 9, MonsterKind.Ghost => 10, MonsterKind.Mage => 14, MonsterKind.Mimic => 30, MonsterKind.Spider => 5, MonsterKind.Weaver => 16,
             MonsterKind.IronGolem => 170, MonsterKind.Archmage => 170, MonsterKind.WraithLord => 150, MonsterKind.BoneColossus => 150,
             MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother or MonsterKind.DireAlpha => 135,
-            MonsterKind.SlimeSovereign => 125, _ => 4,
+            MonsterKind.SlimeSovereign => 125,
+            _ when Summons.IsSummoned(kind) => 160,
+            _ => 4,
         };
         if (kind == MonsterKind.Skeleton) xp = type switch { SkeletonType.Brute => 24, SkeletonType.Archer or SkeletonType.Shield => 10, _ => xp };
         GainXp(xp, 0, 0, ev);
@@ -1493,7 +1509,7 @@ public sealed class GameState
         _lootTimes = 1 + Lucky(Boost.LootLuck);
         if (kind != MonsterKind.Gnome && Lucky(Boost.GoldFind) > 0)
         {
-            int found = 2 + Rng.Next(5) + (kind == MonsterKind.King ? 60 : Monsters.IsVaultBoss(kind) ? 30 : 0);
+            int found = 2 + Rng.Next(5) + (kind == MonsterKind.King ? 60 : Monsters.IsBoss(kind) ? 30 : 0);
             Gold += found;
             ev.Add(new(Fx.Loot, 0, 0, $"+{found}g", null, found));
         }
@@ -1632,6 +1648,11 @@ public sealed class GameState
                 Loot("sapphire", 1, ev);
                 Loot("amethyst", 1, ev);
                 if (Rng.NextDouble() < 0.3) Loot(Rng.NextDouble() < 0.5 ? "frost_staff" : "fire_staff", 1, ev);
+                break;
+            case var called when Summons.ForBoss(called) is { } sd:
+                // A summoned boss: a purse of gold and its own hoard.
+                BossPurse(80, ev);
+                foreach (var (item, n) in Summons.Hoard(called)) Loot(item, n, ev);
                 break;
             case MonsterKind.King:
                 // The king's hoard: a purse of gold, with gold and gems from his crown.
@@ -2088,7 +2109,10 @@ public sealed class GameState
         var stacks = new List<ItemStack>();
         for (int i = 0; i < Inventory.Slots.Length; i++)
         {
-            if (Inventory.Slots[i] is { } st) stacks.Add(st);
+            if (Inventory.Slots[i] is not { } st) continue;
+            // A summoning item stays in the bag: there's only ever the one, and it's its farmer's.
+            if (ItemDb.IsBound(st.Id)) continue;
+            stacks.Add(st);
             Inventory.Slots[i] = null;
         }
         if (Inventory.TorchSlot[0] is { } torch) stacks.Add(torch);

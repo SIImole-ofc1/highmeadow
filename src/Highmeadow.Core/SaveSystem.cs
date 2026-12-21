@@ -94,6 +94,8 @@ public sealed class SaveData
 
     /// <summary>Castles and crypts whose golem has been beaten.</summary>
     public List<int> BossesBeaten { get; set; } = new();
+    /// <summary>Summoning items somebody holds, or whose boss is up.</summary>
+    public List<SummonRecord> SummonLocks { get; set; } = new();
     public float PlayerX { get; set; } = -1;
     public float PlayerY { get; set; } = -1;
 
@@ -204,6 +206,7 @@ public static class SaveSystem
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Select(ToMap).ToList(),
             BossesBeaten = s.BossesBeaten.ToList(),
+            SummonLocks = s.SummonLocks.Values.ToList(),
         };
         if (spot is { } p)
         {
@@ -331,6 +334,8 @@ public static class SaveSystem
             s.Interiors[m.BuildingId] = FromMap(m);
         }
         s.BossesBeaten.UnionWith(d.BossesBeaten ?? new());
+        foreach (var r in d.SummonLocks ?? new())
+            if (Summons.IsSummon(r.Item)) s.SummonLocks[r.Item] = r;
         s.Health = d.Health < 0 ? s.MaxHealth : Math.Min(d.Health, s.MaxHealth);
         s.Clock.Year = d.Year;
         s.Clock.Season = d.Season;

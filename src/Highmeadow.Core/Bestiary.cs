@@ -98,7 +98,43 @@ public static class Bestiary
         new("archmage", "Archmage", MonsterKind.Archmage, VaultWhere, Once,
             "It blinks about the room and looses volleys of violet bolts. It calls bats, and half beaten it brings down a rain of fire. Close in the moment it reappears and hit hard: its robes don't stop a sword.",
             "A purse of old gold, crystals, a sapphire and an amethyst; sometimes its staff.", "An old master of the dark mages, with a staff topped by a burning crystal.") { Boss = true, Speed = 2 },
-    };
+    }.Concat(Summons.All.Select(Called)).ToArray();
+
+    /// <summary>A summoned boss's page: where its summoning item is made and from what, and how to fight it.</summary>
+    static BeastPage Called(SummonDef d)
+    {
+        var (fight, speed, shortName) = d.Boss switch
+        {
+            MonsterKind.PumpkinKing => ("It bounces after you on its vines and comes down hard: get out of the ring. From further off it lobs flaming pumpkins (watch the red rings) and calls night gnomes out of its leaves. Hit it as it lands.", 2, "Pumpkin King"),
+            MonsterKind.ScarecrowBaron => ("It bursts into a flock of crows and comes together somewhere else, then sweeps its sickle. It flings crows at you in a fan and calls bats. Turn the moment it scatters, and hit it as it swings.", 3, "Scarecrow"),
+            MonsterKind.ElderTreant => ("Slow but very tough. It drives its roots into the ground (jump the ring), hurls logs and wakes night gnomes. Keep moving round it and hit it after each slam.", 1, "Elder Treant"),
+            MonsterKind.HiveEmpress => ("It hovers out of reach and looses fans of stingers, then dives at you. Step aside from the dive and hit it as it lands; roll through the stingers.", 4, "Hive Empress"),
+            MonsterKind.MoleTyrant => ("It digs down out of sight and bursts up somewhere else. It slams the ground, charges with its claws out and flings rocks. Watch the earth for where it will come up.", 3, "Mole Tyrant"),
+            MonsterKind.BogMonarch => ("It leaps high and comes down with a quake: keep moving. It lashes with its tongue, spits globs of bog venom that leave burning pools, and calls slimes.", 2, "Bog Monarch"),
+            MonsterKind.StormRoc => ("It flies high, throws fans of lightning and dives at you. Step aside from the dive and strike as it climbs back up; roll through the lightning.", 4, "Storm Roc"),
+            MonsterKind.MagmaSalamander => ("It lobs gobs of molten rock that burn where they land, charges with its head low and snaps. Keep off the burning ground and hit it after a charge.", 3, "Salamander"),
+            MonsterKind.Yeti => ("It pounds the ground (jump the ring), hurls great snowballs, throws ice shards that freeze you for a moment, and charges. Hit it when it stops to pound.", 2, "Mountain Yeti"),
+            MonsterKind.MushroomMatriarch => ("Slow, and it lobs clouds of spores that leave poison pools. It bursts into spores and grows back somewhere else, and calls slimes out of the ground. Keep out of the pools and close in after it regrows.", 1, "Matriarch"),
+            MonsterKind.ClockworkKnight => ("It charges with its lance of a sword, slams the ground and fires brass bolts. It's very tough: step aside from the charge (into a wall it stops, dazed) and hit it then.", 2, "Clockwork Knight"),
+            MonsterKind.MoonMoth => ("It flutters out of reach, throws fans of moonlit dust, vanishes and comes back somewhere else, and calls bats. Hit it whenever it comes down low.", 3, "Moon Moth"),
+            MonsterKind.CrystalBasilisk => ("It throws fans of crystal shards, charges and snaps. Roll through the shards and strike it after a charge.", 3, "Basilisk"),
+            MonsterKind.ShadowStag => ("It charges with its antlers down, vanishes into the dusk and steps out somewhere else, throws shadow bolts and calls ghosts. Step aside from the charge and hit it as it turns.", 4, "Shadow Stag"),
+            _ => ("It springs at you and stings, lobs globs of venom that leave burning pools, and charges. Watch its tail and hit it after it springs.", 3, "Scorpion"),
+        };
+        string made = $"Called up out in the valley with a {d.ItemName}, made at a {StationName(d.Station)} from {List(d.Needs.Select(n => $"{n.Count} {ItemDb.Get(n.Item).Name.ToLowerInvariant()}"))}.";
+        return new BeastPage(d.Kind.Replace(' ', '_'), string.Join(" ", d.Kind.Split(' ').Select(Cap)), d.Boss, made,
+            "Whenever its summoning item is lifted up out in the valley. Only one of each item in the world at a time, until its boss is beaten.",
+            fight, List(Summons.Hoard(d.Boss).Select(h => ItemDb.Get(h.Item).Name.ToLowerInvariant())) + ", and a purse of gold.", Cap(d.Calls) + ".")
+        { Boss = true, Speed = speed, Short = shortName };
+    }
+
+    static string StationName(Station st) => st switch { Station.Cauldron => "witch's cauldron", _ => st.ToString().ToLowerInvariant() };
+    static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+    static string List(IEnumerable<string> items)
+    {
+        var l = items.ToList();
+        return l.Count <= 1 ? string.Concat(l) : string.Join(", ", l.Take(l.Count - 1)) + " and " + l[^1];
+    }
 
     const string VaultWhere = "Asleep before the great chest of some castles and crypts: each ruin has its own boss.";
     const string Once = "Once; a beaten boss stays beaten.";

@@ -28,6 +28,8 @@ public sealed class DevOptions
     public bool Silent;
     public string? HoldItem;
     public bool Bot;
+    /// <summary>With --bot: run only this part of the bot's day ("summons"), to try one thing quickly.</summary>
+    public string? BotOnly;
     public string? IconPath;
     /// <summary>--installer-art folder: paints the installers' pictures there and quits.</summary>
     public string? InstallerArt;
@@ -41,6 +43,8 @@ public sealed class DevOptions
     public bool Owner;
     /// <summary>--admintest: the owner hosting runs a few Admin commands on the first friend to arrive.</summary>
     public bool AdminTest;
+    /// <summary>--summontest: a friend makes a summoning item, lifts it up and beats its boss; both games print what they saw.</summary>
+    public bool SummonTest;
     /// <summary>--voice: a test run opens the mic too (playing together).</summary>
     public bool Voice;
     /// <summary>--voicetone: like --voice, with a hummed tone in place of the microphone.</summary>
@@ -98,6 +102,7 @@ public sealed class DevOptions
                 case "--silent": o.Silent = true; break;
                 case "--hold": o.HoldItem = Next(); break;
                 case "--bot": o.Bot = true; o.Silent = true; break;
+                case "--botonly": o.Bot = true; o.Silent = true; o.BotOnly = Next(); break;
                 case "--icon": o.IconPath = Next(); o.Silent = true; break;
                 case "--installer-art": o.InstallerArt = Next(); o.Silent = true; break;
                 case "--host": o.HostCode = Next(); break;
@@ -106,6 +111,7 @@ public sealed class DevOptions
                 case "--login": o.Login = Next(); break;
                 case "--owner": o.Owner = true; break;
                 case "--admintest": o.AdminTest = true; break;
+                case "--summontest": o.SummonTest = true; break;
                 case "--voice": o.Voice = true; break;
                 case "--voicetone": o.Voice = true; o.VoiceTone = true; break;
                 case "--seconds": o.ShotSeconds = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;

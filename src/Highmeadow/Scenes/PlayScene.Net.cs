@@ -241,6 +241,7 @@ public sealed partial class PlayScene
 
         DevGuestWork(dt);
         DevAdminTest(dt);
+        DevSummonTest(dt);
         UpdateFarmers(dt);
         _minimap.Friends.Clear();
         foreach (var f in _farmers.Values)
@@ -848,6 +849,18 @@ public sealed partial class PlayScene
             }
             case Op.MonsterHit when IsHosting:
                 HostMonsterHit(r);
+                break;
+            case Op.SummonClaim when IsHosting:
+                HostSummonClaim(from, r);
+                break;
+            case Op.Summon when IsHosting:
+                HostSummon(from, r);
+                break;
+            case Op.Summons when IsGuest:
+                GuestSummons(r);
+                break;
+            case Op.SummonDenied when IsGuest:
+                GuestSummonDenied(r);
                 break;
             case Op.PetAnimal when IsHosting:
                 HostPet(r);

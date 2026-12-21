@@ -264,7 +264,7 @@ public static class RecipeDb
         R("shadow_lamp", 1, Station.Workbench, ("shadow_essence", 2), ("stone", 4)),
         R("gem_lamp", 1, Station.Workbench, ("bronze_bar", 1), ("quartz", 2), ("amethyst", 1)),
         R("candelabra", 1, Station.Workbench, ("silver_bar", 2), ("wood", 2)),
-    };
+    }.Concat(Summons.Recipes()).ToArray();
 
     /// <summary>Tools, furniture, smelting and cooking: the Craft tab.</summary>
     public static readonly IReadOnlyList<Recipe> Crafting = All.Where(r => r.Def.Place is not { Decor: true }).ToArray();
@@ -277,7 +277,7 @@ public static class RecipeDb
     {
         var d = r.Def;
         if (d.Kind == ItemKind.Clothing) return CraftCat.Clothes;
-        if (d.IsStaff || d.Mana > 0 || d.Id == "waystone") return CraftCat.Magic;
+        if (d.IsStaff || d.Mana > 0 || d.Id == "waystone" || d.Bound) return CraftCat.Magic;
         if (d.Kind == ItemKind.Food || r.Station == Station.Campfire || d.Id == "flour") return CraftCat.Food;
         if (d.IsTool) return CraftCat.Tools;
         if (d.Kind == ItemKind.Resource) return CraftCat.Materials;

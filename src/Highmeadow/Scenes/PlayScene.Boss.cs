@@ -63,11 +63,22 @@ public sealed partial class PlayScene
 
     /// <summary>Every boss that's up and near the farmer.</summary>
     IEnumerable<Monster> AwakeBosses() =>
-        _s.World.IsDungeon ? _monsters.Where(m => !m.Dead && m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 300) : Enumerable.Empty<Monster>();
+        _s.World.IsDungeon ? _monsters.Where(m => !m.Dead && m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 300)
+        // Out in the valley, the bosses called up with summoning items.
+        : !_s.World.IsInterior ? _monsters.Where(m => !m.Dead && Summons.IsSummoned(m.Kind) && m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 360)
+        : Enumerable.Empty<Monster>();
 
     void CheckBossIntro(Monster m)
     {
-        if (m is not IBoss { Awake: true } || _mode != Mode.Playing || !_introduced.Add(m)) return;
+        if (m is not IBoss { Awake: true } boss || _mode != Mode.Playing || !_introduced.Add(m)) return;
+        if (_net != null && Summons.IsSummoned(m.Kind))
+        {
+            // With friends the game can't stop for it: its roar and its words, and on with the fight.
+            SfxAt(BossRoar(m), m.Pos, 0.8f, 0.03f);
+            _hud.Notice($"{boss.Title}: \"{BossLine(m)}\"", 4.5f);
+            _shake = Math.Max(_shake, 0.35f);
+            return;
+        }
         if (!Settings.Current.BossIntros) return; // straight into the fight
         _introBoss = m;
         _introT = 0;

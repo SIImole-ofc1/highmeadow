@@ -26,6 +26,8 @@ public sealed partial class PlayScene
         public bool Done;
         /// <summary>Let fly by a boss: what it leaves behind (fire, venom) burns only the farmer, not its own brood or itself.</summary>
         public bool Boss;
+        /// <summary>The colour of a bolt or stinger, for the boss that loosed it (none: a bolt's own violet).</summary>
+        public Color Tint;
     }
 
     /// <summary>A patch of burning ground left by a fire bottle or molten iron, or a bubbling pool of venom.</summary>
@@ -52,6 +54,7 @@ public sealed partial class PlayScene
     const float BoltSpeed = 115, BoltRange = 260;
     const float WebSpeed = 150, WebRange = 210;
     const float FrostSpeed = 150, FrostRange = 230;
+    const float StingSpeed = 175, StingRange = 250;
     const float LobTime = 0.75f, LobHeight = 30, BombFuse = 0.75f, BombBlast = 30;
     const float FireRadius = 20, FireLasts = 4.5f, FireEvery = 0.7f;
     const float BoulderBlast = 20, QuakeTime = 0.45f;
@@ -70,15 +73,16 @@ public sealed partial class PlayScene
             Parts.Smoke(l.From, 1);
             return;
         }
-        if (l.Kind is Missile.Arrow or Missile.Bolt or Missile.Web or Missile.Frost)
+        if (l.Kind is Missile.Arrow or Missile.Bolt or Missile.Web or Missile.Frost or Missile.Sting)
         {
             var dir = l.To - l.From;
             dir = dir.LengthSquared() < 0.01f ? Vector2.UnitX : Vector2.Normalize(dir);
-            bool bolt = l.Kind == Missile.Bolt, web = l.Kind == Missile.Web, frost = l.Kind == Missile.Frost;
-            float speed = bolt ? BoltSpeed : web ? WebSpeed : frost ? FrostSpeed : ArrowSpeed, range = bolt ? BoltRange : web ? WebRange : frost ? FrostRange : ArrowRange;
-            float lift = bolt ? 18 : web ? 9 : frost ? 12 : ArrowLift;
+            bool bolt = l.Kind == Missile.Bolt, web = l.Kind == Missile.Web, frost = l.Kind == Missile.Frost, sting = l.Kind == Missile.Sting;
+            float speed = bolt ? BoltSpeed : web ? WebSpeed : frost ? FrostSpeed : sting ? StingSpeed : ArrowSpeed;
+            float range = bolt ? BoltRange : web ? WebRange : frost ? FrostRange : sting ? StingRange : ArrowRange;
+            float lift = bolt ? 18 : web ? 9 : frost ? 12 : sting ? 12 : ArrowLift;
             _flying.Add(new Flying { Kind = l.Kind, From = l.From, To = l.From + dir * range, Pos = l.From, Vel = dir * speed,
-                Dur = range / speed, Lift = lift * m.Size * (boss && !bolt ? 1.4f : 1), Damage = damage, Boss = boss });
+                Dur = range / speed, Lift = lift * m.Size * (boss && !bolt ? 1.4f : 1), Damage = damage, Boss = boss, Tint = l.Tint });
             if (bolt) SfxAt("bolt", l.From, 0.5f, 0.1f);
             return;
         }
@@ -106,7 +110,7 @@ public sealed partial class PlayScene
             if (f.Done) continue;
             f.T += dt;
             if (f.Kind == Missile.Quake) Shockwave(f);
-            else if (f.Kind is Missile.Arrow or Missile.Bolt or Missile.Web or Missile.Frost) FlyArrow(f, w, dt);
+            else if (f.Kind is Missile.Arrow or Missile.Bolt or Missile.Web or Missile.Frost or Missile.Sting) FlyArrow(f, w, dt);
             else if (f.Fuse >= 0)
             {
                 f.Fuse -= dt;
@@ -165,7 +169,9 @@ public sealed partial class PlayScene
 
     void FlyArrow(Flying f, World w, float dt)
     {
-        bool bolt = f.Kind == Missile.Bolt, web = f.Kind == Missile.Web, frost = f.Kind == Missile.Frost;
+        bool bolt = f.Kind == Missile.Bolt, web = f.Kind == Missile.Web, frost = f.Kind == Missile.Frost, sting = f.Kind == Missile.Sting;
+        var spark = f.Tint == default ? Hex(0xC89AFF) : f.Tint;
+        if (sting && _rng.NextDouble() < 0.3) Parts.Burst(f.Pos - new Vector2(0, f.Lift), f.Tint == default ? Hex(0xFFD84A) : f.Tint, 1, 8, 6, 1);
         if (web && _rng.NextDouble() < 0.35) Parts.Burst(f.Pos - new Vector2(0, f.Lift), new Color(236, 236, 244), 1, 8, 20, 1);
         if (frost && _rng.NextDouble() < 0.6) Parts.Burst(f.Pos - new Vector2(0, f.Lift), Hex(0xBFF2FF), 1, 10, 10, 1);
         if (bolt)
@@ -177,7 +183,7 @@ public sealed partial class PlayScene
                 var turn = Vector2.Normalize(want) * BoltSpeed;
                 f.Vel = Vector2.Normalize(Vector2.Lerp(f.Vel, turn, Math.Min(1, dt * 1.2f))) * BoltSpeed;
             }
-            if (_rng.NextDouble() < 0.6) Parts.Burst(f.Pos - new Vector2(0, f.Lift), Hex(0xC89AFF), 1, 12, -10, 1);
+            if (_rng.NextDouble() < 0.6) Parts.Burst(f.Pos - new Vector2(0, f.Lift), spark, 1, 12, -10, 1);
         }
         // Two half steps a frame, so it can't skip past the farmer.
         for (int step = 0; step < 2 && !f.Done; step++)
@@ -200,7 +206,7 @@ public sealed partial class PlayScene
                     return;
                 }
                 SfxAt(bolt ? "boltpop" : "arrowhit", f.Pos, 0.4f, 0.1f);
-                Parts.Burst(f.Pos - new Vector2(0, f.Lift), bolt ? Hex(0xC89AFF) : Hex(0xC9A46A), bolt ? 8 : 4, bolt ? 50 : 30, 40, 1);
+                Parts.Burst(f.Pos - new Vector2(0, f.Lift), bolt ? spark : sting && f.Tint != default ? f.Tint : Hex(0xC9A46A), bolt ? 8 : 4, bolt ? 50 : 30, 40, 1);
                 return;
             }
             if (FarmerOpen && Vector2.Distance(f.Pos, _player.Pos) < (web ? 9 : 7))
@@ -217,7 +223,7 @@ public sealed partial class PlayScene
                     return;
                 }
                 Sfx(bolt ? "boltpop" : "arrowhit", 0.6f, 0.1f);
-                if (bolt) Parts.Burst(_player.Pos - new Vector2(0, 10), Hex(0xC89AFF), 10, 60, 30, 1);
+                if (bolt || sting) Parts.Burst(_player.Pos - new Vector2(0, 10), bolt ? spark : f.Tint == default ? Hex(0xFFD84A) : f.Tint, bolt ? 10 : 6, 60, 30, 1);
                 HurtFrom(f.Pos - f.Vel * 0.1f, f.Damage, knock: bolt ? 140 : 110, shake: bolt ? 0.18f : 0.12f, ward: bolt ? Boost.FireWard : Boost.ArrowWard);
                 return;
             }
@@ -485,15 +491,43 @@ public sealed partial class PlayScene
             }
             if (f.Kind == Missile.Bolt)
             {
-                // A ball of violet fire with a white-hot heart, flickering as it flies.
+                // A ball of violet fire with a white-hot heart, flickering as it flies (in a boss's own colour, if it has one).
                 var air = new Vector2(MathF.Round(p.X), MathF.Round(p.Y - f.Lift));
                 float flick = 0.85f + 0.15f * MathF.Sin(time * 40);
+                var mid = f.Tint == default ? new Color(170, 110, 240) : f.Tint;
+                var glow = f.Tint == default ? new Color(170, 100, 255, 0) : new Color(f.Tint.R, f.Tint.G, f.Tint.B, (byte)0);
+                var dark = f.Tint == default ? new Color(110, 60, 170) : Color.Lerp(f.Tint, Color.Black, 0.45f);
                 sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 2, 8, 4), Color.Black * 0.3f);
-                sb.Draw(Gfx.Glow, new Rectangle((int)air.X - 10, (int)air.Y - 10, 20, 20), new Color(170, 100, 255, 0) * (0.7f * flick));
+                sb.Draw(Gfx.Glow, new Rectangle((int)air.X - 10, (int)air.Y - 10, 20, 20), glow * (0.6f * flick));
                 var back = air - Vector2.Normalize(f.Vel) * 3;
-                Px(sb, back, 3, new Color(110, 60, 170) * 0.8f);
-                Px(sb, air, 4, new Color(170, 110, 240));
-                Px(sb, air + new Vector2(-1, -1), 2, new Color(236, 220, 255));
+                Px(sb, back, 3, dark * 0.8f);
+                Px(sb, air, 4, mid);
+                Px(sb, air + new Vector2(-1, -1), 2, Color.Lerp(mid, Color.White, 0.7f));
+                continue;
+            }
+            if (f.Kind == Missile.Sting)
+            {
+                // A stinger, a crow, a brass bolt or a crystal shard: a dark-edged dart in the boss's colour, a bright tip.
+                var air = new Vector2(MathF.Round(p.X), MathF.Round(p.Y - f.Lift));
+                var dir = Vector2.Normalize(f.Vel);
+                var side = new Vector2(-dir.Y, dir.X);
+                var c = f.Tint == default ? new Color(255, 214, 60) : f.Tint;
+                bool dark = c.R + c.G + c.B < 200;   // a crow: black wings flapping
+                sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 1, 8, 3), Color.Black * 0.28f);
+                if (dark)
+                {
+                    float flap = MathF.Sin(time * 30 + f.From.X) * 2;
+                    for (int i = -2; i <= 2; i++) Px(sb, air + dir * i, 2, c);
+                    Px(sb, air + side * (2 + flap) - dir, 2, c);
+                    Px(sb, air - side * (2 + flap) - dir, 2, c);
+                    Px(sb, air + dir * 3, 1, new Color(240, 190, 60));   // the beak
+                    Px(sb, air + dir * 1 + side * 0.5f, 1, new Color(255, 80, 60));   // a red eye
+                    continue;
+                }
+                sb.Draw(Gfx.Glow, new Rectangle((int)air.X - 7, (int)air.Y - 7, 14, 14), new Color(c.R, c.G, c.B, (byte)0) * 0.35f);
+                for (int i = -3; i <= 3; i++) Px(sb, air + dir * i + new Vector2(0, 1), 1, Color.Lerp(c, Color.Black, 0.65f) * 0.85f);
+                for (int i = -3; i <= 3; i++) Px(sb, air + dir * i, Math.Abs(i) < 2 ? 2 : 1, i < -1 ? Color.Lerp(c, Color.Black, 0.3f) : c);
+                Px(sb, air + dir * 4, 1, Color.Lerp(c, Color.White, 0.75f));
                 continue;
             }
             float k = f.Fuse >= 0 ? 1 : Math.Min(1, f.T / f.Dur);
@@ -593,6 +627,7 @@ public sealed partial class PlayScene
         foreach (var f in _flying)
         {
             if (f.Kind == Missile.Frost) lights.Add(f.Pos - cam - new Vector2(0, f.Lift), 20, new Color(150, 230, 255), 0.4f);
+            if (f.Kind == Missile.Bolt && f.Tint != default) lights.Add(f.Pos - cam - new Vector2(0, f.Lift), 22, f.Tint, 0.35f);
             if (f.Kind is Missile.Slag or Missile.Drip) lights.Add(f.Pos - cam - new Vector2(0, 8), f.Kind == Missile.Drip ? 12 : 26, new Color(255, 150, 60), 0.5f);
         }
         foreach (var f in _flying)
