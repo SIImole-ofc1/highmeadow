@@ -43,16 +43,34 @@ static class Ui
     public static void Rule(SpriteBatch sb, int x, int y, int w) =>
         sb.Fill(new Rectangle(x, y, w, 1), Gfx.ParchmentDark);
 
+    /// <summary>A strip of dark wood with a lit upper edge, a little grain and a nail at each end.</summary>
+    public static void Plank(SpriteBatch sb, Rectangle r, float a = 1)
+    {
+        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Hex(0x170C08) * a);
+        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Hex(0x170C08) * a);
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), Hex(0x432817) * a);
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, 1), Hex(0x7A5030) * a);
+        sb.Fill(new Rectangle(r.X + 1, r.Bottom - 2, r.Width - 2, 1), Hex(0x2A170D) * a);
+        for (int i = 0; i < r.Width / 16; i++)
+        {
+            int gx = r.X + 4 + i * 16 + (i * 7) % 9, gy = r.Y + 3 + (i * 5) % (r.Height - 6);
+            sb.Fill(new Rectangle(gx, gy, Math.Min(5 + (i * 3) % 7, r.Right - 4 - gx), 1), Hex(0x321C10) * a);
+        }
+        foreach (int nx in new[] { r.X + 2, r.Right - 4 })
+        {
+            sb.Fill(new Rectangle(nx, r.Y + r.Height / 2 - 1, 2, 2), Hex(0x170C08) * a);
+            sb.Fill(new Rectangle(nx, r.Y + r.Height / 2 - 1, 1, 1), Hex(0xC8A878) * a);
+        }
+    }
+
     /// <summary>A row of key caps and labels, right-aligned to x.</summary>
     public static void Hints(SpriteBatch sb, int right, int y, params (string Key, string Label)[] hints)
     {
         int w = 0;
         foreach (var (k, l) in hints) w += Gfx.KeyCapWidth(k) + 3 + Font.Measure(l) + 8;
         int x = right - w + 8;
-        // A dark plate behind the hints, so they read over grass, snow or sky alike.
-        var plate = new Rectangle(x - 4, y - 2, w, 14);   // 4 px either side of the keys and words
-        sb.Fill(new Rectangle(plate.X + 1, plate.Y, plate.Width - 2, plate.Height), Hex(0x2A1E22) * 0.78f);
-        sb.Fill(new Rectangle(plate.X, plate.Y + 1, plate.Width, plate.Height - 2), Hex(0x2A1E22) * 0.78f);
+        // A strip of dark wood behind the hints, so they read over grass, snow or sky alike.
+        Plank(sb, new Rectangle(x - 6, y - 2, w + 4, 15));   // 6 px either side of the keys and words
         foreach (var (k, l) in hints)
         {
             sb.KeyCap(new Vector2(x, y), k);

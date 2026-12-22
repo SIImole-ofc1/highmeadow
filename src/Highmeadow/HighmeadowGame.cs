@@ -387,6 +387,7 @@ public sealed partial class HighmeadowGame : Game
         if (_dev.Hitches) _hitchPart.Restart();
         Audio.Pump();
         Art.Prepaint.Upload();
+        Play.Print.UploadOne();
         float dt = Math.Min(0.05f, (float)gameTime.ElapsedGameTime.TotalSeconds);
         if (_dev.IsShot) dt = 1 / 60f;
         Time += dt;

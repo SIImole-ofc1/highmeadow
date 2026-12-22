@@ -170,6 +170,7 @@ public static class SoundBank
         RuinSounds.Add(d);
         BossSounds.Add(d);
         BookSounds.Add(d);
+        PackSounds.Add(d);
         LifeSounds.Add(d);
         CatchSounds.Add(d);
         SpiderSounds.Add(d);

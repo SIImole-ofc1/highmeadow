@@ -37,33 +37,6 @@ public static class VsCard
 
     // ───────────────────────── Getting it ready ─────────────────────────
 
-    /// <summary>A picture painted on another thread, and uploaded once it's wanted.</summary>
-    sealed class Print : IDisposable
-    {
-        readonly Task<Canvas> _job;
-        Texture2D? _tex;
-
-        public Print(Func<Canvas> paint, bool now) => _job = now ? Task.FromResult(paint()) : Task.Run(paint);
-
-        public bool Waiting => _tex == null && _job.IsCompletedSuccessfully;
-
-        public Texture2D? Tex
-        {
-            get
-            {
-                if (Waiting)
-                {
-                    var c = _job.Result;
-                    _tex = new Texture2D(Gfx.Device, c.W, c.H);
-                    GlUpload.Set(_tex, null, c.Premultiplied());
-                }
-                return _tex;
-            }
-        }
-
-        public void Dispose() => _tex?.Dispose();
-    }
-
     /// <summary>Everything one card needs, for a view of one size.</summary>
     sealed class Spread : IDisposable
     {

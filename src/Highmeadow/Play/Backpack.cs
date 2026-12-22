@@ -9,8 +9,9 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// The backpack (Tab): every slot, crafting, building, clothes and the journey book, drawn as a leather pack with a
-/// flap, buckles and side pockets. Also shows a chest's contents above the bag when one is opened.
+/// The backpack (Tab): every slot, crafting, building, clothes, the journey book and the people you know, in a
+/// traveller's rucksack that opens as you take it off your back (Backpack.Pack.cs). Also shows a chest's contents above
+/// the bag when one is opened.
 /// </summary>
 public sealed partial class Backpack
 {
@@ -62,12 +63,10 @@ public sealed partial class Backpack
     float _tipT;
 
     // ───────────────────────── Motion ─────────────────────────
-    // The pack springs up when it opens and drops away when it closes; tabs slide; the slots swell
+    // The pack comes up and opens, and shuts and drops away (Backpack.Pack.cs); tabs slide; the slots swell
     // under the mouse like a dock; and a stack that's moved glides from where it was to where it went,
     // landing with a little bounce. The stack on the mouse follows it smoothly.
-    // Closing: first what's inside fades away in sparkles (FadeOutTime), then the empty pack drops out of sight.
-    const float FadeOutTime = 0.13f;
-    const float OpenTime = 0.34f, CloseTime = 0.36f, FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
+    const float FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
     const float MagPeak = 1.6f, MagSpread = 14f;
     const int Hand = -1;
     float _openT = 1, _closeT, _tabT = 1, _keyNav = 99, _sinceOpen = 99;
@@ -134,7 +133,7 @@ public sealed partial class Backpack
     /// <summary>Seconds since closing began.</summary>
     float ClosedFor => CloseTime - _closeT;
 
-    /// <summary>Starts the close: the contents go out in a puff of sparkles, then the pack drops.</summary>
+    /// <summary>Starts the close: a puff of sparkles from what's inside, the pack shuts over it and drops.</summary>
     void BeginClose()
     {
         _closeT = CloseTime;
@@ -155,15 +154,18 @@ public sealed partial class Backpack
     /// <summary>Set when the farmer picked a building to place; the scene takes it from here.</summary>
     public Blueprint? ChosenBlueprint { get; private set; }
 
-    public Backpack(HighmeadowGame g) => _g = g;
+    public Backpack(HighmeadowGame g)
+    {
+        _g = g;
+        GetReady();
+    }
 
     public bool ChestOpen => _chest != null;
 
     Input In => _g.Input;
     void Sfx(string n, float v = 1) => _g.Audio.Play(n, v);
 
-    static Rectangle Box => Ui.Center(W, H);
-    static Rectangle Inside => new(Box.X + 14, Box.Y + 50, W - 28, H - 62);
+    static Rectangle Inside => new(Box.X + 14, Box.Y + Rucksack.Cloth, W - 28, H - Rucksack.Cloth - 12);
 
     public void Open(Tab tab, ISet<Station> near, bool canBuild, ItemStack?[]? chest = null)
     {
@@ -187,7 +189,7 @@ public sealed partial class Backpack
         Array.Clear(_shown);
         _sparkles.Clear();
         _revealed = false;
-        Sfx("open", 0.7f);
+        Sfx(chest != null ? "chestopen" : "packopen", 0.75f);
     }
 
     // ───────────────────────── Slot layout ─────────────────────────
@@ -224,13 +226,13 @@ public sealed partial class Backpack
         if (i < Inventory.ChestSize)
         {
             int r = i / Cols, c = i % Cols;
-            return new Rectangle(x0 + c * Pitch, inside.Y + 14 + r * Pitch, SlotSize, SlotSize);
+            return new Rectangle(x0 + c * Pitch, Box.Y + 50 + r * Pitch, SlotSize, SlotSize);
         }
         int b = i - Inventory.ChestSize;
         int row = b < Inventory.HotbarSize ? 0 : (b - Inventory.HotbarSize) % PageSlots / Cols + 1, col = b % Cols;
-        int top = _chest != null ? inside.Y + 76 : inside.Y + 16;
+        int top = _chest != null ? Box.Y + Rucksack.ChestCloth + 13 : inside.Y + 16;
         // The hotbar row sits a little apart from the rest of the bag.
-        int y = top + (row == 0 ? 0 : 11) + row * Pitch;
+        int y = top + (row == 0 ? 0 : 12) + row * Pitch;
         return new Rectangle(x0 + col * Pitch, y, SlotSize, SlotSize);
     }
 
@@ -260,12 +262,12 @@ public sealed partial class Backpack
     /// <summary>The open tab shows its name; the others just their pictures, so they all fit across the top.</summary>
     Rectangle TabRect(int t)
     {
-        int x = Box.X + 20;
-        for (int i = 0; i < t; i++) x += TabWidth(i) + 4;
-        return new(x, Box.Y + 32, TabWidth(t), 15);
+        int x = Box.X + 18;
+        for (int i = 0; i < t; i++) x += TabWidth(i) + 3;
+        return new(x, Box.Y + Rucksack.Band + 1, TabWidth(t), Rucksack.Cloth - Rucksack.Band - 1);
     }
 
-    int TabWidth(int t) => (int)_tab == t ? 22 + Ui.Font.Measure(TabNames[t]) : 18;
+    int TabWidth(int t) => (int)_tab == t ? 27 + Ui.Font.Measure(TabNames[t]) : 22;
 
     // ───────────────────────── Update ─────────────────────────
 
@@ -378,7 +380,7 @@ public sealed partial class Backpack
     public void Close(GameState s)
     {
         ReturnHeld(s);
-        Sfx("open", 0.5f);
+        Sfx(_chest != null ? "chestshut" : "packshut", 0.65f);
         BeginClose();
         _flights.Clear();
         Hud.Fresh.Clear();
@@ -570,20 +572,14 @@ public sealed partial class Backpack
 
     bool Shown(int i) => i is TorchIndex or TrashIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
 
-    /// <summary>How far a slot's picture has popped in since the pack opened: a ripple from the top left.</summary>
+    /// <summary>How far a slot's picture has popped in since the pack opened: a ripple from the bottom up, as the flap lifts off them.</summary>
     float Appear(int i)
     {
         var r = SlotRect(i);
-        float delay = Arrive + 0.018f * ((r.Y - Inside.Y) / (float)Pitch) + 0.008f * ((r.X - Inside.X) / (float)Pitch);
+        float delay = Arrive + 0.016f * ((Inside.Bottom - r.Bottom) / (float)Pitch) + 0.004f * ((r.X - Inside.X) / (float)Pitch);
         float k = Math.Clamp((_sinceOpen - delay) / 0.2f, 0, 1);
         return k >= 1 ? 1 : EaseOutBack(k);
     }
-
-    /// <summary>When the pack has arrived and what's in it starts to show, in seconds after opening.</summary>
-    const float Arrive = OpenTime * 0.9f;
-
-    /// <summary>How far the contents have faded in, 0 to 1: nothing shows until the pack is in place.</summary>
-    float Reveal => _closeT > 0 ? 1 - Math.Clamp(ClosedFor / FadeOutTime, 0, 1) : Math.Clamp((_sinceOpen - Arrive) / 0.24f, 0, 1);
 
     /// <summary>Sparkles burst from each slot as its picture fades in, and across the page on the other tabs.</summary>
     void UpdateReveal(float dt, GameState s)
@@ -666,34 +662,6 @@ public sealed partial class Backpack
         const float c1 = 1.70158f, c3 = c1 + 1;
         float t = k - 1;
         return 1 + c3 * t * t * t + c1 * t * t;
-    }
-
-    /// <summary>The pack's spring up on opening and drop on closing, as a transform, and how dark the world behind is.</summary>
-    (float Dim, Matrix M) Motion()
-    {
-        if (_openT >= 1 && _closeT <= 0) return (1, Matrix.Identity);
-        var b = Box;
-        // Slid only, never scaled: a scaled pixel font breaks up into garbled letters on the way.
-        float off, dim;
-        if (_closeT > 0)
-        {
-            // Held still while the contents fade, then dropping away faster and faster.
-            float k = Math.Clamp((ClosedFor - FadeOutTime) / (CloseTime - FadeOutTime), 0, 1);
-            float e = k * k;
-            off = e * (HighmeadowGame.ViewH - b.Y + 16);
-            dim = 1 - k;
-        }
-        else
-        {
-            // Up from below the bottom of the screen, slowing smoothly into place: never past it,
-            // so the top of the pack doesn't leave the screen.
-            float t = 1 - _openT;
-            float e = 1 - t * t * t * t;
-            off = (1 - e) * (HighmeadowGame.ViewH - b.Y + 12);
-            dim = Math.Min(1, _openT * 1.6f);
-        }
-        var m = Matrix.CreateTranslation(0, MathF.Round(off), 0);
-        return (dim, m);
     }
 
     void Click(GameState s, int slot, bool shift, bool half)
@@ -1027,36 +995,16 @@ public sealed partial class Backpack
 
     public void Draw(SpriteBatch sb, GameState s, float time)
     {
-        var (dim, motion) = Motion();
+        var (below, flap, dim) = Pose();
+        var motion = Matrix.CreateTranslation(0, MathF.Round(below), 0);
         Ui.Dim(sb, 0.45f * dim);
         sb.End();
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: motion);
         (_xf, _within) = (motion, null);
-        DrawPack(sb, time);
+        DrawPack(sb, flap);
+        DrawBand(sb, s);
+        if (_chest == null) DrawTabs(sb);
         var f = Ui.Font;
-
-        if (_chest == null)
-        {
-            for (int t = 0; t < TabCount; t++)
-            {
-                var r = TabRect(t);
-                bool on = (int)_tab == t;
-                sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), on ? Lining : LeatherDark);
-                sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 1), on ? Lining : LeatherDark);
-                if (TabIcons[t] != "") sb.Draw(Sprites.Icon(TabIcons[t]), new Rectangle(r.X + 2, r.Y, 14, 14), Color.White * (on ? 1 : 0.7f));
-                else HeartToast.DrawHeart(sb, r.X + 9.5f, r.Y + 8, 2, 1, on ? 1 : 0.7f);
-                if (on) f.Draw(sb, TabNames[t], new Vector2(r.X + 18, r.Y + 4), Gfx.TextDark);
-                else if (r.Contains(In.Mouse))
-                {
-                    // Its name on a little tag above it.
-                    sb.Border(r, Stitch);
-                    int tw = f.Measure(TabNames[t]) + 6;
-                    var tag = new Rectangle(r.X + r.Width / 2 - tw / 2, r.Y - 12, tw, 11);
-                    sb.Fill(tag, LeatherDeep);
-                    f.Draw(sb, TabNames[t], new Vector2(tag.X + 3, tag.Y + 2), Lining);
-                }
-            }
-        }
 
         // A new tab slides in from the side it's on, clipped to the lining.
         bool slide = _tabT < 1 && _openT >= 1 && _closeT <= 0;
@@ -1106,19 +1054,11 @@ public sealed partial class Backpack
             (_xf, _within) = (motion, null);
         }
 
-        // Until the pack is in place what's inside stays hidden, then fades in from the lining.
-        float reveal = Reveal;
-        if (reveal < 1)
-        {
-            sb.Fill(new Rectangle(inside.X, inside.Y, inside.Width, inside.Height), Lining * (1 - reveal));
-            for (int y = inside.Y + 3; y < inside.Bottom; y += 6) sb.Fill(new Rectangle(inside.X, y, inside.Width, 1), LiningDark * (0.35f * (1 - reveal)));
-        }
         DrawSparkles(sb);
+        DrawShut(sb, flap);
 
-        // Gold and key hints under the pack.
+        // Key hints under the pack.
         var box = Box;
-        sb.Draw(Sprites.Coin, new Vector2(box.X + 18, box.Bottom + 4), Color.White);
-        Font(sb, s.IsCreative ? "Endless gold" : $"{s.Gold}g", box.X + 30, box.Bottom + 4);
         var hints = _tab switch
         {
             Tab.Bag when Pages > 1 && _chest == null => new[] { ("Click", "move"), ("Shift", "send"), ("Del", "trash"), ("PgUp PgDn", "pages"), ("Tab", "close") },
@@ -1129,7 +1069,7 @@ public sealed partial class Backpack
             Tab.Journey or Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
-        Ui.Hints(sb, box.Right - 10, box.Bottom + 3, hints);
+        if (flap >= 1) Ui.Hints(sb, box.Right - 2, Math.Min(box.Bottom + 13, HighmeadowGame.ViewH - 13), hints);
 
         sb.End();
         sb.Begin(samplerState: SamplerState.PointClamp);
@@ -1147,83 +1087,6 @@ public sealed partial class Backpack
         }
     }
 
-    static void Font(SpriteBatch sb, string text, int x, int y) =>
-        Ui.Font.DrawOutlined(sb, text, new Vector2(x, y), Hex(0xFFF3D6), Hex(0x2A1E22));
-
-    /// <summary>The leather pack itself: shoulder straps, body, side pockets, lining, flap and buckles.</summary>
-    void DrawPack(SpriteBatch sb, float time)
-    {
-        var b = Box;
-        // Carry handle and shoulder straps poking out at the top.
-        sb.Fill(new Rectangle(b.Center.X - 18, b.Y - 10, 36, 4), LeatherDeep);
-        sb.Fill(new Rectangle(b.Center.X - 18, b.Y - 10, 4, 14), LeatherDeep);
-        sb.Fill(new Rectangle(b.Center.X + 14, b.Y - 10, 4, 14), LeatherDeep);
-        sb.Fill(new Rectangle(b.Center.X - 17, b.Y - 9, 34, 1), LeatherLight);
-        // Side pockets.
-        foreach (int side in new[] { -1, 1 })
-        {
-            var p = new Rectangle(side < 0 ? b.X - 12 : b.Right - 4, b.Y + 92, 16, 110);
-            RoundRect(sb, p, LeatherDark);
-            sb.Fill(new Rectangle(p.X + 2, p.Y + 2, p.Width - 4, 20), Leather);
-            Stitches(sb, new Rectangle(p.X + 2, p.Y + 24, p.Width - 4, p.Height - 28));
-            sb.Fill(new Rectangle(p.X + 5, p.Y + 14, 6, 5), Buckle);
-        }
-        // Body.
-        RoundRect(sb, new Rectangle(b.X - 1, b.Y - 1, b.Width + 2, b.Height + 2), LeatherDeep, 6);
-        RoundRect(sb, b, Leather, 6);
-        sb.Fill(new Rectangle(b.X + 3, b.Y + 30, 2, b.Height - 40), LeatherLight);
-        Stitches(sb, new Rectangle(b.X + 5, b.Y + 30, b.Width - 10, b.Height - 36));
-        // Canvas lining where things are kept.
-        var inside = Inside;
-        sb.Fill(new Rectangle(inside.X - 2, inside.Y - 2, inside.Width + 4, inside.Height + 4), LeatherDeep);
-        sb.Fill(inside, Lining);
-        for (int y = inside.Y + 3; y < inside.Bottom; y += 6) sb.Fill(new Rectangle(inside.X, y, inside.Width, 1), LiningDark * 0.35f);
-        // Flap over the top with two buckled straps.
-        var flap = new Rectangle(b.X + 6, b.Y - 2, b.Width - 12, 34);
-        RoundRect(sb, new Rectangle(flap.X - 1, flap.Y - 1, flap.Width + 2, flap.Height + 2), LeatherDeep, 8);
-        RoundRect(sb, flap, LeatherDark, 8);
-        sb.Fill(new Rectangle(flap.X + 6, flap.Y + 2, flap.Width - 12, 1), LeatherLight);
-        Stitches(sb, new Rectangle(flap.X + 4, flap.Y + 4, flap.Width - 8, flap.Height - 8));
-        foreach (int sx in new[] { flap.X + 40, flap.Right - 48 })
-        {
-            sb.Fill(new Rectangle(sx, flap.Y + 8, 8, flap.Height + 8), LeatherDeep);
-            sb.Fill(new Rectangle(sx + 1, flap.Y + 8, 6, flap.Height + 7), Leather);
-            var buckle = new Rectangle(sx - 2, flap.Bottom - 4, 12, 9);
-            sb.Border(buckle, Buckle, 2);
-            sb.Fill(new Rectangle(sx + 3, buckle.Y + 2, 2, 5), Hex(0x8A6A2E));
-        }
-        // A little name tag on the flap.
-        var tag = new Rectangle(b.Center.X - 26, flap.Y + 9, 52, 13);
-        sb.Fill(tag, Lining);
-        sb.Border(tag, LeatherDeep);
-        Ui.Font.DrawCentered(sb, _chest != null ? "Chest" : "Backpack", new Vector2(tag.Center.X, tag.Y + 3), Gfx.TextDark);
-    }
-
-    static void RoundRect(SpriteBatch sb, Rectangle r, Color c, int round = 3)
-    {
-        for (int i = 0; i < round; i++)
-        {
-            int inset = round - (int)MathF.Round(MathF.Sqrt(round * round - (round - i - 0.5f) * (round - i - 0.5f)));
-            sb.Fill(new Rectangle(r.X + inset, r.Y + i, r.Width - inset * 2, 1), c);
-            sb.Fill(new Rectangle(r.X + inset, r.Bottom - 1 - i, r.Width - inset * 2, 1), c);
-        }
-        sb.Fill(new Rectangle(r.X, r.Y + round, r.Width, r.Height - round * 2), c);
-    }
-
-    static void Stitches(SpriteBatch sb, Rectangle r)
-    {
-        for (int x = r.X; x < r.Right; x += 4)
-        {
-            sb.Fill(new Rectangle(x, r.Y, 2, 1), Stitch * 0.8f);
-            sb.Fill(new Rectangle(x, r.Bottom - 1, 2, 1), Stitch * 0.8f);
-        }
-        for (int y = r.Y; y < r.Bottom; y += 4)
-        {
-            sb.Fill(new Rectangle(r.X, y, 1, 2), Stitch * 0.8f);
-            sb.Fill(new Rectangle(r.Right - 1, y, 1, 2), Stitch * 0.8f);
-        }
-    }
-
     IReadOnlyList<string> _favs = Array.Empty<string>();
 
     /// <summary>A slot's frame: the grid itself stays put while the pictures in it swell.</summary>
@@ -1231,9 +1094,14 @@ public sealed partial class Backpack
     {
         var r = SlotRect(i);
         bool selected = _cursor == i;
-        sb.Slot(r, selected);
+        sb.Draw((i < Inventory.ChestSize ? Art.Hole : Art.Pocket).Now, new Vector2(r.X, r.Y), Color.White);
         bool hotbarSelected = i >= Inventory.ChestSize && i < TorchIndex && i - Inventory.ChestSize == s.Inventory.Selected;
-        if (hotbarSelected && !selected) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0xD9A441));
+        if (selected)
+        {
+            sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), Hex(0xFFE9A8) * (i < Inventory.ChestSize ? 0.35f : 0.6f));
+            sb.Draw(Art.Chosen.Now, new Vector2(r.X - 2, r.Y - 2), Color.White);
+        }
+        else if (hotbarSelected) sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0xC08C2A));
         var (arr, idx) = SlotRef(i, s);
         if (i == TorchIndex && arr[idx] == null) sb.Draw(Sprites.Icon(Inventory.TorchId), new Vector2(r.X + 1, r.Y + 1), Color.White * 0.25f);
         if (i == TrashIndex) DrawBin(sb, r, arr[idx] == null ? 0.45f : 0.2f);
@@ -1300,11 +1168,9 @@ public sealed partial class Backpack
         var inside = Inside;
         if (_chest != null)
         {
-            f.Draw(sb, "Chest", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextDark);
-            Ui.Rule(sb, inside.X + 6, SlotRect(Inventory.ChestSize).Y - 14, inside.Width - 12);
         }
         int bagTop = SlotRect(Inventory.ChestSize).Y;
-        f.Draw(sb, "Hotbar", new Vector2(inside.X + 6, bagTop - 10), Gfx.TextMid);
+        f.Draw(sb, "Hotbar", new Vector2(inside.X + 6, bagTop - 11), Gfx.TextMid);
         if (Pages > 1)
         {
             // The bag's pages: arrows either side of which one is showing.
@@ -1325,7 +1191,7 @@ public sealed partial class Backpack
         }
         if (_chest == null)
         {
-            f.Draw(sb, "Bag", new Vector2(inside.X + 6, SlotRect(Inventory.ChestSize + Cols).Y - 10), Gfx.TextMid);
+            f.Draw(sb, "Bag", new Vector2(inside.X + 6, SlotRect(Inventory.ChestSize + Cols).Y - 11), Gfx.TextMid);
             DrawFarmerCard(sb, s, time, SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 6);
             var bin = SlotRect(TrashIndex);
             f.Draw(sb, "Trash", new Vector2(bin.X - f.Measure("Trash") - 4, bin.Y + 5), Gfx.TextMid);
@@ -1342,14 +1208,16 @@ public sealed partial class Backpack
         var f = Ui.Font;
         var inside = Inside;
         Ui.Rule(sb, inside.X + 6, y, inside.Width - 12);
-        var stage = new Rectangle(inside.X + 10, y + 6, 40, 56);
-        sb.Fill(stage, LiningDark);
-        sb.Fill(new Rectangle(stage.X, stage.Bottom - 10, stage.Width, 10), Hex(0xB9A274));
+        // The farmer in a photograph of the farm as it looks now, stuck into the pack.
+        var stage = new Rectangle(inside.X + 8, y + 5, 44, 58);
+        sb.Fill(new Rectangle(stage.X - 1, stage.Y + 3, 48, 60), Color.Black * 0.16f);
+        sb.Draw(Art.Photo[(int)s.Clock.Season].Now, new Vector2(stage.X - 2, stage.Y - 1), Color.White);
         int frame = ((int)(time * 4) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
-        sb.Draw(Sprites.FarmerSheet(s.Look), new Vector2(stage.X + 4, stage.Bottom - 54), Sprites.FarmerFrame(0, frame),
+        sb.Draw(Gfx.Glow, new Rectangle(stage.X + 8, stage.Bottom - 11, 28, 8), Color.Black * 0.35f);
+        sb.Draw(Sprites.FarmerSheet(s.Look), new Vector2(stage.X + 6, stage.Bottom - 54), Sprites.FarmerFrame(0, frame),
             Color.White, 0, Vector2.Zero, 2, SpriteEffects.None, 0);
 
-        int x = stage.Right + 10, col2 = x + (inside.Right - 10 - x) / 2 + 6;
+        int x = stage.Right + 8, col2 = x + (inside.Right - 10 - x) / 2 + 6;
         f.Draw(sb, s.Name, new Vector2(x, y + 6), Gfx.TextDark);
         f.Draw(sb, $"Year {s.Clock.Year}, {s.Clock.Season} {s.Clock.Day}", new Vector2(col2, y + 6), Gfx.TextMid);
         (string Label, string Value)[] rows =
@@ -1447,7 +1315,6 @@ public sealed partial class Backpack
         int x = inside.X + 132, y = inside.Y + 6;
         sb.Fill(new Rectangle(x - 6, inside.Y + 4, 1, inside.Height - 8), LiningDark);
         sb.Draw(Sprites.Icon(cur.Output), new Rectangle(x, y, 32, 32), Color.White);
-        f.Draw(sb, cur.Def.Name, new Vector2(x + 38, y + 4), Gfx.TextDark);
         string where = cur.Station switch
         {
             Station.Hand => "Made by hand",
@@ -1459,7 +1326,13 @@ public sealed partial class Backpack
             _ => "Over a campfire",
         };
         bool near = _near.Contains(cur.Station);
-        f.Draw(sb, where, new Vector2(x + 38, y + 16), near ? Gfx.TextMid : Hex(0xB5452F));
+        // Its name and where it's made, beside its picture, on as many lines as they need.
+        int room = inside.Right - x - 38 - 4;
+        var name = f.Wrap(cur.Def.Name, room);
+        var made = f.Wrap(where, room);
+        int ty = y + Math.Max(-2, (34 - (name.Count + made.Count) * 10) / 2);
+        foreach (string line in name) { f.Draw(sb, line, new Vector2(x + 38, ty), Gfx.TextDark); ty += 10; }
+        foreach (string line in made) { f.Draw(sb, line, new Vector2(x + 38, ty), near ? Gfx.TextMid : Hex(0xB5452F)); ty += 10; }
         var lines = f.Wrap(cur.Def.Description, inside.Right - x - 8);
         for (int i = 0; i < lines.Count && i < 3; i++) f.Draw(sb, lines[i], new Vector2(x, y + 40 + i * 10), Gfx.TextMid);
         DrawNeeds(sb, s, cur.Needs, x, y + 80);
@@ -1507,9 +1380,9 @@ public sealed partial class Backpack
         var inside = Inside;
         // The farmer, turning slowly, at double size.
         var frame = new Rectangle(inside.X + 6, inside.Y + 8, 64, 92);
-        sb.Fill(frame, Hex(0xBFD9E8));
-        sb.Fill(new Rectangle(frame.X, frame.Bottom - 20, frame.Width, 20), Hex(0x8FBF6A));
-        sb.Border(frame, LeatherDeep);
+        sb.Fill(new Rectangle(frame.X - 1, frame.Y + 1, 68, 96), Color.Black * 0.16f);
+        sb.Draw(Art.BigPhoto[(int)s.Clock.Season].Now, new Vector2(frame.X - 2, frame.Y - 2), Color.White);
+        sb.Draw(Gfx.Glow, new Rectangle(frame.X + 16, frame.Y + 80, 32, 9), Color.Black * 0.35f);
         int dir = (int)(time * 0.8f) % 4;
         var fx = dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         sb.Draw(Sprites.FarmerSheet(s.Look), new Rectangle(frame.X + 16, frame.Y + 30, 32, 56), Sprites.FarmerFrame(dir, 0), Color.White, 0, Vector2.Zero, fx, 0);
@@ -1538,7 +1411,7 @@ public sealed partial class Backpack
         if (rows <= 4)
         {
             var more = f.Wrap("Merchants on the road sell more clothes and trinkets, the loom sews some, and old chests in castles and crypts hide the rest.", inside.Right - (inside.X + 78) - 8);
-            for (int i = 0; i < more.Count && i < 3; i++)
+            for (int i = 0; i < more.Count && i < 5; i++)
                 f.Draw(sb, more[i], new Vector2(inside.X + 78, inside.Y + 104 + i * 10), Ui.Muted);
         }
     }

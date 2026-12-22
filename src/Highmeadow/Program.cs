@@ -9,6 +9,7 @@ if (args.Length > 0 && args[0] == "--lairs") return Highmeadow.Art.Scenery.Lairs
 if (args.Length > 0 && args[0] == "--lettering") return Highmeadow.Engine.Lettering.Proof(args);
 if (args.Length > 0 && args[0] == "--cutouts") return Highmeadow.Art.CutoutProof.Run(args);
 if (args.Length > 0 && args[0] == "--book") return Highmeadow.Art.BookProof.Run(args);
+if (args.Length > 0 && args[0] == "--rucksack") return Highmeadow.Art.Rucksack.Proof(args);
 if (args.Length > 0 && args[0].StartsWith("--music-")) return Highmeadow.Audio.Music.MusicTool.Run(args);
 
 var dev = DevOptions.Parse(args);
