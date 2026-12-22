@@ -414,7 +414,7 @@ public sealed partial class HighmeadowGame : Game
             var v = new Point((int)MathF.Floor((p.X - _dest.X) / (float)Scale), (int)MathF.Floor((p.Y - _dest.Y) / (float)Scale));
             bool inside = v.X >= 0 && v.Y >= 0 && v.X < ViewW && v.Y < ViewH;
             return (v, inside);
-        }, IsActive && !_dev.IsShot && !_dev.Bot); // screenshots and the bot ignore the real keyboard and mouse
+        }, IsActive && !_dev.IsShot && !_dev.Bot && _dev.ShopTest == null); // screenshots and the bot ignore the real keyboard and mouse
         if (_dev.MousePos is { } fake) Input.FakeMouse(new Point(fake.X, fake.Y));
         Pointer.Update(dt);
         // Keep the game's pointer: put it back after a scene change, on getting focus back, and now and then.
@@ -605,38 +605,46 @@ public sealed partial class HighmeadowGame : Game
         _frame++;
         if (_dev.Perf > 0) PerfRecord(_perfWatch.Elapsed.TotalMilliseconds);
         if (_dev.Hitches) HitchRecord(_hitchPart.Elapsed.TotalMilliseconds);
-        if (_dev.IsShot && _frame >= _dev.Frames && (_dev.ShotSeconds <= 0 || _shotClock.Elapsed.TotalSeconds >= _dev.ShotSeconds))
+        if (_dev.IsShot && _frame >= _dev.Frames + _filmed * _dev.Film.Every && (_dev.ShotSeconds <= 0 || _shotClock.Elapsed.TotalSeconds >= _dev.ShotSeconds))
         {
-            if (_scene is IHiResScene shotHi)
-            {
-                // Full-resolution art goes on top of the screen, so the shot is taken at twice the size with it.
-                using var big = new RenderTarget2D(GraphicsDevice, ViewW * 2, ViewH * 2);
-                GraphicsDevice.SetRenderTarget(big);
-                var whole = new Rectangle(0, 0, ViewW * 2, ViewH * 2);
-                if (wiped) DrawWiped(big, whole, 2);
-                else DrawPicture(whole, 2);
-                Batch.Begin(samplerState: SamplerState.LinearClamp);
-                shotHi.DrawHiRes(Batch, whole);
-                Batch.End();
-                GraphicsDevice.SetRenderTarget(null);
-                using var fs = File.Create(_dev.ShotPath!);
-                big.SaveAsPng(fs, big.Width, big.Height);
-            }
-            else
-            {
-                using var pic = new RenderTarget2D(GraphicsDevice, ViewW, ViewH);
-                GraphicsDevice.SetRenderTarget(pic);
-                if (wiped) DrawWiped(pic, new Rectangle(0, 0, ViewW, ViewH), 1);
-                else DrawPicture(new Rectangle(0, 0, ViewW, ViewH), 1);
-                GraphicsDevice.SetRenderTarget(null);
-                using var fs = File.Create(_dev.ShotPath!);
-                pic.SaveAsPng(fs, ViewW, ViewH);
-            }
-            Console.WriteLine("screenshot: " + _dev.ShotPath);
-            Exit();
+            string path = _dev.ShotPath!;
+            if (_dev.Film.Shots > 1) path = Path.Combine(Path.GetDirectoryName(path) ?? "", $"{Path.GetFileNameWithoutExtension(path)}_{_filmed:00}.png");
+            SaveShot(path, wiped);
+            Console.WriteLine("screenshot: " + path);
+            if (++_filmed >= _dev.Film.Shots) Exit();
+        }
+        if (SaveNext is { } to)
+        {
+            SaveNext = null;
+            SaveShot(to, wiped);
         }
         Wipe = 0;
         WipeLabel = WipeNote = null;
         base.Draw(gameTime);
+    }
+
+    int _filmed;   // shots taken so far (one, or --film's many)
+
+    /// <summary>Where the next picture drawn is to be saved, for a test run between two games.</summary>
+    public string? SaveNext;
+
+    void SaveShot(string path, bool wiped)
+    {
+        // Full-resolution art goes on top of the screen, so then the shot is taken at twice the size with it.
+        int scale = _scene is IHiResScene ? 2 : 1;
+        using var pic = new RenderTarget2D(GraphicsDevice, ViewW * scale, ViewH * scale);
+        GraphicsDevice.SetRenderTarget(pic);
+        var whole = new Rectangle(0, 0, ViewW * scale, ViewH * scale);
+        if (wiped) DrawWiped(pic, whole, scale);
+        else DrawPicture(whole, scale);
+        if (_scene is IHiResScene hi)
+        {
+            Batch.Begin(samplerState: SamplerState.LinearClamp);
+            hi.DrawHiRes(Batch, whole);
+            Batch.End();
+        }
+        GraphicsDevice.SetRenderTarget(null);
+        using var fs = File.Create(path);
+        pic.SaveAsPng(fs, pic.Width, pic.Height);
     }
 }

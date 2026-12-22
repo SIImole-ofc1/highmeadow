@@ -11,6 +11,8 @@ public sealed class DevOptions
     public string? ShotPath;
     public string? SheetPath;
     public int Frames = 120;
+    /// <summary>--film EVERYxSHOTS: from --frames on, a numbered shot every so many frames, to look at something moving.</summary>
+    public (int Every, int Shots) Film = (1, 1);
     public string? SheetOnly;
     public string Scene = "title";
     public float? Hour;
@@ -28,7 +30,7 @@ public sealed class DevOptions
     public bool Silent;
     public string? HoldItem;
     public bool Bot;
-    /// <summary>With --bot: run only this part of the bot's day ("summons"), to try one thing quickly.</summary>
+    /// <summary>--botonly PART: only this part of the bot's run ("days", "shops", "fights", "brews", "ruins", "bosses", "summons", or "summons:1/2" for every other boss), to try one thing quickly or to run them side by side.</summary>
     public string? BotOnly;
     public string? IconPath;
     /// <summary>--installer-art folder: paints the installers' pictures there and quits.</summary>
@@ -45,6 +47,8 @@ public sealed class DevOptions
     public bool AdminTest;
     /// <summary>--summontest: a friend makes a summoning item, lifts it up and beats its boss; both games print what they saw.</summary>
     public bool SummonTest;
+    /// <summary>--shoptest FOLDER: two games meet in the bakery; both print what they saw and leave pictures in the folder.</summary>
+    public string? ShopTest;
     /// <summary>--voice: a test run opens the mic too (playing together).</summary>
     public bool Voice;
     /// <summary>--voicetone: like --voice, with a hummed tone in place of the microphone.</summary>
@@ -86,6 +90,10 @@ public sealed class DevOptions
                 case "--sheet": o.SheetPath = Next(); o.Silent = true; break;
                 case "--only": o.SheetOnly = Next(); break;
                 case "--frames": o.Frames = int.Parse(Next()); break;
+                case "--film":
+                    var fl = Next().Split('x');
+                    o.Film = (Math.Max(1, int.Parse(fl[0])), Math.Max(1, int.Parse(fl[1])));
+                    break;
                 case "--scene": o.Scene = Next(); break;
                 case "--hour": o.Hour = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--season": o.Season = Enum.Parse<Season>(Next(), ignoreCase: true); break;
@@ -116,6 +124,7 @@ public sealed class DevOptions
                 case "--owner": o.Owner = true; break;
                 case "--admintest": o.AdminTest = true; break;
                 case "--summontest": o.SummonTest = true; break;
+                case "--shoptest": o.ShopTest = Next(); o.Silent = true; break;
                 case "--voice": o.Voice = true; break;
                 case "--voicetone": o.Voice = true; o.VoiceTone = true; break;
                 case "--seconds": o.ShotSeconds = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;

@@ -13,7 +13,7 @@ namespace Highmeadow.Art;
 /// </summary>
 public static class Prepaint
 {
-    enum Kind { Farmer, Bust, Backdrop }
+    enum Kind { Farmer, Bust, Backdrop, Room }
 
     static readonly ConcurrentQueue<(Kind Kind, string Key, Canvas? Picture)> Done = new();
     // Being painted now; touched only on the main thread.
@@ -51,6 +51,14 @@ public static class Prepaint
         }
     }
 
+    /// <summary>The inside of a shop the farmer is close to.</summary>
+    public static void ShopRoom(VillagerRole role, bool mirrored, int look)
+    {
+        var key = Sprites.ShopRoomKey(role, mirrored, look);
+        if (Sprites.HasShopRoom(key) || !Ask("r" + key)) return;
+        Task.Run(() => Finish(Kind.Room, key, () => Sprites.PaintShopRoom(role, mirrored, look)));
+    }
+
     static bool Ask(string key) => Asked.Count < MaxAsked && Asked.Add(key);
 
     static void Finish(Kind kind, string key, Func<Canvas> paint)
@@ -68,12 +76,13 @@ public static class Prepaint
         long start = Stopwatch.GetTimestamp();
         while (Done.TryDequeue(out var d))
         {
-            Asked.Remove(d.Kind switch { Kind.Farmer => "f", Kind.Bust => "b", _ => "s" } + d.Key);
+            Asked.Remove(d.Kind switch { Kind.Farmer => "f", Kind.Bust => "b", Kind.Room => "r", _ => "s" } + d.Key);
             if (d.Picture == null) continue;
             switch (d.Kind)
             {
                 case Kind.Farmer: Sprites.KeepFarmerSheet(d.Key, d.Picture); break;
                 case Kind.Bust: Sprites.KeepBust(d.Key, d.Picture); break;
+                case Kind.Room: Sprites.KeepShopRoom(d.Key, d.Picture); break;
                 default: Sprites.KeepBustBackdrop(Enum.Parse<BustScene>(d.Key), d.Picture); break;
             }
             Painted++;

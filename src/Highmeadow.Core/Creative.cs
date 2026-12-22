@@ -57,7 +57,7 @@ public static class Creative
         var (_, isIn) = Groups[Math.Clamp(group, 0, Groups.Length - 1)];
         search = search.Trim();
         return ItemDb.All
-            .Where(d => d.Kind != ItemKind.Animal && isIn(d))
+            .Where(d => d.Kind != ItemKind.Animal && d.Place is not { Fixture: true } && isIn(d))
             .Where(d => search.Length == 0 || d.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || d.Id.Contains(search, StringComparison.OrdinalIgnoreCase))
             .OrderBy(d => d.Kind).ThenBy(d => d.Name, StringComparer.Ordinal)
             .ToList();

@@ -204,7 +204,7 @@ public static class SaveSystem
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
             Outdoors = ToMap(s.Outdoors),
-            Interiors = s.Interiors.Values.Select(ToMap).ToList(),
+            Interiors = s.Interiors.Values.Where(r => !r.IsShop).Select(ToMap).ToList(), // (shops are always as they were)
             BossesBeaten = s.BossesBeaten.ToList(),
             SummonLocks = s.SummonLocks.Values.ToList(),
         };
@@ -327,6 +327,7 @@ public static class SaveSystem
         };
         foreach (var m in d.Interiors)
         {
+            if (m.Theme >= ShopRooms.ThemeBase) continue;
             // Castles and crypts from before they grew are built afresh, bigger and with a golem, the next
             // time they're entered (unless the farmer was saved standing in one).
             if (m.Theme is Dungeons.CastleTheme or Dungeons.CryptTheme && m.BuildingId != d.Location
@@ -401,6 +402,11 @@ public static class SaveSystem
             if (d.Location == 0 && s.Outdoors.BuildingAt((int)MathF.Floor(d.PlayerX / World.Tile), (int)MathF.Floor(d.PlayerY / World.Tile)) == null)
                 spot = new SavedSpot(0, d.PlayerX, d.PlayerY);
             else if (b != null && b.HasInterior) spot = new SavedSpot(b.Id, d.PlayerX, d.PlayerY);
+            // In a shop: still there if it's open, or else just outside its door.
+            else if (b != null && s.ShopKeeperOf(b) != null)
+                spot = VillagerDb.ShopOpen(s.Clock.Minutes)
+                    ? new SavedSpot(b.Id, d.PlayerX, d.PlayerY)
+                    : new SavedSpot(0, b.DoorFront.X * World.Tile + 8, b.DoorFront.Y * World.Tile + 10);
         }
         var outdoors = s.Outdoors;
         // Villages from before the regional house styles take one each (names stay as they were).

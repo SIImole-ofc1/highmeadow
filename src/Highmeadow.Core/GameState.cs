@@ -16,7 +16,7 @@ public enum Fx
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
 /// <summary>What pressing E did. Mimic: a mimic chest was opened, and is now a monster for the scene to bring to life.</summary>
-public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic }
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic, PetCat }
 
 /// <summary>
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
@@ -71,12 +71,19 @@ public sealed class GameState
     public GroundDrop Drop(string id, int count, float x, float y)
     {
         var d = new GroundDrop { Id = id, Count = count, X = x, Y = y };
-        World.Drops.Add(d);
-        while (World.Drops.Count > World.MaxDrops)
+        var where = World;
+        if (World.IsShop && Inside is { } shop)
         {
-            var old = World.Drops[0];
+            // A shop's floor isn't kept: it goes outside its door.
+            where = Outdoors;
+            (d.X, d.Y) = (shop.DoorFront.X * World.Tile + 8, shop.DoorFront.Y * World.Tile + 14);
+        }
+        where.Drops.Add(d);
+        while (where.Drops.Count > World.MaxDrops)
+        {
+            var old = where.Drops[0];
             Shipped.Add(new ItemStack(old.Id, old.Count));
-            World.Drops.RemoveAt(0);
+            where.Drops.RemoveAt(0);
         }
         Bump("dropped", count);
         return d;
@@ -280,11 +287,18 @@ public sealed class GameState
     {
         if (!Interiors.TryGetValue(b.Id, out var room))
         {
-            room = WorldGen.CreateInterior(b);
+            room = ShopKeeperOf(b) is { } keeper ? ShopRooms.Create(b, keeper.Role) : WorldGen.CreateInterior(b);
             Interiors[b.Id] = room;
         }
         return room;
     }
+
+    /// <summary>Whose shop a building is, or null if it isn't one.</summary>
+    public Villager? ShopKeeperOf(Building b) =>
+        b.Kind == BuildingKind.VillagerHouse ? Villagers.FirstOrDefault(v => v.HomeId == b.Id && v.KeepsShop) : null;
+
+    /// <summary>Whether a building has an inside to go into: the farm's own, a castle, a crypt or a village shop.</summary>
+    public bool CanGoInto(Building b) => b.HasInterior || ShopKeeperOf(b) != null;
 
     public void Enter(Building b) => World = InteriorOf(b);
 
@@ -890,6 +904,7 @@ public sealed class GameState
     {
         var place = def.Place;
         if (place == null || !World.InBounds(x, y)) return "";
+        if (World.IsShop) return "This is somebody's shop. Your things go at home.";
         var g = World.GroundAt(x, y);
         if (place.Where == PlaceWhere.Wall)
             return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "Paintings hang on the back wall of a room.";
@@ -973,6 +988,11 @@ public sealed class GameState
     {
         ref var obj = ref World.ObjectAt(x, y);
         string item = obj.Item ?? "";
+        if (World.IsShop)
+        {
+            ev.Add(new(Fx.Fail, x, y, "That belongs to the shop."));
+            return;
+        }
         if (!ItemDb.Exists(item))
         {
             obj = default;
@@ -1045,6 +1065,11 @@ public sealed class GameState
 
     // ───────────────────────── Interacting ─────────────────────────
 
+    /// <summary>Whether there's something to sit on at a tile: a bench, a chair, a throne.</summary>
+    public static bool IsSeat(World w, int x, int y) => w.InBounds(x, y) && w.ObjectAt(x, y) is var o
+        && (o.Type == ObjType.Bench
+            || o.Type == ObjType.Placed && o.Item is "chair" or "rocking_chair" or ShopRooms.ChairRight or ShopRooms.ChairLeft or Dungeons.Throne);
+
     public InteractResult Interact(int x, int y, List<GameEvent> ev)
     {
         if (World.IsInterior && (x, y) == WorldGen.RoomExit(World)) return InteractResult.Exit;
@@ -1059,6 +1084,18 @@ public sealed class GameState
                 case BuildingKind.Castle:
                 case BuildingKind.Crypt:
                     return InteractResult.Enter;
+                case BuildingKind.VillagerHouse:
+                    // (A shop's door opens; at anybody else's you can only knock.)
+                    if (ShopKeeperOf(b) != null) return InteractResult.Enter;
+                    string whose = Villagers.FirstOrDefault(v => v.HomeId == b.Id)?.Name is { } n ? $"{n}'s door" : "the door";
+                    string[] knocks =
+                    {
+                        $"You knock on {whose}. Nobody answers, but something smells good in there.",
+                        $"You knock on {whose}. A curtain moves, and that's all.",
+                        $"You knock on {whose}. \"Just a minute!\" says somebody. It's a long minute.",
+                    };
+                    ev.Add(new(Fx.Message, x, y, knocks[Rng.Next(knocks.Length)]));
+                    return InteractResult.Handled;
                 case BuildingKind.WitchHut:
                     ev.Add(new(Fx.Message, x, y, "The hut creaks and shifts on its chicken legs. Baba Yaga keeps her wares out by the cauldron."));
                     return InteractResult.Handled;
@@ -1095,6 +1132,7 @@ public sealed class GameState
         if (!World.InBounds(x, y)) return InteractResult.None;
         ref var obj = ref World.ObjectAt(x, y);
 
+        if (IsSeat(World, x, y)) return InteractResult.Sit;
         if (obj.Type == ObjType.Placed)
         {
             switch (obj.Item)
@@ -1119,9 +1157,7 @@ public sealed class GameState
                 case "winter_tree":
                     AdmireTree(x, y, ev);
                     return InteractResult.Handled;
-                case "chair":
-                case "rocking_chair":
-                case Dungeons.Throne: return InteractResult.Sit;
+                case ShopRooms.Cat: return InteractResult.PetCat;
                 case Dungeons.TreasureChest:
                     OpenTreasure(ref obj, x, y, ev);
                     return InteractResult.OpenChest;
@@ -1143,8 +1179,13 @@ public sealed class GameState
                     return InteractResult.Handled;
                 case Core.Waystones.Id when !World.IsInterior: return InteractResult.OpenWaystones;
             }
+            // Something in a shop: a word or two about it.
+            if (World.IsShop && ShopRooms.FittingAt(World, x, y) is { Looks.Length: > 0 } thing)
+            {
+                ev.Add(new(Fx.Message, x, y, thing.Looks[Rng.Next(thing.Looks.Length)]));
+                return InteractResult.Handled;
+            }
         }
-        if (obj.Type == ObjType.Bench) return InteractResult.Sit;
 
         if (obj.Type == ObjType.SnowPile)
         {
@@ -1204,11 +1245,11 @@ public sealed class GameState
         if (World.BuildingAt(x, y) != null) return true;
         if (World.CropAt(x, y) is { IsMature: true }) return true;
         var o = World.ObjectAt(x, y);
-        if (o.Type is ObjType.Forage or ObjType.SnowPile or ObjType.Bench) return true;
+        if (o.Type is ObjType.Forage or ObjType.SnowPile || IsSeat(World, x, y)) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
-            or "snowman" or "winter_tree" or "chair" or "rocking_chair" or "bee_house" or "rain_barrel" or Core.Waystones.Id
-            or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile or Dungeons.Throne;
+            or "snowman" or "winter_tree" or "bee_house" or "rain_barrel" or Core.Waystones.Id
+            or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile;
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)

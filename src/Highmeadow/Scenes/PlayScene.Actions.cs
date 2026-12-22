@@ -552,13 +552,16 @@ public sealed partial class PlayScene
                 Meet("witch", () => WitchScene(witch), OpenWitchShop);
                 return true;
             }
-            if (VillagerInReach() is { } va)
-            {
-                // A shopkeeper or a baker says who they are, the first time.
-                if (va.Data.KeepsShop || va.Data.KeepsStand) Meet("v" + va.Data.Id, () => ShopkeeperScene(va), () => TalkTo(va));
-                else TalkTo(va);
-                return true;
-            }
+        }
+        if (VillagerInReach() is { } va)
+        {
+            // A shopkeeper or a baker says who they are, the first time.
+            if (va.Data.KeepsShop || va.Data.KeepsStand) Meet("v" + va.Data.Id, () => ShopkeeperScene(va), () => TalkTo(va));
+            else TalkTo(va);
+            return true;
+        }
+        if (!w.IsInterior)
+        {
             if (GoatInReach())
             {
                 _player.FaceTile(new Point((int)MathF.Floor(_goat.Pos.X / 16), (int)MathF.Floor(_goat.Pos.Y / 16)));
@@ -617,6 +620,9 @@ public sealed partial class PlayScene
             case InteractResult.OpenWaystones:
                 OpenWaystones(_target);
                 break;
+            case InteractResult.PetCat:
+                PetShopCat(_target);
+                break;
         }
         return true;
     }
@@ -624,12 +630,25 @@ public sealed partial class PlayScene
     /// <summary>Sits down on the bench or chair at a tile, with the hips on its seat.</summary>
     void SitOn(Point t)
     {
+        if (FriendOnSeat(t) != null || _s.World.IsShop && _shopFolk.SeatTaken(t))
+        {
+            _hud.Notice("That seat's taken.", 1.8f);
+            return;
+        }
+        if (_s.World.ObjectAt(t.X, t.Y).Item is ShopRooms.ChairRight or ShopRooms.ChairLeft)
+        {
+            SitInShop(t);
+            return;
+        }
         bool bench = _s.World.ObjectAt(t.X, t.Y).Type == ObjType.Bench;
         float seatTop = t.Y * 16 + (bench ? 9 : 6);
-        _player.SitOn(new Vector2(t.X * 16 + 8, seatTop + 1), (t.Y + 1) * 16 + 0.5f, 0);
+        _player.SitOn(new Vector2(t.X * 16 + 8, seatTop + 1), SeatFront(t), 0);
         Sfx("place", 0.3f, 0.1f);
         _s.Bump(Achievements.Sat);
     }
+
+    /// <summary>Where somebody on the seat at a tile comes in the drawing order: just in front of it (and behind the table, in a shop).</summary>
+    float SeatFront(Point t) => (t.Y + 1) * World.Tile + (_s.World.IsShop ? 0.25f : 0.5f);
 
     /// <summary>Standing in a room's doorway, where sitting would block the way out.</summary>
     bool InDoorway
@@ -648,8 +667,7 @@ public sealed partial class PlayScene
         _player.DoEmote(Emote.Wave);
         _lastEmoteT = 0;
         Sfx("pet", 0.35f, 0.1f);
-        if (_s.World.IsInterior) return;
-        foreach (var v in _villagerActors)
+        foreach (var v in PeopleHere)
             if (v.Visible && Vector2.Distance(v.Pos, _player.Pos) < 110)
             {
                 v.Greet(_player.Pos);

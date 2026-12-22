@@ -17,7 +17,7 @@ public interface IActor
 }
 
 /// <summary>Draws a map: ground first, then everything that stands up, sorted by depth.</summary>
-public sealed class WorldRenderer
+public sealed partial class WorldRenderer
 {
     enum Kind : byte { Object, Crop, Building, Actor }
 
@@ -326,6 +326,11 @@ public sealed class WorldRenderer
 
     public void DrawGround(SpriteBatch sb, World w, int season, Vector2 cam, float time)
     {
+        if (w.IsShop)
+        {
+            DrawShopRoom(sb, w, season, cam, time); // (its floor and walls are one picture)
+            return;
+        }
         var (x0, y0, x1, y1) = Range(w, cam, 1);
         int waterFrame = (int)(time * 2.5f) % 4;
         bool winter = season == 3;
@@ -793,7 +798,7 @@ public sealed class WorldRenderer
                 var o = w.Objects[i];
                 if (!o.IsEmpty && o.Type != ObjType.Lilypad && !(o.Type == ObjType.Bench && o.Variant == 1)
                     && !(o.Type == ObjType.Placed && o.Item != null && IsFlatPlaced(o.Item)))
-                    _items.Add(new Item { SortY = (ty + 1) * 16 - (IsFlat(o) ? 8 : 0), Kind = Kind.Object, X = tx, Y = ty, Index = i });
+                    _items.Add(new Item { SortY = (ty + 1) * 16 - (IsFlat(o) ? 8 : 0) + (IsShopTable(o.Item) ? 0.5f : 0), Kind = Kind.Object, X = tx, Y = ty, Index = i });
                 if (w.Crops[i] != null)
                     _items.Add(new Item { SortY = (ty + 1) * 16 - 3, Kind = Kind.Crop, X = tx, Y = ty, Index = i });
             }
@@ -989,6 +994,9 @@ public sealed class WorldRenderer
             case ObjType.Placed when o.Item == "fence":
                 Stand(sb, Sprites.FenceJoin[season][FenceMask(w, tx, ty)], new Vector2(bx, by - 16), 0, Color.White, by - 2);
                 break;
+            case ObjType.Placed when w.IsShop && ShopRooms.Fitting(o.Item) is { } fitting:
+                DrawFitting(sb, w, fitting, tx, ty, bx, by, season, time);
+                break;
             case ObjType.Placed:
                 DrawPlaced(sb, o, bx, by, season, time, sh);
                 break;
@@ -1134,6 +1142,7 @@ public sealed class WorldRenderer
                 var tex = Sprites.Cottage[style][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - tex.Height), 10, Color.White, bottom - 2);
+                DrawOpenDoor(sb, b, cam, tex);
                 if (_yardWorld is { IsInterior: false } && _shops.TryGetValue(b.Id, out var keeper)) DrawShopfront(sb, b, keeper, left, bottom, time);
                 else DrawYard(sb, b, left, bottom, season, time);
                 var chim = Sprites.CottageChimney[style];
@@ -1276,7 +1285,7 @@ public sealed class WorldRenderer
         if (_farmer is { } f && Vector2.Distance(f, new Vector2(left + 32, bottom) + _camNow) < 56)
         {
             string name = $"{keeper.Village} {keeper.ShopName}";
-            string hours = open ? "Open till 5 pm" : "Closed. Open 8 am to 5 pm";
+            string hours = open ? "Open, come in!" : "Closed. Open 8 am to 5 pm";
             var font = Gfx.Font;
             int wN = font.Measure(name), wH = font.Measure(hours), wBox = Math.Max(wN, wH) + 8;
             var box = new Rectangle((int)(left + 32 - wBox / 2), (int)top + 2, wBox, 22);
@@ -1533,8 +1542,10 @@ public sealed class WorldRenderer
                         break;
                     case ObjType.Placed when o.Item != null && ItemDb.Exists(o.Item) && ItemDb.Get(o.Item).Place is { Light: > 0 } place:
                     {
-                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, "gem_lamp" => 17, "candelabra" => 18, Dungeons.Sconce => 13, _ => 8 };
-                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier" or Dungeons.Sconce;
+                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, "gem_lamp" => 17, "candelabra" => 18, Dungeons.Sconce => 13,
+                            "bread_oven" or "shop_forge" => 22, "iron_stove" => 14, "boat_shelf" => 44, "lantern_stand" => 26, _ => 8 };
+                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier" or Dungeons.Sconce or "bread_oven" or "shop_forge" or "iron_stove";
+                        if (w.IsShop && ShopRooms.Fitting(o.Item) is { } fitting) foot.X += (fitting.W - 1) * 8; // (from the middle of a wide one)
                         float fl = Flicker(time, tx * 31 + ty * 7, fire);
                         float r = place.Light * fl;
                         if (o.Item == "waystone") height = 16;

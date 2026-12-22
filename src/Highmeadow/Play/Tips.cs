@@ -43,6 +43,9 @@ public static class Tips
         "Each village is built in the style of one part of Europe, and next-door villages are never the same.",
         "Travelling merchants ride the road every few days with clothes you can't find anywhere else.",
         "Wave hello from the action wheel, and villagers nearby wave back.",
+        "The village shops are open from 8 am to 5 pm. Walk in, look round and sit down for a while.",
+        "Stand at a shop's counter and the keeper comes over. Press E to talk, buy and sell.",
+        "Some shops have a cat asleep in a basket. Press E to pet it.",
         "The first chat of the day with a villager earns you a little XP.",
         "You can till and build only on your own land. Buy more from a village elder.",
         // Getting about

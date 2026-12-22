@@ -183,13 +183,7 @@ public sealed partial class PlayScene
                 if (SyncMerchant() is { } m) Meet("merchant:" + m.Name, () => MerchantScene(m), () => OpenShop(m));
                 break;
             case "cutbaker":
-                if (_villagerActors.Where(v => v.Data.Role == VillagerRole.Baker).OrderBy(v => Vector2.Distance(v.Pos, _player.Pos)).FirstOrDefault() is { } baker)
-                {
-                    baker.ComeOut();
-                    _player.PlaceAt((int)(baker.Pos.X / 16), (int)(baker.Pos.Y / 16) + 2, 1);
-                    SnapCamera();
-                    Meet("v" + baker.Data.Id, () => ShopkeeperScene(baker), () => TalkTo(baker));
-                }
+                DevShop("shopin:baker:meet", true);
                 break;
         }
     }

@@ -40,11 +40,55 @@ public sealed partial class PlayScene
             if (!have.Contains(v.Id) && _s.Outdoors.BuildingById(v.HomeId) is { } home)
                 _villagerActors.Add(new VillagerActor(v, home, stand));
         _villagersSynced = _s.Villagers.Count;
+        // The shops of each village, for its people to pop into.
+        foreach (var village in _villagerActors.Where(a => !a.Data.Passing).GroupBy(a => a.Data.Village))
+        {
+            var shops = village.Where(a => a.Data.KeepsShop).Select(a => a.Home).ToList();
+            foreach (var a in village) a.Shops = shops;
+        }
+    }
+
+    int _passingDay = -1, _passingFor;
+    readonly HashSet<string> _passingIn = new();   // the villages that have theirs today
+
+    /// <summary>
+    /// People passing through: each village with shops has a few travellers about for the day, going from one
+    /// shop to the next. There are new ones every morning (the same ones for everybody playing together).
+    /// </summary>
+    void SyncPassing()
+    {
+        int day = _s.Clock.TotalDays;
+        if (_passingDay == day && _passingFor == _villagersSynced) return;
+        if (_passingDay != day)
+        {
+            _villagerActors.RemoveAll(a => a.Data.Passing);
+            _passingIn.Clear();
+        }
+        (_passingDay, _passingFor) = (day, _villagersSynced);
+        var names = _villagerActors.Select(a => a.Data.Name).ToHashSet();
+        var villages = _villagerActors.Where(a => !a.Data.Passing).GroupBy(a => a.Data.Village).ToList();
+        foreach (var village in villages)
+        {
+            var shops = village.Where(a => a.Data.KeepsShop).Select(a => a.Home).ToList();
+            if (shops.Count == 0 || !_passingIn.Add(village.Key)) continue;
+            var rng = new Random(village.Key.Aggregate(day * 7919 + 17, (h, c) => unchecked(h * 31 + c)));
+            var elsewhere = villages.Select(v => v.Key).Where(v => v != village.Key).ToList();
+            for (int n = Math.Min(shops.Count, 1 + rng.Next(3)); n > 0; n--)
+            {
+                var data = VillagerDb.Traveller(rng, elsewhere, names);
+                names.Add(data.Name);
+                var a = new VillagerActor(data, shops[rng.Next(shops.Count)]) { Shops = shops };
+                a.GoShopping(a.Home, 2 + rng.Next(50));
+                _villagerActors.Add(a);
+            }
+        }
     }
 
     void UpdateVillagers(float dt, int minutes, bool inside)
     {
         SyncVillagers();
+        SyncPassing();
+        ShutDoorsAjar(dt);
         var w = _s.Outdoors;
         foreach (var a in _villagerActors)
         {
@@ -57,8 +101,41 @@ public sealed partial class PlayScene
                 if (vol > 0.01f) Voice(a.Data, vol, a.Pos);
             }
             a.JustEmoted = false;
+            if (a.UsedDoor is { } door)
+            {
+                a.UsedDoor = null;
+                if (!inside) SwingFor(door);
+            }
         }
     }
+
+    // House doors people have gone through, still to swing shut: building id and seconds left.
+    readonly Dictionary<int, float> _doorsAjar = new();
+
+    /// <summary>Somebody goes in or out of a house nearby: its door opens, and shuts again behind them.</summary>
+    void SwingFor(Building b)
+    {
+        float vol = NearPlayer(TileCenter(new Point(b.DoorFront.X, b.DoorFront.Y)), 0.2f);
+        if (vol < 0.02f || !Doorways.Swings(b) || _mode == Mode.Door) return;
+        _view.Renderer.SwingDoor(b.Id, true, time: 0.2f);
+        _doorsAjar[b.Id] = 0.7f;
+        Sfx("door", vol, 0.1f);
+    }
+
+    void ShutDoorsAjar(float dt)
+    {
+        foreach (var id in _doorsAjar.Keys.ToList())
+        {
+            _doorsAjar[id] -= dt;
+            if (_doorsAjar[id] > 0) continue;
+            _doorsAjar.Remove(id);
+            _view.Renderer.SwingDoor(id, false, time: 0.25f);
+        }
+    }
+
+    /// <summary>Everyone there is to talk to where the farmer is: out in the valley, or in the shop they're in.</summary>
+    IReadOnlyList<VillagerActor> PeopleHere =>
+        _s.World.IsShop ? _shopFolk.All : _s.World.IsInterior ? Array.Empty<VillagerActor>() : _villagerActors;
 
     /// <summary>One syllable of a villager's voice, panned towards where they stand.</summary>
     void Voice(Villager v, float volume, Vector2? at = null)
@@ -102,6 +179,7 @@ public sealed partial class PlayScene
         }
         Art.Prepaint.Bust(Portraits.Bruno);
         Art.Prepaint.Bust(Portraits.Witch);
+        PrepaintShops();
     }
 
     bool _backdropsAsked;
@@ -116,14 +194,15 @@ public sealed partial class PlayScene
 
     VillagerActor? VillagerInReach()
     {
-        if (_s.World.IsInterior) return null;
         var aim = TileCenter(_target);
         VillagerActor? best = null;
         float bestD = float.MaxValue;
-        foreach (var a in _villagerActors)
+        foreach (var a in PeopleHere)
         {
             if (!(a.Near(aim, 14) || a.Near(_player.Pos, 22))) continue;
             float d = Vector2.Distance(a.Pos, _player.Pos);
+            // In a shop, whoever the farmer is facing: the keeper over the counter before the customer next to them.
+            if (_s.World.IsShop) d = Vector2.Distance(a.Pos + new Vector2(0, a is ShopPerson { Keeper: true } ? 14 : -4), aim);
             if (d < bestD) { bestD = d; best = a; }
         }
         return best;
@@ -134,10 +213,11 @@ public sealed partial class PlayScene
     void TalkTo(VillagerActor a)
     {
         _talking = a;
+        a.Hush();
         a.Chat(_player.Pos);
         _player.FaceTile(new Point((int)MathF.Floor(a.Pos.X / 16), (int)MathF.Floor(a.Pos.Y / 16)));
         _eventOrigin = a.Pos - new Vector2(0, 26);
-        string line = _s.TalkTo(a.Data, _ev);
+        string line = SaysTo(a);
         _villagerPanel.Open(a.Data, a.Look, line, _s.Clock.Season);
         _mode = Mode.Villager;
         HandleEvents();
@@ -153,7 +233,7 @@ public sealed partial class PlayScene
         a.Chat(_player.Pos); // they keep facing you while you talk
         var v = a.Data;
         var pick = _villagerPanel.Update(dt, In, n => Sfx(n), pitch => _g.Audio.PlayAt($"babble{_rng.Next(5)}", 0.3f, pitch),
-            () => { var line = _s.TalkTo(v, _ev); HandleEvents(); return line; });
+            () => { var line = SaysTo(a); HandleEvents(); return line; });
         switch (pick)
         {
             case VillagerPanel.Choice.Close:
@@ -192,7 +272,7 @@ public sealed partial class PlayScene
     /// <summary>
     /// For screenshots: the farmer in the home village with everyone at work. "home" stands on the road by the
     /// stand and the square, "homeback" up among the homes behind the shops, "homenight" after dark; "tobiah"
-    /// talks to him, "cuttobiah" meets him, and "butcher" and "seedshop" open those shops.
+    /// talks to him, "cuttobiah" meets him, and "butcher" and "seedshop" trade in those shops.
     /// </summary>
     void DevHome(string menu, bool setHour)
     {
@@ -218,23 +298,13 @@ public sealed partial class PlayScene
             case "cuttobiah" when Who("tobiah") is { } t:
                 Meet("v" + t.Data.Id, () => ShopkeeperScene(t), () => TalkTo(t));
                 break;
-            case "butcher" when Who("brannock") is { } b:
+            case "butcher":
                 _s.Inventory.Add("venison", 3);
                 _s.Inventory.Add("boar_meat", 2);
-                _player.PlaceAt((int)(b.Pos.X / 16), (int)(b.Pos.Y / 16) + 2, 1);
-                SnapCamera();
-                TalkTo(b);
-                _shop.OpenVillager(_s, b.Data, b.Look, selling: true);
-                _shopFromVillager = true;
-                _mode = Mode.Shop;
+                DevShop("shopin:butcher:sell", false);
                 break;
-            case "seedshop" when Who("marigold") is { } m:
-                _player.PlaceAt((int)(m.Pos.X / 16), (int)(m.Pos.Y / 16) + 2, 1);
-                SnapCamera();
-                TalkTo(m);
-                _shop.OpenVillager(_s, m.Data, m.Look, selling: false);
-                _shopFromVillager = true;
-                _mode = Mode.Shop;
+            case "seedshop":
+                DevShop("shopin:seeds:buy", false);
                 break;
         }
     }

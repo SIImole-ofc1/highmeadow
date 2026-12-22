@@ -237,11 +237,17 @@ public sealed class World
 
     public bool IsInterior => BuildingId != 0;
 
-    /// <summary>How an inside looks: a home (0), a castle (1) or a crypt (2).</summary>
+    /// <summary>How an inside looks: a home (0), a castle (1), a crypt (2), or a village shop (from <see cref="ShopRooms.ThemeBase"/>).</summary>
     public int Theme { get; init; }
 
     /// <summary>Inside a castle or crypt, which is dark and has monsters lying in wait.</summary>
-    public bool IsDungeon => Theme != Dungeons.HomeTheme;
+    public bool IsDungeon => Theme is Dungeons.CastleTheme or Dungeons.CryptTheme;
+
+    /// <summary>Inside a village shop, where everything belongs to its keeper.</summary>
+    public bool IsShop => Theme >= ShopRooms.ThemeBase;
+
+    /// <summary>The trade of the shop this is the inside of.</summary>
+    public VillagerRole ShopRole => (VillagerRole)(Theme - ShopRooms.ThemeBase);
 
     /// <summary>Where the monsters of a castle or crypt lie in wait.</summary>
     public List<Lair> Lairs { get; } = new();

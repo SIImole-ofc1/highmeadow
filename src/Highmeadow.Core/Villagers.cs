@@ -1,6 +1,5 @@
 namespace Highmeadow.Core;
 
-/// <summary>What a villager does for a living, which decides what they sell and what they buy.</summary>
 /// <summary>
 /// What a villager does for a living, which decides what they sell and what they buy. The butcher, the seed
 /// seller and the market buyer live only in the home village.
@@ -30,7 +29,10 @@ public sealed class Villager
 
     public int Hearts => Math.Min(10, Friendship / 10);
 
-    public string Title => VillagerDb.FolkOf(this)?.Title ?? Role switch
+    /// <summary>Somebody passing through (see <see cref="VillagerDb.Traveller"/>), not one of the valley's own people.</summary>
+    public bool Passing => Id >= VillagerDb.TravellerIds;
+
+    public string Title => Passing ? "Traveller" : VillagerDb.FolkOf(this)?.Title ?? Role switch
     {
         VillagerRole.Elder => "Village Elder",
         VillagerRole.Butcher => "Butcher",
@@ -152,6 +154,42 @@ public static partial class VillagerDb
                 Voice = (float)(rng.NextDouble() * 0.6 - 0.25),
             });
         }
+    }
+
+    /// <summary>Ids from here on are people passing through.</summary>
+    public const int TravellerIds = 1_000_000;
+
+    static readonly string[] TravellerLines =
+    {
+        "Only passing through! I'm from {village}. We don't have shops like these at home.",
+        "I walked over from {village} this morning. My feet have opinions about it.",
+        "My cousin in {village} swore by the bakery here. My cousin was right, for once.",
+        "Is it always this quiet? In {village} there's a rooster who never stops.",
+        "I came for one thing. I've forgotten which, so I'm looking at everything.",
+        "Have you been to {village}? Follow the road and ask for {name}. Everybody knows me.",
+        "I'll be off before dark. I don't care for what comes out on the road at night.",
+        "You're the farmer? They talk about you as far as {village}. Nice things, mostly.",
+        "One more shop and then I really must go. I said that three shops ago.",
+        "Somebody told me about the view from the pass. Nobody told me about the climb.",
+    };
+
+    /// <summary>
+    /// Somebody passing through, met in a shop or in the street: from one of these villages, with a name
+    /// nobody else has. They aren't kept with the valley's people.
+    /// </summary>
+    public static Villager Traveller(Random rng, IReadOnlyList<string> villages, IReadOnlySet<string> taken)
+    {
+        var free = Names.Where(n => !taken.Contains(n)).ToList();
+        if (free.Count == 0) free = Names.ToList();
+        return new Villager
+        {
+            Id = TravellerIds + rng.Next(1_000_000),
+            Name = free[rng.Next(free.Count)],
+            LookSeed = rng.Next(),
+            Village = villages.Count > 0 ? villages[rng.Next(villages.Count)] : "Farwell",
+            Role = VillagerRole.Neighbor,
+            Voice = (float)(rng.NextDouble() * 0.6 - 0.25),
+        };
     }
 
     /// <summary>Shops open at 8 in the morning and close at 5 in the afternoon.</summary>
@@ -289,6 +327,7 @@ public static partial class VillagerDb
 
     public static string Greeting(Villager v, GameState s, Random rng)
     {
+        if (v.Passing) return TravellerLines[rng.Next(TravellerLines.Length)].Replace("{village}", v.Village).Replace("{name}", v.Name);
         var lines = new List<string>();
         string farm = s.Name;
         var folk = FolkOf(v);

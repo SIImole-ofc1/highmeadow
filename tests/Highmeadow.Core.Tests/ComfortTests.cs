@@ -56,6 +56,12 @@ public class ComfortTests
         w.ObjectAt(cx, cy) = WorldObject.Placed("chair");
         Assert.True(s.CanInteract(cx, cy));
         Assert.Equal(InteractResult.Sit, s.Interact(cx, cy, ev));
+
+        // Which is also how a friend's game knows what they're sitting on, or that it's just the grass.
+        Assert.True(GameState.IsSeat(w, bx, by) && GameState.IsSeat(w, cx, cy));
+        w.ObjectAt(cx, cy) = default;
+        Assert.False(GameState.IsSeat(w, cx, cy));
+        Assert.False(GameState.IsSeat(w, -1, cy));
     }
 
     static (int X, int Y)? FindBench(World w)

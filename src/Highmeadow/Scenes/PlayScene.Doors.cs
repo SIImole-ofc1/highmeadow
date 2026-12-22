@@ -219,9 +219,12 @@ public sealed partial class PlayScene
         {
             BuildingKind.Castle or BuildingKind.Crypt => FindDungeon(kind),
             BuildingKind.House => _s.Outdoors.FindBuilding(kind) ?? DevHouse(),
+            // (The nearest shop, which has to be open.)
+            BuildingKind.VillagerHouse => _s.Outdoors.Buildings.Where(x => _s.ShopKeeperOf(x) != null).MinBy(x => Math.Abs(x.X * 16 - _player.Pos.X)),
             _ => _s.Outdoors.FindBuilding(kind),
         };
         if (b == null) return;
+        if (kind == BuildingKind.VillagerHouse) _s.Clock.Minutes = 11 * 60;
         if (goingIn)
         {
             if (_s.World.IsInterior) _s.GoOutside();

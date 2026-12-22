@@ -64,8 +64,10 @@ public sealed class MeadowView
         bool inside = w.IsInterior;
         float horizonY = w.Horizon * World.Tile;
         // Castles and crypts are dark at any hour: only their wall torches and yours light the way.
-        var ambient = w.IsDungeon ? DungeonGloom : inside ? Color.Lerp(IndoorDay, IndoorNight, light.Night) : light.Ambient;
-        float dark = w.IsDungeon ? 0.85f : inside ? Math.Max(light.Night, 0.25f) : light.Night;
+        // Shops keep their lamps lit for their customers: on a dark winter's afternoon they only turn cosier.
+        float indoorNight = w.IsShop ? light.Night * 0.45f : light.Night;
+        var ambient = w.IsDungeon ? DungeonGloom : inside ? Color.Lerp(IndoorDay, IndoorNight, indoorNight) : light.Ambient;
+        float dark = w.IsDungeon ? 0.85f : inside ? Math.Max(indoorNight, 0.25f) : light.Night;
         // Brighter nights and rooms, if asked in Settings.
         float lift = Settings.Current.NightLight switch { 1 => 0.22f, 2 => 0.42f, _ => 0f };
         if (lift > 0)
@@ -103,6 +105,7 @@ public sealed class MeadowView
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         if (!inside) Backdrop.Draw(sb, cam, season, light, hour, s.Weather, horizonY, time);
+        Renderer.Outside = (light, hour, s.Weather, s.Clock.Minutes);
         Renderer.DrawGround(sb, w, season, cam, time);
         onGround?.Invoke(sb);
         Prof.Mark("ground");

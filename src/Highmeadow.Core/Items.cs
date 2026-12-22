@@ -24,6 +24,9 @@ public sealed record PlaceInfo(bool Solid, int Light = 0, PlaceWhere Where = Pla
 
     /// <summary>Walls and floors: drawn joined up with neighbours of the same kind.</summary>
     public bool Joins { get; init; }
+
+    /// <summary>Furniture of a village shop (see <see cref="ShopRooms"/>): it stays where it is and nobody can have it.</summary>
+    public bool Fixture { get; init; }
 }
 
 public sealed record ItemDef(
@@ -370,6 +373,7 @@ public static class ItemDb
 
         AddWitchcraft();
         Summons.AddItems(Add);
+        ShopRooms.AddItems(Add);
 
         foreach (var c in ClothingDb.All)
             Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));

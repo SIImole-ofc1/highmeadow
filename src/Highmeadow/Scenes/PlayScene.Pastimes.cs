@@ -50,8 +50,7 @@ public sealed partial class PlayScene
         _player.DoEmote(e);
         _lastEmoteT = 0;
         if (e == Emote.Guitar) StartSong();
-        if (_s.World.IsInterior && !_s.World.IsDungeon && e != Emote.HighFive) return;
-        foreach (var v in _villagerActors)
+        foreach (var v in PeopleHere)
         {
             if (!v.Visible) continue;
             float dist = Vector2.Distance(v.Pos, _player.Pos);
@@ -90,13 +89,12 @@ public sealed partial class PlayScene
             float d = Vector2.Distance(f.Actor.Pos, _player.Pos);
             if (d < bestD) { bestD = d; best = f.Actor.Pos; }
         }
-        if (!_s.World.IsInterior)
-            foreach (var v in _villagerActors)
-            {
-                if (!v.Visible || v.Sitting) continue;
-                float d = Vector2.Distance(v.Pos, _player.Pos);
-                if (d < bestD) { bestD = d; best = v.Pos; }
-            }
+        foreach (var v in PeopleHere)
+        {
+            if (!v.Visible || v.Sitting) continue;
+            float d = Vector2.Distance(v.Pos, _player.Pos);
+            if (d < bestD) { bestD = d; best = v.Pos; }
+        }
         return best;
     }
 

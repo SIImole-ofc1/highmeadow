@@ -22,9 +22,8 @@ public sealed partial class PlayScene
         MonstersFollowWorld();
         var w = _s.World;
         bool introChecked = false;
-        foreach (var kind in Monsters.VaultBosses)
+        foreach (var kind in BotShare(Monsters.VaultBosses.Where(k => k != MonsterKind.Golem)))   // (the golem's met in the crypt already)
         {
-            if (kind == MonsterKind.Golem) continue;   // met in the crypt already
             _monsters.Clear();
             ClearHostile();
             _webbed = 0;

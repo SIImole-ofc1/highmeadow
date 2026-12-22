@@ -242,6 +242,7 @@ public sealed partial class PlayScene
         DevGuestWork(dt);
         DevAdminTest(dt);
         DevSummonTest(dt);
+        DevShopTest(dt);
         UpdateFarmers(dt);
         _minimap.Friends.Clear();
         foreach (var f in _farmers.Values)
@@ -317,7 +318,7 @@ public sealed partial class PlayScene
     /// <summary>A test friend (--join) tills and plants a patch beside them after a few seconds, to see it reach the host.</summary>
     void DevGuestWork(float dt)
     {
-        if (!IsGuest || _g.Dev.JoinCode == null || _devT < 0) return;
+        if (!IsGuest || _g.Dev.JoinCode == null || _g.Dev.ShopTest != null || _devT < 0) return;
         _devT += dt;
         if (_devT < 4) return;
         _devT = -1;
@@ -954,6 +955,10 @@ public sealed partial class PlayScene
                 a.PlaceAtPixel(target, st.Dir);
                 f.Placed = true;
             }
+            // On a chair, on the grass or in bed, the way they are in their own game; up again when they are.
+            bool down = (st.Flags & (PlayerState.Bits.Sitting | PlayerState.Bits.Lying)) != 0;
+            if (down) SeatFriend(a, target, st);
+            else if (a.Sitting || a.Posing == Player.Pose.Lie) a.StandUp();
             if ((st.Flags & PlayerState.Bits.InAir) != 0 && !a.InAir) a.Jump();
             var delta = target - a.Pos;
             if ((st.Flags & PlayerState.Bits.Rolling) != 0 && !a.Rolling && delta.LengthSquared() > 1) a.Roll(Vector2.Normalize(delta));
@@ -962,7 +967,7 @@ public sealed partial class PlayScene
                 f.LastSwing = st.SwingCount;
                 if (st.SwingItem != null) a.StartSwing(st.SwingItem, (ToolType)st.SwingTool);
             }
-            var move = delta.Length() > 2 ? Vector2.Normalize(delta) : Vector2.Zero;
+            var move = !down && delta.Length() > 2 ? Vector2.Normalize(delta) : Vector2.Zero;
             // A new emote: act it out (and answer a high five); none any more: stop.
             if (st.EmoteCount != f.LastEmote && st.Emote != 0)
             {
@@ -983,6 +988,26 @@ public sealed partial class PlayScene
             a.HurtFlash = (st.Flags & PlayerState.Bits.Hurt) != 0 ? Math.Max(a.HurtFlash, 0.2f) : Math.Max(0, a.HurtFlash - dt);
         }
     }
+
+    /// <summary>Sits a friend down where their game has them: on the seat at that spot, in the bed, or else on the ground.</summary>
+    void SeatFriend(Player a, Vector2 at, PlayerState st)
+    {
+        if (a.InAir) return;   // (down from a jump first)
+        var t = TileAt(at);
+        if ((st.Flags & PlayerState.Bits.Lying) != 0)
+        {
+            if (a.Posing != Player.Pose.Lie) a.LieDown(t.X, t.Y);
+        }
+        else if (a.Sitting) return;
+        else if (GameState.IsSeat(_s.World, t.X, t.Y)) a.SitOn(at, SeatFront(t), st.Dir);
+        else a.SitDown();
+    }
+
+    /// <summary>A friend already sitting on the seat at a tile.</summary>
+    Farmhand? FriendOnSeat(Point t) =>
+        _farmers.Values.FirstOrDefault(f => f.Ready && f.Placed && Here(f) && f.Actor.Posing == Player.Pose.Sit && TileAt(f.Actor.Pos) == t);
+
+    static Point TileAt(Vector2 p) => new((int)MathF.Floor(p.X / World.Tile), (int)MathF.Floor(p.Y / World.Tile));
 
     bool Here(Farmhand f) => f.State.Location == _s.World.BuildingId && f.State.X > -9000;
 

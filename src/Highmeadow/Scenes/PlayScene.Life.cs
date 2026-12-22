@@ -93,6 +93,7 @@ public sealed partial class PlayScene
 
         UpdateWitch(dt);
         UpdateVillagers(dt, minutes, inside);
+        UpdateShop(dt);
         PrepaintNear(dt);
         // A cutscene or a boss's entrance holds every monster, bolt and spell still: nothing attacks meanwhile.
         if (!Frozen)
@@ -168,6 +169,11 @@ public sealed partial class PlayScene
         _actors.Add(_player);
         AddFarmerActors();
         if (_s.World.IsDungeon) _actors.AddRange(_monsters);
+        if (_s.World.IsShop)
+        {
+            _actors.AddRange(_shopFolk.All);
+            if (_shopFolk.Tool is { } tool) _actors.Add(tool);
+        }
         if (_s.World.IsInterior) return;
         _actors.Add(_goat);
         if (_animalsOut) _actors.AddRange(_animals);
@@ -562,7 +568,7 @@ public sealed partial class PlayScene
             for (int y = me.Y - 5; y <= me.Y + 5; y++)
                 for (int x = me.X - 5; x <= me.X + 5; x++)
                 {
-                    if (!w.InBounds(x, y) || w.ObjectAt(x, y) is not { Type: ObjType.Placed, Item: "campfire" or "fireplace" or "torch" } o) continue;
+                    if (!w.InBounds(x, y) || w.ObjectAt(x, y) is not { Type: ObjType.Placed, Item: "campfire" or "fireplace" or "torch" or "bread_oven" or "shop_forge" or "iron_stove" } o) continue;
                     float d = Vector2.Distance(TileCenter(new Point(x, y)), _player.Pos);
                     float v = Math.Clamp(1 - d / 90f, 0, 1) * (o.Item == "torch" ? 0.4f : 1f);
                     best = Math.Max(best, v);

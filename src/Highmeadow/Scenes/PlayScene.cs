@@ -142,7 +142,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     {
         if (spot is { } sp)
         {
-            if (sp.Location != 0 && _s.Outdoors.BuildingById(sp.Location) is { HasInterior: true } b) _s.Enter(b);
+            if (sp.Location != 0 && _s.Outdoors.BuildingById(sp.Location) is { } b && _s.CanGoInto(b)) _s.Enter(b);
             else _s.GoOutside();
             if (_s.World.InBounds((int)MathF.Floor(sp.X / World.Tile), (int)MathF.Floor(sp.Y / World.Tile)) && !Physics.Collides(_s.World, sp.X, sp.Y))
             {
@@ -385,6 +385,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 scene.OpenTree(fromPause: false);
                 scene._tree.Show(Array.IndexOf(Skills.Branches, "Combat"), 1, 3);
                 break;
+            case string sm when sm.StartsWith("shopin:"): scene.DevShop(sm, d.Hour == null); break;
             case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene.DevDoorDark(); break;
@@ -397,6 +398,8 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "cryptdoorout": scene.DevDoor(false, BuildingKind.Crypt); break;
             case "housedoorin": scene.DevDoor(true, BuildingKind.House); break;
             case "housedoorout": scene.DevDoor(false, BuildingKind.House); break;
+            case "shopdoorin": scene.DevDoor(true, BuildingKind.VillagerHouse); break;
+            case "shopdoorout": scene.DevDoor(false, BuildingKind.VillagerHouse); break;
             case "sit": scene._player.SitDown(); break;
             case "inbed": // the farmer tucked into a bed set down beside them
             {
@@ -450,7 +453,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._shownSub = scene.SubtitleFor(scene._shownPlace ?? ""); scene._placeT = 0.8f; break;
             case { } hm when hm.StartsWith("houses"): scene.DevHouses(hm.Length > 6 ? hm[6] - '0' : null, hm.EndsWith("b")); break;
-            case "bakery" or "smithy": // in front of the nearest bakery (or smithy) mid-morning, the shopkeeper at the counter
+            case "bakery" or "smithy": // in front of the nearest bakery (or smithy) mid-morning
             {
                 var w = scene._s.Outdoors;
                 s.Clock.Minutes = 10 * 60;
@@ -593,7 +596,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "villager":
             case "land":
-                if (scene._villagerActors.Where(v => d.Menu == "villager" || v.Data.Role == VillagerRole.Elder)
+                if (scene._villagerActors.Where(v => d.Menu == "villager" ? !v.Data.KeepsShop : v.Data.Role == VillagerRole.Elder)
                         .OrderBy(v => Vector2.Distance(v.Pos, scene._player.Pos)).FirstOrDefault() is { } va)
                 {
                     va.ComeOut();
@@ -1203,7 +1206,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
     void EnterBuilding(Building b)
     {
-        if (!b.HasInterior) return;
+        if (!_s.CanGoInto(b) || !DoorOpens(b)) return;
         AskForRoom(b);
         DoorTransition(() =>
         {
@@ -1221,6 +1224,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         {
             BuildingKind.Cabin => "Your cabin",
             BuildingKind.Castle or BuildingKind.Crypt => Dungeons.Name(b),
+            BuildingKind.VillagerHouse when _s.ShopKeeperOf(b) is { } keeper => ShopSign(keeper),
             _ => "Your house",
         }, b, goingIn: true);
     }
@@ -1252,7 +1256,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             if (pt.X == entry.X && pt.Y == entry.Y && move.Y > 0.6f && _player.Pos.Y > pt.Y * 16 + 11) ExitBuilding();
             return;
         }
-        if (move.Y < -0.6f && w.BuildingAt(pt.X, pt.Y - 1) is { HasInterior: true } b && b.Door == (pt.X, pt.Y - 1)
+        if (move.Y < -0.6f && w.BuildingAt(pt.X, pt.Y - 1) is { } b && b.Door == (pt.X, pt.Y - 1) && _s.CanGoInto(b)
             && _player.Pos.Y < pt.Y * 16 + 6)
             EnterBuilding(b);
     }

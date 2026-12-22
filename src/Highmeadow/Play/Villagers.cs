@@ -9,9 +9,10 @@ namespace Highmeadow.Play;
 
 /// <summary>
 /// A villager out and about: leaves home in the morning, potters around the village, stops to
-/// chat, and goes back indoors in the evening. Rainy days keep most people in.
+/// chat, pops into the shops, and goes back indoors in the evening. Rainy days keep most people in,
+/// and shopkeepers are in their shops while those are open (see <see cref="ShopFolk"/>).
 /// </summary>
-public sealed class VillagerActor : IActor
+public class VillagerActor : IActor
 {
     /// <summary>Squash and stretch: breathing, steps, hops and hits.</summary>
     readonly Bounce _bounce = new(Random.Shared.Next(100));
@@ -19,16 +20,18 @@ public sealed class VillagerActor : IActor
     public readonly Building Home;
     public readonly Appearance Look;
     public Vector2 Pos;
-    public bool Indoors { get; private set; } = true;
+    public bool Indoors { get; protected set; } = true;
     /// <summary>Set when they hum or say something to themselves; the scene plays a word of their voice.</summary>
     public bool JustEmoted;
 
     Vector2 _target;
-    float _wait, _anim, _talk, _emoteT, _emoteLen = 2.2f, _callT;
-    int _dir;
-    bool _moving, _goingHome;
+    protected float _wait, _anim, _talk;
+    float _emoteT, _emoteLen = 2.2f, _callT;
+    protected int _dir;
+    protected bool _moving;
+    bool _goingHome;
     string? _emote;
-    readonly Random _rng;
+    protected readonly Random _rng;
     readonly int _outAt, _inAt;
 
     /// <summary>The market stand, for Tobiah, who sits on the stool beside it all day.</summary>
@@ -36,6 +39,26 @@ public sealed class VillagerActor : IActor
 
     /// <summary>Where the farmer is, set by the scene each frame: Tobiah calls out when they come by.</summary>
     public Vector2? Farmer;
+
+    // Shopping: the shop they're on their way to, the one they're in and for how long, and (for someone
+    // from another village) walking home along the road afterwards.
+    Building? _trip, _in;
+    float _tripT, _inFor;
+    bool _roadHome, _viaDoor;
+
+    // Whose door they're walking about near just now (their own, or the last shop they were in), and how
+    // many more turns they take there before they go home.
+    Building _around;
+    int _strolls;
+
+    /// <summary>The shops of their village, where they pop in now and then (set by the scene).</summary>
+    public IReadOnlyList<Building> Shops = Array.Empty<Building>();
+
+    /// <summary>The door they've just gone in or come out of, for the scene to swing; the scene clears it.</summary>
+    public Building? UsedDoor;
+
+    /// <summary>The shop they're in just now, if any.</summary>
+    public Building? InShop => _in;
 
     public VillagerActor(Villager data, Building home, Building? stand = null)
     {
@@ -47,33 +70,28 @@ public sealed class VillagerActor : IActor
         _outAt = 7 * 60 + 30 + _rng.Next(0, 90);
         _inAt = 18 * 60 + _rng.Next(0, 120);
         if (data.KeepsStand) (_outAt, _inAt) = (VillagerDb.StandOpens - 20, VillagerDb.StandCloses);
+        // (Somebody passing through goes in at one of the shops for the last time before it shuts.)
+        if (data.Passing) (_outAt, _inAt) = (VillagerDb.ShopOpens + 10 + _rng.Next(0, 90), VillagerDb.ShopCloses - 80 + _rng.Next(0, 60));
+        _around = home;
         var door = home.DoorFront;
         Pos = _target = new Vector2(door.X * 16 + 8, door.Y * 16 + 10);
     }
 
-    public float SortY => Pos.Y;
+    public virtual float SortY => Pos.Y;
     public bool Visible => !Indoors;
     public bool Moving => _moving;
 
-    /// <summary>Standing behind their counter, minding the shop.</summary>
+    /// <summary>At the market stand, open for business.</summary>
     public bool AtCounter { get; private set; }
 
-    /// <summary>Sitting on the stool by the market stand.</summary>
-    public bool Sitting => AtCounter && Stand != null;
+    /// <summary>Sitting on the stool by the market stand (or, in a shop, on a chair).</summary>
+    public virtual bool Sitting => AtCounter && Stand != null;
 
-    /// <summary>
-    /// Where a shopkeeper stands to serve: in front of the shop window, just right of the door. For Tobiah,
-    /// the stool beside the market stand.
-    /// </summary>
-    public Vector2 CounterPos
-    {
-        get
-        {
-            if (Stand is { } st) return new Vector2(st.X * 16 + Sprites.StandSeat.X, (st.Y + st.H) * 16 + 1);
-            var door = Home.DoorFront;
-            return new Vector2((door.X + 1) * 16 + 4, door.Y * 16 + 6);
-        }
-    }
+    /// <summary>Where Tobiah sits: the stool beside the market stand.</summary>
+    public Vector2 CounterPos => Stand is { } st ? new Vector2(st.X * 16 + Sprites.StandSeat.X, (st.Y + st.H) * 16 + 1) : FrontOf(Home);
+
+    /// <summary>Just outside a building's door.</summary>
+    static Vector2 FrontOf(Building b) => new(b.DoorFront.X * 16 + 8, b.DoorFront.Y * 16 + 10);
 
     static readonly string[] Calls =
     {
@@ -81,7 +99,29 @@ public sealed class VillagerActor : IActor
     };
 
     /// <summary>Close enough to talk to.</summary>
-    public bool Near(Vector2 p, float reach) => !Indoors && Vector2.Distance(Pos - new Vector2(0, 8), p) < reach;
+    public virtual bool Near(Vector2 p, float reach) => !Indoors && Vector2.Distance(Pos - new Vector2(0, 8), p) < reach;
+
+    /// <summary>Into a shop, out of sight, for so many seconds (or until told to come out).</summary>
+    public void GoShopping(Building shop, float seconds = float.MaxValue)
+    {
+        (_in, _inFor, _trip, _roadHome) = (shop, seconds, null, false);
+        Indoors = true;
+    }
+
+    /// <summary>Done in the shop: out of its door in a moment.</summary>
+    public void DoneShopping(float delay)
+    {
+        if (_in != null) _inFor = Math.Min(_inFor, delay);
+    }
+
+    /// <summary>Straight inside, at home (a shopkeeper whose shop somebody has just walked into).</summary>
+    public void GoInside()
+    {
+        (_in, _trip, _roadHome, _goingHome) = (null, null, false, false);
+        _around = Home;
+        Indoors = true;
+        Pos = _target = FrontOf(Home);
+    }
 
     /// <summary>Steps out of the door right away (for test runs).</summary>
     public void ComeOut()
@@ -90,22 +130,34 @@ public sealed class VillagerActor : IActor
         _wait = 1;
     }
 
-    /// <summary>For test runs: out of the door and straight to their counter or stool if it's working hours.</summary>
+    /// <summary>For test runs: straight to work if it's working hours (a shopkeeper into the shop, Tobiah onto his stool), or else out of the door.</summary>
     public void SnapToWork(int minutes)
     {
+        bool working = VillagerDb.AtWork(Data, minutes);
+        if (working && Data.KeepsShop)
+        {
+            GoInside();
+            return;
+        }
         ComeOut();
-        if (!VillagerDb.AtWork(Data, minutes) || !(Data.KeepsShop || Stand != null)) return;
+        if (!working || Stand == null) return;
         Pos = _target = CounterPos;
         AtCounter = true;
         _dir = 0;
+    }
+
+    /// <summary>Turns to look at a spot.</summary>
+    protected virtual void Face(Vector2 at)
+    {
+        var d = at - Pos;
+        _dir = Math.Abs(d.X) > Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
     }
 
     /// <summary>Turns to face the farmer and stays put for a while.</summary>
     public void Chat(Vector2 farmer)
     {
         _talk = 4f;
-        var d = farmer - Pos;
-        _dir = Math.Abs(d.X) > Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
+        Face(farmer);
         _moving = false;
     }
 
@@ -120,8 +172,7 @@ public sealed class VillagerActor : IActor
     public void Act(Play.Emote e, Vector2 toward, float delay = 0)
     {
         if (Indoors || Sitting) return;
-        var d = toward - Pos;
-        _dir = Math.Abs(d.X) > Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
+        Face(toward);
         _moving = false;
         _act = e;
         _actT = delay > 0 ? -1 : 0;
@@ -131,7 +182,8 @@ public sealed class VillagerActor : IActor
 
     float _actDelay;
 
-    public void Update(float dt, World w, int minutes, Weather weather)
+    /// <summary>The passing of time for what they act out and say.</summary>
+    protected void Tick(float dt)
     {
         _anim += dt;
         if (_act != Play.Emote.None)
@@ -146,21 +198,50 @@ public sealed class VillagerActor : IActor
         _emoteT -= dt;
         _callT -= dt;
         if (_emoteT <= 0) _emote = null;
+    }
+
+    public void Update(float dt, World w, int minutes, Weather weather)
+    {
+        Tick(dt);
         bool rainyDay = weather != Weather.Sunny && Data.Id % 3 != 0; // only the hardy go out in the rain
         int outAt = rainyDay ? 10 * 60 + Data.Id % 3 * 40 : _outAt;
         int inAt = rainyDay ? 15 * 60 : _inAt;
-        // A shopkeeper keeps shop from opening to closing time, rain or shine (Tobiah keeps the stand's longer hours).
-        bool shopHours = VillagerDb.AtWork(Data, minutes) && (Data.KeepsShop || Stand != null);
-        bool outTime = minutes >= outAt && minutes < inAt || shopHours;
-        var door = Home.DoorFront;
-        var doorPos = new Vector2(door.X * 16 + 8, door.Y * 16 + 10);
-        if (!shopHours) AtCounter = false;
+        // A shopkeeper is in the shop from opening to closing time; Tobiah keeps the stand's longer hours, rain or shine.
+        bool standHours = Stand != null && VillagerDb.AtWork(Data, minutes);
+        bool outTime = (minutes >= outAt && minutes < inAt || standHours) && !(Data.KeepsShop && VillagerDb.ShopOpen(minutes));
+        var doorPos = FrontOf(Home);
+        if (!standHours) AtCounter = false;
+
+        if (_in is { } shop)
+        {
+            _inFor -= dt;
+            if (_inFor > 0) return;
+            // Out of the shop again, and a few steps into the street.
+            _in = null;
+            if (!outTime)
+            {
+                Pos = doorPos;
+                return;
+            }
+            Indoors = false;
+            _goingHome = false;
+            UsedDoor = shop;
+            Pos = FrontOf(shop);
+            _target = Pos + new Vector2(_rng.Next(-30, 31), 14 + _rng.Next(12));
+            _dir = 0;
+            _wait = 0;
+            _around = shop;
+            _strolls = 1 + _rng.Next(2);
+            _roadHome = !Data.Passing && Math.Abs(Home.X - shop.X) > 40;
+            return;
+        }
 
         if (Indoors)
         {
             if (!outTime) return;
             Indoors = false;
             _goingHome = false;
+            UsedDoor = Home;
             Pos = doorPos;
             _dir = 0;
             _wait = 0.8f;
@@ -172,25 +253,42 @@ public sealed class VillagerActor : IActor
             _moving = false;
             return;
         }
-        if (!outTime && !_goingHome)
+        if (_roadHome)
+        {
+            // A visitor from another village sets off down the road, and is home once out of sight.
+            if (Farmer is not { } near || Math.Abs(near.X - Pos.X) > 330 || Math.Abs(Home.X * 16 - Pos.X) < 30)
+            {
+                GoInside();
+                return;
+            }
+            if (Vector2.Distance(_target, Pos) < 2) _target = Leg(doorPos, w) is var leg && Math.Abs(leg.X - Pos.X) > 60 ? Pos + new Vector2(Math.Sign(leg.X - Pos.X) * 60, leg.Y - Pos.Y) : leg;
+        }
+        else if (!outTime && !_goingHome)
         {
             _goingHome = true;
+            _trip = null;
             _target = doorPos;
             _wait = 0;
         }
-        if (shopHours)
+        if (_trip != null)
+        {
+            _tripT += dt;
+            if (_tripT > 60 || _trip != Home && !VillagerDb.ShopOpen(minutes)) _trip = null;
+            else _target = _viaDoor ? FrontOf(_around) : Leg(FrontOf(_trip), w);
+        }
+        if (standHours)
         {
             _goingHome = false;
             var spot = CounterPos;
             if (Vector2.Distance(Pos, spot) < 2)
             {
-                // Behind the counter: facing the street, now and then humming or wiping down the board.
+                // On the stool, facing the street, now and then humming.
                 AtCounter = true;
                 _moving = false;
                 _dir = 0;
                 Pos = spot;
                 // Tobiah calls out to the farmer coming by.
-                if (Stand != null && Farmer is { } f && _callT <= 0 && Vector2.Distance(f, Pos) < 72)
+                if (Farmer is { } f && _callT <= 0 && Vector2.Distance(f, Pos) < 72)
                 {
                     _callT = 22 + (float)_rng.NextDouble() * 12;
                     Emote(Calls[_rng.Next(Calls.Length)], 3.4f);
@@ -204,15 +302,15 @@ public sealed class VillagerActor : IActor
                 }
                 return;
             }
-            _target = Stand != null ? Leg(spot, w) : spot;
+            _target = Leg(spot, w);
             _wait = 0;
         }
-        else if (_goingHome && Stand != null) _target = Leg(doorPos, w);
+        else if (_goingHome && ByRoad) _target = Leg(doorPos, w);
         if (_wait > 0)
         {
             _wait -= dt;
             _moving = false;
-            if (_wait <= 0 && !_goingHome) PickTarget(w);
+            if (_wait <= 0 && !_goingHome && !_roadHome) PickTarget(w, minutes);
             return;
         }
 
@@ -221,8 +319,29 @@ public sealed class VillagerActor : IActor
         {
             if (_goingHome)
             {
-                // (Tobiah walks home in stretches: only the last one ends at his door.)
-                if (Stand == null || Vector2.Distance(Pos, doorPos) < 3) Indoors = true;
+                // (A walk home by the road is in stretches: only the last one ends at their door.)
+                if (!ByRoad || Vector2.Distance(Pos, doorPos) < 3)
+                {
+                    Indoors = true;
+                    UsedDoor = Home;
+                }
+                return;
+            }
+            if (_roadHome) return;
+            if (_trip is { } there)
+            {
+                // At the shop's door (or at the end of one stretch of the way to it).
+                if (_viaDoor) { _viaDoor = false; return; }
+                if (Vector2.Distance(Pos, FrontOf(there)) > 3) return;
+                if (there == Home && !Data.Passing)
+                {
+                    // Back among the neighbours.
+                    (_around, _trip) = (Home, null);
+                    _wait = 1 + (float)_rng.NextDouble() * 4;
+                    return;
+                }
+                UsedDoor = there;
+                GoShopping(there, 25 + (float)_rng.NextDouble() * 60);
                 return;
             }
             _wait = 2 + (float)_rng.NextDouble() * 6;
@@ -237,15 +356,17 @@ public sealed class VillagerActor : IActor
         {
             // Stuck on something: home is always reachable by just appearing at the door.
             if (_goingHome) Indoors = true;
+            else if (_roadHome) GoInside();
             else _wait = 0.5f;
+            _trip = null;
         }
         _dir = Math.Abs(d.X) > Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
         _moving = true;
     }
 
     /// <summary>
-    /// The next stretch of Tobiah's walk between his home behind the shops and the stand: down his lane to
-    /// the road, along it, then up to the goal, so he never walks into a shop's back wall.
+    /// The next stretch of a walk between two doors (or Tobiah's, from his home behind the shops to the
+    /// stand): down to the road, along it, then up to the goal, so nobody walks into a shop's back wall.
     /// </summary>
     Vector2 Leg(Vector2 goal, World w)
     {
@@ -260,12 +381,20 @@ public sealed class VillagerActor : IActor
     /// <summary>Stops to wave back at the farmer.</summary>
     public void Greet(Vector2 farmer)
     {
-        var d = farmer - Pos;
-        _dir = Math.Abs(d.X) > Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
+        Face(farmer);
         _moving = false;
         _wait = Math.Max(_wait, 1.8f);
         Emote(_rng.Next(3) switch { 0 => "♥", 1 => "♪", _ => "!" });
     }
+
+    /// <summary>Says a word or two in a bubble over their head.</summary>
+    public void Say(string words, float seconds = 2.2f) => Emote(words, seconds);
+
+    /// <summary>Whatever they were saying to themselves, they stop.</summary>
+    public void Hush() => _emoteT = Math.Min(_emoteT, 0.1f);
+
+    /// <summary>Whether there's a bubble over their head just now.</summary>
+    public bool Saying => _emote != null;
 
     void Emote(string e, float seconds = 2.2f)
     {
@@ -274,9 +403,21 @@ public sealed class VillagerActor : IActor
         JustEmoted = true;
     }
 
-    void PickTarget(World w)
+    void PickTarget(World w, int minutes)
     {
-        var door = Home.DoorFront;
+        // Now and then they've something to buy. (Somebody passing through has come for nothing else.)
+        if (!Data.KeepsShop && Stand == null && minutes < VillagerDb.ShopCloses - 40 && VillagerDb.ShopOpen(minutes) && _rng.NextDouble() < (Data.Passing ? 0.5 : 0.22)
+            && Shops.Where(s => s != _around).ToList() is { Count: > 0 } others)
+        {
+            SetOff(others[_rng.Next(others.Count)]);
+            return;
+        }
+        if (_around != Home && !Data.Passing && _strolls-- <= 0)
+        {
+            SetOff(Home);
+            return;
+        }
+        var door = _around.DoorFront;
         for (int i = 0; i < 20; i++)
         {
             int tx = door.X + _rng.Next(-9, 10), ty = door.Y + _rng.Next(-1, 6);
@@ -287,23 +428,41 @@ public sealed class VillagerActor : IActor
         _wait = 1;
     }
 
-    public void Draw(SpriteBatch sb, Vector2 cam)
+    /// <summary>Off to a shop or back home, by way of the door they're near, where the path down to the road starts.</summary>
+    void SetOff(Building to)
+    {
+        (_trip, _tripT, _viaDoor) = (to, 0, true);
+    }
+
+    /// <summary>Whether the way home is along the road (Tobiah from his stand, or anyone from a shop) rather than just a few steps.</summary>
+    bool ByRoad => Stand != null || _around != Home;
+
+    /// <summary>The frame of their walk, or standing still.</summary>
+    protected int WalkFrame => _moving ? 1 + (int)(_anim * 7) % 2 : 0;
+
+    public virtual void Draw(SpriteBatch sb, Vector2 cam)
     {
         if (Indoors) return;
-        int frame = Sitting ? Sprites.PoseSit : _moving ? 1 + (int)(_anim * 7) % 2 : 0;
+        // (Tobiah is up on the stool, whose own shadow is drawn with the stand.)
+        DrawFigure(sb, cam, Sitting ? Sprites.PoseSit : WalkFrame, Sitting ? 4 : 0, 1);
+    }
+
+    /// <summary>Them in a frame of their sheet, lift pixels up off their feet (0: on the ground, with a shadow), and whatever they're saying.</summary>
+    protected void DrawFigure(SpriteBatch sb, Vector2 cam, int frame, int lift, float alpha)
+    {
         if (Acting != Play.Emote.None && !_moving) frame = Emotes.FrameOf(_act, _actT) is int ef and > 0 ? ef : frame;
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
-        if (!Sitting)
+        if (lift == 0)
         {
-            sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 5), Color.Black * 0.3f);
-            Sun.Smudge(sb, feet, 10, 26);
+            sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 5), Color.Black * (0.3f * alpha));
+            Sun.Smudge(sb, feet, 10, 26, alpha);
         }
-        else feet.Y -= 4; // up on the stool, whose own shadow is drawn with the stand
+        else feet.Y -= lift;
         var fx = _dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         _bounce.Step(Pos);
         var hop = Acting != Play.Emote.None ? Emotes.Offset(_act, _actT) : Vector2.Zero;
         _bounce.Draw(sb, Sprites.FarmerSheet(Look), new Vector2(MathF.Round(feet.X + hop.X), MathF.Round(feet.Y + hop.Y) + 1), Sprites.FarmerFrame(_dir, frame),
-            new Vector2(Sprites.FarmerW / 2f, Sprites.FarmerH), Color.White, fx);
+            new Vector2(Sprites.FarmerW / 2f, Sprites.FarmerH), Color.White * alpha, fx);
         if (Acting != Play.Emote.None) Emotes.DrawOver(sb, _act, _actT, new Vector2(feet.X + hop.X, feet.Y + hop.Y + 1 - Sprites.FarmerH + 4), _dir, Data.Id);
         if (_emote != null)
         {
@@ -426,7 +585,7 @@ public sealed class VillagerPanel
         }
 
         // Name tag.
-        string tag = $"{_v.Name} · {_v.Title} of {_v.Village}";
+        string tag = $"{_v.Name} · {_v.Title} {(_v.Passing ? "from" : "of")} {_v.Village}";
         f.Draw(sb, tag, new Vector2(box.X + 58, box.Y + 8), Gfx.TextDark);
         Ui.Rule(sb, box.X + 58, box.Y + 19, box.Width - 66);
         var lines = f.Wrap(_text[..(int)_shown], box.Width - 70);

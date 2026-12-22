@@ -197,12 +197,50 @@ public sealed partial class PlayScene
         for (float waited = 0; _mode != mode && waited < timeout; waited += 0.1f) yield return 0.1f;
     }
 
+    /// <summary>
+    /// The longer parts of the bot's days. They can each run on their own too ("--botonly fights"), side by side
+    /// with "--botonly days", which leaves them all out.
+    /// </summary>
+    IEnumerable<float>[] BotPart(string name) => name switch
+    {
+        "shops" => new[] { BotShops() },
+        "fights" => new[] { BotNightFight(), BotMagic(), BotFoes(), BotPerks(), BotHunt(), BotDepth(), BotMoves() },
+        "brews" => new[] { BotWitch(), BotBrews(), BotCreative(), BotLooks() },
+        "ruins" => new[] { BotRuins() },
+        "bosses" => new[] { BotBosses() },
+        "summons" => new[] { BotSummons() },
+        _ => Array.Empty<IEnumerable<float>>(),
+    };
+
+    IEnumerable<float> BotRuins()
+    {
+        _devVaultBoss = MonsterKind.Golem;   // these two checks meet the stone golem in every great chamber
+        foreach (var x in BotCrypt()) yield return x;
+        BotLands();
+        foreach (var x in BotKing()) yield return x;
+        _devVaultBoss = null;
+    }
+
+    /// <summary>Which of a part's bosses this run takes: all, or with "--botonly summons:2/3" the second of every three.</summary>
+    IEnumerable<T> BotShare<T>(IEnumerable<T> all)
+    {
+        if (_g.Dev.BotOnly?.Split(':', '/') is not [_, var share, var of]) return all;
+        int k = int.Parse(share) - 1, n = int.Parse(of);
+        return all.Where((_, i) => i % n == k);
+    }
+
     IEnumerator<float> BotScript()
     {
-        if (_g.Dev.BotOnly is "summons" or "bosses")
+        string? only = _g.Dev.BotOnly?.Split(':')[0];
+        if (only is not (null or "days"))
         {
             foreach (var x in WaitForMode(Mode.Playing)) yield return x;
-            foreach (var x in _g.Dev.BotOnly == "bosses" ? BotBosses() : BotSummons()) yield return x;
+            if (_s.World.IsInterior)
+            {
+                ExitBuilding();
+                foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+            }
+            foreach (var x in BotPart(only).SelectMany(part => part)) yield return x;
             yield break;
         }
         var w = _s.Outdoors;
@@ -434,6 +472,8 @@ public sealed partial class PlayScene
                 yield return 0.5f;
                 _mode = Mode.Playing;
                 foreach (var step in BotHomeVillage()) yield return step;
+                if (only == null)
+                    foreach (var step in BotShops()) yield return step;
 
                 // Go fishing at the nearest water: cast, then land a fish straight away.
                 var water = NearestGround(Ground.Water, _player.Tile);
@@ -552,27 +592,8 @@ public sealed partial class PlayScene
                 yield return 0.3f;
             }
 
-            if (days == 1)
-            {
-                foreach (var x in BotNightFight()) yield return x;
-                foreach (var x in BotMagic()) yield return x;
-                foreach (var x in BotFoes()) yield return x;
-                foreach (var x in BotPerks()) yield return x;
-                foreach (var x in BotHunt()) yield return x;
-                foreach (var x in BotDepth()) yield return x;
-                foreach (var x in BotMoves()) yield return x;
-                foreach (var x in BotWitch()) yield return x;
-                foreach (var x in BotBrews()) yield return x;
-                foreach (var x in BotCreative()) yield return x;
-                foreach (var x in BotLooks()) yield return x;
-                _devVaultBoss = MonsterKind.Golem;   // these two checks meet the stone golem in every great chamber
-                foreach (var x in BotCrypt()) yield return x;
-                BotLands();
-                foreach (var x in BotKing()) yield return x;
-                _devVaultBoss = null;
-                foreach (var x in BotBosses()) yield return x;
-                foreach (var x in BotSummons()) yield return x;
-            }
+            if (days == 1 && only == null)
+                foreach (var x in new[] { "fights", "brews", "ruins", "bosses", "summons" }.SelectMany(BotPart).SelectMany(part => part)) yield return x;
 
             Vector2 upAt = default;
             int upHealth = 0;

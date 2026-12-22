@@ -5,7 +5,7 @@ namespace Highmeadow.Play;
 
 /// <summary>
 /// Where the doorway is in each building that can be gone into, in world pixels: what the farmer
-/// walks into. The cabin and a house have a wooden door that swings open, a castle a portcullis
+/// walks into. The cabin, a house and a village shop have a wooden door that swings open, a castle a portcullis
 /// that is drawn up, and a crypt's doorway stands open always. Each is centred on the building's
 /// door tile.
 /// </summary>
@@ -16,6 +16,7 @@ public static class Doorways
     {
         BuildingKind.Cabin => new Rectangle(33, -23, 12, 17),
         BuildingKind.House => new Rectangle(35, -24, 10, 16),
+        BuildingKind.VillagerHouse => new Rectangle(35, -22, 10, 14),
         BuildingKind.Castle => new Rectangle(60, -32, 24, 28),
         BuildingKind.Crypt => new Rectangle(32, -30, 16, 30),
         _ => new Rectangle(34, -22, 12, 18),
@@ -24,7 +25,7 @@ public static class Doorways
     public static Rectangle Opening(Building b)
     {
         var r = Relative(b.Kind);
-        if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House or BuildingKind.Castle or BuildingKind.Crypt))
+        if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse or BuildingKind.Castle or BuildingKind.Crypt))
             r.X = (b.Door.X - b.X) * World.Tile + 2;
         return new Rectangle(b.X * World.Tile + r.X, (b.Y + b.H) * World.Tile + r.Y, r.Width, r.Height);
     }
@@ -32,8 +33,8 @@ public static class Doorways
     /// <summary>Where the foot of the building's front wall runs: in front of it is outside.</summary>
     public static float WallFoot(Building b) => (b.Y + b.H) * World.Tile;
 
-    /// <summary>Whether it has a door that swings (the cabin, a house).</summary>
-    public static bool Swings(Building b) => b.Kind is BuildingKind.Cabin or BuildingKind.House;
+    /// <summary>Whether it has a door that swings (the cabin, a house, a shop).</summary>
+    public static bool Swings(Building b) => b.Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse;
 
     /// <summary>Whether it has a portcullis to draw up (a castle).</summary>
     public static bool Lifts(Building b) => b.Kind == BuildingKind.Castle;

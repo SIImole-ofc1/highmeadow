@@ -92,6 +92,8 @@ public static class Achievements
     public const string Trees = "trees", Rocks = "rocks", Ore = "ore", Crafted = "crafted", Cooked = "cooked";
     public const string Built = "built", Snowmen = "snowmen", Shipped = "shipped", Talks = "talks", Sold = "sold";
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
+    /// <summary>Shops gone into, one counter for each kind (the keeper's role on the end), and strokes given to their cats.</summary>
+    public const string ShopVisit = "shop:", CatsPetted = "cats_petted";
     public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
     public const string CastleChests = "castle_chests", CryptChests = "crypt_chests";
     public const string Spells = "spells", Champions = "champions", Golems = "golems", Kings = "kings", Hunted = "hunted";
@@ -216,6 +218,9 @@ public static class Achievements
         new("grandmaster", "Grandmaster", "Reach level 50.", "crystal_sword", s => (s.Level, 50)),
         new("master_tailor", "Master Tailor", "Sew 15 pieces of clothing at the loom.", "loom", s => (s.Counter("sewn"), 15)),
         new("hello_there", "Hello There", "Wave to a neighbour.", "wheel:6", s => (s.Counter(Waved), 1)),
+        new("round_the_shops", "Round the Shops", "Go into all seven kinds of village shop.", "bread",
+            s => (ShopRooms.Roles.Count(r => s.Counter(ShopVisit + r) > 0), ShopRooms.Roles.Length)),
+        new("cat_person", "Cat Person", "Pet the shop cats 10 times.", "milk", s => (s.Counter(CatsPetted), 10)),
     };
 
     public static Achievement? Get(string id) => All.FirstOrDefault(a => a.Id == id);

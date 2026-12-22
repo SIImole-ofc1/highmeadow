@@ -90,8 +90,8 @@ public sealed partial class PlayScene
             "no other can be made while it's up");
         _ev.Clear();
 
-        // Each of the fifteen: its moves, beaten, its hoard, and its item free again.
-        foreach (var called in Summons.All)
+        // Each of the fifteen: its moves, beaten, its hoard, and its item free again. (Up already, the first is in every share.)
+        foreach (var called in BotShare(Summons.All.Skip(1)).Prepend(sd))
         {
             _monsters.RemoveAll(m => m.Kind != called.Boss);
             ClearHostile();
