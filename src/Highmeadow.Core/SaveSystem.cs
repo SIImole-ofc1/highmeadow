@@ -118,8 +118,11 @@ public static class SaveSystem
     public static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
 
     /// <summary>The game's folder for saves and settings.</summary>
-    public static string AppDir =>
+    public static string AppDir => Elsewhere ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Highmeadow");
+
+    /// <summary>A test run of the real game keeps its worlds and settings in a folder of its own, named by HIGHMEADOW_DIR.</summary>
+    static readonly string? Elsewhere = Environment.GetEnvironmentVariable("HIGHMEADOW_DIR") is { Length: > 0 } dir ? dir : null;
 
     /// <summary>The single save file used before worlds existed (version 1.0.3 and older).</summary>
     public static string DefaultPath => Path.Combine(AppDir, "save.json");

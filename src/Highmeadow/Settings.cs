@@ -203,6 +203,17 @@ public sealed class Settings
     public bool PauseUnfocused { get; set; }
     public bool ShortLoading { get; set; }
 
+    /// <summary>The big pictures shown lately (see <c>Scenery.All</c>), the latest last, so none comes round again too soon.</summary>
+    public List<int> PicturesSeen { get; set; } = new();
+
+    public void SawPicture(int which)
+    {
+        PicturesSeen.Remove(which);
+        PicturesSeen.Add(which);
+        if (PicturesSeen.Count > 24) PicturesSeen.RemoveRange(0, PicturesSeen.Count - 24);
+        Save();
+    }
+
     // Interface.
     public bool Clock24 { get; set; }
     public bool CustomCursor { get; set; } = true;
@@ -272,6 +283,7 @@ public sealed class Settings
                     s.VignetteBlur = Math.Clamp(s.VignetteBlur, 0, MaxLevel);
                     s.VignetteFog = Math.Clamp(s.VignetteFog, 0, MaxLevel);
                     s.VignetteColor = Math.Clamp(s.VignetteColor, 0, Play.Vignette.Colors.Length - 1);
+                    s.PicturesSeen ??= new();
                     if (s.Version < 2)
                     {
                         // Older versions opened in a small window; the game now fills the screen.

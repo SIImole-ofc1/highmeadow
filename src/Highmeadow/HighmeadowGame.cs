@@ -171,14 +171,6 @@ public sealed partial class HighmeadowGame : Game
             return;
         }
 
-        if (_dev.Scene == "paintings" && _dev.ShotPath != null)
-        {
-            // Every painting on one sheet (or one painting large, with --menu N), for a look at the gallery.
-            int? one = _dev.Menu is { } pm && int.TryParse(pm, out int pi) ? pi : null;
-            PaintingSheet.Write(GraphicsDevice, _dev.ShotPath, one);
-            Exit();
-            return;
-        }
         if (loadingScreen)
         {
             _scene = new LoadingScene(this, Sprites.BuildSteps(GraphicsDevice), Sprites.BuildStepCount, () => new TitleScene(this));
@@ -186,7 +178,7 @@ public sealed partial class HighmeadowGame : Game
         }
         _scene = _dev.Scene switch
         {
-            "loading" => new LoadingScene(this, FakeSteps(), 40, () => new TitleScene(this), _dev.Menu is { } m && int.TryParse(m, out int art) ? art : null),
+            "loading" => new LoadingScene(this, FakeSteps(), 40, () => new TitleScene(this), null, _dev.Menu is { } m && int.TryParse(m, out int art) ? art : null),
             "play" => PlayScene.ForDev(this),
             "newworld" => new NewWorldScene(this, new TitleBackdrop(this)),
             "join" => new JoinScene(this, new TitleBackdrop(this), _dev.JoinCode),
@@ -195,6 +187,10 @@ public sealed partial class HighmeadowGame : Game
     }
 
     public void SwitchTo(IScene scene) => _nextScene = scene;
+
+    /// <summary>The scene on the screen, for a test run.</summary>
+    public IScene? Now => _scene;
+    Walkthrough? _walk;
 
     /// <summary>Slow pretend work for looking at the loading screen in a test run.</summary>
     static IEnumerable<string> FakeSteps()
@@ -244,6 +240,7 @@ public sealed partial class HighmeadowGame : Game
         Batch.Draw(Gfx.Pixel, dest, Color.Black);
         Batch.End();
         WorldShader.DrawPending(Batch, dest, scale, Color.White, BlendState.Opaque);
+        if (_scene is IPictureScene under) under.DrawUnder(Batch, dest);
         Batch.Begin(samplerState: SamplerState.PointClamp);
         Batch.Draw(_view, dest, Color.White);
         Batch.End();
@@ -409,12 +406,13 @@ public sealed partial class HighmeadowGame : Game
         }
         UpdateView();
 
+        if (_dev.Walk != null) (_walk ??= new Walkthrough(this, _dev.Walk)).Update(dt);
         Input.Update(dt, p =>
         {
             var v = new Point((int)MathF.Floor((p.X - _dest.X) / (float)Scale), (int)MathF.Floor((p.Y - _dest.Y) / (float)Scale));
             bool inside = v.X >= 0 && v.Y >= 0 && v.X < ViewW && v.Y < ViewH;
             return (v, inside);
-        }, IsActive && !_dev.IsShot && !_dev.Bot && _dev.ShopTest == null); // screenshots and the bot ignore the real keyboard and mouse
+        }, IsActive && !_dev.IsShot && !_dev.Bot && _dev.ShopTest == null && _dev.Walk == null); // screenshots and the bot ignore the real keyboard and mouse
         if (_dev.MousePos is { } fake) Input.FakeMouse(new Point(fake.X, fake.Y));
         Pointer.Update(dt);
         // Keep the game's pointer: put it back after a scene change, on getting focus back, and now and then.
@@ -631,7 +629,7 @@ public sealed partial class HighmeadowGame : Game
     void SaveShot(string path, bool wiped)
     {
         // Full-resolution art goes on top of the screen, so then the shot is taken at twice the size with it.
-        int scale = _scene is IHiResScene ? 2 : 1;
+        int scale = _scene is IHiResScene or IPictureScene ? 2 : 1;
         using var pic = new RenderTarget2D(GraphicsDevice, ViewW * scale, ViewH * scale);
         GraphicsDevice.SetRenderTarget(pic);
         var whole = new Rectangle(0, 0, ViewW * scale, ViewH * scale);

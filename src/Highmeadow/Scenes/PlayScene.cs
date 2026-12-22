@@ -15,7 +15,7 @@ namespace Highmeadow.Scenes;
 /// the animals and night creatures, menus, saving, and going to bed.
 /// The work is split over several files: this one runs the modes, the day and the camera.
 /// </summary>
-public sealed partial class PlayScene : IScene, IHiResScene
+public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
     enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs }
 
@@ -23,6 +23,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
     readonly HighmeadowGame _g;
     readonly GameState _s;
+
+    /// <summary>Whose farm it is and what time of year and weather it is there, for the picture on the way in.</summary>
+    public (Appearance Look, Season? Season, Weather? Weather) Setting => (_s.Look, _s.Clock.Season, _s.Weather);
     readonly string? _worldId;
     readonly MeadowView _view = new();
     readonly Player _player = new();
@@ -31,7 +34,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     readonly ShopMenu _shop = new();
     readonly ChoiceBox _choice = new();
     readonly DialogueBox _dialogue = new();
-    readonly SummaryPanel _summary = new();
+    readonly MorningPage _summary = new();
     readonly SettingsMenu _settings;
     readonly Backpack _backpack;
     readonly FishingGame _fishing = new();
@@ -816,7 +819,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "fainted":
                 s.Shipped.Add(new ItemStack("radish", 4));
-                scene._summary.Prepare(now: true);
+                scene._summary.Prepare(s, now: true);
                 scene._summary.Show(DayCycle.EndDay(s, passedOut: true, fainted: true), "Game saved.");
                 scene._mode = Mode.Summary;
                 scene._fade = 1;
@@ -827,7 +830,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 s.Shipped.Add(new ItemStack("wild_leek", 3));
                 s.Shipped.Add(new ItemStack("wood", 20));
                 var report = DayCycle.EndDay(s, passedOut: false);
-                scene._summary.Prepare(now: true);
+                scene._summary.Prepare(s, now: true);
                 scene._summary.Show(report, "Game saved.");
                 scene._mode = Mode.Summary;
                 scene._fade = 1;
@@ -1084,7 +1087,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 if (_fade >= 1) EndDay();
                 break;
             case Mode.Summary:
-                if (!_summary.Update(dt, In)) StartMorning();
+                if (!_summary.Update(dt, In, _g.Audio.Loop)) StartMorning();
                 break;
             case Mode.FadeIn:
                 _fade = Math.Max(0, _fade - dt / 1.2f);
@@ -1409,16 +1412,17 @@ public sealed partial class PlayScene : IScene, IHiResScene
         // Mended: the picture is already dark, so straight on to the night's end.
         _dead = null;
         _passedOut = true;
-        _summary.Prepare();
+        _summary.Prepare(_s);
         _mode = Mode.FadeOut;
         _fade = 1;
     }
 
-    /// <summary>The morning page's painting, at full resolution.</summary>
-    public void DrawHiRes(SpriteBatch sb, Rectangle view)
+    public void DrawHiRes(SpriteBatch sb, Rectangle view) => DrawChatHiRes(sb, view);
+
+    /// <summary>The morning page's picture, under the view.</summary>
+    public void DrawUnder(SpriteBatch sb, Rectangle view)
     {
-        if (_mode == Mode.Summary) _summary.DrawHiRes(sb, view);
-        DrawChatHiRes(sb, view);
+        if (_mode == Mode.Summary) _summary.DrawUnder(sb, view);
     }
 
     /// <summary>The bed the farmer last asked to sleep in, to climb into when they say yes.</summary>
@@ -1442,15 +1446,20 @@ public sealed partial class PlayScene : IScene, IHiResScene
         StopFishing();
         Sfx(passedOut ? "fail" : "door", 0.6f);
         if (!passedOut) Sfx("sleep");
-        _summary.Prepare();
+        _summary.Prepare(_s);
     }
+
+    /// <summary>For the walkthrough: to bed from wherever the farmer stands, the day it is, and whether the morning page is up.</summary>
+    public void TestSleep() => StartSleep(passedOut: false);
+    public int Today => _s.Clock.TotalDays;
+    public bool OnMorningPage => _mode == Mode.Summary;
 
     /// <summary>6 am, and the farmer never went to bed: a short fade, the day's summary, and on from where they stand.</summary>
     void StartDawn()
     {
         _stayedUp = true;
         _passedOut = false;
-        _summary.Prepare();
+        _summary.Prepare(_s);
         _mode = Mode.FadeOut;
         _fade = 0;
         _impact = -1;
@@ -1653,47 +1662,52 @@ public sealed partial class PlayScene : IScene, IHiResScene
     {
         float t = _g.Time;
         int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
-        Vignette.Apply(_g.Settings);
-        if (_mode != Mode.Summary)
+        if (_mode == Mode.Summary)
         {
-            var cam = DrawCam;
-            SetCloseUp(cam);
-            SetBossZoom(cam);
-            CollectActors();
-            int zoom = RoomZoom;
-            if (zoom > 1 || !WorldShader.On && WorldShader.CutZoom > 1.001f)
+            // The morning page has the screen to itself, and its picture shows through from under the view.
+            sb.Begin(samplerState: SamplerState.PointClamp);
+            _summary.Draw(sb, t);
+            sb.End();
+            return;
+        }
+        Vignette.Apply(_g.Settings);
+        var cam = DrawCam;
+        SetCloseUp(cam);
+        SetBossZoom(cam);
+        CollectActors();
+        int zoom = RoomZoom;
+        if (zoom > 1 || !WorldShader.On && WorldShader.CutZoom > 1.001f)
+        {
+            // Rooms are drawn small, then scaled up into the view (and without shaders, so is a close-up).
+            var gd = sb.GraphicsDevice;
+            var (rw, rh) = WorldView;
+            if (_roomTarget == null || _roomTarget.Width != rw || _roomTarget.Height != rh)
             {
-                // Rooms are drawn small, then scaled up into the view (and without shaders, so is a close-up).
-                var gd = sb.GraphicsDevice;
-                var (rw, rh) = WorldView;
-                if (_roomTarget == null || _roomTarget.Width != rw || _roomTarget.Height != rh)
-                {
-                    _roomTarget?.Dispose();
-                    _roomTarget = new RenderTarget2D(gd, rw, rh, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
-                }
-                gd.SetRenderTarget(_roomTarget);
-                gd.Clear(new Color(16, 11, 12));
-                WorldShader.Zoom = zoom;
-                DrawWorld(sb, cam, t);
-                WorldShader.Zoom = 1;
-                gd.SetRenderTarget(_g.ViewTarget);
-                sb.Begin(samplerState: SamplerState.PointClamp);
-                sb.Draw(_roomTarget, WorldShader.Closer(new Rectangle(0, 0, rw * zoom, rh * zoom), Vector2.Zero, 1), Color.White);
-                sb.End();
+                _roomTarget?.Dispose();
+                _roomTarget = new RenderTarget2D(gd, rw, rh, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
             }
-            else DrawWorld(sb, cam, t);
-            Prof.Mark("world");
-            if (!WorldShader.On)
-            {
-                sb.Begin(samplerState: SamplerState.LinearClamp);
-                Vignette.DrawPlain(sb, vw, vh, t, _g.Settings);
-                sb.End();
-            }
+            gd.SetRenderTarget(_roomTarget);
+            gd.Clear(new Color(16, 11, 12));
+            WorldShader.Zoom = zoom;
+            DrawWorld(sb, cam, t);
+            WorldShader.Zoom = 1;
+            gd.SetRenderTarget(_g.ViewTarget);
+            sb.Begin(samplerState: SamplerState.PointClamp);
+            sb.Draw(_roomTarget, WorldShader.Closer(new Rectangle(0, 0, rw * zoom, rh * zoom), Vector2.Zero, 1), Color.White);
+            sb.End();
+        }
+        else DrawWorld(sb, cam, t);
+        Prof.Mark("world");
+        if (!WorldShader.On)
+        {
+            sb.Begin(samplerState: SamplerState.LinearClamp);
+            Vignette.DrawPlain(sb, vw, vh, t, _g.Settings);
+            sb.End();
         }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         DrawHurt(sb, vw, vh, t);
-        if (_hudShow > 0 && _mode is not (Mode.Summary or Mode.Dead))
+        if (_hudShow > 0 && _mode != Mode.Dead)
         {
             // Part-way faded: drawn on a layer of its own, then laid over the picture see-through.
             bool layered = _hudShow < 1;
@@ -1731,7 +1745,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 sb.Draw(_hudLayer!, Vector2.Zero, Color.White * a);
             }
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager))
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager))
         {
             DrawPopups(sb);
             DrawRoastMeter(sb);
@@ -1799,7 +1813,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         DrawChat(sb, vw, vh);
         DrawMic(sb, vh, t);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
-        if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
+        if (_mode is not (Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
         DrawBossIntro(sb, vw, vh, t);
         DrawTalk(sb, vw, vh);
@@ -1809,7 +1823,6 @@ public sealed partial class PlayScene : IScene, IHiResScene
         DoorWipe();
         if (_mode == Mode.Playing) DrawPlaceName(sb);
         DrawAchievementBanner(sb, t);
-        if (_mode == Mode.Summary) _summary.Draw(sb, t);
         sb.End();
     }
 

@@ -626,6 +626,7 @@ public sealed class NewWorldScene : IScene
             case FRow.Begin:
                 _g.Audio.Play("morning");
                 _fadeOut = 0;
+                if (!_g.IsDevRun && _guestBegin == null) SceneryView.GetReady(_look, _rules.StartSeason, cover: GrowingRow.Room);
                 break;
             case FRow.Back:
                 Back();

@@ -1103,7 +1103,7 @@ public sealed partial class PlayScene
         _passedOut = false;
         _mode = Mode.FadeOut;
         _fade = 0;
-        _summary.Prepare();
+        _summary.Prepare(_s);
     }
 
     /// <summary>The host's night is over: friends get the new day.</summary>

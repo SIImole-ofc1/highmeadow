@@ -35,6 +35,8 @@ public sealed class TitleScene : IScene, IHiResScene
     readonly float[] _pull = new float[8];
     readonly FriendsPanel _friends;
     float _logoA = 1;
+    float _pictureT;
+    bool _pictured;
     Func<IScene>? _next;
 
     public TitleScene(HighmeadowGame g, TitleBackdrop? bg = null)
@@ -117,6 +119,20 @@ public sealed class TitleScene : IScene, IHiResScene
     public void Update(float dt)
     {
         _fadeIn = Math.Max(0, _fadeIn - dt * 1.2f);
+        // The picture for the way into the world played last is painted while the title is up.
+        if (_fadeIn <= 0) _pictureT += dt;
+        if (!_g.IsDevRun && _pictureT > 0.6f && !_pictured)
+        {
+            _pictured = true;
+            var last = _worlds.FirstOrDefault();
+            SceneryView.GetReady(last?.Look ?? new Appearance(), last?.Season, cover: GrowingRow.Room);
+        }
+        // Then, with nothing else to do, the one for the next start of the game.
+        if (!_g.IsDevRun && _pictureT > 2)
+        {
+            var last = _worlds.FirstOrDefault();
+            SceneryView.KeepForNextStart(last?.Look ?? new Appearance(), last?.Season, GrowingRow.Room);
+        }
         bool onShelf = !_inWorlds && !_inSettings && !_confirmDelete && !_friends.IsOpen;
         for (int i = 0; i < _pull.Length; i++)
             _pull[i] += ((i == _sel && onShelf ? 1 : 0) - _pull[i]) * Math.Min(1, dt * 14);
@@ -199,7 +215,7 @@ public sealed class TitleScene : IScene, IHiResScene
         {
             case "Continue":
                 var latest = _worlds[0].Id;
-                Start(() => PlayScene.LoadWorld(_g, latest));
+                Start(() => PlayScene.LoadWorld(_g, latest), _worlds[0]);
                 break;
             case "Worlds":
                 _inWorlds = true;
@@ -263,14 +279,15 @@ public sealed class TitleScene : IScene, IHiResScene
         {
             _g.Audio.Play("menu");
             var id = _worlds[_worldSel].Id;
-            Start(() => PlayScene.LoadWorld(_g, id));
+            Start(() => PlayScene.LoadWorld(_g, id), _worlds[_worldSel]);
         }
     }
 
-    void Start(Func<IScene> next)
+    void Start(Func<IScene> next, WorldInfo world)
     {
         _next = next;
         _fadeOut = 0;
+        if (!_g.IsDevRun) SceneryView.GetReady(world.Look, world.Season, cover: GrowingRow.Room);
     }
 
     public void Draw(SpriteBatch sb)

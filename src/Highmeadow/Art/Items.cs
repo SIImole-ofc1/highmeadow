@@ -345,6 +345,24 @@ public static partial class Sprites
 
     const int Base = 27; // y of the plant's base inside its 16x32 sprite
 
+    /// <summary>
+    /// A row of crops for the loading screen: one kind to a line, its five stages across, each 16x32. It touches nothing
+    /// shared, so it can be painted on another thread and before the other pictures are made.
+    /// </summary>
+    public static Canvas PaintCropRows(IReadOnlyList<string> ids)
+    {
+        var all = new Canvas(16 * 5, 32 * ids.Count);
+        for (int i = 0; i < ids.Count; i++)
+            for (int st = 0; st < 5; st++)
+            {
+                var c = new Canvas(16, 32);
+                PaintCrop(c, ids[i], st);
+                if (st > 0) c.Outline(Hex(0x1E3A1A));
+                all.Blit(c, st * 16, i * 32);
+            }
+        return all;
+    }
+
     static void PaintCrop(Canvas c, string id, int stage)
     {
         if (stage == 0)

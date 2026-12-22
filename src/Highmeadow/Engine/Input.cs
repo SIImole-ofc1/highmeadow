@@ -40,12 +40,15 @@ public sealed class Input
         MouseIdle = 0;
     }
 
+    /// <summary>For a test run that plays by itself: the keys held down this frame, instead of the real ones.</summary>
+    public Keys[]? Script;
+
     public void Update(float dt, Func<Point, (Point Pos, bool Inside)> toVirtual, bool active)
     {
         _pk = _k;
         _pm = _m;
         _pg = _g;
-        _k = active ? Keyboard.GetState() : default;
+        _k = Script != null ? new KeyboardState(Script) : active ? Keyboard.GetState() : default;
         _m = active ? Microsoft.Xna.Framework.Input.Mouse.GetState() : _pm;
         _g = active ? GamePad.GetState(PlayerIndex.One) : default;
 

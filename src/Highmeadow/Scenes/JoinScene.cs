@@ -306,7 +306,7 @@ public sealed class JoinScene : IScene
             var state = Farmhands.GuestGame(worldJson, farmer, out var spot);
             var scene = PlayScene.ForGuest(_g, state, _net!, spot, _worldName, _hostName, _farmer == null);
             _net = null;   // the game has it now
-            // A test run goes straight in; a real one shows the loading painting while the world settles.
+            // A test run goes straight in; a real one shows the loading screen while the world settles.
             _g.SwitchTo(_g.Dev.JoinCode != null ? scene : LoadingScene.Showing(_g, scene));
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException)

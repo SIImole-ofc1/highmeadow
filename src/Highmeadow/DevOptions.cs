@@ -49,6 +49,9 @@ public sealed class DevOptions
     public bool SummonTest;
     /// <summary>--shoptest FOLDER: two games meet in the bakery; both print what they saw and leave pictures in the folder.</summary>
     public string? ShopTest;
+
+    /// <summary>Play through the start of the game, a day and a night by itself, leaving pictures here (see <see cref="Walkthrough"/>).</summary>
+    public string? Walk;
     /// <summary>--voice: a test run opens the mic too (playing together).</summary>
     public bool Voice;
     /// <summary>--voicetone: like --voice, with a hummed tone in place of the microphone.</summary>
@@ -125,6 +128,7 @@ public sealed class DevOptions
                 case "--admintest": o.AdminTest = true; break;
                 case "--summontest": o.SummonTest = true; break;
                 case "--shoptest": o.ShopTest = Next(); o.Silent = true; break;
+                case "--walk": o.Walk = Next(); o.Silent = true; break;
                 case "--voice": o.Voice = true; break;
                 case "--voicetone": o.Voice = true; o.VoiceTone = true; break;
                 case "--seconds": o.ShotSeconds = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;

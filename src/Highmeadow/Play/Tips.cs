@@ -145,6 +145,6 @@ public static class Tips
         "Each world has 47 achievements to earn. See them in the pause menu.",
         "You can pick curls, bobs, mohawks and dyed hair for your farmer.",
         "Change clothes from the backpack's clothes tab, or the action wheel.",
-        "Every loading screen shows one of the valley's paintings. How many have you seen?",
+        "Sixteen pictures of the valley take turns on the loading screens and in the mornings. How many have you seen?",
     };
 }
