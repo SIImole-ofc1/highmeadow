@@ -16,6 +16,8 @@ public static class Rucksack
     public const int W = 280, H = 262, Side = 46, Over = 86, Under = 10;
     /// <summary>The flap as it lies closed, all the way down the front to its buckles, and folded back over the top.</summary>
     public const int FlapW = 292, FlapH = 266, BackH = 74;
+    /// <summary>The flap with the ends of its straps, how far from its hinge it folds over when it's thrown back, and how deep the pack is.</summary>
+    public const int FlapTall = FlapH + 14, Fold = 80, Deep = 90;
     /// <summary>The strip of leather along the top of the open pack, and the cloth below it that everything is on.</summary>
     public const int Band = 30, Cloth = 50;
 
@@ -133,16 +135,40 @@ public static class Rucksack
 
     // ───────────────────────── The pieces ─────────────────────────
 
-    /// <summary>
-    /// The pack lying open, on a canvas <see cref="Side"/> and <see cref="Over"/> bigger all round: its sides and side
-    /// pockets with what's in them, the band along its top, and the linen everything is on.
-    /// </summary>
-    public static Canvas Open()
+    /// <summary>A piece of the pack, and where its corner is from the corner of the opening.</summary>
+    public readonly record struct Piece(Canvas Picture, Point At);
+
+    /// <summary>Paints on a canvas <see cref="Side"/> and <see cref="Over"/> bigger than the opening all round, and cuts out what's been painted.</summary>
+    static Piece Cut(Action<Canvas, int, int> paint)
     {
         var c = new Canvas(W + 2 * Side, Over + H + Under);
-        int bx = Side, by = Over;
+        paint(c, Side, Over);
+        int x0 = c.W, y0 = c.H, x1 = 0, y1 = 0;
+        for (int y = 0; y < c.H; y++)
+            for (int x = 0; x < c.W; x++)
+                if (c.Has(x, y)) (x0, y0, x1, y1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Max(x1, x + 1), Math.Max(y1, y + 1));
+        var cut = new Canvas(x1 - x0, y1 - y0);
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) if (c.Has(x, y)) cut.Set(x - x0, y - y0, c.Get(x, y));
+        return new Piece(cut, new Point(x0 - Side, y0 - Over));
+    }
+
+    /// <summary>The pack lying open: its handle, its sides, the band along its top, and the linen everything is on.</summary>
+    public static Piece Body() => Cut(Body);
+    /// <summary>The two maps that stand in its left pocket, and the pocket.</summary>
+    public static Piece Maps() => Cut((c, bx, by) =>
+    {
+        Scroll(c, bx - 24, by + 58, 13, 84, -0.05f, 0.60f, 71);
+        Scroll(c, bx - 35, by + 74, 11, 70, 0.07f, 0.52f, 72);
+    });
+    public static Piece LeftPocket() => Cut((c, bx, by) => Pocket(c, bx, by, -1));
+    /// <summary>The flask in its right pocket, the pocket, and the rope that hangs from it.</summary>
+    public static Piece Flask() => Cut(Flask);
+    public static Piece RightPocket() => Cut((c, bx, by) => Pocket(c, bx, by, 1));
+    public static Piece Coil() => Cut(Coil);
+
+    static void Body(Canvas c, int bx, int by)
+    {
         ShoulderStraps(c, bx, by);
-        Pockets(c, bx, by);
         // The body: canvas gathered at its sides, a leather foot.
         Relief(c, bx - 9, by - 6, bx + W + 9, by + H + 8, (x, y) =>
         {
@@ -171,6 +197,16 @@ public static class Rucksack
 
         // A dark well behind the tabs, then the linen: woven, shaded towards its edges, under the shadow of the band.
         Lining(c, bx, by, Band, Cloth);
+    }
+
+    /// <summary>One side of the pack, seen as it turns: canvas with a seam down it, and the leather foot. Its left edge is the front.</summary>
+    public static Canvas Flank()
+    {
+        const int w = Deep, h = H + 14;
+        var c = new Canvas(w, h);
+        Relief(c, 0, 0, w, h, (x, y) => Pillow(Math.Min(Math.Min(x + 4, w + 3 - x), Math.Min(y + 1, h - y)), 18, 9) + (N.F(x / 14f, y / 34f, 501, 3) - 0.5f) * 8, Canvas_, 0.40f, 0.15f, Weave_, line: false);
+        Relief(c, 0, h - 22, w, h, (x, y) => y < h - 21 ? float.NaN : Pillow(Math.Min(y - h + 22, h - y), 6, 3), Leather, 0.38f, 0.2f, (x, y) => Hide(x, y, 511));
+        for (int y = 4; y < h - 24; y++) c.Set(w / 2, y, c.Get(w / 2, y).Mul(y % 5 < 3 ? 1.35f : 0.7f));
         return c;
     }
 
@@ -208,14 +244,9 @@ public static class Rucksack
         }, Leather, 0.42f, 0.2f, (x, y) => Hide(x, y, 61));
     }
 
-    /// <summary>The pockets on its two sides: a rolled map in one, a tin flask in the other, and a coil of rope hanging from it.</summary>
-    static void Pockets(Canvas c, int bx, int by)
+    /// <summary>A round tin flask in a red felt cover, with a cork.</summary>
+    static void Flask(Canvas c, int bx, int by)
     {
-        int top = by + 104, foot = by + 226;
-        // The map, and a second scroll behind it.
-        Scroll(c, bx - 24, by + 58, 13, 84, -0.05f, 0.60f, 71);
-        Scroll(c, bx - 35, by + 74, 11, 70, 0.07f, 0.52f, 72);
-        // The flask: a round tin one in a felt cover, with a cork.
         int fx = bx + W + 19, fy = by + 92;
         Relief(c, fx - 5, fy - 30, fx + 6, fy - 14, (x, y) => MathF.Abs(x - fx) > 4 ? float.NaN : 3 - MathF.Abs(x - fx) * 0.7f, Rope, 0.45f, 0.24f);
         Relief(c, fx - 7, fy - 20, fx + 8, fy - 10, (x, y) => MathF.Abs(x - fx) > 6 ? float.NaN : 3 - MathF.Abs(x - fx) * 0.5f, Brass, 0.5f, 0.24f);
@@ -224,26 +255,31 @@ public static class Rucksack
             float dx = (x - fx) / 17f, dy = (y - fy - 5) / 18f, d = dx * dx + dy * dy;
             return d > 1 ? float.NaN : 9 * MathF.Sqrt(1 - d);
         }, Red, 0.46f, 0.15f, (x, y) => (N.V(x / 1.6f, y / 1.6f, 81) - 0.5f) * 0.14f);
-        for (int s = -1; s <= 1; s += 2)
-            Relief(c, s < 0 ? bx - 40 : bx + W - 4, top, s < 0 ? bx + 4 : bx + W + 40, foot, (x, y) =>
-            {
-                float x0 = s < 0 ? bx - 38 : bx + W - 8, x1 = s < 0 ? bx + 8 : bx + W + 37;
-                float e = In(x, y, x0, top + 1, x1, foot - 1, 9);
-                return float.IsNaN(e) ? float.NaN : Pillow(e, 11, 7) + (N.F(x / 8f, y / 24f, 90 + s, 3) - 0.5f) * 5;
-            }, Canvas_, 0.42f, 0.17f, Weave_);
-        for (int s = -1; s <= 1; s += 2)
+    }
+
+    /// <summary>The pocket on one of its sides (-1 the left, 1 the right): canvas, a leather hem and foot, and a strap with a little buckle over it.</summary>
+    static void Pocket(Canvas c, int bx, int by, int s)
+    {
+        int top = by + 104, foot = by + 226;
+        Relief(c, s < 0 ? bx - 40 : bx + W - 4, top, s < 0 ? bx + 4 : bx + W + 40, foot, (x, y) =>
         {
-            int x0 = s < 0 ? bx - 38 : bx + W + 2, x1 = s < 0 ? bx - 3 : bx + W + 37;
-            // Its leather hem, and a strap with a little buckle over it.
-            Relief(c, x0 - 1, top, x1 + 1, top + 13, (x, y) => Pillow(In(x, y, x0 - 1, top, x1, top + 12, 4), 4, 2.4f), Leather, 0.46f, 0.2f, (x, y) => Hide(x, y, 101));
-            Stitch(c, x0 + 3, top + 9, x1 - 4, top + 9);
-            int sx = (x0 + x1) / 2 - 4;
-            Strap(c, sx, top - 4, top + 34, 9, true, 111 + s, 0.42f);
-            Buckle(c, sx - 2, top + 15, 13, 10);
-            Relief(c, x0 - 1, foot - 14, x1 + 1, foot, (x, y) => Pillow(In(x, y, x0 - 1, foot - 14 - 8, x1, foot - 1, 8), 5, 2.4f) is var h && y < foot - 13 ? float.NaN : h, Leather, 0.40f, 0.2f, (x, y) => Hide(x, y, 121));
-        }
-        // The rope: three turns of it, tied round the middle.
-        int rx = bx + W + 22, ry = top + 66;
+            float x0 = s < 0 ? bx - 38 : bx + W - 8, x1 = s < 0 ? bx + 8 : bx + W + 37;
+            float e = In(x, y, x0, top + 1, x1, foot - 1, 9);
+            return float.IsNaN(e) ? float.NaN : Pillow(e, 11, 7) + (N.F(x / 8f, y / 24f, 90 + s, 3) - 0.5f) * 5;
+        }, Canvas_, 0.42f, 0.17f, Weave_);
+        int l = s < 0 ? bx - 38 : bx + W + 2, r = s < 0 ? bx - 3 : bx + W + 37;
+        Relief(c, l - 1, top, r + 1, top + 13, (x, y) => Pillow(In(x, y, l - 1, top, r, top + 12, 4), 4, 2.4f), Leather, 0.46f, 0.2f, (x, y) => Hide(x, y, 101));
+        Stitch(c, l + 3, top + 9, r - 4, top + 9);
+        int sx = (l + r) / 2 - 4;
+        Strap(c, sx, top - 4, top + 34, 9, true, 111 + s, 0.42f);
+        Buckle(c, sx - 2, top + 15, 13, 10);
+        Relief(c, l - 1, foot - 14, r + 1, foot, (x, y) => Pillow(In(x, y, l - 1, foot - 14 - 8, r, foot - 1, 8), 5, 2.4f) is var h && y < foot - 13 ? float.NaN : h, Leather, 0.40f, 0.2f, (x, y) => Hide(x, y, 121));
+    }
+
+    /// <summary>The rope: three turns of it, tied at the top.</summary>
+    static void Coil(Canvas c, int bx, int by)
+    {
+        int rx = bx + W + 22, ry = by + 170;
         for (int k = 0; k < 3; k++)
         {
             float a = 11 + k * 2.6f, b = 21 + k * 3.2f;
@@ -390,42 +426,57 @@ public static class Rucksack
         return c;
     }
 
-    /// <summary>The flap folded back over the top, its inside to us: wine-red cloth with patches from the road, and the straps hanging loose.</summary>
-    public static Canvas Back()
+    /// <summary>
+    /// The inside of the flap, all the length of it, as it's seen thrown back over the top: its foot is the hinge. Wine-red
+    /// quilting with patches from the road, bound in leather, with a leather band across where it folds over.
+    /// </summary>
+    public static Canvas FlapInside()
     {
-        const int w = FlapW, h = BackH;
+        const int w = FlapW, h = FlapTall;
         var c = new Canvas(w, h);
-        float Brim(float x) => 3 + MathF.Floor(11 * MathF.Pow(MathF.Abs(x - w / 2f) / (w / 2f), 2.6f));
+        // How far from the hinge a row is, and where the flap ends.
+        float From(float y) => h - 1 - y;
+        float Brim(float x) => FlapH - 1 - MathF.Floor(7 * MathF.Pow(MathF.Abs(x - w / 2f) / (w / 2f), 7));
         Relief(c, 0, 0, w, h, (x, y) =>
         {
-            float e = Math.Min(Math.Min(x - 1, w - 2 - x), y - Brim(x));
-            return e < 0 ? float.NaN : Pillow(e, 5, 3);
+            float e = Math.Min(Math.Min(x, w - 1 - x), Brim(x) - From(y));
+            return e < 0 || From(y) < 0 ? float.NaN : Pillow(e, 5, 3);
         }, Leather, 0.46f, 0.2f, (x, y) => Hide(x, y, 241));
         // Quilted: seams crossing, each square a little cushion.
         Relief(c, 0, 0, w, h, (x, y) =>
         {
-            float e = Math.Min(Math.Min(x - 10, w - 11 - x), y - Brim(x) - 9);
-            if (e < 0) return float.NaN;
+            float e = Math.Min(Math.Min(x - 10, w - 11 - x), Brim(x) - From(y) - 11);
+            if (e < 0 || From(y) < 0) return float.NaN;
             float u = (x + y) / 17f % 1, v = (x - y + 400) / 17f % 1;
             return Pillow(e, 4, 2) + 2.2f * MathF.Sqrt(MathF.Sin(u * MathF.PI) * MathF.Sin(v * MathF.PI));
-        }, Inner, 0.50f, 0.20f, (x, y) => (N.F(x / 30f, y / 30f, 251, 3) - 0.5f) * 0.2f - Math.Max(0, y - h + 18) * 0.014f);
-        for (int x = 14; x < w - 14; x++)
-            if (x % 5 < 3) { int y = (int)(Brim(x) + 5); c.Set(x, y, c.Get(x, y).Mix(Thread, 0.8f)); }
-        Patches(c);
-        // The ends of the straps fall back over it.
-        foreach (int s in new[] { 44, w - 44 - 15 })
-        {
-            Strap(c, s, 0, 34, 15, true, 261, 0.56f);
-            for (int k = 0; k < 3; k++) c.Rect(s + 7, 12 + k * 6, 1, 2, Line);
-        }
+        }, Inner, 0.52f, 0.20f, (x, y) => (N.F(x / 30f, y / 30f, 251, 3) - 0.5f) * 0.2f);
+        foreach (int x in new[] { 5, w - 6 }) for (int y = 14; y < h - 4; y++) if (y % 5 < 3) c.Set(x, y, c.Get(x, y).Mix(Thread, 0.8f));
+        // The band where it folds.
+        int fold = h - 1 - Fold;
+        Relief(c, 0, fold - 9, w, fold + 9, (x, y) => Pillow(Math.Min(y - fold + 8, fold + 8 - y), 5, 3) is var p && MathF.Abs(y - fold) > 8 ? float.NaN : p, Leather, 0.50f, 0.2f, (x, y) => Hide(x, y, 271));
+        Stitch(c, 6, fold - 5, w - 7, fold - 5);
+        Stitch(c, 6, fold + 5, w - 7, fold + 5);
+        Patches(c, h - BackH);
+        // The ends of the two straps, over the lower edge.
+        foreach (int s in new[] { 44, w - 44 - 15 }) Strap(c, s, 0, 15, 15, false, 261, 0.50f);
+        return c;
+    }
+
+    /// <summary>Both sides of the flap in one picture: the outside on the left, the inside on the right.</summary>
+    public static Canvas FlapBothSides()
+    {
+        var c = new Canvas(FlapW * 2, FlapTall);
+        c.Blit(Flap(), 0, 0);
+        c.Blit(FlapInside(), FlapW, 0);
         return c;
     }
 
     /// <summary>Patches sewn on along the way: a mountain, a toadstool, a star over water and a heart.</summary>
-    static void Patches(Canvas c)
+    static void Patches(Canvas c, int from)
     {
         void Round(int cx, int cy, int r, uint field, uint edge, Action<int, int> on)
         {
+            cy += from;
             for (int y = -r - 1; y <= r + 1; y++)
                 for (int x = -r - 1; x <= r + 1; x++)
                 {
@@ -435,12 +486,12 @@ public static class Rucksack
                 }
             on(cx, cy);
         }
-        Round(82, 45, 13, 0x86B4C8, 0xE8D8A8, (x, y) =>
+        Round(44, 44, 13, 0x86B4C8, 0xE8D8A8, (x, y) =>
         {
             for (int i = 0; i < 11; i++) for (int q = -i; q <= i; q++) if (Math.Abs(q) < 10) c.Set(x + q, y - 5 + i, i < 4 + (q & 1) ? Hex(0xFFF8EC) : Hex(q < 0 ? 0x7A7088u : 0x574E68u));
             for (int q = -9; q <= 9; q++) for (int k = 0; k < 3; k++) if (q * q + (6 + k) * (6 + k) < 118) c.Set(x + q, y + 6 + k, Hex(0x4E7A3E));
         });
-        Round(122, 38, 12, 0x2E4A34, 0xD9A441, (x, y) =>
+        Round(108, 38, 12, 0x2E4A34, 0xD9A441, (x, y) =>
         {
             for (int i = 0; i < 6; i++) { int hw = i switch { 0 => 3, 1 => 5, 2 => 6, _ => 7 }; for (int q = -hw; q <= hw; q++) c.Set(x + q, y - 6 + i, Hex(i < 2 ? 0xE2553Eu : 0xC23A2Eu)); }
             foreach (var (dx, dy) in new[] { (-3, -4), (2, -5), (4, -2), (-5, -2), (0, -2) }) c.Rect(x + dx, y + dy, 2, 1, Hex(0xFFF4DC));
@@ -597,11 +648,12 @@ public static class Rucksack
     }
 
     /// <summary>A chest lying open, and the bag in front of it.</summary>
-    public static Canvas ChestOpen()
+    public static Piece ChestOpen() => Cut((c, _, _) => c.Blit(ChestAndBag(), 0, 0));
+
+    static Canvas ChestAndBag()
     {
         var c = new Canvas(W + 2 * Side, Over + H + Under);
         int bx = Side, by = Over;
-        Pockets(c, bx, by + 24);
         // The bag, low in front.
         Relief(c, bx - 9, by + BoardFoot - 12, bx + W + 9, by + H + 8, (x, y) =>
         {
@@ -694,23 +746,30 @@ public static class Rucksack
     public static int Proof(string[] args)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Canvas open = Open(), roll = Roll(), back = Back(), flap = Flap(), lamp = Lantern(), chest = ChestOpen(), lid = Lid(), lidBack = LidBack();
+        Canvas roll = Roll(), inside = FlapInside(), flap = Flap(), lamp = Lantern(), lid = Lid(), lidBack = LidBack(), flank = Flank();
+        Piece body = Body(), maps = Maps(), flask = Flask(), left = LeftPocket(), right = RightPocket(), coil = Coil(), chest = ChestOpen();
         Console.WriteLine($"painted in {watch.ElapsedMilliseconds} ms");
-        var c = new Canvas(open.W * 2, open.H * 2);
-        c.Rect(0, 0, c.W, c.H, Hex(0x3A4A34));
-        int mid = Side + W / 2, ox = open.W;
-        c.Blit(roll, mid - roll.W / 2, Over - BackH - 6);
-        c.Blit(back, mid - back.W / 2, Over - BackH + 6);
-        c.Blit(open, 0, 0);
-        c.Blit(open, ox, 0);
-        c.Blit(roll, ox + mid - roll.W / 2, Over - 34);
-        c.Blit(flap, ox + mid - flap.W / 2, Over - 8);
-        c.Blit(lamp, 16, Over + 136);
-        c.Blit(lamp, ox + 16, Over + 136);
-        c.Blit(lidBack, mid - lidBack.W / 2, open.H + Over - BackH);
-        c.Blit(chest, 0, open.H);
-        c.Blit(chest, ox, open.H);
-        c.Blit(lid, ox + mid - lid.W / 2, open.H + Over - 8);
+        int fw = W + 2 * Side, fh = Over + H + Under, ox = fw, mid = Side + W / 2;
+        var c = new Canvas(fw * 2, fh * 2);
+        void Put(Piece p, int x, int y) => c.Blit(p.Picture, x + Side + p.At.X, y + Over + p.At.Y);
+        c.Rect(0, 0, c.W, c.H, Hex(0x3C4A34));
+        for (int k = 0; k < 4; k++)
+        {
+            int x = k % 2 * ox, y = k / 2 * fh, down = k / 2 * 24;
+            if (k == 0) for (int r = 0; r < Fold + 6; r++) for (int q = 0; q < inside.W; q++) c.Set(mid - inside.W / 2 + q, Over - r, inside.Get(q, inside.H - 1 - r));
+            if (k == 1) c.Blit(roll, x + mid - roll.W / 2, Over - 34);
+            if (k == 2) c.Blit(lidBack, x + mid - lidBack.W / 2, y + Over - BackH);
+            Put(maps, x, y + down);
+            Put(flask, x, y + down);
+            Put(left, x, y + down);
+            Put(right, x, y + down);
+            Put(k < 2 ? body : chest, x, y);
+            Put(coil, x, y + down);
+            c.Blit(lamp, x + 16, y + Over + 136 + down);
+            if (k == 1) c.Blit(flap, x + mid - flap.W / 2, Over - 8);
+            if (k == 3) c.Blit(lid, x + mid - lid.W / 2, y + Over - 8);
+        }
+        for (int r = 0; r < flank.H; r++) for (int q = 0; q < 12; q++) c.Set(c.W - 13 + q, r + 4, flank.Get(q * 7, r));
         Scenery.Proof.Save(args.Length > 1 ? args[1] : "rucksack.png", c.W, c.H, c.Px);
         return 0;
     }

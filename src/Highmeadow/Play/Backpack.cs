@@ -66,16 +66,16 @@ public sealed partial class Backpack
     // The pack comes up and opens, and shuts and drops away (Backpack.Pack.cs); tabs slide; the slots swell
     // under the mouse like a dock; and a stack that's moved glides from where it was to where it went,
     // landing with a little bounce. The stack on the mouse follows it smoothly.
-    const float FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
+    const float OpenTime = 0.5f, FlightTime = 0.17f, PopTime = 0.2f, TabTime = 0.16f;
     const float MagPeak = 1.6f, MagSpread = 14f;
     const int Hand = -1;
     float _openT = 1, _closeT, _tabT = 1, _keyNav = 99, _sinceOpen = 99;
     int _tabDir;
     Vector2 _heldPos;
+    readonly PackPhysics.Bob _dangle = new(Vector2.Zero, 13);
     readonly float[] _mag = Enumerable.Repeat(1f, TrashIndex + 1).ToArray();
     readonly float[] _pop = new float[TrashIndex + 1];
     readonly float[] _fresh = new float[TrashIndex + 1]; // newly picked-up things twinkle for a moment when the bag opens
-    readonly bool[] _shown = new bool[TrashIndex + 1];   // slots whose picture has faded in since opening (each gets a burst of sparkles)
     readonly ItemStack?[] _trash = new ItemStack?[1];    // the last thing thrown away, until something else is
     readonly List<Sparkle> _sparkles = new();
     readonly Random _rng = new();
@@ -120,6 +120,9 @@ public sealed partial class Backpack
     /// <summary>For screenshots: close the pack after a moment.</summary>
     public void DevClose(float at) => _devCloseAt = at;
 
+    /// <summary>For screenshots: the pointer goes to and fro over the pack by itself, with whatever is in the hand.</summary>
+    public bool DevSwing;
+
     /// <summary>True while the pack is still dropping out of sight after closing.</summary>
     public bool Closing => _closeT > 0;
 
@@ -127,16 +130,15 @@ public sealed partial class Backpack
     public void Settle(float dt)
     {
         _closeT = Math.Max(0, _closeT - dt);
+        _pack.Update(dt);
         UpdateSparkles(dt);
     }
-
-    /// <summary>Seconds since closing began.</summary>
-    float ClosedFor => CloseTime - _closeT;
 
     /// <summary>Starts the close: a puff of sparkles from what's inside, the pack shuts over it and drops.</summary>
     void BeginClose()
     {
-        _closeT = CloseTime;
+        _pack.Leave(OutOfSight);
+        _closeT = PackPhysics.Gone - _pack.T;
         foreach (int i in AllSlots())
         {
             if (!Shown(i)) continue;
@@ -186,7 +188,8 @@ public sealed partial class Backpack
         _flights.Clear();
         Array.Fill(_mag, 1f);
         Array.Clear(_pop);
-        Array.Clear(_shown);
+        Array.Fill(_bared, -1);
+        _pack = new PackPhysics(chest != null, OutOfSight);
         _sparkles.Clear();
         _revealed = false;
         Sfx(chest != null ? "chestopen" : "packopen", 0.75f);
@@ -282,6 +285,12 @@ public sealed partial class Backpack
         _bagLen = s.Inventory.Slots.Length;
         _page = Math.Clamp(_page, 0, Pages - 1);
         _tabT = Math.Min(1, _tabT + dt / TabTime);
+        _pack.Update(dt);
+        if (_pack.Landed)
+        {
+            _pack.Landed = false;
+            _pack.PuffUp();
+        }
         UpdateReveal(dt, s);
         _keyNav += dt;
         for (int i = 0; i < _pop.Length; i++) _pop[i] = Math.Max(0, _pop[i] - dt);
@@ -304,7 +313,14 @@ public sealed partial class Backpack
             _pop[fl.To] = PopTime;
             _flights.RemoveAt(i);
         }
-        if (_held != null) _heldPos = Vector2.Lerp(_heldPos, HandPos, Math.Min(1, dt * 30));
+        if (_held != null)
+        {
+            // It dangles from the pointer by its upper edge.
+            var from = _heldPos;
+            _heldPos = Vector2.Lerp(_heldPos, HandPos, Math.Min(1, dt * 30));
+            int steps = Math.Clamp((int)(dt * 240), 1, 12);
+            for (int i = 1; i <= steps; i++) _dangle.Move(Vector2.Lerp(from, _heldPos, i / (float)steps), dt / steps);
+        }
         Magnify(dt);
         if (_devMove is { } dm && _sinceOpen >= dm.At)
         {
@@ -374,6 +390,7 @@ public sealed partial class Backpack
         _tab = t;
         _listSel = _listScroll = 0; _listScrollF = 0;
         _pageScroll = 0; _pageScrollF = 0;
+        _pack.Nudge(-_tabDir * 150);
         Sfx("select", 0.6f);
     }
 
@@ -479,7 +496,9 @@ public sealed partial class Backpack
         Animate(before, s);
     }
 
-    Vector2 HandPos => new(In.Mouse.X, In.Mouse.Y);
+    Vector2 HandPos => DevSwing
+        ? new Vector2(Box.Center.X + MathF.Sin(_sinceOpen * 9) * 80, Box.Y + 110)
+        : new(In.Mouse.X, In.Mouse.Y);
     Vector2 PlaceOf(int key) => key == Hand ? _heldPos : SlotRect(key).Center.ToVector2();
 
     /// <summary>What's in every slot (by index) and, last, in the hand.</summary>
@@ -537,6 +556,7 @@ public sealed partial class Backpack
         // Something new in the hand starts where it was picked up and catches up with the mouse.
         if (handFrom is { } hf && before[handKey].Id != after[handKey].Id) _heldPos = hf;
         else if (_held != null && before[handKey].Id == null) _heldPos = HandPos;
+        if (_held != null && before[handKey].Id == null) _dangle.Hang(_heldPos);
     }
 
     bool Landing(int slot)
@@ -572,20 +592,11 @@ public sealed partial class Backpack
 
     bool Shown(int i) => i is TorchIndex or TrashIndex ? _chest == null : i < Inventory.ChestSize ? i < ChestCount : true;
 
-    /// <summary>How far a slot's picture has popped in since the pack opened: a ripple from the bottom up, as the flap lifts off them.</summary>
-    float Appear(int i)
-    {
-        var r = SlotRect(i);
-        float delay = Arrive + 0.016f * ((Inside.Bottom - r.Bottom) / (float)Pitch) + 0.004f * ((r.X - Inside.X) / (float)Pitch);
-        float k = Math.Clamp((_sinceOpen - delay) / 0.2f, 0, 1);
-        return k >= 1 ? 1 : EaseOutBack(k);
-    }
-
     /// <summary>Sparkles burst from each slot as its picture fades in, and across the page on the other tabs.</summary>
     void UpdateReveal(float dt, GameState s)
     {
         UpdateSparkles(dt);
-        if (_closeT > 0 || _sinceOpen < Arrive) return;
+        if (_closeT > 0 || !_pack.Showing) return;
         RevealStep(s);
     }
 
@@ -618,8 +629,8 @@ public sealed partial class Backpack
         if (_tab != Tab.Bag) return;
         foreach (int i in AllSlots())
         {
-            if (_shown[i] || Appear(i) <= 0.05f) continue;
-            _shown[i] = true;
+            if (_bared[i] >= 0 || !Bared(SlotRect(i))) continue;
+            _bared[i] = _sinceOpen;
             var (arr, idx) = SlotRef(i, s);
             if (arr[idx] != null) Burst(SlotRect(i).Center.ToVector2(), 3, Hex(0xFFF1B8));
         }
@@ -995,13 +1006,23 @@ public sealed partial class Backpack
 
     public void Draw(SpriteBatch sb, GameState s, float time)
     {
-        var (below, flap, dim) = Pose();
-        var motion = Matrix.CreateTranslation(0, MathF.Round(below), 0);
-        Ui.Dim(sb, 0.45f * dim);
+        Ui.Dim(sb, 0.45f * Dimmed);
+        DrawPack(sb);
+        // The pages are there from when the flap begins to lift until it's down over them again.
+        if (_pack.Showing && !_pack.Shut) DrawPages(sb, s, time);
+        DrawShut(sb);
+        DrawDust(sb);
+        if (!_pack.Showing || _pack.Leaving) return;
+        DrawOver(sb, s);
+    }
+
+    /// <summary>The open page, its tabs and the band over them.</summary>
+    void DrawPages(SpriteBatch sb, GameState s, float time)
+    {
+        var motion = Matrix.CreateTranslation(0, MathF.Round(_pack.Below), 0);
         sb.End();
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: motion);
         (_xf, _within) = (motion, null);
-        DrawPack(sb, flap);
         DrawBand(sb, s);
         if (_chest == null) DrawTabs(sb);
         var f = Ui.Font;
@@ -1055,9 +1076,15 @@ public sealed partial class Backpack
         }
 
         DrawSparkles(sb);
-        DrawShut(sb, flap);
+        sb.End();
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        (_xf, _within) = (Matrix.Identity, null);
+    }
 
-        // Key hints under the pack.
+    /// <summary>What lies over it all: the key hints under the pack, the card about what's under the mouse, and the stack in the hand.</summary>
+    void DrawOver(SpriteBatch sb, GameState s)
+    {
+        var f = Ui.Font;
         var box = Box;
         var hints = _tab switch
         {
@@ -1069,11 +1096,7 @@ public sealed partial class Backpack
             Tab.Journey or Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
-        if (flap >= 1) Ui.Hints(sb, box.Right - 2, Math.Min(box.Bottom + 13, HighmeadowGame.ViewH - 13), hints);
-
-        sb.End();
-        sb.Begin(samplerState: SamplerState.PointClamp);
-        (_xf, _within) = (Matrix.Identity, null);
+        if (_openT >= 1) Ui.Hints(sb, box.Right - 2, Math.Min(box.Bottom + 13, HighmeadowGame.ViewH - 13), hints);
 
         if (_tipDef != null && _tab == Tab.Bag && _closeT <= 0 && _tipT > 0.25f) DrawTip(sb, s, _tipDef, SlotRect(_tipSlot), Math.Min(1, (_tipT - 0.25f) * 8));
 
@@ -1081,8 +1104,9 @@ public sealed partial class Backpack
         if (_held != null && _closeT <= 0)
         {
             var at = new Vector2(MathF.Round(_heldPos.X - 6), MathF.Round(_heldPos.Y - 6));
-            sb.Draw(Gfx.Glow, new Rectangle((int)at.X - 1, (int)at.Y + 12, 18, 7), Color.Black * 0.3f);
-            sb.Draw(Sprites.Icon(_held.Id), at, Color.White);
+            float turn = MathF.Abs(_dangle.Angle) < 0.05f ? 0 : _dangle.Angle;
+            sb.Draw(Gfx.Glow, new Rectangle((int)at.X - 1 - (int)(turn * 14), (int)at.Y + 12, 18, 7), Color.Black * 0.3f);
+            sb.Draw(Sprites.Icon(_held.Id), at + new Vector2(8, 2), null, Color.White, turn, new Vector2(8, 2), 1, SpriteEffects.None, 0);
             if (_held.Count > 1) f.DrawOutlined(sb, _held.Count.ToString(), at + new Vector2(10, 9), Color.White, Hex(0x2B1D14));
         }
     }
@@ -1127,13 +1151,14 @@ public sealed partial class Backpack
         var r = SlotRect(i);
         float m = _mag[i];
         float pop = _pop[i] > 0 ? 1 + 0.25f * MathF.Sin(_pop[i] / PopTime * MathF.PI) : 1;
-        float appear = Appear(i);
-        int isz = (int)MathF.Round(16 * m * pop * appear);
-        int lift = (int)MathF.Round((m - 1) * 7);
+        var (up, appear) = Fall(i);
+        if (appear <= 0) return;
+        int isz = (int)MathF.Round(16 * m * pop);
+        int lift = (int)MathF.Round((m - 1) * 7 + up);
         if (m > 1.05f) sb.Draw(Gfx.Glow, new Rectangle(r.X - 2, r.Bottom - 6, r.Width + 4, 6), Color.Black * Math.Min(0.3f, 0.5f * (m - 1)));
         if (Hud.Fresh.Contains(st.Id) && appear >= 0.7f) Hud.DrawFresh(sb, r, _fresh[i], _time, i);
-        if (isz > 0) sb.Draw(Sprites.Icon(st.Id), new Rectangle(r.Center.X - isz / 2, r.Center.Y - isz / 2 - lift, isz, isz), Color.White);
-        if (appear < 0.7f) return;
+        if (isz > 0) sb.Draw(Sprites.Icon(st.Id), new Rectangle(r.Center.X - isz / 2, r.Center.Y - isz / 2 - lift, isz, isz), Color.White * appear);
+        if (appear < 0.7f || up > 3) return;
         if (_favs.Contains(st.Id)) Ui.Font.DrawOutlined(sb, "★", new Vector2(r.X + 1, r.Y - lift), Hex(0xF5C842), Hex(0x2B1D14));
         if (st.Count > 1)
         {

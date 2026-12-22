@@ -41,37 +41,45 @@ public static class PackSounds
 
     public static void Add(Dictionary<string, float[]> d)
     {
-        // Swung up (0 to 0.18) and landing, the buckles (0.15, 0.20), the flap up and over (0.22 to 0.5).
-        d["packopen"] = Make(0.9f, b =>
+        // Swung up and down on its foot (0.21), the buckles (0.225, 0.255), the flap up and over (0.26 to 0.52), and its
+        // weight falling against the back (0.72). What hangs from it tinkles after the knock.
+        d["packopen"] = Make(1.15f, b =>
         {
-            Cloth(b, 0, 0.17f, 0.17f, 300, 1300, 6101);
-            Tone(b, 0.155f, 0.14f, 132, 70, 0.30f, attack: 0.002f, decay: 24);
-            Noise(b, 0.155f, 0.09f, 0.18f, 700, 220, attack: 0.002f, decay: 34, seed: 6120);
-            Click(b, 0.165f, 0.8f, 6121);
-            Click(b, 0.215f, 0.7f, 6122, 1.08f);
-            Creak(b, 0.23f, 0.10f, 0.05f, 420, 6123);
-            Cloth(b, 0.24f, 0.30f, 0.21f, 420, 1900, 6124);
-            Noise(b, 0.52f, 0.08f, 0.13f, 900, 260, attack: 0.002f, decay: 34, seed: 6140);
+            Cloth(b, 0, 0.18f, 0.17f, 300, 1300, 6101);
+            Tone(b, 0.205f, 0.16f, 128, 62, 0.36f, attack: 0.002f, decay: 22);
+            Noise(b, 0.205f, 0.10f, 0.21f, 700, 210, attack: 0.002f, decay: 32, seed: 6120);
+            Click(b, 0.225f, 0.8f, 6121);
+            Click(b, 0.258f, 0.7f, 6122, 1.08f);
+            for (int i = 0; i < 4; i++) Tone(b, 0.24f + i * 0.13f, 0.08f, 1980 + i * 90, 1960 + i * 90, 0.030f - i * 0.006f, attack: 0.001f, decay: 44);
+            Creak(b, 0.27f, 0.12f, 0.05f, 420, 6123);
+            Cloth(b, 0.27f, 0.30f, 0.23f, 380, 2000, 6124);
+            Cloth(b, 0.52f, 0.20f, 0.12f, 1500, 380, 6135);
+            Tone(b, 0.72f, 0.10f, 110, 70, 0.13f, attack: 0.003f, decay: 30);
+            Noise(b, 0.72f, 0.09f, 0.10f, 700, 230, attack: 0.003f, decay: 32, seed: 6140);
         });
         // The flap falls shut, the buckles snap to, and it's swung away.
         d["packshut"] = Make(0.7f, b =>
         {
             Cloth(b, 0, 0.20f, 0.18f, 1700, 420, 6150);
-            Tone(b, 0.205f, 0.12f, 124, 66, 0.28f, attack: 0.002f, decay: 26);
-            Noise(b, 0.205f, 0.08f, 0.17f, 800, 230, attack: 0.002f, decay: 36, seed: 6160);
-            Click(b, 0.225f, 0.7f, 6161, 0.96f);
-            Click(b, 0.265f, 0.6f, 6162, 1.03f);
-            Cloth(b, 0.27f, 0.20f, 0.12f, 1100, 300, 6163);
+            Tone(b, 0.185f, 0.12f, 124, 66, 0.28f, attack: 0.002f, decay: 26);
+            Noise(b, 0.185f, 0.08f, 0.17f, 800, 230, attack: 0.002f, decay: 36, seed: 6160);
+            Click(b, 0.205f, 0.7f, 6161, 0.96f);
+            Click(b, 0.235f, 0.6f, 6162, 1.03f);
+            Cloth(b, 0.24f, 0.22f, 0.13f, 1100, 300, 6163);
         });
         // A chest set down, its lock, and the lid creaking up and back against its bands.
         d["chestopen"] = Make(1.1f, b =>
         {
-            Tone(b, 0.150f, 0.22f, 104, 54, 0.40f, attack: 0.002f, decay: 17);
-            Noise(b, 0.150f, 0.10f, 0.20f, 900, 190, attack: 0.001f, decay: 32, seed: 6201);
-            Click(b, 0.185f, 1f, 6202, 0.72f);
-            Creak(b, 0.22f, 0.30f, 0.13f, 330, 6203);
-            Tone(b, 0.535f, 0.16f, 150, 82, 0.22f, attack: 0.001f, decay: 24);
-            Tone(b, 0.535f, 0.24f, 1240, 1220, 0.030f, attack: 0.001f, decay: 18);
+            Tone(b, 0.205f, 0.22f, 104, 54, 0.40f, attack: 0.002f, decay: 17);
+            Noise(b, 0.205f, 0.10f, 0.20f, 900, 190, attack: 0.001f, decay: 32, seed: 6201);
+            Tone(b, 0.258f, 0.12f, 112, 60, 0.18f, attack: 0.002f, decay: 26);
+            Click(b, 0.245f, 1f, 6202, 0.72f);
+            Creak(b, 0.26f, 0.22f, 0.13f, 330, 6203);
+            foreach (var (at, loud) in new[] { (0.475f, 1f), (0.63f, 0.35f) })
+            {
+                Tone(b, at, 0.16f, 150, 82, 0.24f * loud, attack: 0.001f, decay: 24);
+                Tone(b, at, 0.24f, 1240, 1220, 0.030f * loud, attack: 0.001f, decay: 18);
+            }
             Reverb(b, 0.08f);
         });
         d["chestshut"] = Make(0.8f, b =>

@@ -672,6 +672,19 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene.OpenBackpack(Backpack.Tab.Bag, near);
                 scene._backpack.DevMove(0.5f, 1, shift: true);
                 break;
+            case "baghand": // a stack in the hand, carried to and fro
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                scene._backpack.DevSwing = true;
+                scene._backpack.DevMove(0.6f, 0, shift: false);
+                break;
+            case "bagquick": // sent away again while it's still being lifted
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                scene._backpack.DevClose(0.36f);
+                break;
+            case "bagquicker": // and before it has even come down
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                scene._backpack.DevClose(0.10f);
+                break;
             case "bagclose": // the pack dropping away
             case "craftclose": // the same on the Craft tab: its page and list drop with the pack
                 scene.OpenBackpack(d.Menu == "bagclose" ? Backpack.Tab.Bag : Backpack.Tab.Craft, near);
