@@ -14,6 +14,13 @@ public static partial class Sprites
     public const int CastleHeight = 112, CryptHeight = 64;
 
     public static Sprite[][] Castle = null!;          // [look][season] 144x112
+    public static Sprite CastleGateBack = null!;      // the inside of the gate's arch where the portcullis hangs
+    public static Sprite Portcullis = null!;          // the portcullis on its own, to be drawn up
+
+    const int GateX = 60, GateW = 24, GateY = 80, GateMid = 72;
+
+    /// <summary>Where the portcullis hangs in the castle's picture: from its left, and up from the foot of its wall.</summary>
+    public static readonly Rectangle PortcullisAt = new(GateX + 4, GateY + 3 - CastleHeight, GateW - 8, 15);
     public static Sprite[][] Crypt = null!;           // [look][season] 80x64
     public static Sprite[][] DungeonFloor = null!;    // [theme - 1][variant]
     public static Sprite[][] DungeonWallFace = null!; // [theme - 1][variant]
@@ -36,6 +43,15 @@ public static partial class Sprites
         Castle = new Sprite[CastleLooks][];
         for (int look = 0; look < CastleLooks; look++)
             Castle[look] = Enumerable.Range(0, 4).Select(s => Bake(TallCastle(look, s), $"castle{look}_{s}")).ToArray();
+        var gateBack = new Canvas(PortcullisAt.Width, PortcullisAt.Height);
+        int gx0 = PortcullisAt.X, gy0 = CastleHeight + PortcullisAt.Y;
+        for (int y = 0; y < gateBack.H; y++)
+            for (int x = 0; x < gateBack.W; x++)
+                gateBack.Set(x, y, GateGloom(gx0 + x, gy0 + y));
+        CastleGateBack = Bake(gateBack, "castle_gate_back");
+        var bars = new Canvas(PortcullisAt.Width, PortcullisAt.Height);
+        PaintPortcullis(bars, -gx0, -gy0);
+        Portcullis = Bake(bars, "portcullis");
         Crypt = new Sprite[CryptLooks][];
         for (int look = 0; look < CryptLooks; look++)
             Crypt[look] = Enumerable.Range(0, 4).Select(s => Bake(Raised(() => MakeCrypt(look, s), rise: 22), $"crypt{look}_{s}")).ToArray();
@@ -223,6 +239,27 @@ public static partial class Sprites
         }
     }
 
+    /// <summary>The inside of the castle gate's arch: the far wall dark, the jambs and the vault turning toward us.</summary>
+    static Color GateGloom(int x, int y)
+    {
+        float dy = y - (GateY + 12f), dx = x + 0.5f - GateMid;
+        float r2 = dx * dx + dy * dy;
+        var col = Color.Lerp(GloomMid, Gloom, Math.Clamp((y - GateY) / 26f, 0, 1));
+        if (x >= GateX + GateW - 4 && y >= GateY + 6) col = Color.Lerp(KeepD, KeepM, (x - (GateX + GateW - 4)) / 4f);   // lit jamb
+        else if (x < GateX + 3 && y >= GateY + 6) col = Color.Lerp(Gloom, GloomMid, (x - GateX) / 3f);                  // shaded jamb
+        else if (y < GateY + 12 && r2 > 9.5f * 9.5f) col = Lit(KeepD, 0.7f);                                           // the vault
+        return col;
+    }
+
+    /// <summary>The portcullis hanging in the gate, half drawn up, its spikes over the way in.</summary>
+    static void PaintPortcullis(Canvas c, int ox, int oy)
+    {
+        int gx = GateX + ox, gw = GateW, gy = GateY + oy;
+        for (int x = gx + 4; x < gx + gw - 4; x += 4) c.VLine(x, gy + 3, gy + 15, Iron);
+        foreach (int y in new[] { gy + 7, gy + 13 }) c.HLine(gx + 4, gx + gw - 5, y, Iron);
+        for (int x = gx + 4; x < gx + gw - 4; x += 4) { c.Set(x, gy + 16, IronLight); c.Set(x, gy + 17, Iron); }
+    }
+
     static Canvas MakeCastle(int look, int s)
     {
         var c = new Canvas(144, CastleHeight);
@@ -329,7 +366,7 @@ public static partial class Sprites
         }
 
         // The gate: a deep arch, its right side lit and its left in shadow, the portcullis drawn up inside.
-        int gx = 60, gw = 24, gy = 80, cx = 72;
+        int gx = GateX, gw = GateW, gy = GateY, cx = GateMid;
         for (int y = gy - 4; y < CastleHeight; y++)
             for (int x = gx - 3; x < gx + gw + 3; x++)
             {
@@ -337,20 +374,10 @@ public static partial class Sprites
                 float r2 = dx * dx + dy * dy;
                 bool inArch = y >= gy + 12 ? x >= gx && x < gx + gw : r2 < 12.5f * 12.5f;
                 bool rim = !inArch && (y >= gy + 12 ? (x >= gx - 3 && x < gx + gw + 3) : r2 < 15.5f * 15.5f);
-                if (inArch)
-                {
-                    // The inside of the arch: the far wall dark, the jambs and the vault turning toward us.
-                    var col = Color.Lerp(GloomMid, Gloom, Math.Clamp((y - gy) / 26f, 0, 1));
-                    if (x >= gx + gw - 4 && y >= gy + 6) col = Color.Lerp(KeepD, KeepM, (x - (gx + gw - 4)) / 4f);       // lit jamb
-                    else if (x < gx + 3 && y >= gy + 6) col = Color.Lerp(Gloom, GloomMid, (x - gx) / 3f);                // shaded jamb
-                    else if (y < gy + 12 && r2 > 9.5f * 9.5f) col = Lit(KeepD, 0.7f);                                   // the vault
-                    c.Set(x, y, col);
-                }
+                if (inArch) c.Set(x, y, GateGloom(x, y));
                 else if (rim) c.Set(x, y, (x + y) % 5 == 0 ? KeepMortar : r2 < 13.5f * 13.5f || x == gx - 1 || x == gx + gw ? Lit(KeepL, 1.12f) : KeepL);
             }
-        for (int x = gx + 4; x < gx + gw - 4; x += 4) c.VLine(x, gy + 3, gy + 15, Iron);
-        foreach (int y in new[] { gy + 7, gy + 13 }) c.HLine(gx + 4, gx + gw - 5, y, Iron);
-        for (int x = gx + 4; x < gx + gw - 4; x += 4) { c.Set(x, gy + 16, IronLight); c.Set(x, gy + 17, Iron); }
+        PaintPortcullis(c, 0, 0);
         // A keystone over the arch, and worn steps up to it.
         c.Rect(cx - 2, gy - 4, 4, 4, KeepL);
         c.HLine(cx - 2, cx + 1, gy - 4, Lit(KeepL, 1.2f));

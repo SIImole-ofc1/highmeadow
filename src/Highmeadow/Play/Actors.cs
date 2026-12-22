@@ -769,7 +769,17 @@ public sealed class Player : IActor
     /// <summary>How the farmer looks: set from the save.</summary>
     public Appearance Look = new();
 
-    public float SortY => Posing == Pose.Lie ? _bed.Y * World.Tile + 17 : Posing == Pose.Sit ? _seatSort : Pos.Y + (_hopping || Soaring ? 14 : 0); // over the bush (or the treetop), not behind it
+    public float SortY => Doorway is { WallFoot: { } foot } ? foot + 0.5f
+        : Posing == Pose.Lie ? _bed.Y * World.Tile + 17 : Posing == Pose.Sit ? _seatSort : Pos.Y + (_hopping || Soaring ? 14 : 0); // over the bush (or the treetop), not behind it
+
+    /// <summary>
+    /// Set while the scene walks the farmer through a doorway: the plain walking figure in this frame,
+    /// darkening and fading into the doorway the deeper in they are (0 outside, 1 gone). At a building
+    /// outdoors they're drawn just in front of it (WallFoot), so the dark of the doorway shows round them.
+    /// </summary>
+    public DoorStep? Doorway;
+
+    public readonly record struct DoorStep(int Frame, float Depth, float? WallFoot);
 
     public void Draw(SpriteBatch sb, Vector2 cam) => Draw(sb, cam, Look);
 
@@ -785,6 +795,11 @@ public sealed class Player : IActor
         if (Vanish > 0)
         {
             DrawVanishing(sb, feet, look);
+            return;
+        }
+        if (Doorway is { } step)
+        {
+            DrawDoorStep(sb, cam, feet, look, step);
             return;
         }
         // The shadow stays on the ground and shrinks while jumping. On a seat, the seat has its own.
@@ -954,6 +969,26 @@ public sealed class Player : IActor
         sb.Fill(MathF.Round(tip.X - 1), MathF.Round(tip.Y - 2 + turn), 2, 1, Color.Lerp(meat, Color.White, 0.3f));
     }
 
+    void DrawDoorStep(SpriteBatch sb, Vector2 cam, Vector2 feet, Appearance look, DoorStep step)
+    {
+        float d = Math.Clamp(step.Depth, 0, 1);
+        if (d >= 1) return;
+        if (d < 0.4f)
+            sb.Draw(Gfx.Glow, new Rectangle((int)feet.X - 6, (int)feet.Y - 2, 12, 6), Color.Black * (0.35f * (1 - d / 0.4f)));
+        float fade = 1 - MathF.Max(0, (d - 0.5f) / 0.5f);
+        var tint = Color.Lerp(Color.White, new Color(20, 14, 12), d * 0.85f) * (fade * fade * (3 - 2 * fade));
+        var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        // The torch and the carried tool go through the door with them, in the same dark.
+        bool torch = TorchShown;
+        string? carried = Carrying is { } c && c != "roasting_stick" ? c : null;
+        int f = torch && Dir >= 2 ? Sprites.PoseTorch + step.Frame : step.Frame;
+        if (carried != null && CarryHand.Behind) DrawCarried(sb, cam, carried, tint);
+        if (torch && TorchHand.Behind) DrawHandTorch(sb, cam, tint);
+        sb.Draw(Sprites.FarmerSheet(look), new Vector2(feet.X - 8, feet.Y - 25), Sprites.FarmerFrame(Dir, f), tint, 0, Vector2.Zero, 1, fx, 0);
+        if (carried != null && !CarryHand.Behind) DrawCarried(sb, cam, carried, tint);
+        if (torch && !TorchHand.Behind) DrawHandTorch(sb, cam, tint);
+    }
+
     /// <summary>Thinner, taller, paler and fainter as <see cref="Vanish"/> rises.</summary>
     void DrawVanishing(SpriteBatch sb, Vector2 feet, Appearance look)
     {
@@ -1035,7 +1070,7 @@ public sealed class Player : IActor
     /// <summary>How big a carried tool is drawn, next to its size in a swing.</summary>
     const float CarryScale = 0.6f;
 
-    void DrawCarried(SpriteBatch sb, Vector2 cam, string item)
+    void DrawCarried(SpriteBatch sb, Vector2 cam, string item, Color? tint = null)
     {
         var icon = Sprites.Icon(item);
         // Tool icons lie corner to corner, the handle's end at the bottom left: hold it there.
@@ -1049,7 +1084,7 @@ public sealed class Player : IActor
         k = k * k * (3 - 2 * k);
         grip += new Vector2((flip ? 2 : -2) * k, 8 * k);
         float scale = CarryScale * (1 - 0.45f * k);
-        sb.Draw(icon, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, Color.White, MathHelper.ToRadians(lean) + k * (flip ? -1.4f : 1.4f), origin,
+        sb.Draw(icon, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, tint ?? Color.White, MathHelper.ToRadians(lean) + k * (flip ? -1.4f : 1.4f), origin,
             scale, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 
@@ -1071,14 +1106,14 @@ public sealed class Player : IActor
         }
     }
 
-    void DrawHandTorch(SpriteBatch sb, Vector2 cam)
+    void DrawHandTorch(SpriteBatch sb, Vector2 cam, Color? tint = null)
     {
         var frames = Sprites.HandTorch;
         if (frames.Length == 0) return;
         var tex = frames[(int)(_clock * 8) % frames.Length];
         var (hand, _, lean) = TorchHand;
         var grip = Pos - cam + hand + new Vector2(0, -MathF.Round(Z) + HandDrop);
-        sb.Draw(tex, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, Color.White, MathHelper.ToRadians(lean),
+        sb.Draw(tex, new Vector2(MathF.Round(grip.X), MathF.Round(grip.Y)), null, tint ?? Color.White, MathHelper.ToRadians(lean),
             TorchGrip, 1, Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 

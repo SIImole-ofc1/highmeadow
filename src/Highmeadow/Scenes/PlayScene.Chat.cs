@@ -122,11 +122,6 @@ public sealed partial class PlayScene
             string text = $"Waiting for everyone to go to bed ({Math.Max(1, _bedCount)}/{_bedTotal}). Esc to get up.";
             font.DrawOutlined(sb, text, new Vector2(vw / 2 - font.Measure(text) / 2, vh / 2 + 40), Hex(0xFFF3D6), Hex(0x2A1E22));
         }
-        if (_mode == Mode.Door && _roomWanted != 0 && _roomWaitT > 0.6f)
-        {
-            string text = "Fetching the room from the host...";
-            font.DrawOutlined(sb, text, new Vector2(vw / 2 - font.Measure(text) / 2, vh / 2 + 30), Hex(0xFFF3D6), Hex(0x2A1E22));
-        }
     }
 
     /// <summary>The chat shows while the valley is in view, with nothing open over it.</summary>
@@ -135,7 +130,7 @@ public sealed partial class PlayScene
     /// <summary>How much of the screen a fade or a door has covered (0 to 1).</summary>
     float CoverFade()
     {
-        float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
+        float door = _mode == Mode.Door ? DoorCover : 0;
         return Math.Clamp(Math.Max(Math.Max(_fade, _enterFade), door), 0, 1);
     }
 

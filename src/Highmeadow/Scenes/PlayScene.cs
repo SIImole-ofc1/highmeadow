@@ -63,7 +63,6 @@ public sealed partial class PlayScene : IScene, IHiResScene
     string? _doorLabel;   // where the door leads, shown while the screen is dark
 
     // The door: fade to black, hold a moment on the place's name while it loads, fade back in.
-    const float DoorIn = 1, DoorHold = 1.7f, DoorEnd = 2.7f;
 
     Input In => _g.Input;
     Particles Parts => _view.Fx;
@@ -388,7 +387,16 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
             case "sleep": scene.AskSleep(); break;
-            case "door": scene._doorLabel = "Your cabin"; scene._doorT = 1.2f; scene._mode = Mode.Door; break;
+            case "door": scene.DevDoorDark(); break;
+            case "markers": scene.DevMarkers(); break;
+            case "doorin": scene.DevDoor(goingIn: true); break;
+            case "doorout": scene.DevDoor(goingIn: false); break;
+            case "castledoorin": scene.DevDoor(true, BuildingKind.Castle); break;
+            case "castledoorout": scene.DevDoor(false, BuildingKind.Castle); break;
+            case "cryptdoorin": scene.DevDoor(true, BuildingKind.Crypt); break;
+            case "cryptdoorout": scene.DevDoor(false, BuildingKind.Crypt); break;
+            case "housedoorin": scene.DevDoor(true, BuildingKind.House); break;
+            case "housedoorout": scene.DevDoor(false, BuildingKind.House); break;
             case "sit": scene._player.SitDown(); break;
             case "inbed": // the farmer tucked into a bed set down beside them
             {
@@ -888,6 +896,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         Prof.Start();
         if (Prof.On) Prof.Note = _mode + (_s.World.IsDungeon ? " (ruin)" : _s.World.IsInterior ? " (indoors)" : "");
         if (_mode == Mode.Playing) Bounce.Clock += dt;
+        if (_mode != Mode.Door && _player.Doorway != null) _player.Doorway = null; // a door cut short (a new day, a faint)
         _enterFade = Math.Max(0, _enterFade - dt * 2);
         // The morning's fade always finishes, even if the farmer walks out of the door or opens the
         // backpack before it has (left behind, it kept the whole screen dim for the rest of the session).
@@ -895,6 +904,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         UpdateBot(dt);
         Prof.Mark("bot");
         UpdateNet(dt);
+        UpdateMarkers(dt);
         Prof.Mark("net");
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
         bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills)
@@ -1050,17 +1060,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 else if (c != -1) _mode = Mode.Playing;
                 break;
             case Mode.Door:
-                Idle(dt);
-                _s.Clock.Advance(dt);
-                _doorT += dt * 3.6f;
-                if (_doorAction != null && _doorT >= DoorIn && WaitingForRoom(dt)) _doorT = DoorIn;
-                else if (_doorAction != null && _doorT >= DoorIn)
-                {
-                    _doorAction();
-                    _doorAction = null;
-                    _placeName = CurrentPlace(); // arriving doesn't announce the place again
-                }
-                if (_doorT >= DoorEnd) _mode = Mode.Playing;
+                UpdateDoor(dt);
                 break;
             case Mode.Dead:
                 UpdateDead(dt);
@@ -1201,22 +1201,13 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
     // ───────────────────────── Doors ─────────────────────────
 
-    void DoorTransition(Action change, string? label = null)
-    {
-        _doorLabel = label;
-        _doorAction = change;
-        _doorT = 0;
-        _mode = Mode.Door;
-        StopFishing();
-        Sfx("door", 0.6f);
-    }
-
     void EnterBuilding(Building b)
     {
         if (!b.HasInterior) return;
         AskForRoom(b);
         DoorTransition(() =>
         {
+            _view.Renderer.SwingDoor(b.Id, false, instantly: true);
             _s.Enter(b);
             var e = WorldGen.RoomEntry(_s.World);
             _player.PlaceAt(e.X, e.Y, 1);
@@ -1231,7 +1222,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             BuildingKind.Cabin => "Your cabin",
             BuildingKind.Castle or BuildingKind.Crypt => Dungeons.Name(b),
             _ => "Your house",
-        });
+        }, b, goingIn: true);
     }
 
     const string DungeonVisits = "dungeon_visits";
@@ -1246,7 +1237,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             else _player.PlaceAt(_s.Outdoors.Layout.CabinDoorFront.X, _s.Outdoors.Layout.CabinDoorFront.Y, 0);
             SnapCamera();
             _view.Ambient.Reset(_cam);
-        }, PlaceAt(b?.DoorFront.X ?? _s.Outdoors.Layout.CabinDoorX, b?.DoorFront.Y ?? _s.Outdoors.Layout.CabinDoorY));
+        }, PlaceAt(b?.DoorFront.X ?? _s.Outdoors.Layout.CabinDoorX, b?.DoorFront.Y ?? _s.Outdoors.Layout.CabinDoorY), b, goingIn: false);
     }
 
     /// <summary>Walking into a door goes through it, without pressing anything.</summary>
@@ -1722,6 +1713,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             Prof.Mark("hud");
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             Prof.Mark("minimap");
+            if (_mode is not (Mode.Cutscene or Mode.BossIntro)) DrawMarkers(sb, t);
             _hud.ShowTips = tips;
             if (layered)
             {
@@ -1808,11 +1800,10 @@ public sealed partial class PlayScene : IScene, IHiResScene
         DrawBossIntro(sb, vw, vh, t);
         DrawCutscene(sb, vw, vh, t);
         DrawTeleportFlash(sb);
-        float door = _mode == Mode.Door ? (_doorT < DoorIn ? _doorT : _doorT < DoorHold ? 1 : (DoorEnd - _doorT) / (DoorEnd - DoorHold)) : 0;
-        float fade = Math.Max(Math.Max(_fade, _enterFade), door);
+        float fade = Math.Max(_fade, _enterFade);
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
-        if (_mode == Mode.Door) DrawDoorCard(sb, door, t);
-        else if (_mode == Mode.Playing) DrawPlaceName(sb);
+        DoorWipe();
+        if (_mode == Mode.Playing) DrawPlaceName(sb);
         DrawAchievementBanner(sb, t);
         if (_mode == Mode.Summary) _summary.Draw(sb, t);
         sb.End();

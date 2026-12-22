@@ -767,6 +767,19 @@ public sealed partial class Hud
     /// <summary>The tips, down the left side under the minimap.</summary>
     static Rectangle TipsBox => new(6, LeftTop, 124, 5 + TipLines.Length * TipRowH);
 
+    /// <summary>
+    /// The panels that things drawn along the screen's edges keep clear of: the clock, gold and
+    /// hearts; the energy and mana bars; the hotbar with its torch and spin slots and the bar over it;
+    /// and the tips while they show.
+    /// </summary>
+    public IEnumerable<Rectangle> EdgePanels()
+    {
+        yield return new Rectangle(ClockBox.X, ClockBox.Y, ClockBox.Width, HeartsBottom - ClockBox.Y);
+        yield return new Rectangle(ViewW - 38, ViewH - 92, 34, 62);
+        yield return new Rectangle(TorchBox.X, XpBar.Y - 1, SpinBox.Right - TorchBox.X, ViewH - XpBar.Y + 1);
+        if (ShowTips) yield return TipsBox;
+    }
+
     void DrawTips(SpriteBatch sb)
     {
         var lines = TipLines;

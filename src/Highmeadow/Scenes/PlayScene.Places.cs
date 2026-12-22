@@ -94,19 +94,4 @@ public sealed partial class PlayScene
             f.DrawCentered(sb, _shownSub, new Vector2(w / 2f, y + 20), Hex(0xE8DCC0) * a);
         }
     }
-
-    /// <summary>While the screen is dark going through a door: where you're going, and a few dots while it loads.</summary>
-    void DrawDoorCard(SpriteBatch sb, float dark, float t)
-    {
-        if (_doorLabel == null || dark < 0.6f) return;
-        float a = (dark - 0.6f) / 0.4f;
-        var f = Gfx.Font;
-        int w = HighmeadowGame.ViewW, h = HighmeadowGame.ViewH;
-        f.DrawCentered(sb, _doorLabel, new Vector2(w / 2f, h / 2f - 10), Hex(0xFFF3D6) * a, 2);
-        for (int i = 0; i < 3; i++)
-        {
-            float on = 0.3f + 0.7f * Math.Max(0, MathF.Sin(t * 7 - i * 0.9f));
-            sb.Fill(w / 2 - 8 + i * 7, h / 2 + 12, 3, 3, Hex(0xE8B83E) * (a * on));
-        }
-    }
 }

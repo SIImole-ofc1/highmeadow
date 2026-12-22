@@ -52,7 +52,7 @@ public sealed partial class PlayScene
         _player.Carrying = _s.SelectedItem is { IsTool: true } or { Id: "roasting_stick" or "guitar" or "beer" } ? _s.SelectedItem.Id : null;
         if (_player.TorchLit != was && _mode == Mode.Playing) Sfx(_player.TorchLit ? "fire" : "swing", 0.4f, 0.1f);
 
-        if (_player.TorchShown)
+        if (_player.TorchShown && _player.Doorway == null)
         {
             _emberT -= dt;
             if (_emberT <= 0)

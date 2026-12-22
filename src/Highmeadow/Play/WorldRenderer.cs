@@ -93,6 +93,79 @@ public sealed class WorldRenderer
         }
         UpdateBend(dt, w);
         UpdateJelly(dt, w);
+        UpdateDoors(dt);
+    }
+
+    // ───────────────────────── Doors swinging ─────────────────────────
+
+    /// <summary>
+    /// Doors on the move: building id, how far open (0 shut, 1 wide), which way it's going, and how
+    /// many seconds it takes all the way.
+    /// </summary>
+    readonly Dictionary<int, (float Open, bool Opening, float Time)> _doors = new();
+
+    /// <summary>Sets a building's door (or portcullis) opening or shutting over time seconds; instantly puts it there at once.</summary>
+    public void SwingDoor(int buildingId, bool open, bool instantly = false, float time = 0.28f)
+    {
+        float now = _doors.TryGetValue(buildingId, out var d) ? d.Open : 0;
+        if (instantly) now = open ? 1 : 0;
+        if (now <= 0 && !open) _doors.Remove(buildingId);
+        else _doors[buildingId] = (now, open, Math.Max(0.05f, time));
+    }
+
+    /// <summary>Every door shut at once (a new world, a new day).</summary>
+    public void ShutDoors() => _doors.Clear();
+
+    void UpdateDoors(float dt)
+    {
+        if (_doors.Count == 0) return;
+        foreach (var id in _doors.Keys.ToList())
+        {
+            var (k, opening, time) = _doors[id];
+            k = Math.Clamp(k + (opening ? dt : -dt) / time, 0, 1);
+            if (k <= 0 && !opening) _doors.Remove(id);
+            else _doors[id] = (k, opening, time);
+        }
+    }
+
+    /// <summary>
+    /// A wooden door swung in: the dark room behind it, and the door itself (its own picture, window,
+    /// planks and all) turning away on its hinge, narrower and darker the further it goes.
+    /// </summary>
+    void DrawOpenDoor(SpriteBatch sb, Building b, Vector2 cam, Sprite art)
+    {
+        if (!_doors.TryGetValue(b.Id, out var d) || d.Open <= 0) return;
+        var o = Doorways.Opening(b);
+        var r = new Rectangle((int)MathF.Ceiling(o.X - cam.X - 0.5f), (int)MathF.Ceiling(o.Y - cam.Y - 0.5f), o.Width, o.Height);
+        float k = d.Open * d.Open * (3 - 2 * d.Open);
+        // The room behind: dark, a little warmer toward the floor.
+        sb.Fill(r, Hex(0x1E1512));
+        sb.Fill(new Rectangle(r.X, r.Bottom - 4, r.Width, 4), Hex(0x2E2018));
+        sb.Fill(new Rectangle(r.X, r.Bottom - 1, r.Width, 1), Hex(0x3E2A1E));
+        // Its shadow on the floor inside, swinging round with it.
+        int lw = Math.Max(2, (int)MathF.Round(r.Width * MathF.Cos(k * 1.35f)));
+        sb.Fill(new Rectangle(r.X + lw, r.Bottom - 2, Math.Max(0, (int)(r.Width * 0.6f * k)), 2), Color.Black * 0.4f);
+        // The door, hinged on the left, seen more and more edge-on.
+        var src = new Rectangle(o.X - b.X * World.Tile, art.Height + (o.Y - (int)Doorways.WallFoot(b)), o.Width, o.Height);
+        sb.Draw(art, new Rectangle(r.X, r.Y, lw, r.Height), src, Color.Lerp(Color.White, new Color(110, 100, 96), k));
+        sb.Fill(new Rectangle(r.X + lw - 1, r.Y, 1, r.Height), Color.White * (0.12f * (1 - k)));
+    }
+
+    /// <summary>
+    /// A castle's portcullis drawn up into the gate's arch, a little slower at first as the chains take
+    /// its weight; shutting, it drops.
+    /// </summary>
+    void DrawPortcullis(SpriteBatch sb, Building b, Vector2 cam)
+    {
+        if (!_doors.TryGetValue(b.Id, out var d) || d.Open <= 0) return;
+        var at = Sprites.PortcullisAt;
+        var r = new Rectangle((int)MathF.Ceiling(b.X * World.Tile + at.X - cam.X - 0.5f),
+            (int)MathF.Ceiling(Doorways.WallFoot(b) + at.Y - cam.Y - 0.5f), at.Width, at.Height);
+        float k = d.Opening ? d.Open * d.Open : d.Open;
+        int lift = (int)MathF.Round(k * (at.Height - 2));
+        sb.Draw(Sprites.CastleGateBack, new Vector2(r.X, r.Y), Color.White);
+        // Its top slides up into the slot over the arch, out of sight.
+        sb.Draw(Sprites.Portcullis, new Vector2(r.X, r.Y), new Rectangle(0, lift, at.Width, at.Height - lift), Color.White);
     }
 
     void UpdateJelly(float dt, World w)
@@ -1052,6 +1125,7 @@ public sealed class WorldRenderer
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, 76, 16), Color.Black * 0.3f);
                 var cabin = Sprites.Cabin[season];
                 Stand(sb, cabin, new Vector2(left, bottom - cabin.Height), 10, Color.White, bottom - 2);
+                DrawOpenDoor(sb, b, cam, cabin);
                 if (_smoky) DrawSmoke(sb, new Vector2(left, bottom - cabin.Height) + Sprites.CabinChimney.ToVector2(), b.Id, time);
                 break;
             case BuildingKind.VillagerHouse:
@@ -1074,6 +1148,7 @@ public sealed class WorldRenderer
                 var (tex, height) = Sprites.BuildingSprite(b.Kind, season);
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - height), 9, Color.White, bottom - 2);
+                if (b.Kind == BuildingKind.House) DrawOpenDoor(sb, b, cam, tex);
                 if (b.Kind == BuildingKind.House && _smoky) DrawSmoke(sb, new Vector2(left, bottom - height) + Sprites.HouseChimney.ToVector2(), b.Id, time);
                 break;
             }
@@ -1113,6 +1188,7 @@ public sealed class WorldRenderer
                 var tex = Sprites.Castle[Math.Clamp(Dungeons.Look(b), 0, Sprites.CastleLooks - 1)][season];
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 8, (int)bottom - 12, tex.Width + 16, 18), Color.Black * 0.32f);
                 Stand(sb, tex, new Vector2(left, bottom - tex.Height), 14, Color.White, bottom - 2);
+                DrawPortcullis(sb, b, cam);
                 break;
             }
             case BuildingKind.Crypt:

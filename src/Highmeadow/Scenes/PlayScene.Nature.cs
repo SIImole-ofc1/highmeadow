@@ -101,7 +101,7 @@ public sealed partial class PlayScene
                 if (o.Type != ObjType.Placed || FireOf(o.Item) is not { } fire) continue;
                 _flames.Fire(new Vector2(x * 16 + 8, (y + 1) * 16 - fire.Height), fire.Size, dt);
             }
-        if (_player.TorchShown) _flames.Fire(_player.TorchFlame + new Vector2(0, 2), 0.45f, dt);
+        if (_player.TorchShown && (_player.Doorway?.Depth ?? 0) < 0.35f) _flames.Fire(_player.TorchFlame + new Vector2(0, 2), 0.45f, dt);
         foreach (var vent in _view.Renderer.Vents) _flames.Chimney(vent, 1, dt);
         _flames.Update(dt);
 

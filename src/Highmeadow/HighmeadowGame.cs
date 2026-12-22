@@ -15,7 +15,7 @@ namespace Highmeadow;
 /// scaled up by a whole number to fill the screen with crisp pixels. The size of the image follows
 /// the window and the zoom setting, so the game always fills the screen with no black bars.
 /// </summary>
-public sealed class HighmeadowGame : Game
+public sealed partial class HighmeadowGame : Game
 {
     /// <summary>The view used for screenshots and the app icon.</summary>
     const int FixedW = 480, FixedH = 270;
@@ -250,20 +250,20 @@ public sealed class HighmeadowGame : Game
     }
 
     /// <summary>Brighter: the picture added over itself; darker: a veil of black.</summary>
-    void DrawBrightness()
+    void DrawBrightness(Rectangle dest, int scale)
     {
         int b = Settings.Brightness;
         if (b == 100 || _dev.IsShot) return;
         if (b > 100)
         {
-            WorldShader.DrawPending(Batch, _dest, Scale, Color.White * ((b - 100) / 100f), BlendState.Additive);
+            WorldShader.DrawPending(Batch, dest, scale, Color.White * ((b - 100) / 100f), BlendState.Additive);
             Batch.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp);
-            Batch.Draw(_view, _dest, Color.White * ((b - 100) / 100f));
+            Batch.Draw(_view, dest, Color.White * ((b - 100) / 100f));
         }
         else
         {
             Batch.Begin();
-            Batch.Draw(Gfx.Pixel, _dest, Color.Black * ((100 - b) / 100f));
+            Batch.Draw(Gfx.Pixel, dest, Color.Black * ((100 - b) / 100f));
         }
         Batch.End();
     }
@@ -587,8 +587,13 @@ public sealed class HighmeadowGame : Game
         GraphicsDevice.SetRenderTarget(null);
 
         GraphicsDevice.Clear(new Color(12, 10, 16));
-        DrawPicture(_dest, Scale);
-        DrawBrightness();
+        bool wiped = Wipe > 0.002f;
+        if (wiped) DrawWiped(null, _dest, Scale);
+        else
+        {
+            DrawPicture(_dest, Scale);
+            DrawBrightness(_dest, Scale);
+        }
         if (_scene is IHiResScene hi)
         {
             Batch.Begin(samplerState: SamplerState.LinearClamp);
@@ -608,7 +613,8 @@ public sealed class HighmeadowGame : Game
                 using var big = new RenderTarget2D(GraphicsDevice, ViewW * 2, ViewH * 2);
                 GraphicsDevice.SetRenderTarget(big);
                 var whole = new Rectangle(0, 0, ViewW * 2, ViewH * 2);
-                DrawPicture(whole, 2);
+                if (wiped) DrawWiped(big, whole, 2);
+                else DrawPicture(whole, 2);
                 Batch.Begin(samplerState: SamplerState.LinearClamp);
                 shotHi.DrawHiRes(Batch, whole);
                 Batch.End();
@@ -620,7 +626,8 @@ public sealed class HighmeadowGame : Game
             {
                 using var pic = new RenderTarget2D(GraphicsDevice, ViewW, ViewH);
                 GraphicsDevice.SetRenderTarget(pic);
-                DrawPicture(new Rectangle(0, 0, ViewW, ViewH), 1);
+                if (wiped) DrawWiped(pic, new Rectangle(0, 0, ViewW, ViewH), 1);
+                else DrawPicture(new Rectangle(0, 0, ViewW, ViewH), 1);
                 GraphicsDevice.SetRenderTarget(null);
                 using var fs = File.Create(_dev.ShotPath!);
                 pic.SaveAsPng(fs, ViewW, ViewH);
@@ -628,6 +635,8 @@ public sealed class HighmeadowGame : Game
             Console.WriteLine("screenshot: " + _dev.ShotPath);
             Exit();
         }
+        Wipe = 0;
+        WipeLabel = WipeNote = null;
         base.Draw(gameTime);
     }
 }
