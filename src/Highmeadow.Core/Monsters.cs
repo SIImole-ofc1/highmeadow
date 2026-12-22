@@ -116,7 +116,7 @@ public static class Monsters
     /// <summary>What a boss is, after its name on its bar: "Anvilheart, the Iron Golem".</summary>
     public static string Epithet(MonsterKind kind) => kind switch
     {
-        MonsterKind.Golem => "the stone golem",
+        MonsterKind.Golem => "the Stone Golem",
         MonsterKind.King => "the Hollow King",
         MonsterKind.IronGolem => "the Iron Golem",
         MonsterKind.BroodQueen => "the Brood Queen",

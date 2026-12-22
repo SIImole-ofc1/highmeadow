@@ -496,7 +496,7 @@ public sealed partial class HighmeadowGame : Game
         double frame = _hitchFrame.Elapsed.TotalMilliseconds;
         _hitchFrame.Restart();
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
-        if (_frame > 30 && frame > 45)
+        if (_frame > 30 && frame > _dev.HitchMs)
             Console.WriteLine($"HITCH {frame:0} ms: update {_hitchUpdate:0} (x{_hitchUpdates}), draw {draw:0}, present before {_hitchPresent:0}, pages {Atlas.PageCount - _hitchPages:+0;-0;0}, gc {g0 - _hitchGc0}/{g1 - _hitchGc1}/{g2 - _hitchGc2}, " +
                 $"new sprites {Atlas.Added - _hitchAtlas}, {_scene?.GetType().Name} {Prof.Note} [{_hitchReport}] draw [{_hitchDrawReport}]" +
                 (Atlas.Callers.Count > 0 ? " {" + string.Join(", ", Atlas.Callers.Distinct()) + "}" : ""));

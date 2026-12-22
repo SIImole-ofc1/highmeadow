@@ -10,8 +10,8 @@ namespace Highmeadow.Scenes;
 
 /// <summary>
 /// Meeting a boss: the first time one wakes, the game stops for its entrance. It rises in a fury with the
-/// screen reddening and shaking; then the farmer and the boss face each other across a red slash with a
-/// great VS between them; then FIGHT!, and the fight music comes in for as long as the boss stands.
+/// screen reddening and shaking; then an old storybook opens with the farmer on one page and the boss on the
+/// other (<see cref="VsCard"/>); then FIGHT!, and the fight music comes in for as long as the boss stands.
 /// Also the hollow king's own business in the scene: the dust of his charge and the crash into a wall.
 /// </summary>
 public sealed partial class PlayScene
@@ -27,8 +27,8 @@ public sealed partial class PlayScene
     /// cutscenes on, the fury is longer: the camera closes in on the boss and it says its piece.
     /// </summary>
     float IntroAngry => _introSpeech ? 3.1f : 1.3f;
-    float IntroFight => IntroAngry + 3.0f;
-    float IntroEnd => IntroAngry + 4.3f;
+    float IntroFight => IntroAngry + VsCard.Fight;
+    float IntroEnd => IntroAngry + VsCard.Over;
     bool _introSpeech;
 
     /// <summary>What each boss says as it rises.</summary>
@@ -85,6 +85,19 @@ public sealed partial class PlayScene
         _introSpeech = Settings.Current.Cutscenes;
         _mode = Mode.BossIntro;
         _shake = Math.Max(_shake, 0.5f);
+        // Its page is painted while it rises.
+        VsCard.Prepare(MeetingWith(m), HighmeadowGame.ViewW, HighmeadowGame.ViewH);
+    }
+
+    /// <summary>For looks at the card: a boss's entrance from this long after the card came in.</summary>
+    void DevVsCard(Monster m)
+    {
+        _introduced.Add(m);
+        _introBoss = m;
+        _introSpeech = false;
+        _introT = IntroAngry + _g.Dev.VsAt;
+        _mode = Mode.BossIntro;
+        VsCard.Prepare(MeetingWith(m), HighmeadowGame.ViewW, HighmeadowGame.ViewH, now: true);
     }
 
     void UpdateBossIntro(float dt)
@@ -100,8 +113,11 @@ public sealed partial class PlayScene
             _shake = Math.Max(_shake, 0.18f);
             if (_rng.NextDouble() < 0.25) Parts.Burst(b.Pos - new Vector2(_rng.Next(-14, 15), _rng.Next(0, 20)), Hex(0x8A8478), 2, 40, 30, 1);
         }
+        if (_introT < IntroAngry + 0.1f) VsCard.Warm();
         // The card's big moments, each with its sound and a jolt.
         bool At(float card) => before < IntroAngry + card && _introT >= IntroAngry + card;
+        if (At(0)) Sfx("bookopen", 0.8f);
+        if (At(VsCard.Names)) Sfx("quill", 0.55f);
         if (At(VsCard.SwordUp)) Sfx("swordraise", 0.7f);
         if (At(VsCard.BossLand))
         {
@@ -114,6 +130,7 @@ public sealed partial class PlayScene
         if (before < IntroFight && _introT >= IntroFight)
         {
             Sfx("fight", 0.9f);
+            Sfx("bookburn", 0.7f);
             _shake = Math.Max(_shake, 0.3f);
         }
         for (int i = 1; i < 6; i++)
@@ -126,6 +143,7 @@ public sealed partial class PlayScene
         {
             _mode = Mode.Playing;
             _introBoss = null;
+            VsCard.Drop();
         }
     }
 
@@ -163,8 +181,8 @@ public sealed partial class PlayScene
             float pulse = 0.6f + 0.4f * MathF.Sin(k * 16);
             sb.Fill(new Rectangle(0, 0, vw, vh), new Color(140, 0, 0) * (0.22f * a * pulse));
         }
-        // Black bars slide in top and bottom from the start, and out again at the end.
-        float bars = Math.Min(EaseOut(k / 0.5f), EaseOut((IntroEnd - k) / 0.4f));
+        // Black bars slide in top and bottom from the start, and make way for the book.
+        float bars = Math.Min(EaseOut(k / 0.5f), 1 - EaseOut((k - IntroAngry) / 0.35f));
         int barH = (int)(vh * 0.12f * bars);
         sb.Fill(new Rectangle(0, 0, vw, barH), Color.Black);
         sb.Fill(new Rectangle(0, vh - barH, vw, barH), Color.Black);
@@ -175,26 +193,21 @@ public sealed partial class PlayScene
         }
 
         // The card, then FIGHT!
-        VsCard.Draw(sb, vw, vh, k - IntroAngry, k - IntroFight, IntroEnd - k, t, MyVsLook(), VsLookOf(m));
+        VsCard.Draw(sb, vw, vh, k - IntroAngry, _g.ViewTarget);
     }
 
-    /// <summary>The farmer as the VS card shows them: with their best sword drawn.</summary>
-    VsCard.FarmerLook MyVsLook()
+    /// <summary>Who's on the card's two pages: the farmer with their best sword, the friends who are here, and the boss.</summary>
+    VsCard.Meeting MeetingWith(Monster m)
     {
         var best = _s.Inventory.Slots.Where(st => st != null && ItemDb.Exists(st.Id) && ItemDb.Get(st.Id).Tool == ToolType.Sword)
             .Select(st => ItemDb.Get(st!.Id)).OrderByDescending(d => d.Damage).FirstOrDefault();
-        return new VsCard.FarmerLook(Sprites.FarmerSheet(_s.Look), best == null ? null : Sprites.Icon(best.Id),
-            _net == null && !_g.Settings.SignedIn && _g.Settings.PlayerName is not { Length: > 0 } ? "You" : MyName, Math.Max(1, _s.Level));
-    }
-
-    static VsCard.BossLook VsLookOf(Monster m)
-    {
         var boss = (IBoss)m;
-        if (m is King) return new VsCard.BossLook(Sprites.King, Sprites.KingW, Sprites.KingH, Sprites.KingWalk, 4, Sprites.KingWindup, boss.Title, boss.Epithet);
-        if (m is Golem g)
-            return new VsCard.BossLook(g.Iron ? Sprites.IronGolem : Sprites.Golem, Sprites.GolemW, Sprites.GolemH, Sprites.GolemWalk, 4, Sprites.GolemWindup, boss.Title, boss.Epithet);
-        var look = Sprites.Titan(m.Kind);
-        return new VsCard.BossLook(look.Sheet, look.W, look.H, Sprites.TitanWalk, 4, Sprites.TitanCast, boss.Title, boss.Epithet);
+        string me = _net == null && !_g.Settings.SignedIn && _g.Settings.PlayerName is not { Length: > 0 } ? "You" : MyName;
+        return new VsCard.Meeting(m.Kind, boss.Title, boss.Epithet, _s.Look, best?.Id, me, Math.Max(1, _s.Level), _s.Clock.Season)
+        {
+            Friends = _farmers.Values.Where(f => f.Ready && f.Placed && Here(f)).Select(f => (f.Look, f.Name))
+                .Concat(Enumerable.Range(0, _g.Dev.VsFriends).Select(i => (Appearance.Random(new Random(40 + i)), new[] { "Ann", "Theo", "Mirabel" }[i % 3]))).ToList(),
+        };
     }
 
     /// <summary>The boss music: in once the entrance is over, for as long as a boss stands near.</summary>
@@ -242,11 +255,13 @@ public sealed partial class PlayScene
         if (how is "bossintro" or "bossspeech")
         {
             k.WakeNow();
+            if (how == "bossintro") { DevVsCard(k); return; }
             _introduced.Add(k);
             _introBoss = k;
-            _introSpeech = how == "bossspeech";
-            _introT = _introSpeech ? 0 : IntroAngry + _g.Dev.VsAt;
+            _introSpeech = true;
+            _introT = 0;
             _mode = Mode.BossIntro;
+            VsCard.Prepare(MeetingWith(k), HighmeadowGame.ViewW, HighmeadowGame.ViewH);
             return;
         }
         _introduced.Add(k);

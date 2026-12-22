@@ -328,11 +328,7 @@ public sealed partial class PlayScene
         if (boss is Titan t) t.WakeNow();
         if (parts[0] == "bossvs")
         {
-            _introduced.Add(boss);
-            _introBoss = boss;
-            _introSpeech = false;
-            _introT = IntroAngry + _g.Dev.VsAt;
-            _mode = Mode.BossIntro;
+            DevVsCard(boss);
             return;
         }
         _introduced.Add(boss);

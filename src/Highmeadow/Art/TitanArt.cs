@@ -21,6 +21,29 @@ public static partial class Sprites
 
     static readonly Dictionary<MonsterKind, TitanSheet> Titans = new();
 
+    /// <summary>How each boss is painted, for painting one of its frames again somewhere else.</summary>
+    static readonly Dictionary<MonsterKind, (Func<int, Canvas> Make, int Feet)> TitanMakers = new();
+
+    /// <summary>For painting bosses to files without the game (and its graphics card) running.</summary>
+    public static void KnowBosses()
+    {
+        if (TitanMakers.Count > 0) return;
+        BuildTitans();
+        BuildSummoned();
+    }
+
+    /// <summary>
+    /// One frame of any boss as a picture of its own, without its dark outline, and where its feet are across it:
+    /// 0 standing, 1 roaring (or howling, or casting). Safe on any thread.
+    /// </summary>
+    public static (Canvas Picture, int Feet) BossFrame(MonsterKind kind, int which) => kind switch
+    {
+        MonsterKind.King => (MakeKing(which == 0 ? 0 : KingWindup), KingW / 2),
+        MonsterKind.Golem => (MakeGolem(which == 0 ? 0 : GolemWindup), GolemW / 2),
+        MonsterKind.IronGolem => (MakeIronGolem(which == 0 ? 0 : GolemWindup), GolemW / 2),
+        _ => (TitanMakers[kind].Make(which == 0 ? 0 : TitanCast), TitanMakers[kind].Feet),
+    };
+
     /// <summary>The sheet for one of the great bosses (not the golems or the king, which have their own).</summary>
     public static TitanSheet Titan(MonsterKind kind) => Titans[kind];
 
@@ -28,8 +51,11 @@ public static partial class Sprites
 
     static void BuildTitans()
     {
-        void Add(MonsterKind kind, int w, int h, int feet, Func<int, Canvas> make, bool outline = true) =>
-            Titans[kind] = new TitanSheet(Strip(w, h, TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant(), outline), w, h, feet);
+        void Add(MonsterKind kind, int w, int h, int feet, Func<int, Canvas> make, bool outline = true)
+        {
+            TitanMakers[kind] = (make, feet);
+            if (_gd != null) Titans[kind] = new TitanSheet(Strip(w, h, TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant(), outline), w, h, feet);
+        }
         Add(MonsterKind.BroodQueen, QueenW, QueenH, 31, f => MakeQueen(f, 0));
         Add(MonsterKind.FrostWidow, QueenW, QueenH, 31, f => MakeQueen(f, 1));
         Add(MonsterKind.VenomMother, QueenW, QueenH, 31, f => MakeQueen(f, 2));

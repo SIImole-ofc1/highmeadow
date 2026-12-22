@@ -324,7 +324,7 @@ public sealed class SceneryView : IStroke
     static readonly Dictionary<int, Texture2D> Rounds = new();
     static readonly int[] Bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 
-    static Texture2D Round(int r, bool light)
+    internal static Texture2D Round(int r, bool light)
     {
         // Big ones only in every fourth size.
         if (r > 48) r = (r + 2) / 4 * 4;

@@ -23,7 +23,7 @@ public sealed partial class PlayScene
         _player.PlaceAt(sx, sy + 1, 1);
         SnapCamera();
         _hutCheck = 0;
-        yield return 0.3f;
+        for (float waited = 0; waited < 3 && !(_witch != null && _actors.Contains(_witch)); waited += 0.1f) yield return 0.1f;
         BotCheck(_witch != null && _actors.Contains(_witch), "Baba Yaga stands by her cauldron");
         BotCheck(CurrentPlace() == WitchHut.Name, $"the place there is called {WitchHut.Name}");
         bool lifted = false;

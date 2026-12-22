@@ -30,7 +30,7 @@ public sealed class AudioManager
     static readonly HashSet<string> Dry = new()
     {
         "menu", "select", "page", "blip", "coin", "xp", "levelup", "achieve", "fail", "craft", "nomana", "sleep", "morning",
-        "wear", "ship", "build", "arrive", "teleport", "heartbreak", "heartmend", "vhs", "heartbeat", "pickup", "place", "remove", "vs", "fight",
+        "wear", "ship", "build", "arrive", "teleport", "heartbreak", "heartmend", "vhs", "heartbeat", "pickup", "place", "remove", "vs", "fight", "bookopen", "quill", "bookburn",
     };
 
     /// <summary>How many hall versions of sounds have been made (for the bot).</summary>

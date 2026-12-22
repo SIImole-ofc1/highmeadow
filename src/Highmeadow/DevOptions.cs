@@ -64,10 +64,14 @@ public sealed class DevOptions
     public int Strength = -1;
     /// <summary>Where on the VS card the "bossintro" look starts, in seconds.</summary>
     public float VsAt = 1.2f;
+    /// <summary>--vsfriends N: made-up friends beside the farmer on the VS screen.</summary>
+    public int VsFriends;
     /// <summary>Health to start with, for a look at the hearts.</summary>
     public int? Health;
     public string? Zoom;
     public int Perf;
+    /// <summary>How long a frame may take before --hitches prints it (--hitchms).</summary>
+    public double HitchMs = 45;
     /// <summary>Print every frame that takes too long, with what it spent the time on (--hitches).</summary>
     public bool Hitches;
     /// <summary>--gl-setdata: upload textures through MonoGame's SetData (which waits for the graphics card), to compare.</summary>
@@ -138,6 +142,7 @@ public sealed class DevOptions
                 case "--flat": o.Flat = true; break;
                 case "--pack": o.Pack = int.Parse(Next()); break;
                 case "--strength": o.Strength = int.Parse(Next()); break;
+                case "--vsfriends": o.VsFriends = int.Parse(Next()); break;
                 case "--vsat": o.VsAt = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--dragon": o.Dragon = true; break;
                 case "--slimes": o.Slimes = true; break;
@@ -149,6 +154,7 @@ public sealed class DevOptions
                 case "--grow": o.MapGrow = int.Parse(Next()); break;
                 case "--perf": o.Perf = int.Parse(Next()); o.Silent = true; break;
                 case "--hitches": o.Hitches = true; break;
+                case "--hitchms": o.HitchMs = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--gl-setdata": o.GlSetData = true; break;
                 case "--minimap": o.MinimapCorner = int.Parse(Next()); break;
                 case "--sound": sound = true; break;

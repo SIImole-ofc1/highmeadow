@@ -1123,7 +1123,7 @@ public sealed class Golem : Monster, IBoss
 public interface IBoss
 {
     string Title { get; }
-    /// <summary>What it is, after its name on the bar: "the stone golem".</summary>
+    /// <summary>What it is, after its name on the bar: "the Stone Golem".</summary>
     string Epithet { get; }
     bool Awake { get; }
     bool Enraged { get; }

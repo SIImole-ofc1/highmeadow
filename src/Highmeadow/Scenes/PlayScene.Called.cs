@@ -455,10 +455,7 @@ public sealed partial class PlayScene
         _introduced.Add(boss);
         if (parts[0] == "calledvs")
         {
-            _introBoss = boss;
-            _introSpeech = false;
-            _introT = IntroAngry + _g.Dev.VsAt;
-            _mode = Mode.BossIntro;
+            DevVsCard(boss);
             return;
         }
         boss.Hp = boss.MaxHp * 3 / 5;

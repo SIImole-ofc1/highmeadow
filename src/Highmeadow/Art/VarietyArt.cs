@@ -21,6 +21,7 @@ public static partial class Sprites
         {
             var c = new Canvas(16, 16);
             paint(c);
+            KnowSword(id, c);
             c.Outline(outline ?? Outline);
             Icons[id] = Bake(c, "icon_" + id);
         }

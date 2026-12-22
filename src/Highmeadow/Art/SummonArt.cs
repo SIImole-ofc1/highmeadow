@@ -19,8 +19,11 @@ public static partial class Sprites
 
     static void BuildSummoned()
     {
-        void Add(MonsterKind kind, int w, int h, int feet, Func<int, Canvas> make) =>
-            Titans[kind] = new TitanSheet(Strip(w, h, TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant()), w, h, feet);
+        void Add(MonsterKind kind, int w, int h, int feet, Func<int, Canvas> make)
+        {
+            TitanMakers[kind] = (make, feet);
+            if (_gd != null) Titans[kind] = new TitanSheet(Strip(w, h, TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant()), w, h, feet);
+        }
         Add(MonsterKind.PumpkinKing, PumpkinW, PumpkinH, 26, MakePumpkinKing);
         Add(MonsterKind.ScarecrowBaron, ScarecrowW, ScarecrowH, 20, MakeScarecrow);
         Add(MonsterKind.ElderTreant, TreantW, TreantH, 36, MakeTreant);
@@ -166,12 +169,21 @@ public static partial class Sprites
         Hole(new Vector2(fx + 2, ey), new Vector2(fx + 9, ey), new Vector2(fx + 6, ey - 6));
         c.Set(R(fx - 5), R(ey - 2), heart);
         c.Set(R(fx + 6), R(ey - 2), heart);
-        // The grin: wide, with a jagged tooth up and one down; wide open when it casts or lunges.
+        // The grin: wide and jagged; wide open when it casts or lunges.
         float my = cy + 3, open = s.Cast || s.Strike ? 3 : 0;
         Hole(new Vector2(fx - 11, my), new Vector2(fx + 11, my - 1), new Vector2(fx + 8, my + 5 + open), new Vector2(fx - 8, my + 5 + open));
-        c.Rect(R(fx - 3), R(my), 2, 2, PkM);
-        c.Rect(R(fx + 3), R(my + 3 + open), 2, 2, PkM);
-        if (lit) c.HLine(R(fx - 5), R(fx + 5), R(my + 2 + open / 2), heart);
+        if (lit) c.HLine(R(fx - 6), R(fx + 6), R(my + 2 + open / 2), heart);
+        // (The teeth are what the knife left standing: three above, two below.)
+        int tall = open > 0 ? 3 : 2;
+        void Tooth(float x, float y, int way)
+        {
+            for (int i = 0; i < tall; i++) c.HLine(R(x) - (tall - 1 - i), R(x) + (tall - 1 - i), R(y) + i * way, i == tall - 1 ? PkD : PkM);
+        }
+        Tooth(fx - 6, my, 1);
+        Tooth(fx + 1, my, 1);
+        Tooth(fx + 7, my - 1, 1);
+        Tooth(fx - 3, my + 4 + open, -1);
+        Tooth(fx + 4, my + 4 + open, -1);
 
         // The stem, curling, and the little gold crown round its foot.
         float top = cy - ry;

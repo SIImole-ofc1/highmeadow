@@ -31,6 +31,7 @@ public static partial class Sprites
         {
             var c = new Canvas(16, 16);
             paint(c);
+            KnowSword(id, c);
             c.Outline(outline ?? Outline);
             Icons[id] = Bake(c, "icon_" + id);
         }
@@ -234,6 +235,17 @@ public static partial class Sprites
         c.Line(5, 3, 9, 2, l);
         c.Set(1, 8, d);
         c.Set(14, 9, d);
+    }
+
+    /// <summary>What each sword is made of: its bright edge, its middle, its dark edge and its grip, for a big picture of it.</summary>
+    static readonly Dictionary<string, (Color L, Color M, Color D, Color Grip)> SwordColours = new();
+
+    public static (Color L, Color M, Color D, Color Grip) SwordOf(string id) => SwordColours.GetValueOrDefault(id, (IronL, IronM, IronD, Hex(0x3A2A4A)));
+
+    /// <summary>Notes a sword's colours from its icon, at places <see cref="PaintSword"/> always paints.</summary>
+    static void KnowSword(string id, Canvas c)
+    {
+        if (id.EndsWith("_sword") || id == "obsidian_blade") SwordColours[id] = (c.Get(8, 6), c.Get(8, 7), c.Get(9, 8), c.Get(3, 13));
     }
 
     static void PaintSword(Canvas c, Color l, Color m, Color d, Color grip)
