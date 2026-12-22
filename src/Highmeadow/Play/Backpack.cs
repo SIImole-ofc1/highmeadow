@@ -131,6 +131,7 @@ public sealed partial class Backpack
     {
         _closeT = Math.Max(0, _closeT - dt);
         _pack.Update(dt);
+        _journal.Settle(dt);
         UpdateSparkles(dt);
     }
 
@@ -138,6 +139,7 @@ public sealed partial class Backpack
     void BeginClose()
     {
         _pack.Leave(OutOfSight);
+        _journal.TakeAway();
         _closeT = PackPhysics.Gone - _pack.T;
         foreach (int i in AllSlots())
         {
@@ -160,6 +162,8 @@ public sealed partial class Backpack
     {
         _g = g;
         GetReady();
+        _journal = new Journal(g);
+        Journal.GetReady(JournalTop);
     }
 
     public bool ChestOpen => _chest != null;
@@ -343,7 +347,7 @@ public sealed partial class Backpack
             Sfx("swing", 0.45f);
             return true;
         }
-        if (In.Cancel || In.BackpackPressed || (In.RightPressed && !Box.Contains(In.Mouse)))
+        if (In.Cancel || In.BackpackPressed || (In.RightPressed && !OnPack(In.Mouse)))
         {
             Close(s);
             return false;
@@ -366,6 +370,7 @@ public sealed partial class Backpack
         _hoverText = null;
         _tipDef = null;
         _refusedT = Math.Max(0, _refusedT - dt);
+        UpdateJournal(s, dt);
         switch (_tab)
         {
             case Tab.Bag: UpdateBag(s); break;
@@ -376,7 +381,6 @@ public sealed partial class Backpack
             case Tab.Decor: UpdateCraft(s, ev, RecipeDb.Decor); break;
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
-            case Tab.Journey: UpdateJourney(s, dt); break;
             case Tab.People: UpdatePeople(s, dt); break;
         }
         return true;
@@ -1012,6 +1016,7 @@ public sealed partial class Backpack
         if (_pack.Showing && !_pack.Shut) DrawPages(sb, s, time);
         DrawShut(sb);
         DrawDust(sb);
+        _journal.Draw(sb, s);
         if (!_pack.Showing || _pack.Leaving) return;
         DrawOver(sb, s);
     }
@@ -1050,7 +1055,6 @@ public sealed partial class Backpack
             case Tab.Decor: DrawCraft(sb, s, time, RecipeDb.Decor, "Decorations"); break;
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;
-            case Tab.Journey: DrawJourney(sb, s, time); break;
             case Tab.People: DrawPeople(sb, s, time); break;
         }
 
@@ -1093,10 +1097,12 @@ public sealed partial class Backpack
             Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
-            Tab.Journey or Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Journey => new[] { ("Arrows", "turn pages"), ("Enter", "open"), ("Home", "what's in it"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
-        if (_openT >= 1) Ui.Hints(sb, box.Right - 2, Math.Min(box.Bottom + 13, HighmeadowGame.ViewH - 13), hints);
+        if (_openT >= 1 && _journal.Lying) Ui.Hints(sb, _journal.HintsAt.X, _journal.HintsAt.Y, hints);
+        else if (_openT >= 1) Ui.Hints(sb, box.Right - 2, Math.Min(box.Bottom + 13, HighmeadowGame.ViewH - 13), hints);
 
         if (_tipDef != null && _tab == Tab.Bag && _closeT <= 0 && _tipT > 0.25f) DrawTip(sb, s, _tipDef, SlotRect(_tipSlot), Math.Min(1, (_tipT - 0.25f) * 8));
 

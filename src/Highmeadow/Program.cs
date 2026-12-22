@@ -13,6 +13,7 @@ if (args.Length > 0 && args[0] == "--rucksack") return Highmeadow.Art.Rucksack.P
 if (args.Length > 0 && args[0] == "--signpost") return Highmeadow.Art.Signpost.Proof(args);
 if (args.Length > 0 && args[0] == "--notices") return Highmeadow.Art.Notices.Proof(args);
 if (args.Length > 0 && args[0] == "--windows") return Highmeadow.Art.Frames.Proof(args);
+if (args.Length > 0 && args[0] == "--tome") return Highmeadow.Art.Tome.Proof(args);
 if (args.Length > 0 && args[0].StartsWith("--music-")) return Highmeadow.Audio.Music.MusicTool.Run(args);
 
 var dev = DevOptions.Parse(args);

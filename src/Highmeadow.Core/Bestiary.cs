@@ -114,17 +114,18 @@ public static class Bestiary
             MonsterKind.StormRoc => ("It flies high, throws fans of lightning and dives at you. Step aside from the dive and strike as it climbs back up; roll through the lightning.", 4, "Storm Roc"),
             MonsterKind.MagmaSalamander => ("It lobs gobs of molten rock that burn where they land, charges with its head low and snaps. Keep off the burning ground and hit it after a charge.", 3, "Salamander"),
             MonsterKind.Yeti => ("It pounds the ground (jump the ring), hurls great snowballs, throws ice shards that freeze you for a moment, and charges. Hit it when it stops to pound.", 2, "Mountain Yeti"),
-            MonsterKind.MushroomMatriarch => ("Slow, and it lobs clouds of spores that leave poison pools. It bursts into spores and grows back somewhere else, and calls slimes out of the ground. Keep out of the pools and close in after it regrows.", 1, "Matriarch"),
+            MonsterKind.MushroomMatriarch => ("Slow, and it lobs clouds of spores that leave poison pools. It bursts and grows back somewhere else, and calls up slimes. Keep out of the pools and close in after it regrows.", 1, "Matriarch"),
             MonsterKind.ClockworkKnight => ("It charges with its lance of a sword, slams the ground and fires brass bolts. It's very tough: step aside from the charge (into a wall it stops, dazed) and hit it then.", 2, "Clockwork Knight"),
             MonsterKind.MoonMoth => ("It flutters out of reach, throws fans of moonlit dust, vanishes and comes back somewhere else, and calls bats. Hit it whenever it comes down low.", 3, "Moon Moth"),
             MonsterKind.CrystalBasilisk => ("It throws fans of crystal shards, charges and snaps. Roll through the shards and strike it after a charge.", 3, "Basilisk"),
-            MonsterKind.ShadowStag => ("It charges with its antlers down, vanishes into the dusk and steps out somewhere else, throws shadow bolts and calls ghosts. Step aside from the charge and hit it as it turns.", 4, "Shadow Stag"),
+            MonsterKind.ShadowStag => ("It charges with its antlers down, vanishes and steps out somewhere else, throws shadow bolts and calls ghosts. Step aside from the charge and hit it as it turns.", 4, "Shadow Stag"),
             _ => ("It springs at you and stings, lobs globs of venom that leave burning pools, and charges. Watch its tail and hit it after it springs.", 3, "Scorpion"),
         };
-        string made = $"Called up out in the valley with a {d.ItemName}, made at a {StationName(d.Station)} from {List(d.Needs.Select(n => $"{n.Count} {ItemDb.Get(n.Item).Name.ToLowerInvariant()}"))}.";
+        // (What it's made of is pictured under these words in the book.)
+        string made = $"Out in the valley, when a {d.ItemName} is lifted up.";
         return new BeastPage(d.Kind.Replace(' ', '_'), string.Join(" ", d.Kind.Split(' ').Select(Cap)), d.Boss, made,
-            "Whenever its summoning item is lifted up out in the valley. Only one of each item in the world at a time, until its boss is beaten.",
-            fight, List(Summons.Hoard(d.Boss).Select(h => ItemDb.Get(h.Item).Name.ToLowerInvariant())) + ", and a purse of gold.", Cap(d.Calls) + ".")
+            $"It's made at a {StationName(d.Station)}, one at a time:",
+            fight, Cap(List(Summons.Hoard(d.Boss).Select(h => ItemDb.Get(h.Item).Name.ToLowerInvariant()))) + ", and a purse of gold.", Cap(d.Calls) + ".")
         { Boss = true, Speed = speed, Short = shortName };
     }
 
@@ -136,8 +137,8 @@ public static class Bestiary
         return l.Count <= 1 ? string.Concat(l) : string.Join(", ", l.Take(l.Count - 1)) + " and " + l[^1];
     }
 
-    const string VaultWhere = "Asleep before the great chest of some castles and crypts: each ruin has its own boss.";
-    const string Once = "Once; a beaten boss stays beaten.";
+    const string VaultWhere = "Asleep before the great chest of some castles and crypts.";
+    const string Once = "Once beaten, it stays beaten.";
 
     public static BeastPage Get(string id) => All.First(p => p.Id == id);
 }

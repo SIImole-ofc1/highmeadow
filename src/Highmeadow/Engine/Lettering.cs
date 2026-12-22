@@ -103,12 +103,81 @@ public static class Lettering
         ['%'] = "O 1.4 5.4 1 1.4|O 4.6 1.4 1 1.4|4.9,7 1.1,0", ['#'] = "1.6,6 1,1|3.6,6 3,1|.4,4.4 4.4,4.4|.2,2.6 4.2,2.6", ['"'] = "~.6,7.2 .6,6.2 .4,5.2|~2.2,7.2 2.2,6.2 2,5.2",
     };
 
+    // The other hand: letters broken from straight strokes, as monks wrote them, for the book of beasts. The pen goes the
+    // same way, but it's broader and held steeper. What isn't here (numbers, signs) is written as above.
+    static readonly Dictionary<char, string> Broken = new()
+    {
+        ['A'] = ".1,5.9 1.3,7 2.6,6.4|2.5,7.1 3.9,6 3.9,.9 4.8,.1|3,6.6 1.5,5.2 1.1,3.4 1.1,1.5 .1,.2|1.1,2.9 3.9,2.9",
+        ['B'] = "1.3,6.5 1.3,.7|.1,5.9 1.3,7 3.2,6.9 4.3,5.8 4.3,4.7 3,3.8 1.4,3.8|3,3.8 4.7,2.8 4.7,1.2 3.1,0 1.3,.4 .1,-.2",
+        ['C'] = "4.8,5.8 3.6,7 1.9,6.5 .8,4.9 .8,1.9 2.3,0 3.7,.2 4.9,1.4|2.8,6.1 2.8,1.2",
+        ['D'] = ".2,6.2 1.4,7 3.5,6.7 5,5.1 5,1.9 3.3,0 1.6,.4 .2,-.2|1.7,5.9 1.7,.8",
+        ['E'] = "4.6,6 3.4,7 1.9,6.5 .8,4.9 .8,1.9 2.3,0 3.7,.2 4.8,1.3|.9,3.6 3.4,3.6 4.2,4.4",
+        ['F'] = ".1,6 1.3,7 3.1,6.3 4.9,7|1.6,6.6 1.6,.9 .3,-.2|1.6,3.6 3.4,3.6 4.2,4.4",
+        ['G'] = "4.7,6 3.5,7 1.9,6.5 .8,4.9 .8,1.9 2.3,0 3.8,.2 5,1.5 5,3.1 4,3.9 2.9,3.2",
+        ['H'] = "-.1,6.3 1.3,7.2|1.4,6.9 1.4,.6 .3,-.2|1.5,3.2 3,4 4.4,3.4|4.5,7.2 4.5,.8 5.5,0|4.6,6.9 5.8,6.3",
+        ['I'] = ".2,6 1.4,7 2.6,6.3 3.6,7|1.9,6.5 1.9,.9 .8,0 0,.8",
+        ['J'] = ".2,6 1.4,7 2.6,6.3 3.6,7|1.9,6.5 1.9,-.6 .8,-1.6 0,-.8",
+        ['K'] = ".1,6.1 1.4,7 2.4,6.4|1.5,6.6 1.5,.7 .4,-.2|1.6,3.4 3.3,6.3 4.4,7|2.2,4.2 3.9,.9 4.9,.1",
+        ['L'] = ".2,6.1 1.4,7 2.6,6.3|1.6,6.6 1.6,.9 .3,-.1|.6,.4 2.4,.8 3.7,0 4.9,1",
+        ['M'] = "0,5.9 1.2,7 2,6.1 2,.7 .9,-.1|2,5.8 3.5,7 4.4,6.1 4.4,.8|4.4,5.8 5.9,7 6.8,6.1 6.8,.9 7.7,.1",
+        ['N'] = "0,5.9 1.2,7 2,6 2,.7 .9,-.1|2,5.7 3.9,7 4.9,6 4.9,.9 5.8,.1",
+        ['O'] = "3,7 .8,5.2 .8,1.7 2.8,0 5,1.8 5,5.3 3,7",
+        ['P'] = ".1,6.1 1.3,7 2.4,6.3|1.4,6.6 1.4,-.5 .5,-1.3|1.7,6 3.2,7 4.7,5.9 4.7,4.2 3.2,3.1 1.5,3.7",
+        ['Q'] = "3,7 .8,5.2 .8,1.7 2.8,0 5,1.8 5,5.3 3,7|3.1,1.5 5.5,-.9",
+        ['R'] = ".1,6.1 1.3,7 2.4,6.3|1.4,6.6 1.4,.8 .3,-.1|1.7,6 3.2,7 4.5,6 4.5,4.7 3.1,3.8 1.5,3.8|3,3.7 4.4,.9 5.4,.1",
+        ['S'] = "4.5,5.9 3.2,7 1.2,6.2 .9,4.9 2.3,4 4.1,3 4.6,1.7 3.3,0 1.5,.1 .2,1.3",
+        ['T'] = "0,5.8 1.1,7 2.9,6.4 4.9,7.2|2.7,6.4 2.7,.9 1.4,0|2.7,1 4.3,.1",
+        ['U'] = "0,6 1.2,7 1.9,6.1 1.2,4.7 1.2,1.5 2.8,.1 4.6,1.3|3.7,7 4.6,6.1 4.6,.9 5.5,.1",
+        ['V'] = "0,6 1.2,7 1.9,6.1 1.2,4.7 1.2,1.6 2.8,0 4.7,1.8 4.7,5.5 3.6,7",
+        ['W'] = "0,6 1.2,7 1.9,6.1 1.2,4.7 1.2,1.5 2.6,.1 4.2,1.3|3.3,7 4.2,6.1 4.2,1.6 5.6,0 7.4,1.8 7.4,5.5 6.3,7",
+        ['X'] = ".1,6.2 1.3,7 3.7,.7 4.8,0|4.6,7 .3,0|1,3.5 4,3.5",
+        ['Y'] = "0,6 1.2,7 1.9,6 1.5,4.6 2.5,3.4 4.4,4.7|3.5,7 4.4,6.1 4.4,1.4 2.4,-1.3 .7,-.6",
+        ['Z'] = ".4,6.3 1.7,7 4.6,6.8 .6,.4 3.3,.1 4.8,1|1.3,3.5 3.7,3.5",
+        ['a'] = ".4,3.9 1.5,4.8 2.7,3.9 2.7,.9 3.6,.1|2.7,2.9 1.1,2.3 .6,1.6 .6,.9 1.4,0 2.7,1.1",
+        ['b'] = "0,7.4 .8,6.6 .8,.9 1.9,0 3.3,1 3.3,3.7 2.2,4.7 .8,3.4",
+        ['c'] = "3.2,3.9 2.2,4.8 .8,3.6 .8,1 1.8,0 3.2,1.1",
+        ['d'] = "1.1,7.2 3.3,4.4 3.3,1 2.1,0 .8,1 .8,3.5 1.9,4.6 3.2,3.8",
+        ['e'] = ".8,2.1 3.2,3.6 2.2,4.8 .8,3.6 .8,1 1.8,0 3.2,1.1",
+        ['f'] = "3.1,6.5 2.1,7.3 1,6.4 1,.6 1.6,0|0,4.5 2.7,4.5",
+        ['g'] = "3.3,4.2 2,4.8 .8,3.6 .8,1.4 1.8,.5 3.3,1.5|2.6,4.8 3.3,4.1 3.3,-1 2.2,-2.3 .9,-2 .1,-1",
+        ['h'] = "0,7.4 .8,6.6 .8,.7 1.4,.1|.9,3.5 2.2,4.7 3.2,3.8 3.2,.6 2.3,-1",
+        ['i'] = "0,4.8 .8,4 .8,.9 1.6,.1|.5,6.3 1.3,6.9",
+        ['j'] = ".2,4.8 1,4 1,-.8 0,-2.1|.7,6.3 1.5,6.9",
+        ['k'] = "0,7.4 .8,6.6 .8,.7 1.4,.1|.9,3.2 2.3,4.7 3.2,3.9 2.3,2.9 1,2.5|1.6,2.7 3,.9 3.9,.1",
+        ['l'] = "0,7.4 .8,6.6 .8,.9 1.6,.1",
+        ['m'] = "0,4.8 .8,4 .8,.7 1.4,.1|.9,3.5 2.2,4.7 3.2,3.8 3.2,.7 3.8,.1|3.3,3.5 4.6,4.7 5.6,3.8 5.6,.9 6.4,.1",
+        ['n'] = "0,4.8 .8,4 .8,.7 1.4,.1|.9,3.5 2.2,4.7 3.2,3.8 3.2,.9 4,.1",
+        ['o'] = ".8,3.5 2.1,4.8 3.3,3.7 3.3,1.1 2,0 .8,1 .8,3.5",
+        ['p'] = "0,4.8 .8,4 .8,-1.6 .3,-2.4|.9,3.6 2.2,4.7 3.4,3.7 3.4,1.1 2.2,0 .9,1",
+        ['q'] = "3.3,3.7 2,4.8 .8,3.6 .8,1.1 1.9,0 3.3,1.2|2.7,4.7 3.3,4.1 3.3,-2.4",
+        ['r'] = "0,4.8 .8,4 .8,.7 1.4,.1|.9,3.4 2.1,4.8 2.9,4",
+        ['s'] = "3,3.9 2.1,4.8 .8,3.9 .9,3 2.9,1.8 2.9,.9 1.8,0 .5,1",
+        ['t'] = ".9,6.2 .9,1 1.8,0 2.8,.9|0,4.5 2.5,4.5",
+        ['u'] = "0,4.8 .8,4 .8,1 1.7,.1 3.2,1.2|2.5,4.8 3.2,4 3.2,.9 4,.1",
+        ['v'] = "0,4.8 .8,4 .8,1.2 2,0 3.3,1.3 3.3,3.6 2.4,4.8",
+        ['w'] = "0,4.8 .8,4 .8,1.2 1.9,.1 3.1,1.2|2.4,4.8 3.1,4 3.1,1.2 4.2,0 5.5,1.3 5.5,3.6 4.6,4.8",
+        ['x'] = "0,4.7 1,4 2.5,.8 3.4,.1|3.3,4.7 .2,.1|.6,2.4 2.8,2.4",
+        ['y'] = "0,4.8 .8,4 .8,1.2 1.9,.1 3.3,1.3|2.5,4.8 3.3,4 3.3,.1 1.2,-2.3",
+        ['z'] = ".2,4.5 3,4.5 .4,.3 3.2,.3|.8,2.4 2.5,2.4",
+    };
+
+    /// <summary>Letters of the broken hand are kept as characters of their own, this far up.</summary>
+    const char Far = '\uE000';
+
+    /// <summary>The same text in broken letters: write it like any other.</summary>
+    public static string Gothic(string text) => string.Create(text.Length, text, (to, from) =>
+    {
+        for (int i = 0; i < from.Length; i++) to[i] = Broken.ContainsKey(from[i]) ? (char)(from[i] + Far) : from[i];
+    });
+
     static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
 
     /// <summary>The way the pen goes for a letter: points close together, in the letter's own measure.</summary>
     static List<List<Vector2>> Ways(char ch)
     {
         var ways = new List<List<Vector2>>();
+        if (ch >= Far) ways.AddRange(Lines(Broken[(char)(ch - Far)]));
+        if (ch >= Far) return ways;
         if (!Strokes.TryGetValue(ch, out var all)) all = Strokes.GetValueOrDefault(char.ToUpperInvariant(ch), Strokes['?']);
         foreach (var part in all.Split('|'))
         {
@@ -159,6 +228,19 @@ public static class Lettering
         return ways;
     }
 
+    /// <summary>Straight strokes from point to point.</summary>
+    static IEnumerable<List<Vector2>> Lines(string all) => all.Split('|').Select(part =>
+    {
+        var p = part.Split(' ').Select(at => at.Split(',')).Select(at => new Vector2(float.Parse(at[0], Plain), float.Parse(at[1], Plain))).ToArray();
+        var way = new List<Vector2>();
+        for (int i = 0; i + 1 < p.Length; i++)
+        {
+            int n = Math.Max(1, (int)(Vector2.Distance(p[i], p[i + 1]) * 14));
+            for (int k = 0; k <= n; k++) way.Add(Vector2.Lerp(p[i], p[i + 1], k / (float)n));
+        }
+        return way;
+    });
+
     /// <summary>A letter as the pen leaves it: which pixels have ink, and where they lie from the pen's start.</summary>
     sealed record Glyph(bool[] Has, int W, int H, int X, int Y, int[] Left, int[] Right);
 
@@ -180,7 +262,8 @@ public static class Lettering
         var ink = new bool[wide * fine * high * fine];
         // The nib: held slanting, broad one way and thin the other. Small letters are written with a slightly broader one.
         float broad = 1.30f + (px < 16 ? 0.16f : 0), thin = 0.40f + (px < 16 ? 0.14f : 0);
-        const float slant = 0.56f;
+        float slant = 0.56f;
+        if (ch >= Far) (broad, thin, slant) = (1.42f + (px < 14 ? 0.06f : 0), 0.30f + (px < 14 ? 0.18f : px < 20 ? 0.10f : 0), 0.74f);
         Vector2 along = new(MathF.Cos(slant), -MathF.Sin(slant)), across = new(along.Y, -along.X);
         float hb = broad * u * fine / 2, ht = thin * u * fine / 2;
         int reach = (int)MathF.Ceiling(hb + ht);
@@ -268,7 +351,7 @@ public static class Lettering
     }
 
     /// <summary>Whether every letter of the text can be written (somebody's name may have others).</summary>
-    public static bool Knows(string text) => text.All(ch => ch == ' ' || Strokes.ContainsKey(ch));
+    public static bool Knows(string text) => text.All(ch => ch == ' ' || ch >= Far || Strokes.ContainsKey(ch));
 
     /// <summary>How wide the text is with capitals this many pixels high.</summary>
     public static int Measure(string text, int px) => Lay(text, px).Width;
@@ -383,7 +466,9 @@ public static class Lettering
     public static int Proof(string[] args)
     {
         string path = args.Length > 1 ? args[1] : "letters.png";
-        var rows = args.Length > 2 ? new[] { args[2] } : new[] { "The Pumpkin King", "Highmeadow Spring 12", "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklmnop", "qrstuvwxyz 0123456789", "FIGHT! VS & Year 2, 'tis…" };
+        bool gothic = args.Length > 2 && args[2] == "gothic";
+        var rows = gothic ? new[] { "Night Slime", "The Hollow King", "Skeleton Archer & Crypt Ghost", "How to fight it, Where, When 42", "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklmnop", "qrstuvwxyz" }.Select(Gothic).ToArray() :
+            args.Length > 2 ? new[] { args[2] } : new[] { "The Pumpkin King", "Highmeadow Spring 12", "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklmnop", "qrstuvwxyz 0123456789", "FIGHT! VS & Year 2, 'tis…" };
         var o = new Canvas(1000, 860);
         for (int i = 0; i < o.Px.Length; i++) o.Px[i] = Hex(i % 1000 < 560 ? 0xF0DEB4u : 0x4A6A58u);
         int y = 6;

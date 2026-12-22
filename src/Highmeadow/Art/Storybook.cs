@@ -96,8 +96,8 @@ public static class Storybook
                 c.Set(x, y, Of(Leather, t + (Dot(x, y) - 0.5f) * 0.06f));
             }
         });
-        Border(c, p, p.PicL, false, season);
-        Border(c, p, p.PicR, true, season);
+        Border(c, K, p.PicL, false, season);
+        Border(c, K, p.PicR, true, season);
         Window(c, p.PicL, K);
         Window(c, p.PicR, K);
         foreach (int fx in new[] { 0, 1 }) foreach (int fy in new[] { 0, 1 }) Corner(c, fx == 1, fy == 1, K);
@@ -241,9 +241,9 @@ public static class Storybook
     // ───────────────────────── The borders ─────────────────────────
 
     /// <summary>A vine in flower round the picture, or a bramble with thorns.</summary>
-    static void Border(Canvas c, BookPlan p, Rectangle pic, bool thorns, Season season)
+    internal static void Border(Canvas c, float K, Rectangle pic, bool thorns, Season season)
     {
-        float K = p.K, off = 8.5f * K;
+        float off = 8.5f * K;
         var rng = new Random(thorns ? 5 : 9);
         float x0 = pic.X - off, y0 = pic.Y - off, x1 = pic.Right + off - 1, y1 = pic.Bottom + off - 1, w = x1 - x0, h = y1 - y0, all = 2 * (w + h);
         (Vector2 At, Vector2 Along, Vector2 Out) Path(float s)
@@ -309,7 +309,7 @@ public static class Storybook
         }
     }
 
-    static void Leaf(Canvas c, Vector2 at, Vector2 dir, float len, float wide, Color dark, Color light)
+    internal static void Leaf(Canvas c, Vector2 at, Vector2 dir, float len, float wide, Color dark, Color light)
     {
         var n = new Vector2(-dir.Y, dir.X);
         for (float t = 0; t <= 1; t += 0.5f / Math.Max(1, len))
@@ -342,7 +342,7 @@ public static class Storybook
             }
     }
 
-    static void Skull(Canvas c, Vector2 at, float r)
+    internal static void Skull(Canvas c, Vector2 at, float r)
     {
         for (int y = (int)-r - 1; y <= r * 1.4f; y++)
             for (int x = (int)-r - 1; x <= r + 1; x++)

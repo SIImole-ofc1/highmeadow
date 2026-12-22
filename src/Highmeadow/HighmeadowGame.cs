@@ -611,9 +611,17 @@ public sealed partial class HighmeadowGame : Game
         {
             string path = _dev.ShotPath!;
             if (_dev.Film.Shots > 1) path = Path.Combine(Path.GetDirectoryName(path) ?? "", $"{Path.GetFileNameWithoutExtension(path)}_{_filmed:00}.png");
-            SaveShot(path, wiped);
+            SaveShot(path, wiped, _dev.Film.Shots > 1 ? _filmed : -1);
             Console.WriteLine("screenshot: " + path);
-            if (++_filmed >= _dev.Film.Shots) Exit();
+            if (++_filmed >= _dev.Film.Shots)
+            {
+                if (_reel != null)
+                {
+                    using var fs = File.Create(Path.ChangeExtension(_dev.ShotPath!, null) + "_sheet.png");
+                    _reel.SaveAsPng(fs, _reel.Width, _reel.Height);
+                }
+                Exit();
+            }
         }
         if (SaveNext is { } to)
         {
@@ -626,11 +634,12 @@ public sealed partial class HighmeadowGame : Game
     }
 
     int _filmed;   // shots taken so far (one, or --film's many)
+    RenderTarget2D? _reel;   // a film's shots side by side, small, on one sheet
 
     /// <summary>Where the next picture drawn is to be saved, for a test run between two games.</summary>
     public string? SaveNext;
 
-    void SaveShot(string path, bool wiped)
+    void SaveShot(string path, bool wiped, int frame = -1)
     {
         // Full-resolution art goes on top of the screen, so then the shot is taken at twice the size with it.
         int scale = _scene is IHiResScene or IPictureScene ? 2 : 1;
@@ -643,6 +652,16 @@ public sealed partial class HighmeadowGame : Game
         {
             Batch.Begin(samplerState: SamplerState.LinearClamp);
             hi.DrawHiRes(Batch, whole);
+            Batch.End();
+        }
+        if (frame >= 0)
+        {
+            const int cols = 6, gap = 2;
+            int w = Math.Min(ViewW, 400), h = ViewH * w / ViewW;
+            _reel ??= new RenderTarget2D(GraphicsDevice, cols * (w + gap), (_dev.Film.Shots + cols - 1) / cols * (h + gap), false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+            GraphicsDevice.SetRenderTarget(_reel);
+            Batch.Begin(samplerState: SamplerState.LinearClamp, blendState: BlendState.Opaque);
+            Batch.Draw(pic, new Rectangle(frame % cols * (w + gap), frame / cols * (h + gap), w, h), Color.White);
             Batch.End();
         }
         GraphicsDevice.SetRenderTarget(null);

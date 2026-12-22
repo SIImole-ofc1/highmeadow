@@ -819,8 +819,15 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case string jm when jm.StartsWith("journey:"):
                 // Any page of the journey book by its id ("journey:pumpkin_king"), once met.
                 scene.OpenBackpack(Backpack.Tab.Journey, near);
-                if (Bestiary.All.FirstOrDefault(p => p.Id == jm[8..]) is { } page) scene._s.Counters[page.Counter] = 1;
-                scene._backpack.DevPage(jm[8..]);
+                // "journey:ID:new": none of it has been beaten yet; "journey:in": the page that says what's in the book;
+                // for a film "journey:ID:turnN" turns to page N, and "journey:ID:away" closes the pack.
+                string[] said = jm.Split(':');
+                if (said[^1] != "new" && Bestiary.All.FirstOrDefault(p => p.Id == said[1]) is { } page) scene._s.Counters[page.Counter] = 1;
+                foreach (var some in new[] { "slime", "bat", "spider", "wolf", "skeleton", "skeleton_knife", "golem", "pumpkin_king" })
+                    if (said[^1] != "new") scene._s.Bump(Bestiary.Get(some).Counter, 3);
+                scene._backpack.DevPage(said[1]);
+                if (said[^1].StartsWith("turn")) scene._backpack.DevTurn(int.Parse(said[^1][4..]));
+                if (said[^1] == "away") scene._backpack.DevClose(1.6f);
                 break;
             case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;

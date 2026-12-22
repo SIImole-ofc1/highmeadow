@@ -11,7 +11,7 @@ public sealed class DevOptions
     public string? ShotPath;
     public string? SheetPath;
     public int Frames = 120;
-    /// <summary>--film EVERYxSHOTS: from --frames on, a numbered shot every so many frames, to look at something moving.</summary>
+    /// <summary>--film EVERYxSHOTS: from --frames on, a numbered shot every so many frames, to look at something moving (and all of them small on NAME_sheet.png).</summary>
     public (int Every, int Shots) Film = (1, 1);
     public string? SheetOnly;
     public string Scene = "title";
