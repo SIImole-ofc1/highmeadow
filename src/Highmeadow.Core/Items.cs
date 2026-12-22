@@ -352,6 +352,15 @@ public static class ItemDb
         Decor("candelabra", "Silver Candelabra", 150, new PlaceInfo(true, 90, PlaceWhere.Indoors), "Five candles on polished silver.");
         Placeable("painting", "Painting", 70, new PlaceInfo(false, 0, PlaceWhere.Wall), "The peaks at dawn. Hangs on a wall.");
 
+        // What friends give at the end of their story (see Bonds.Keepsakes). Nobody would sell these.
+        Placeable("marens_ribbon", "Maren's Ribbon", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "First prize for marrows, the third year running. From Tobiah. Hangs on a wall.");
+        Placeable("pressed_flower", "Marigold's Flower", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "A blue flower that isn't in any book, pressed between two panes. Hangs on a wall.");
+        Placeable("old_bertha", "Old Bertha", 0, new PlaceInfo(true, 0, PlaceWhere.Indoors) { Low = true }, "Half of a sixty-one-year-old sourdough, in a crock. From Hanne. Likes gossip.");
+        Placeable("hunters_knife", "Grandfather's Knife", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Brannock's grandfather's, for one hunt a year. Hangs on a wall.");
+        Placeable("hand_bell", "Dorran's Bell", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Cast from the same pour as the castle's. Ring it with E. Hangs on a wall.");
+        Placeable("first_page", "The First Page", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "'Came over the pass. Valley green. Will stay.' From Aldous. Hangs on a wall.");
+        Placeable("wyns_sword", "Wyn's Sword", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Notched to bits, and home at last. From Ysolde. Hangs on a wall.");
+
         // Decorations.
         Decor("stone_wall", "Stone Wall", 4, Wall(), "Grey stone. Joins up into walls monsters can't get past.");
         Decor("brick_wall", "Brick Wall", 6, Wall(), "Fired red brick. Joins up into walls monsters can't get past.");

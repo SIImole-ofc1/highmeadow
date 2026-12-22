@@ -67,10 +67,10 @@ public static partial class Scenery
     public static int Find(string name) => Math.Max(0, All.ToList().FindIndex(s => s.Name.Contains(name, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Paints a scene for a screen this big (in the game's own pixels). Safe on any thread.</summary>
-    public static Picture Paint(int which, int viewW, int viewH, Appearance look, int seed = 7)
+    public static Picture Paint(int which, int viewW, int viewH, Appearance look, int seed = 7, Appearance? friend = null)
     {
         var scene = All[(which % All.Count + All.Count) % All.Count];
-        var e = new Easel(viewW, viewH, seed, look);
+        var e = new Easel(viewW, viewH, seed, look, friend);
         scene.Paint(e);
         return Picture.Finish(scene.Name, e);
     }
@@ -173,6 +173,12 @@ public static partial class Scenery
         var at = V(Path(e.Y(0.865f)), e.Y(0.865f));
         for (int x = -16; x < 34; x++) for (int y = 0; y < 3; y++) near.Tint((int)(at.X - x * U), (int)(at.Y + y - 1), Tone.Rgb(0x3A2024), 0.5f * (1 - MathF.Abs(x - 6) / 30f));
         new Figure(near, e.Look, at.X, at.Y, U * 1.16f, V(1, -0.35f), 0.47f, 0x7A3A30, 0.16f, left: true).Walk(0.7f, cloak: false, staff: true);
+        if (e.Friend is { } friend)
+        {
+            float fx = at.X - 40 * U, fy = at.Y + 2 * U;
+            for (int x = -16; x < 34; x++) for (int y = 0; y < 3; y++) near.Tint((int)(fx - x * U), (int)(fy + y - 1), Tone.Rgb(0x3A2024), 0.5f * (1 - MathF.Abs(x - 6) / 30f));
+            new Figure(near, friend, fx, fy, U * 1.16f, V(1, -0.35f), 0.47f, 0x7A3A30, 0.16f).Side(carry: true, what: 0xD89048);
+        }
 
         // In front, in the shade: the garden fence and its roses.
         var front = e.Sheet(1);
@@ -289,6 +295,7 @@ public static partial class Scenery
         var walk = e.Sheet(0.55f);
         float ft = 0.50f, fy = y0 + (y1 - y0) * ft;
         var (fx0, _) = Road(ft);
+        if (e.Friend is { } friend) new Figure(walk, friend, fx0 + 26 * U, fy - 5 * U, U * 0.98f, V(-0.6f, 0.1f), 0.36f, 0x18242C, 0.32f, left: true).Side(carry: true, what: 0xC08A48);
         var hand = new Figure(walk, e.Look, fx0 - 8 * U, fy, U * 1.0f, V(0.5f, -0.5f), 0.36f, 0x18242C, 0.34f).Walk(1.3f, cloak: true, lantern: true);
         Brush.Lamp(hill, hand.X, fy + 2 * U, 62 * U, 26 * U, 0xFFB050, 0.95f);
         Brush.Lamp(walk, hand.X, hand.Y, 34 * U, 40 * U, 0xFFB050, 0.7f);

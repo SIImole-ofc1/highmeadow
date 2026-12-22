@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>What there is to do with somebody you're talking to.</summary>
-public enum TalkChoice { None, Chat, Buy, Sell, Land, Close }
+public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along }
 
 /// <summary>Somebody talking: their name and what they are, their voice, their face, and (for a villager) how good a friend they are.</summary>
 public sealed class Speaker
@@ -35,6 +35,9 @@ public sealed class TalkBox
 
     readonly List<Page> _pages = new();
     readonly List<(string Label, TalkChoice Pick)> _options = new();
+    /// <summary>What the farmer can answer, on plaques of their own above the box.</summary>
+    readonly List<string> _replies = new();
+    float _askT;
     Speaker? _who;
     int _page, _sel;
     float _typed, _wait, _t, _since;
@@ -81,16 +84,38 @@ public sealed class TalkBox
     {
         _who = who;
         _options.Clear();
+        _replies.Clear();
         _options.AddRange(options);
         _sel = 0;
         _t = 0;
         _mood = Mood.Calm;
     }
 
+    /// <summary>Changes what there is to do with them from now on.</summary>
+    public void Offers(params (string Label, TalkChoice Pick)[] options)
+    {
+        _options.Clear();
+        _options.AddRange(options);
+        _sel = Math.Clamp(_sel, 0, Math.Max(0, _options.Count - 1));
+    }
+
+    /// <summary>Has them wait for an answer once they've said what they have to say.</summary>
+    public void Ask(params string[] replies)
+    {
+        _replies.Clear();
+        _replies.AddRange(replies);
+        _sel = 0;
+        _askT = 0;
+    }
+
+    /// <summary>There's an answer to pick.</summary>
+    public bool Asking => Finished && _replies.Count > 0;
+
     /// <summary>Has them say something, one line after the other, each on as many pages as it needs.</summary>
     public void Say(params string[] lines)
     {
         _pages.Clear();
+        _replies.Clear();
         foreach (var line in lines)
         {
             var speech = new Speech(line);
@@ -191,6 +216,7 @@ public sealed class TalkBox
         var page = _pages[_page];
         var face = _who.Face;
         bool talking = Typing && !Hold;
+        if (Asking) _askT += dt;
         if (talking)
         {
             float left = dt;
@@ -226,7 +252,42 @@ public sealed class TalkBox
 
     // ───────────────────────── Choosing ─────────────────────────
 
-    bool OptionsUp => Finished && _options.Count > 0;
+    bool OptionsUp => Finished && _options.Count > 0 && _replies.Count == 0;
+
+    const int ReplyH = 18, ReplyGap = 5;
+
+    /// <summary>How far above the box the answers stand, if somebody in the picture behind them shouldn't be hidden.</summary>
+    public int ReplyLift;
+
+    /// <summary>The plaque of an answer: one above the other at the right edge of the view, the last one nearest to the box.</summary>
+    Rectangle ReplyRect(int i)
+    {
+        int w = Math.Min(Box.Width - 20, _replies.Max(r => Gfx.Font.Measure(r)) + 34);
+        // They come in from the side, one after another.
+        float k = Smooth(Math.Clamp((_askT - i * 0.09f) / 0.28f, 0, 1));
+        return new Rectangle(HighmeadowGame.ViewW - 10 - w + (int)MathF.Round((1 - k) * 40), Box.Y - 13 - ReplyLift - (_replies.Count - i) * (ReplyH + ReplyGap), w, ReplyH);
+    }
+
+    static float Smooth(float k) => k * k * (3 - 2 * k);
+
+    /// <summary>Moves about the answers. Gives the number of the one picked, or -1.</summary>
+    public int Answer(Input input, Action<string> sound)
+    {
+        if (!Asking) return -1;
+        if (input.MenuUp || input.MenuLeft) { _sel = (_sel + _replies.Count - 1) % _replies.Count; sound("select"); }
+        if (input.MenuDown || input.MenuRight) { _sel = (_sel + 1) % _replies.Count; sound("select"); }
+        // (Not the very press that ended their last sentence.)
+        bool pick = _askT > 0.3f && (input.Confirm || input.InteractPressed);
+        for (int i = 0; i < _replies.Count; i++)
+            if (ReplyRect(i).Contains(input.Mouse))
+            {
+                if (_sel != i && input.MouseIdle < 0.1f) { _sel = i; sound("select"); }
+                if (input.LeftPressed && _askT > 0.3f) { _sel = i; pick = true; }
+            }
+        if (!pick) return -1;
+        sound("menu");
+        return _sel;
+    }
 
     /// <summary>Moves about the choices. Gives the one picked, or None.</summary>
     public TalkChoice Choose(Input input, Action<string> sound)
@@ -260,7 +321,9 @@ public sealed class TalkBox
         return new Rectangle(x, Box.Bottom - 22, OptionW(i), 15);
     }
 
-    int OptionW(int i) => Gfx.Font.Measure(_options[i].Label) + 24;
+    /// <summary>With more choices than there's room for, only the one picked out shows its name; the others are down to their little pictures.</summary>
+    int OptionW(int i) => i != _sel && Tight ? 19 : Gfx.Font.Measure(_options[i].Label) + 24;
+    bool Tight => _options.Sum(o => Gfx.Font.Measure(o.Label) + 29) - 5 > TextW + 6;
 
     // ───────────────────────── Drawing ─────────────────────────
 
@@ -284,8 +347,12 @@ public sealed class TalkBox
         int tx = frame.Right + 11, right = box.Right - 13;
         int nameW = f.Measure(_who.Name) + 24;
         Ui.Banner(sb, tx + 8 + nameW / 2, box.Y - 5, _who.Name);
-        f.Draw(sb, _who.Title, new Vector2(tx + nameW + 24, box.Y + 9), Gfx.TextMid);
-        if (_who.Hearts is { } hearts) DrawHearts(sb, right - 49, box.Y + 9, hearts());
+        string title = _who.Title;
+        int room = right - (_who.Hearts != null ? HeartToast.RowW + 8 : 0) - (tx + nameW + 24);
+        while (f.Measure(title) > room && title.Contains(' ')) title = title[..title.LastIndexOf(' ')];
+        if (title.EndsWith(" of") || title.EndsWith(" from")) title = title[..title.LastIndexOf(' ')];
+        f.Draw(sb, title, new Vector2(tx + nameW + 24, box.Y + 9), Gfx.TextMid);
+        if (_who.Hearts is { } hearts) HeartToast.DrawRow(sb, right - HeartToast.RowW, box.Y + 9, hearts());
         Ui.Rule(sb, tx, box.Y + 20, right - tx);
         for (int i = 0; i < 3; i++) sb.Fill(new Rectangle(right - (i + 1) / 2 - 1, box.Y + 19 + i, 1 + i % 2 * 2, 1), Hex(0xC9963E));
 
@@ -304,6 +371,10 @@ public sealed class TalkBox
         {
             for (int i = 0; i < _options.Count; i++) DrawOption(sb, i, box.Y - Box.Y);
         }
+        else if (Asking)
+        {
+            for (int i = 0; i < _replies.Count; i++) DrawReply(sb, i);
+        }
         else if (!Typing)
         {
             // More to come: a little arrow, bobbing.
@@ -318,36 +389,59 @@ public sealed class TalkBox
         }
     }
 
-    void DrawHearts(SpriteBatch sb, int x, int y, int hearts)
-    {
-        var f = Gfx.Font;
-        for (int i = 0; i < 5; i++)
-        {
-            bool full = hearts >= (i + 1) * 2, half = !full && hearts >= i * 2 + 1;
-            // The last one won beats a little.
-            float beat = full && i == hearts / 2 - 1 ? MathF.Max(0, MathF.Sin(_t * 5) - 0.6f) * 2 : 0;
-            f.Draw(sb, "♥", new Vector2(x + i * 10, y - MathF.Round(beat)), full ? Hex(0xD9402F) : half ? Hex(0xE89A80) : Hex(0xCDB98E));
-        }
-    }
-
     void DrawOption(SpriteBatch sb, int i, int down)
     {
         var f = Gfx.Font;
         var r = OptionRect(i);
         bool sel = i == _sel;
         r.Y += down - (sel ? 1 : 0);
-        // A little wooden plaque, lit when it's the one.
-        sb.Fill(new Rectangle(r.X + 1, r.Y + 2, r.Width, r.Height), Color.Black * 0.18f);
-        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Hex(0x4A2E1A));
-        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Hex(0x4A2E1A));
-        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), sel ? Hex(0xF2C45E) : Hex(0xDDBE88));
-        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, 1), sel ? Hex(0xFFEBB0) : Hex(0xF0DAB0));
-        sb.Fill(new Rectangle(r.X + 1, r.Bottom - 2, r.Width - 2, 1), sel ? Hex(0xC98A2E) : Hex(0xB8935C));
+        Plaque(sb, r, sel, 1);
         DrawSign(sb, _options[i].Pick, r.X + 5, r.Y + 3, sel);
-        f.Draw(sb, _options[i].Label, new Vector2(r.X + 18, r.Y + 4), sel ? Hex(0x3A2010) : Gfx.TextDark);
+        if (sel || !Tight) f.Draw(sb, _options[i].Label, new Vector2(r.X + 18, r.Y + 4), sel ? Hex(0x3A2010) : Gfx.TextDark);
     }
 
-    /// <summary>The little picture on a choice: a speech bubble, a coin, a basket, a deed, a waving hand.</summary>
+    /// <summary>A little wooden plaque, lit when it's the one.</summary>
+    public static void Plaque(SpriteBatch sb, Rectangle r, bool lit, float a)
+    {
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 2, r.Width, r.Height), Color.Black * (0.18f * a));
+        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Hex(0x4A2E1A) * a);
+        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Hex(0x4A2E1A) * a);
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), (lit ? Hex(0xF2C45E) : Hex(0xDDBE88)) * a);
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, 1), (lit ? Hex(0xFFEBB0) : Hex(0xF0DAB0)) * a);
+        sb.Fill(new Rectangle(r.X + 1, r.Bottom - 2, r.Width - 2, 1), (lit ? Hex(0xC98A2E) : Hex(0xB8935C)) * a);
+    }
+
+    /// <summary>One of the farmer's answers: words in quotes, or something to do in brackets.</summary>
+    void DrawReply(SpriteBatch sb, int i)
+    {
+        var f = Gfx.Font;
+        var r = ReplyRect(i);
+        bool sel = i == _sel;
+        float a = Math.Clamp((_askT - i * 0.09f) / 0.2f, 0, 1);
+        if (a <= 0) return;
+        if (sel) r.X -= 4;
+        // (It stands out over a picture, dark or light.)
+        sb.Fill(new Rectangle(r.X - 1, r.Y + 1, r.Width + 2, r.Height + 2), Color.Black * (0.28f * a));
+        Plaque(sb, r, sel, a);
+        bool deed = _replies[i].StartsWith('(');
+        int x = r.X + 7, y = r.Y + 5;
+        void P(int px, int py, int w, int h, uint col) => sb.Fill(new Rectangle(x + px, y + py, w, h), Hex(col) * a);
+        if (deed)
+        {
+            // A heart: this one is done, not said.
+            P(1, 0, 3, 1, 0xB0302A); P(6, 0, 3, 1, 0xB0302A); P(0, 1, 10, 3, 0xD9402F); P(1, 4, 8, 1, 0xD9402F); P(2, 5, 6, 1, 0xB0302A); P(3, 6, 4, 1, 0xB0302A); P(4, 7, 2, 1, 0x8A1E1C);
+            P(2, 1, 2, 1, 0xFFA08A);
+        }
+        else
+        {
+            P(1, 0, 8, 6, 0x4A2E1A); P(0, 1, 10, 4, 0x4A2E1A); P(6, 6, 2, 2, 0x4A2E1A);
+            P(1, 1, 8, 4, 0xFFF8E6);
+            P(3, 2, 1, 1, 0xB0402E); P(5, 2, 1, 1, 0xB0402E); P(7, 2, 1, 1, 0xB0402E);
+        }
+        f.Draw(sb, _replies[i], new Vector2(r.X + 23, r.Y + 6), (sel ? Hex(0x3A2010) : Gfx.TextDark) * a);
+    }
+
+    /// <summary>The little picture on a choice: a speech bubble, a coin, a basket, a deed, a present, a heart, a door.</summary>
     static void DrawSign(SpriteBatch sb, TalkChoice c, int x, int y, bool lit)
     {
         void P(int px, int py, int w, int h, uint col) => sb.Fill(new Rectangle(x + px, y + py, w, h), Hex(col));
@@ -368,6 +462,18 @@ public sealed class TalkBox
                 P(0, 3, 9, 6, 0x6A4224); P(1, 4, 7, 4, 0xC8904A);
                 P(1, 5, 7, 1, 0x9A6630); P(2, 4, 1, 4, 0xE0B070); P(5, 4, 1, 4, 0xE0B070);
                 P(3, 1, 2, 2, 0xD84A34); P(5, 2, 1, 1, 0x5E9A42);
+                break;
+            case TalkChoice.Give:
+                // A box with a ribbon.
+                P(0, 2, 9, 3, 0x5A1A16); P(1, 4, 7, 5, 0x5A1A16);
+                P(1, 3, 7, 1, 0xE86A4E); P(2, 5, 5, 3, 0xC8402E); P(4, 3, 1, 5, 0xF8D878);
+                P(2, 0, 2, 2, 0xE0A83A); P(5, 0, 2, 2, 0xE0A83A); P(4, 1, 1, 1, 0xF8D878);
+                break;
+            case TalkChoice.Along:
+                // A heart: a chapter of the friendship.
+                P(1, 0, 3, 1, 0x6A1412); P(5, 0, 3, 1, 0x6A1412); P(0, 1, 9, 4, 0x6A1412); P(1, 5, 7, 1, 0x6A1412); P(2, 6, 5, 1, 0x6A1412); P(3, 7, 3, 1, 0x6A1412); P(4, 8, 1, 1, 0x6A1412);
+                P(1, 1, 3, 3, 0xE8503C); P(5, 1, 3, 3, 0xE8503C); P(4, 2, 1, 4, 0xD9402F); P(2, 4, 5, 1, 0xD9402F); P(3, 5, 3, 1, 0xC03028); P(4, 6, 1, 1, 0xC03028);
+                P(2, 1, 1, 1, 0xFFB8A0);
                 break;
             case TalkChoice.Land:
                 P(1, 0, 7, 9, 0x6A4224); P(2, 1, 5, 7, 0xFFF3D6); P(3, 2, 3, 1, 0xA8875A); P(3, 4, 3, 1, 0xA8875A);

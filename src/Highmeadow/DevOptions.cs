@@ -30,8 +30,10 @@ public sealed class DevOptions
     public bool Silent;
     public string? HoldItem;
     public bool Bot;
-    /// <summary>--botonly PART: only this part of the bot's run ("days", "shops", "fights", "brews", "ruins", "bosses", "summons", or "summons:1/2" for every other boss), to try one thing quickly or to run them side by side.</summary>
+    /// <summary>--botonly PART: only this part of the bot's run ("days", "shops", "friends", "fights", "brews", "ruins", "bosses", "summons", or "summons:1/2" for every other boss), to try one thing quickly or to run them side by side.</summary>
     public string? BotOnly;
+    /// <summary>--botpics FOLDER: the bot leaves pictures of some of its stops there.</summary>
+    public string? BotPics;
     public string? IconPath;
     /// <summary>--installer-art folder: paints the installers' pictures there and quits.</summary>
     public string? InstallerArt;
@@ -122,6 +124,7 @@ public sealed class DevOptions
                 case "--hold": o.HoldItem = Next(); break;
                 case "--bot": o.Bot = true; o.Silent = true; break;
                 case "--botonly": o.Bot = true; o.Silent = true; o.BotOnly = Next(); break;
+                case "--botpics": o.BotPics = Next(); break;
                 case "--icon": o.IconPath = Next(); o.Silent = true; break;
                 case "--installer-art": o.InstallerArt = Next(); o.Silent = true; break;
                 case "--host": o.HostCode = Next(); break;

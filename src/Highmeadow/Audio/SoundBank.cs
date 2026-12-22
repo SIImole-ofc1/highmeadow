@@ -176,6 +176,7 @@ public static class SoundBank
         TitanSounds.Add(d);
         SummonSounds.Add(d);
         ShopSounds.Add(d);
+        FriendSounds.Add(d);
         return d;
     }
 

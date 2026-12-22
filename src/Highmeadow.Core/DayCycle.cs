@@ -24,6 +24,9 @@ public sealed record DayReport(
 
     /// <summary>The farmer never went to bed: the day turned over at 6 am wherever they were.</summary>
     public bool StayedUp { get; init; }
+
+    /// <summary>News of friends this morning: whose birthday it is, and what somebody left on the step.</summary>
+    public IReadOnlyList<string> Friends { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>
@@ -130,12 +133,8 @@ public static class DayCycle
         s.Mana = s.MaxMana;
         s.BloomedToday.Clear();
         s.GoatPettedToday = false;
-        foreach (var v in s.Villagers)
-        {
-            v.TalkedToday = false;
-            v.GiftToday = false;
-        }
         s.ReseedRng();
+        var friends = Bonds.Morning(s, s.Rng);
 
         return new DayReport(day, season, year, sales, earned, passedOut, lost, newSeason, s.Weather)
         {
@@ -143,6 +142,7 @@ public static class DayCycle
             Merchant = s.Merchant?.Name,
             Fainted = fainted,
             StayedUp = stayedUp,
+            Friends = friends,
         };
     }
 

@@ -201,7 +201,7 @@ public sealed class ShopMenu
     static Rectangle RowRect(int i) => new(Box.X + 8, RowTop + i * RowH, Box.Width - 16, RowH - 1);
 
     int Price(GameState s, ItemDef def) => _villager != null
-        ? (_selling ? s.OfferFor(_villager, def) : s.Cost(VillagerDb.PriceOf(def)))
+        ? (_selling ? s.OfferFor(_villager, def) : s.Cost(VillagerDb.PriceOf(def), _villager))
         : s.Cost(GameState.PriceOf(def, _merchant != null));
 
     void KeepInView()

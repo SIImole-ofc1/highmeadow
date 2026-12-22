@@ -1,0 +1,298 @@
+using Highmeadow.Art;
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using static Highmeadow.Engine.ColorX;
+
+namespace Highmeadow.Play;
+
+/// <summary>
+/// The people the farmer knows, each with a page: their living portrait, what the farmer is to them, their birthday,
+/// what wins them over, the presents tried on them so far, what the friendship brings, how far their story has got,
+/// and what there is to know about them. The home village's seven come first, then anybody else met.
+/// </summary>
+public sealed partial class Backpack
+{
+    readonly List<Villager> _people = new();
+    LiveFace? _personFace;
+    int _personFor = -1;
+    int _peopleSeen = -1;
+
+    /// <summary>Where the writing about somebody goes: under their portrait and birthday.</summary>
+    Rectangle PersonText => new(PageText.X, PageText.Y + 5, PageText.Width, PageText.Height - 5);
+
+    /// <summary>Everybody with a page.</summary>
+    static IEnumerable<Villager> PeopleOf(GameState s)
+    {
+        var home = s.Villagers.Where(v => v.Folk != null).OrderBy(v => VillagerDb.Folk.ToList().FindIndex(f => f.Key == v.Folk));
+        var met = s.Villagers.Where(v => v.Folk == null && !v.Passing && v.Bond.Any).OrderByDescending(v => v.Friendship);
+        return home.Concat(met);
+    }
+
+    void LookUpPeople(GameState s)
+    {
+        if (_peopleSeen == s.Clock.TotalDays && _people.Count > 0) return;
+        _peopleSeen = s.Clock.TotalDays;
+        _people.Clear();
+        _people.AddRange(PeopleOf(s));
+        foreach (var v in _people.Take(12)) Prepaint.Farmer(VillagerDb.LookOf(v));
+    }
+
+    static bool Met(GameState s, Villager v) => v.Bond.Any || s.Counter("met:v" + v.Id) > 0;
+
+    void UpdatePeople(GameState s, float dt)
+    {
+        LookUpPeople(s);
+        if (_people.Count == 0) return;
+        int was = _listSel;
+        if (In.MenuUp) _listSel = (_listSel + _people.Count - 1) % _people.Count;
+        if (In.MenuDown) _listSel = (_listSel + 1) % _people.Count;
+        bool overPage = PersonText.Contains(In.Mouse);
+        if (In.Wheel != 0 && !overPage) _listScroll = Math.Clamp(_listScroll - In.Wheel, 0, Math.Max(0, _people.Count - JourneyRows));
+        else if (In.MenuUp || In.MenuDown)
+        {
+            if (_listSel < _listScroll) _listScroll = _listSel;
+            if (_listSel >= _listScroll + JourneyRows) _listScroll = _listSel - JourneyRows + 1;
+        }
+        for (int row = 0; row < JourneyRows && _listScroll + row < _people.Count; row++)
+            if (In.LeftPressed && JourneyRow(row).Contains(In.Mouse)) _listSel = _listScroll + row;
+        _listSel = Math.Clamp(_listSel, 0, _people.Count - 1);
+        if (_listSel != was)
+        {
+            Sfx("page", 0.45f);
+            _pageScroll = 0;
+            _pageScrollF = 0;
+        }
+        var v = _people[_listSel];
+        if (_personFor != v.Id || _personFace == null)
+        {
+            _personFor = v.Id;
+            _personFace = new LiveFace(Portraits.Of(v, VillagerDb.LookOf(v)));
+            _personFace.Feel(v.Hearts >= 6 ? Mood.Happy : Mood.Calm);
+        }
+        _personFace.Update(dt);
+        int most = Math.Max(0, _pageLines - PersonText.Height / JourneyLine);
+        if (In.Wheel != 0 && overPage) _pageScroll = Math.Clamp(_pageScroll - In.Wheel * 2, 0, most);
+        if (In.Pressed(Keys.PageDown)) _pageScroll = Math.Min(most, _pageScroll + 4);
+        if (In.Pressed(Keys.PageUp)) _pageScroll = Math.Max(0, _pageScroll - 4);
+        Scroller.Ease(ref _pageScrollF, _pageScroll, dt);
+    }
+
+    /// <summary>One line of the writing on a page: words, or a row of things with what somebody thinks of them.</summary>
+    readonly record struct Written(string Text, Color Color, List<(ItemDef Item, Taste Taste)>? Things = null, int Hearts = -1, bool Shut = false, int Indent = 0, bool Dot = false);
+
+    void DrawPeople(SpriteBatch sb, GameState s, float time)
+    {
+        var f = Ui.Font;
+        var inside = Inside;
+        LookUpPeople(s);
+        f.Draw(sb, "People", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
+        if (_people.Count == 0)
+        {
+            f.Draw(sb, "Nobody yet. Go and say hello!", new Vector2(inside.X + 6, inside.Y + 22), Ui.Muted);
+            return;
+        }
+
+        // The list down the left: a face, a name, and how many hearts.
+        var top = JourneyRow(0);
+        Scroller.BeginClip(sb, new Rectangle(top.X - 1, top.Y - 1, top.Width + 2, JourneyRows * JourneyRowH + 1), _xf, _within);
+        int from = Math.Max(0, (int)MathF.Floor(_listScrollF));
+        for (int i = from; i < Math.Min(_people.Count, from + JourneyRows + 1); i++)
+        {
+            var p = _people[i];
+            var r = JourneyRow(0);
+            r.Y += (int)MathF.Round((i - _listScrollF) * JourneyRowH);
+            bool sel = i == _listSel, met = Met(s, p);
+            if (sel)
+            {
+                sb.Fill(r, Ui.Highlight);
+                sb.Border(r, Hex(0xD9A441));
+            }
+            else if (r.Contains(In.Mouse)) sb.Fill(r, PageShade * 0.6f);
+            // Head and hat, off the top of their sheet.
+            sb.Draw(Sprites.FarmerSheet(VillagerDb.LookOf(p)), new Vector2(r.X + 1, r.Y), new Rectangle(0, 0, Sprites.FarmerW, 17), met ? Color.White : Hex(0x5A4A3C));
+            f.Draw(sb, Short(p.Name, JourneyListW - 22), new Vector2(r.X + 20, r.Y + 1), met ? Gfx.TextDark : InkFaint);
+            for (int k = 0; k < 10; k++) SmallHeart(sb, r.X + 20 + k * 6, r.Y + 10, k < p.Hearts);
+            if (Bonds.IsBirthday(p, s.Clock)) GiftTray.DrawCake(sb, r.Right - 13, r.Y, time);
+            else if (Bonds.Due(p) != null) HeartToast.DrawHeart(sb, r.Right - 6.5f, r.Y + 5, 2, 1 + 0.25f * MathF.Max(0, MathF.Sin(time * 5)));
+        }
+        Scroller.EndClip(sb, _xf, _within);
+        Scroller.Bar(sb, new Rectangle(top.Right + 1, top.Y, 3, JourneyRows * JourneyRowH - 1), _listScrollF, JourneyRows, _people.Count);
+        int friends = s.Villagers.Count(v => v.Hearts >= 4);
+        f.Draw(sb, friends == 1 ? "1 friend" : $"{friends} friends", new Vector2(inside.X + 6, inside.Bottom - 12), InkFaint);
+
+        // Their page.
+        var who = _people[Math.Clamp(_listSel, 0, _people.Count - 1)];
+        int x = PageX, right = inside.Right - 8, y = inside.Y + 4;
+        sb.Fill(new Rectangle(x - 6, inside.Y + 4, 1, inside.Height - 8), LiningDark);
+        const int faceW = Sprites.BustW + 2, faceH = Sprites.BustH + 2;
+        var frame = new Rectangle(x, y, faceW, faceH);
+        sb.Fill(new Rectangle(frame.X - 1, frame.Y - 1, faceW + 2, faceH + 2), LeatherDeep);
+        sb.Fill(frame, Hex(0xD9A441));
+        if (_personFace != null && _personFor == who.Id) _personFace.Draw(sb, frame.X + 1, frame.Y + 1, 1);
+        // (They may lean a little over the edge: the frame goes on again.)
+        sb.Border(frame, Hex(0xD9A441));
+        sb.Border(new Rectangle(frame.X - 1, frame.Y - 1, faceW + 2, faceH + 2), LeatherDeep);
+
+        int tx = frame.Right + 8;
+        int px = Lettering.Knows(who.Name) ? Lettering.Fit(who.Name, right - tx, 15) : 0;
+        if (px > 0) Lettering.Draw(sb, who.Name, new Vector2(tx, y + 14), px, Lettering.Brown);
+        else f.Draw(sb, who.Name, new Vector2(tx, y + 1), Ink, 2);
+        string title = $"{who.Title} of {who.Village}";
+        f.Draw(sb, f.Measure(title) <= right - tx ? title : Short(who.Title, right - tx), new Vector2(tx, y + 20), InkFaint);
+        HeartToast.DrawRow(sb, tx, y + 30, who.Hearts);
+        // How far to the next.
+        if (who.Friendship < 100)
+        {
+            sb.Fill(new Rectangle(tx, y + 38, HeartToast.RowW, 1), LiningDark);
+            sb.Fill(new Rectangle(tx, y + 38, HeartToast.RowW * (who.Friendship % 10) / 10, 1), Hex(0xD9604A));
+        }
+        f.Draw(sb, Bonds.Stage(who), new Vector2(tx, y + 42), BossRed);
+        var (season, day) = Bonds.BirthdayOf(who);
+        int days = Bonds.DaysToBirthday(who, s.Clock);
+        string when = days == 0 ? "today!" : days == 1 ? "tomorrow" : days < 15 ? $"in {days} days" : "";
+        GiftTray.DrawCake(sb, tx, y + 49, time);
+        f.Draw(sb, $"{season} {day}{(when != "" ? ", " + when : "")}", new Vector2(tx + 14, y + 52), days == 0 ? BossRed : Ink);
+
+        // The writing.
+        var text = PersonText;
+        var lines = PageOf(s, who, text.Width - 6);
+        int rows = lines.Sum(l => l.Things != null ? 2 : 1);
+        _pageLines = rows;
+        Scroller.BeginClip(sb, new Rectangle(text.X - 1, text.Y - 1, text.Width + 2, text.Height + 2), _xf, _within);
+        float ly = text.Y + 1 - _pageScrollF * JourneyLine;
+        foreach (var l in lines)
+        {
+            float step = l.Things != null ? JourneyLine * 2 : JourneyLine;
+            if (ly > text.Y - step - 1 && ly < text.Bottom)
+            {
+                int at = text.X, yy = (int)MathF.Round(ly);
+                if (l.Things != null)
+                    foreach (var (item, taste) in l.Things)
+                    {
+                        var cell = new Rectangle(at, yy, 16, 16);
+                        sb.Draw(Sprites.Icon(item.Id), new Vector2(at, yy), Color.White);
+                        GiftTray.Mark(sb, at + 10, yy, taste);
+                        if (cell.Contains(In.Mouse) && text.Contains(In.Mouse)) (_personTip, _personTipAt) = (item.Name, new Point(at + 8, yy));
+                        at += 18;
+                    }
+                else
+                {
+                    if (l.Hearts >= 0)
+                    {
+                        // What it takes: a number and a heart.
+                        string n = l.Hearts.ToString();
+                        f.Draw(sb, n, new Vector2(at + 10 - f.Measure(n), yy), l.Shut ? InkFaint : BossRed);
+                        SmallHeart(sb, at + 12, yy + 1, !l.Shut);
+                    }
+                    if (l.Dot)
+                    {
+                        sb.Fill(new Rectangle(at + 1, yy + 3, 3, 1), BossRed);
+                        sb.Fill(new Rectangle(at + 2, yy + 2, 1, 3), BossRed);
+                    }
+                    f.Draw(sb, l.Text, new Vector2(at + l.Indent, yy), l.Color);
+                }
+            }
+            ly += step;
+        }
+        Scroller.EndClip(sb, _xf, _within);
+        Scroller.Bar(sb, new Rectangle(text.Right - 2, text.Y, 3, text.Height), _pageScrollF, text.Height / JourneyLine, rows);
+        if (_personTip is { } tip)
+        {
+            int w = f.Measure(tip) + 8, bx = Math.Clamp(_personTipAt.X - w / 2, inside.X + 2, inside.Right - w - 2);
+            var plate = new Rectangle(bx, _personTipAt.Y - 13, w, 12);
+            sb.Fill(plate, LeatherDeep);
+            f.Draw(sb, tip, new Vector2(plate.X + 4, plate.Y + 3), Lining);
+            _personTip = null;
+        }
+    }
+
+    string? _personTip;
+    Point _personTipAt;
+
+    /// <summary>What's written about somebody, broken into lines this wide.</summary>
+    static List<Written> PageOf(GameState s, Villager v, int width)
+    {
+        var f = Ui.Font;
+        var page = new List<Written>();
+        var n = Bonds.Of(v);
+        void Head(string text)
+        {
+            if (page.Count > 0) page.Add(new("", Ink));
+            page.Add(new(text, BossRed));
+        }
+        void Body(string text, Color c, int hearts = -1, bool shut = false, bool dot = false)
+        {
+            bool first = true;
+            int indent = hearts >= 0 ? 22 : dot ? 8 : 0;
+            foreach (var l in f.Wrap(text, width - indent))
+            {
+                page.Add(new(l, c, null, first ? hearts : -1, shut, indent, dot && first));
+                first = false;
+            }
+        }
+
+        if (Bonds.Due(v) is { } due)
+        {
+            page.Add(new("A new chapter", BossRed));
+            Body($"{v.Name} would like a word with you. Go and see them, and go along.", Ink);
+        }
+
+        Head("What wins them over");
+        Body(n?.Way ?? "A word every day, and a present now and then.", Ink);
+
+        Head("Presents");
+        int left = Bonds.GiftsLeft(v, s.Clock);
+        Body(v.Bond.GivenToday ? "They've had one today." : left == 0 ? "No more this week." : left == 1 ? "One more this week." : $"{left} more this week.", InkFaint);
+        var tried = v.Bond.Known.Where(ItemDb.Exists).Select(ItemDb.Get).Select(d => (Item: d, Taste: Bonds.TasteFor(v, d))).OrderByDescending(t => t.Taste).ToList();
+        if (tried.Count == 0) Body("You haven't given them anything yet.", InkFaint);
+        int across = Math.Max(1, width / 18);
+        for (int i = 0; i < tried.Count; i += across) page.Add(new("", Ink, tried.Skip(i).Take(across).ToList()));
+
+        Head("What it brings you");
+        foreach (var favour in Bonds.FavoursOf(v))
+            Body(favour.Text, v.Hearts >= favour.Hearts ? Ink : InkFaint, favour.Hearts, v.Hearts < favour.Hearts);
+
+        if (n == null) return page;
+        Head("Your story together");
+        for (int i = 0; i < n.Scenes.Length; i++)
+        {
+            var c = n.Scenes[i];
+            bool had = v.Bond.Scenes.Contains(c.Id);
+            Body(had ? c.Title : "Not told yet.", had ? Ink : InkFaint, c.Hearts, !had);
+        }
+
+        Head("What you know about them");
+        foreach (var (hearts, line) in n.About)
+            if (v.Hearts >= hearts) Body(line, Ink, dot: true);
+        if (v.Hearts < 10) Body("There's more to find out.", InkFaint);
+        return page;
+    }
+
+    /// <summary>A heart five pixels wide, for lists and lines of writing.</summary>
+    static void SmallHeart(SpriteBatch sb, int x, int y, bool full)
+    {
+        var c = full ? Hex(0xD9402F) : Hex(0xCDB78C);
+        sb.Fill(new Rectangle(x, y, 2, 1), c);
+        sb.Fill(new Rectangle(x + 3, y, 2, 1), c);
+        sb.Fill(new Rectangle(x, y + 1, 5, 2), c);
+        sb.Fill(new Rectangle(x + 1, y + 3, 3, 1), c);
+        sb.Fill(new Rectangle(x + 2, y + 4, 1, 1), c);
+        if (full) sb.Fill(new Rectangle(x, y, 1, 1), Hex(0xF59A84));
+    }
+
+    /// <summary>For a screenshot or the bot: opens somebody's page.</summary>
+    public void DevPerson(GameState s, string key)
+    {
+        _peopleSeen = -1;
+        LookUpPeople(s);
+        _listSel = Math.Max(0, _people.FindIndex(p => p.Folk == key));
+        _listScroll = Math.Max(0, _listSel - JourneyRows + 1);
+        _listScrollF = _listScroll;
+    }
+
+    /// <summary>For a screenshot: the page scrolled this many lines down.</summary>
+    public void DevReadOn(int lines) => _pageScrollF = _pageScroll = lines;
+}

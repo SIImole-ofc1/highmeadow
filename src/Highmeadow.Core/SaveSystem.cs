@@ -88,6 +88,11 @@ public sealed class SaveData
     /// <summary>Null in worlds saved before waystones, which get their home stone when loaded.</summary>
     public List<Waystone>? Waystones { get; set; }
     public List<Villager> Villagers { get; set; } = new();
+    /// <summary>
+    /// This farmer's friendships, by <see cref="Villager.BondKey"/>. The villagers are the world's, but every farmer
+    /// playing in it has their own friends. Null in saves from before that: there they're on the villagers alone.
+    /// </summary>
+    public Dictionary<string, Bond>? Bonds { get; set; }
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
     public int Location { get; set; }
@@ -206,6 +211,7 @@ public static class SaveSystem
             Perks = s.Perks.ToList(),
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
+            Bonds = s.Villagers.Where(v => v.Bond.Any).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Bond),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Where(r => !r.IsShop).Select(ToMap).ToList(), // (shops are always as they were)
             BossesBeaten = s.BossesBeaten.ToList(),
@@ -396,6 +402,10 @@ public static class SaveSystem
             VillagerDb.MoveIn(s.Villagers, moved.Site);
             foreach (int id in moved.Gone) s.Interiors.Remove(id);
         }
+        // Everybody's friendships with this farmer.
+        if (d.Bonds != null)
+            foreach (var v in s.Villagers) v.Bond = d.Bonds.TryGetValue(v.BondKey, out var bond) && bond != null ? bond : new Bond();
+        s.RefreshFriends();
 
         spot = null;
         if (d.PlayerX >= 0 && d.PlayerY >= 0)

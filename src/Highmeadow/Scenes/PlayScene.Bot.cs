@@ -1,6 +1,7 @@
 using Highmeadow.Core;
 using Highmeadow.Play;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace Highmeadow.Scenes;
 
@@ -41,6 +42,25 @@ public sealed partial class PlayScene
     {
         Console.WriteLine($"bot: {(ok ? "ok  " : "FAIL")} {what}");
         if (!ok) _botFailures++;
+    }
+
+    int _botPics;
+
+    /// <summary>A picture of this moment, if they were asked for (--botpics FOLDER).</summary>
+    void BotPicture(string name)
+    {
+        if (_g.Dev.BotPics is not { } to) return;
+        Directory.CreateDirectory(to);
+        _g.SaveNext = Path.Combine(to, $"{++_botPics:00}_{name}.png");
+    }
+
+    /// <summary>Presses a key and lets it go again. From the first one on, the real keyboard is left out of it.</summary>
+    IEnumerable<float> BotPress(Keys k)
+    {
+        _g.Input.Script = new[] { k };
+        yield return 0.03f;
+        _g.Input.Script = Array.Empty<Keys>();
+        yield return 0.05f;
     }
 
     bool BotSelect(string id)
@@ -204,6 +224,7 @@ public sealed partial class PlayScene
     IEnumerable<float>[] BotPart(string name) => name switch
     {
         "shops" => new[] { BotShops() },
+        "friends" => new[] { BotFriends() },
         "fights" => new[] { BotNightFight(), BotMagic(), BotFoes(), BotPerks(), BotHunt(), BotDepth(), BotMoves() },
         "brews" => new[] { BotWitch(), BotBrews(), BotCreative(), BotLooks() },
         "ruins" => new[] { BotRuins() },

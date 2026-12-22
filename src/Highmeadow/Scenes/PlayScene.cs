@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart }
 
     const float ImpactDelay = 0.13f;
 
@@ -810,6 +810,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 s.Inventory.Add("stone", 200);
                 scene.StartBuilding(BlueprintDb.Get(BuildingKind.Coop));
                 break;
+            case string fm when fm.Split(':')[0] is "gift" or "given" or "heart" or "chapter" or "toast" or "people" or "friendmorning" or "keepsakes": scene.DevFriends(fm); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
             case "lowhp": // badly hurt: blood at the screen's edges
                 s.Health = s.MaxHealth / 10;
@@ -953,6 +954,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         UpdateTorch(dt);
         UpdateDrops(dt);
         UpdateAchievements(dt);
+        UpdateHeartToast(dt);
         UpdateAudio(dt, sky);
         Prof.Mark("hud+audio");
         _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
@@ -989,6 +991,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Villager:
             case Mode.Cutscene:
                 UpdateTalk(dt);
+                break;
+            case Mode.Gift:
+                UpdateGift(dt);
+                break;
+            case Mode.Heart:
+                UpdateChapter(dt);
                 break;
             case Mode.Wheel:
                 UpdateWheel(dt);
@@ -1423,6 +1431,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     public void DrawUnder(SpriteBatch sb, Rectangle view)
     {
         if (_mode == Mode.Summary) _summary.DrawUnder(sb, view);
+        if (InChapterPicture) DrawChapterUnder(sb, view);
     }
 
     /// <summary>The bed the farmer last asked to sleep in, to climb into when they say yes.</summary>
@@ -1670,6 +1679,16 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             sb.End();
             return;
         }
+        if (InChapterPicture)
+        {
+            // So has a chapter of a friendship.
+            sb.Begin(samplerState: SamplerState.PointClamp);
+            DrawChapter(sb, vw, vh, t);
+            DrawChat(sb, vw, vh);
+            DrawMic(sb, vh, t);
+            sb.End();
+            return;
+        }
         Vignette.Apply(_g.Settings);
         var cam = DrawCam;
         SetCloseUp(cam);
@@ -1726,7 +1745,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             }
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
-            if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Cutscene or Mode.Shop or Mode.Wheel || _close > 0) _hud.ShowTips = false;
+            if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Cutscene or Mode.Shop or Mode.Gift or Mode.Wheel || _close > 0) _hud.ShowTips = false;
             _hud.SongMovesDown = _achToast.Busy && AchievementBannerShows;
             Hud.MinimapShown = _g.Settings.Minimap && !_s.World.IsInterior;
             Minimap.Corner = (Minimap.Place)Math.Clamp(_g.Settings.MinimapCorner, 0, 3);
@@ -1745,7 +1764,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 sb.Draw(_hudLayer!, Vector2.Zero, Color.White * a);
             }
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager))
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart))
         {
             DrawPopups(sb);
             DrawRoastMeter(sb);
@@ -1761,6 +1780,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case Mode.Shop:
                 _shop.Draw(sb, _s, t);
+                break;
+            case Mode.Gift:
+                _gifts.Draw(sb, t);
                 break;
             case Mode.Backpack:
                 _backpack.Draw(sb, _s, t);
@@ -1818,7 +1840,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawBossIntro(sb, vw, vh, t);
         DrawTalk(sb, vw, vh);
         DrawTeleportFlash(sb);
+        DrawHeartToast(sb, vh, t);
         float fade = Math.Max(_fade, _enterFade);
+        if (_mode == Mode.Heart && _chapter is { Step: ChapterStep.Dark } dim) fade = Math.Max(fade, Smooth(Math.Clamp(dim.T / (ChapterDark - 0.05f), 0, 1)));
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
         DoorWipe();
         if (_mode == Mode.Playing) DrawPlaceName(sb);
@@ -1831,7 +1855,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
@@ -1855,6 +1879,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawMimicStandIn(sb, cam);
         DrawWebbed(sb, cam, t);
         DrawTalkMood(sb, cam);
+        DrawFriendSigns(sb, cam, t);
         if (_mode == Mode.Building)
         {
             DrawOwnedLand(sb, cam, t);

@@ -134,6 +134,12 @@ public static partial class Scenery
         var turf = new Ramp(0x141420, 0x282832, 0x4A4234, 0x8C6A3C, 0xE8AC5C);
         Brush.Grass(near, x => Top(x) + 2 * U, e.Y(0.80f), 5 * U, 10 * U, turf, (x, y) => 0.7f - (y - Top(x)) / (50 * U), rng, 0.4f, 0.7f, (x, y) => x < e.X(0.27f));
         float px = e.X(0.215f);
+        if (e.Friend is { } friend)
+        {
+            // (Out on the ledge, clear of the leaves.)
+            float fx = px + 27 * U;
+            new Figure(near, friend, fx, Top(fx) + 3 * U, U * 1.06f, V(-0.9f, -0.2f), 0.45f, 0x3A2844, 0.22f).Stand(cloak: true, wind: 1.2f);
+        }
         new Figure(near, e.Look, px, Top(px) + 3 * U, U * 1.06f, V(-0.9f, -0.2f), 0.44f, 0x3A2844, 0.24f).Walk(1.3f, cloak: true, staff: true);
         // A pine that has held on to the edge for a hundred years.
         var front = e.Sheet(1);
@@ -233,6 +239,11 @@ public static partial class Scenery
         var seat = sp.At(-1.72f, y0, 7.9f);
         V2 tip = default;
         sp.Stand(pier, 7.9f, t => tip = new Figure(t, e.Look, seat.X, seat.Y, sp.Scale(7.9f) * 0.0275f, V(0.8f, -0.4f), 0.46f, 0x3C5070, 0.16f).Fish());
+        if (e.Friend is { } friend)
+        {
+            var next = sp.At(-2.62f, y0, 7.95f);
+            sp.Stand(pier, 7.95f, t => new Figure(t, friend, next.X, next.Y, sp.Scale(7.95f) * 0.0275f, V(0.8f, -0.4f), 0.46f, 0x3C5070, 0.16f).Fish());
+        }
         var bob = V(tip.X + 26 * U, e.Y(0.745f));
         for (float t = 0; t < 1; t += 0.006f) { var p = V2.Lerp(tip, bob, t) + V(0, MathF.Sin(t * MathF.PI) * 11 * U); if ((int)(t * 160) % 3 != 2) pier.Set((int)p.X, (int)p.Y, Tone.Rgb(0xF4E8D8)); }
         for (int k = 0; k < 4 * U; k++) for (int a = 0; a < 2; a++) pier.Set((int)bob.X + a, (int)(bob.Y - k), k < 2 * U ? Tone.Rgb(0xF8F4E8) : Tone.Rgb(0xE84838));
@@ -394,6 +405,11 @@ public static partial class Scenery
             if (i % 4 == 0) { Brush.Beam(walk, a + V(6 * U * k, 8 * U * k), a + V(6 * U * k, 22 * U * k), 4 * U * k, wood, 0.22f, -1, i); Brush.Beam(walk, a + V(-2 * U, -5 * U * k), a + V(-4 * U, -26 * U * k), 3.4f * U * k, wood, 0.42f, -1, i + 50); }
         }
         var at = Way(0.5f) + V(4 * U, 2 * U);
+        if (e.Friend is { } friend)
+        {
+            var behind = Way(0.31f) + V(4 * U, 2 * U);
+            new Figure(walk, friend, behind.X, behind.Y, U * 1.2f, V(0.8f, -0.2f), 0.38f, 0x123038, 0.28f).Side(carry: true, what: 0x6A7480);
+        }
         var hand = new Figure(walk, e.Look, at.X, at.Y, U * 1.12f, V(0.7f, -0.3f), 0.38f, 0x123038, 0.32f).Walk(0.7f, cloak: true, lantern: true);
         Brush.Lamp(walk, hand.X, hand.Y + 8 * U, 46 * U, 40 * U, 0xFFB050, 0.7f);
         e.Stir(new Flicker(new[] { (hand.X, hand.Y, 38 * U), (hand.X, hand.Y, 12 * U) }, 0xFFAA4A, 0.4f, 0.2f, 4));
@@ -475,7 +491,7 @@ public static partial class Scenery
         var m1 = V(e.X(0.445f), e.Y(0.805f));
         var m2 = V(e.X(0.685f), e.Y(0.815f));
         Log(m1, 40, 1); Log(m2, 40, -1);
-        var merchant = VillagerDb.Merchants[3].Look.Clone();
+        var merchant = e.Friend ?? VillagerDb.Merchants[3].Look.Clone();
         new Figure(camp, merchant, m1.X - 2 * U, m1.Y - 4 * U, U * 1.14f, V(0.9f, 0.1f), 0.5f, 0x0E1838, 0.2f).Sit(mug: true);
         new Figure(camp, e.Look, m2.X + 2 * U, m2.Y - 4 * U, U * 1.14f, V(-0.9f, 0.1f), 0.5f, 0x0E1838, 0.2f, left: true).Sit(mug: true);
         Build.Cat(camp, e.X(0.620f), e.Y(0.868f), 0.9f * U, new Ramp(0x1A1420, 0x4A3430, 0xA87048, 0xFFC880), 0.44f, V(-0.4f, -0.7f), true);

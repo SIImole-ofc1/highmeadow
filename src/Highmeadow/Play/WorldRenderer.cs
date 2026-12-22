@@ -1060,6 +1060,7 @@ public sealed partial class WorldRenderer
             GameState.SatchelId => (int)(time * 5) % frames.Length,
             "bee_house" => (o.Variant >= GameState.HoneyDays ? Sprites.BeeFrames : 0) + (int)(time * 6 + bx * 0.02f) % Sprites.BeeFrames,
             "cuckoo_clock" => (int)(time * 2.5f) % frames.Length,
+            "old_bertha" => (int)(time * 1.6f) % frames.Length, // she bubbles
             "waystone" => (int)(time * 2.2f + bx * 0.013f) % frames.Length, // the rune breathes slowly
             Irrigation.Pump => Irrigation.IsWet(o) ? (int)(time * 4) % frames.Length : 0,
             Irrigation.Sprinkler or Irrigation.IronSprinkler => SprinklersOn && Irrigation.IsWet(o) ? (int)(time * 7) % frames.Length : 0,
@@ -1072,7 +1073,7 @@ public sealed partial class WorldRenderer
             sb.Draw(tex, new Vector2(bx, by - 16), Color.White);
             return;
         }
-        if (id is "painting" or Dungeons.Sconce)
+        if (id is "painting" or Dungeons.Sconce || id != "old_bertha" && Bonds.Keepsakes.Contains(id))
         {
             sb.Draw(tex, new Vector2(MathF.Round(x), by - 15), Color.White);
             return;

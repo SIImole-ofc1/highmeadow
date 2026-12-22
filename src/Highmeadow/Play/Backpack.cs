@@ -14,15 +14,15 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed partial class Backpack
 {
-    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey }
+    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey, People }
 
     const int Pitch = 20, SlotSize = 18, Cols = Inventory.HotbarSize;
     const int W = Cols * Pitch + 40, H = 262;
     const int ListRows = 8;
 
-    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey" };
-    const int TabCount = 6;
-    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book" };
+    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey", "People" };
+    const int TabCount = 7;
+    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book", "" };
     static readonly Color Leather = Hex(0x7A4A2A), LeatherDark = Hex(0x5A341C), LeatherLight = Hex(0x9A6238), LeatherDeep = Hex(0x3E2414);
     static readonly Color Stitch = Hex(0xD9B47A), Lining = Hex(0xE8D6B0), LiningDark = Hex(0xCDB68A), Buckle = Hex(0xD9B04E);
 
@@ -257,7 +257,7 @@ public sealed partial class Backpack
         return -1;
     }
 
-    /// <summary>The open tab shows its name; the others just their pictures, so all six fit across the top.</summary>
+    /// <summary>The open tab shows its name; the others just their pictures, so they all fit across the top.</summary>
     Rectangle TabRect(int t)
     {
         int x = Box.X + 20;
@@ -338,6 +338,7 @@ public sealed partial class Backpack
             if (In.Pressed(Keys.D4) || In.Pressed(Keys.F4)) SwitchTab(Tab.Build);
             if (In.Pressed(Keys.D5) || In.Pressed(Keys.F5)) SwitchTab(Tab.Clothes);
             if (In.Pressed(Keys.D6) || In.Pressed(Keys.F6)) SwitchTab(Tab.Journey);
+            if (In.Pressed(Keys.D7) || In.Pressed(Keys.F7)) SwitchTab(Tab.People);
             if (In.Pressed(Keys.Q) || In.PadPressed(Buttons.LeftShoulder)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
             if (In.Pressed(Keys.E) || In.PadPressed(Buttons.RightShoulder)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
             for (int t = 0; t < TabCount; t++)
@@ -358,6 +359,7 @@ public sealed partial class Backpack
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
             case Tab.Journey: UpdateJourney(s, dt); break;
+            case Tab.People: UpdatePeople(s, dt); break;
         }
         return true;
     }
@@ -369,6 +371,7 @@ public sealed partial class Backpack
         _tabT = 0;
         _tab = t;
         _listSel = _listScroll = 0; _listScrollF = 0;
+        _pageScroll = 0; _pageScrollF = 0;
         Sfx("select", 0.6f);
     }
 
@@ -1040,7 +1043,8 @@ public sealed partial class Backpack
                 bool on = (int)_tab == t;
                 sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), on ? Lining : LeatherDark);
                 sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 1), on ? Lining : LeatherDark);
-                sb.Draw(Sprites.Icon(TabIcons[t]), new Rectangle(r.X + 2, r.Y, 14, 14), Color.White * (on ? 1 : 0.7f));
+                if (TabIcons[t] != "") sb.Draw(Sprites.Icon(TabIcons[t]), new Rectangle(r.X + 2, r.Y, 14, 14), Color.White * (on ? 1 : 0.7f));
+                else HeartToast.DrawHeart(sb, r.X + 9.5f, r.Y + 8, 2, 1, on ? 1 : 0.7f);
                 if (on) f.Draw(sb, TabNames[t], new Vector2(r.X + 18, r.Y + 4), Gfx.TextDark);
                 else if (r.Contains(In.Mouse))
                 {
@@ -1078,6 +1082,7 @@ public sealed partial class Backpack
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;
             case Tab.Journey: DrawJourney(sb, s, time); break;
+            case Tab.People: DrawPeople(sb, s, time); break;
         }
 
         // Info line at the bottom of the lining (the tooltip card tells more about the item under the mouse).
@@ -1121,7 +1126,7 @@ public sealed partial class Backpack
             Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
-            Tab.Journey => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Journey or Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
         Ui.Hints(sb, box.Right - 10, box.Bottom + 3, hints);

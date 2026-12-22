@@ -281,14 +281,17 @@ public sealed class Easel
     public readonly Random Rng;
     public readonly int Seed;
     public readonly Appearance Look;
+    /// <summary>Somebody who has come along with the farmer, for the pictures of a friendship's chapters.</summary>
+    public readonly Appearance? Friend;
     public readonly List<Sheet> Sheets = new();
     public readonly List<Stir> Life = new();
 
     /// <summary>How many colours the finished picture has.</summary>
     public int Colours = 72;
 
-    public Easel(int viewW, int viewH, int seed, Appearance look)
+    public Easel(int viewW, int viewH, int seed, Appearance look, Appearance? friend = null)
     {
+        Friend = friend;
         W = viewW + Margin * 2;
         H = viewH;
         U = viewH / 400f;

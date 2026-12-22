@@ -445,6 +445,12 @@ public sealed partial class PlayScene
                     if (e.ItemId != null) _hud.Pickup(e.ItemId, e.Amount);
                     if (e.Text != null) _hud.Notice(e.Text, 3.5f);
                     break;
+                case Fx.Keepsake:
+                    // Something a friend gave: the bell rings, Bertha bubbles, the rest just makes you smile.
+                    Sfx(e.ItemId switch { "hand_bell" => "clearbell", "old_bertha" => "bubble", "hunters_knife" or "wyns_sword" => "swordraise", "first_page" => "page", _ => "select" }, 0.5f);
+                    Parts.Hearts(at - new Vector2(0, 6), 1);
+                    if (e.Text != null) _hud.Notice(e.Text, 4.5f);
+                    break;
                 case Fx.Talk:
                     Parts.Hearts(_eventOrigin, 1);
                     break;
@@ -596,10 +602,12 @@ public sealed partial class PlayScene
         };
         if (ruins) duck *= 0.6f;   // soft down there: the quiet matters more than the tune
         if (_dead != null) duck *= _dead.MusicDuck;
-        bool rain = !asleep && !inside && _s.Weather == Weather.Rain;
-        bool wind = !asleep && !inside && (_s.Weather == Weather.Snow || season == Season.Winter);
-        bool crickets = !asleep && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);
-        AskLoops(hour, asleep);
+        // In a chapter's picture there's only what's heard in the picture.
+        bool away = asleep || InChapterPicture;
+        bool rain = !away && !inside && _s.Weather == Weather.Rain;
+        bool wind = !away && !inside && (_s.Weather == Weather.Snow || season == Season.Winter);
+        bool crickets = !away && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);
+        AskLoops(hour, away);
         duck = BossMusic(dt, duck);
         _g.Audio.Update(dt, music, rain, wind, crickets, duck);
         if (_g.Audio.TracksStarted != _tracksSeen)

@@ -18,13 +18,15 @@ public readonly record struct Inset(int Left, int Bottom);
 /// </summary>
 public sealed class SceneryView : IStroke
 {
-    sealed record Order(int Which, int W, int H, string Look);
+    /// <summary>What's to be painted: which picture, how big, with what farmer in it, and who's with them ("" for nobody).</summary>
+    sealed record Order(int Which, int W, int H, string Look, string With = "");
 
     /// <summary>The picture painted ahead for whoever shows one next.</summary>
     static (Order Of, Task<Picture> Job)? _ahead;
 
     Order? _of;
     Appearance _look = new();
+    Appearance? _friend;
     Task<Picture>? _job;
     Picture? _pic;
     readonly List<Texture2D> _sheets = new();
@@ -46,14 +48,15 @@ public sealed class SceneryView : IStroke
 
     Inset _cover;
 
-    static Order OrderFor(int which, Appearance look, Inset cover) => new(which, HighmeadowGame.ViewW - cover.Left, HighmeadowGame.ViewH - cover.Bottom, look.Key);
+    static Order OrderFor(int which, Appearance look, Inset cover, Appearance? friend = null) =>
+        new(which, HighmeadowGame.ViewW - cover.Left, HighmeadowGame.ViewH - cover.Bottom, look.Key, friend?.Key ?? "");
     static bool Fits(Order o, Inset cover) => o.W == HighmeadowGame.ViewW - cover.Left && o.H == HighmeadowGame.ViewH - cover.Bottom;
 
-    static Task<Picture> Paint(Order o, Appearance look, bool now)
+    static Task<Picture> Paint(Order o, Appearance look, bool now, Appearance? friend = null)
     {
-        var copy = look.Clone();
-        if (now) return Task.FromResult(Scenery.Paint(o.Which, o.W, o.H, copy));
-        return Task.Run(() => Scenery.Paint(o.Which, o.W, o.H, copy));
+        Appearance copy = look.Clone(), other = friend?.Clone()!;
+        if (now) return Task.FromResult(Scenery.Paint(o.Which, o.W, o.H, copy, friend: other));
+        return Task.Run(() => Scenery.Paint(o.Which, o.W, o.H, copy, friend: other));
     }
 
     /// <summary>
@@ -80,13 +83,21 @@ public sealed class SceneryView : IStroke
 
     /// <summary>
     /// Starts a picture: the given one, or the one painted ahead, or one that suits the time. From then on it comes up
-    /// by itself as soon as it's painted. now paints it here and at once (for test pictures).
+    /// by itself as soon as it's painted. now paints it here and at once (for test pictures); friend is somebody who
+    /// stands in it beside the farmer.
     /// </summary>
-    public void Start(Appearance look, int? which = null, Season? season = null, Weather? weather = null, bool now = false, Inset cover = default)
+    public void Start(Appearance look, int? which = null, Season? season = null, Weather? weather = null, bool now = false, Inset cover = default, Appearance? friend = null)
     {
         Drop();
-        (_look, _cover) = (look, cover);
+        (_look, _cover, _friend) = (look, cover, friend);
         (_t, _in, _lean) = (0, 0, 0);
+        if (friend != null)
+        {
+            // One of a friendship's chapters: painted to order, and it doesn't count among the pictures seen while loading.
+            _of = OrderFor(which ?? Choose(season, weather), look, cover, friend);
+            _job = Paint(_of, look, now, friend);
+            return;
+        }
         if (_ahead is { } a && (which == null ? Suits(a.Of.Which, season, weather) : which == a.Of.Which) && a.Of.Look == look.Key && Fits(a.Of, cover) && !(a.Job.IsCompleted && !a.Job.IsCompletedSuccessfully))
         {
             (_of, _job) = (a.Of, a.Job);
@@ -199,8 +210,8 @@ public sealed class SceneryView : IStroke
         // The window changed its size: the same picture again to fit it, while the old one stays up stretched.
         if (_job == null && _of != null && _pic != null && !Fits(_of, _cover))
         {
-            _of = OrderFor(_of.Which, _look, _cover);
-            _job = Paint(_of, _look, false);
+            _of = OrderFor(_of.Which, _look, _cover, _friend);
+            _job = Paint(_of, _look, false, _friend);
         }
         if (_pic == null) return;
         _in = Math.Min(1, _in + dt * 1.5f);
@@ -254,7 +265,7 @@ public sealed class SceneryView : IStroke
     // ───────────────────────── Drawing ─────────────────────────
 
     SpriteBatch _sb = null!;
-    float _a, _dx;
+    float _a, _dx, _lit = 1;
 
     /// <summary>
     /// Draws the picture on the screen, a (0 to 1) clear of the dark; view is where the game's view lies on it. It
@@ -271,36 +282,42 @@ public sealed class SceneryView : IStroke
             sb.Draw(_still, new Vector2(dest.X + (dest.Width - _still.Width * fit) / 2, dest.Y + (dest.Height - _still.Height * fit) / 2), null, Color.White * a, 0, Vector2.Zero, fit, SpriteEffects.None, 0);
             sb.End();
         }
-        a *= _in * _in * (3 - 2 * _in);
-        if (_pic == null || a <= 0) return;
+        float there = _in * _in * (3 - 2 * _in);
+        if (_pic == null || a * there <= 0) return;
+        // Out of the dark the sheets grow lighter, all of them solid, so that nothing far shines through what's near;
+        // only over the picture's own still do they fade in.
+        (_lit, _a) = _still != null ? (a, there) : (a * there, 1);
         float k = Math.Max(dest.Width / (float)(_pic.W - 2 * Easel.Margin), dest.Height / (float)_pic.H);
         // It sways once a minute or so; what's near sways most, the sky hardly at all.
         float sway = MathF.Sin(_t * 0.13f) * (Easel.Margin * 0.58f) - _lean * (Easel.Margin * 0.38f);
         float Slide(float depth) => MathF.Round((sway * (0.08f + 0.92f * depth) - Easel.Margin) * k) / k;
-        (_sb, _a) = (sb, a);
+        _sb = sb;
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: Matrix.CreateScale(k) * Matrix.CreateTranslation(
             dest.X + (dest.Width - (_pic.W - 2 * Easel.Margin) * k) / 2, dest.Y + (dest.Height - _pic.H * k) / 2, 0));
         for (int i = 0; i < _sheets.Count; i++)
         {
             _dx = Slide(_pic.Sheets[i].Depth);
-            sb.Draw(_sheets[i], new Vector2(_dx, 0), Color.White * a);
+            sb.Draw(_sheets[i], new Vector2(_dx, 0), Lit(Color.White * _a));
             foreach (var s in _pic.Life)
                 if (s.After == i) { _dx = Slide(s.Depth); s.Draw(this); }
         }
         sb.End();
     }
 
+    /// <summary>A colour as far out of the dark as the picture is.</summary>
+    Color Lit(Color c) => new((int)(c.R * _lit), (int)(c.G * _lit), (int)(c.B * _lit), c.A);
+
     void IStroke.Dab(float x, float y, float w, float h, Color c, float a)
     {
         if (a <= 0) return;
-        _sb.Draw(Gfx.Pixel, new Vector2(x + _dx, y), null, c * (Math.Min(1, a) * _a), 0, Vector2.Zero, new Vector2(MathF.Max(1, MathF.Round(w)), MathF.Max(1, MathF.Round(h))), SpriteEffects.None, 0);
+        _sb.Draw(Gfx.Pixel, new Vector2(x + _dx, y), null, Lit(c * (Math.Min(1, a) * _a)), 0, Vector2.Zero, new Vector2(MathF.Max(1, MathF.Round(w)), MathF.Max(1, MathF.Round(h))), SpriteEffects.None, 0);
     }
 
     void IStroke.Light(float x, float y, float r, Color c, float a)
     {
         if (a <= 0.004f || r < 1) return;
         int n = (int)MathF.Round(r);
-        var add = c * (Math.Min(1, a) * _a);
+        var add = Lit(c * (Math.Min(1, a) * _a));
         add.A = 0;
         _sb.Draw(Round(n, light: true), new Vector2(MathF.Round(x) - n + _dx, MathF.Round(y) - n), add);
     }
@@ -309,14 +326,14 @@ public sealed class SceneryView : IStroke
     {
         if (a <= 0.004f || r < 1) return;
         int n = (int)MathF.Round(r);
-        _sb.Draw(Round(n, light: false), new Vector2(MathF.Round(x) - n + _dx, MathF.Round(y) - n), c * (Math.Min(1, a) * _a));
+        _sb.Draw(Round(n, light: false), new Vector2(MathF.Round(x) - n + _dx, MathF.Round(y) - n), Lit(c * (Math.Min(1, a) * _a)));
     }
 
     void IStroke.Frame(Frames of, int which, float x, float y, float a)
     {
         if (!_frames.TryGetValue(of, out var t)) return;
         which = (which % of.Px.Length + of.Px.Length) % of.Px.Length;
-        _sb.Draw(t, new Vector2(x + _dx, y), new Rectangle(which * of.W, 0, of.W, of.H), Color.White * (a * _a));
+        _sb.Draw(t, new Vector2(x + _dx, y), new Rectangle(which * of.W, 0, of.W, of.H), Lit(Color.White * (a * _a)));
     }
 
     // Round patches of light and smoke, one of each size, in steps with a dither between them like everything else

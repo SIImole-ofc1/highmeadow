@@ -15,7 +15,7 @@ public sealed class FarmhandFile
 
 /// <summary>
 /// Multiplayer saves. The world (land, buildings, crops, animals, villagers, time) is the host's. Each
-/// farmer has their own bag, gold, energy, hearts, clothes, level and achievements: the host keeps a
+/// farmer has their own bag, gold, energy, hearts, clothes, level, friendships and achievements: the host keeps a
 /// friend's farmer in the world's folder, under farmhands/.
 /// </summary>
 public static class Farmhands
@@ -29,7 +29,7 @@ public static class Farmhands
         nameof(SaveData.Look), nameof(SaveData.OwnedClothes), nameof(SaveData.Favourites), nameof(SaveData.FishCaught),
         nameof(SaveData.SlimesDefeated), nameof(SaveData.TotalEarned), nameof(SaveData.Counters), nameof(SaveData.Cheats),
         nameof(SaveData.Brews), nameof(SaveData.Achieved), nameof(SaveData.Visited), nameof(SaveData.Level),
-        nameof(SaveData.Xp), nameof(SaveData.SkillPoints), nameof(SaveData.Perks),
+        nameof(SaveData.Xp), nameof(SaveData.SkillPoints), nameof(SaveData.Perks), nameof(SaveData.Bonds),
         nameof(SaveData.Location), nameof(SaveData.PlayerX), nameof(SaveData.PlayerY),
     };
 
@@ -75,6 +75,7 @@ public static class Farmhands
     {
         var d = JsonSerializer.Deserialize<SaveData>(worldJson, SaveSystem.Options) ?? throw new InvalidDataException("The world didn't arrive whole.");
         CopyFarmer(farmer, d);
+        d.Bonds ??= new(); // (a farmer from before friendships were kept starts without any, not with the host's)
         return SaveSystem.FromData(d, out spot);
     }
 

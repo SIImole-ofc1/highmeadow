@@ -11,6 +11,8 @@ public enum Fx
     LevelUp,
     /// <summary>A bloom spell grew the crop on this patch.</summary>
     Bloom,
+    /// <summary>The farmer stops at something a friend gave them (ItemId).</summary>
+    Keepsake,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -136,7 +138,34 @@ public sealed class GameState
     public List<Waystone> Waystones { get; } = new();
 
     public int Counter(string key) => Counters.TryGetValue(key, out var n) ? n : 0;
-    public void Bump(string key, int by = 1) => Counters[key] = Counter(key) + by;
+    public void Bump(string key, int by = 1)
+    {
+        Counters[key] = Counter(key) + by;
+        Bonds.Deed(this, key, by); // somebody may be glad to hear of it
+    }
+
+    // ───────────────────────── Friendships ─────────────────────────
+
+    Dictionary<Boost, float>? _friendGains;
+    /// <summary>Hearts won and not told about yet: who, and how many they have now. The scene shows them when there's a quiet moment.</summary>
+    public Queue<(Villager Who, int Hearts)> NewHearts { get; } = new();
+
+    /// <summary>Makes somebody a better friend, or a worse one. (Everything that changes a friendship goes through here.)</summary>
+    public void Befriend(Villager v, int points)
+    {
+        if (v.Passing) return;
+        int before = v.Hearts;
+        v.Friendship = Math.Clamp(v.Friendship + points, 0, 100);
+        if (v.Hearts == before) return;
+        _friendGains = null;
+        if (v.Hearts > before) NewHearts.Enqueue((v, v.Hearts));
+    }
+
+    /// <summary>Works out again what friends do for the farmer (after loading a game).</summary>
+    public void RefreshFriends() => _friendGains = null;
+
+    /// <summary>What the home village's friends add to a boost.</summary>
+    public float FriendBonus(Boost b) => (_friendGains ??= Bonds.Gains(this)).GetValueOrDefault(b);
 
     /// <summary>Randomness for today's actions. Re-seeded each morning so a day replays the same way.</summary>
     public Random Rng { get; private set; }
@@ -907,7 +936,7 @@ public sealed class GameState
         if (World.IsShop) return "This is somebody's shop. Your things go at home.";
         var g = World.GroundAt(x, y);
         if (place.Where == PlaceWhere.Wall)
-            return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "Paintings hang on the back wall of a room.";
+            return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "That hangs on the back wall of a room.";
         if (place.Where == PlaceWhere.Indoors && !World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs inside a house.";
         if (place.Where == PlaceWhere.Outdoors && World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
         if (place.Where == PlaceWhere.Water)
@@ -1178,6 +1207,9 @@ public sealed class GameState
                     CollectHoney(x, y, ev);
                     return InteractResult.Handled;
                 case Core.Waystones.Id when !World.IsInterior: return InteractResult.OpenWaystones;
+                case { } kept when Bonds.Remember(kept, Rng) is { } memory:
+                    ev.Add(new(Fx.Keepsake, x, y, memory, kept));
+                    return InteractResult.Handled;
             }
             // Something in a shop: a word or two about it.
             if (World.IsShop && ShopRooms.FittingAt(World, x, y) is { Looks.Length: > 0 } thing)
@@ -1249,7 +1281,8 @@ public sealed class GameState
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
             or "snowman" or "winter_tree" or "bee_house" or "rain_barrel" or Core.Waystones.Id
-            or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile;
+            or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile
+            || o.Type == ObjType.Placed && o.Item != null && Bonds.Keepsakes.Contains(o.Item);
     }
 
     void Harvest(int x, int y, List<GameEvent> ev)
@@ -1534,6 +1567,7 @@ public sealed class GameState
         Bump(Achievements.Monsters);
         Bump("beast:" + kind.ToString().ToLowerInvariant());
         if (kind == MonsterKind.Skeleton && type != SkeletonType.Club) Bump("beast:skeleton:" + type.ToString().ToLowerInvariant());
+        if (Monsters.IsBoss(kind)) Bonds.BossDown(this);
         int xp = kind switch
         {
             MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6,
@@ -1994,8 +2028,8 @@ public sealed class GameState
     public bool Has(string perk) => Perks.Contains(perk);
 
     /// <summary>The total of a boost over the perks learned (0 when none give it). Summed afresh each time: it's cheap.</summary>
-    /// <summary>A boost's total: from the perks learned and the magic clothes worn.</summary>
-    public float Bonus(Boost b) => PerkBonus(b) + Gear(b);
+    /// <summary>A boost's total: from the perks learned, the magic clothes worn, and what good friends do for you.</summary>
+    public float Bonus(Boost b) => PerkBonus(b) + Gear(b) + FriendBonus(b);
 
     /// <summary>A boost's total from the perks learned alone.</summary>
     public float PerkBonus(Boost b)
@@ -2265,13 +2299,22 @@ public sealed class GameState
     /// <summary>Says hello. The first chat each day makes you better friends, and good friends sometimes have a gift.</summary>
     public string TalkTo(Villager v, List<GameEvent> ev)
     {
-        string line = VillagerDb.Greeting(v, this, Rng);
+        string line = Bonds.HandOver(this, v, ev) ?? VillagerDb.Greeting(v, this, Rng);
         if (!v.TalkedToday)
         {
             GainXp(2, 0, 0, ev);
             v.TalkedToday = true;
-            v.Friendship = Math.Min(100, v.Friendship + 3 + (int)Bonus(Boost.Friendship));
+            Befriend(v, Bonds.ForTalking(v) + (int)Bonus(Boost.Friendship));
             ev.Add(new(Fx.Talk, 0, 0, ItemId: v.Name, Amount: v.Id));
+            // Hanne has a bun ready for a friend, every morning.
+            if (!v.GiftToday && Bonds.FavoursOf(v).FirstOrDefault(f => f.Daily != null && v.Hearts >= f.Hearts) is { Daily: { } daily }
+                && Inventory.CanAdd(daily, 1))
+            {
+                v.GiftToday = true;
+                Inventory.Add(daily, 1);
+                line += $" {{happy}}And here's your {ItemDb.Get(daily).Name.ToLowerInvariant()}, still warm.";
+                ev.Add(new(Fx.Pickup, 0, 0, $"+1 {ItemDb.Get(daily).Name}", daily, 1));
+            }
             if (v.Hearts >= 2 && !v.GiftToday && Rng.NextDouble() < 0.25)
             {
                 v.GiftToday = true;
@@ -2306,13 +2349,14 @@ public sealed class GameState
         Inventory.Remove(itemId, qty);
         Gold += offer * qty;
         TotalEarned += offer * qty;
-        v.Friendship = Math.Min(100, v.Friendship + 1 + (int)Bonus(Boost.Friendship));
+        Befriend(v, 1 + (int)Bonus(Boost.Friendship));
         if (v.KeepsStand) Bump(Achievements.Shipped, qty); // selling at the stand counts as shipping
         ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));
         return true;
     }
 
-    public int LandPrice(TileRect r) => r.W * r.H * VillagerDb.LandPricePerTile(Outdoors, r);
+    /// <summary>What a piece of land costs. (Aldous finds a friend a better price.)</summary>
+    public int LandPrice(TileRect r) => (int)MathF.Round(r.W * r.H * VillagerDb.LandPricePerTile(Outdoors, r) * (1 - Bonds.LandCheaper(this)));
 
     public bool BuyLand(TileRect r, List<GameEvent> ev)
     {
@@ -2362,11 +2406,14 @@ public sealed class GameState
     /// <summary>What the farmer pays here, after the Bargains path.</summary>
     public int Cost(int price) => price <= 0 ? price : Math.Max(1, (int)MathF.Round(price * (1 - Capped(Boost.Discount, 0.5f))));
 
+    /// <summary>What the farmer pays in somebody's shop: good friends charge less.</summary>
+    public int Cost(int price, Villager v) => Cost((int)MathF.Round(price * (1 - Bonds.Cheaper(v))));
+
     /// <summary>What a villager pays for something, after the Selling path; 0 if they don't want it.</summary>
     public int OfferFor(Villager v, ItemDef def) => v.KeepsStand
         // Tobiah pays what the crate would, the world's shipping rate included, but on the spot.
-        ? VillagerDb.BuyFactor(v, def) > 0 ? (int)MathF.Round(def.SellPrice * ShipRate) : 0
-        : (int)MathF.Round(VillagerDb.OfferFor(v, def) * (1 + Bonus(Boost.SellPrice)));
+        ? VillagerDb.BuyFactor(v, def) > 0 ? (int)MathF.Round(def.SellPrice * ShipRate * (1 + Bonds.Pays(v))) : 0
+        : (int)MathF.Round(VillagerDb.OfferFor(v, def) * (1 + Bonus(Boost.SellPrice) + Bonds.Pays(v)));
 
     /// <summary>What the shipping bin pays for each gold of an item's price.</summary>
     public float ShipRate => Rules.ShippingPays * (1 + Bonus(Boost.SellPrice));

@@ -137,8 +137,33 @@ public sealed class MorningPage
         Flourish(sb, x, right, y);
         y += 9;
 
+        // What there is to say about the night and the new day, so that it's known how much room that takes.
+        var season = r.NewSeason ? r.Season.Next() : r.Season;
+        string? night = !(r.PassedOut || r.StayedUp) ? null
+            : r.StayedUp ? "You stayed up all night. Your hearts haven't mended, and you're running on what energy is left (at least half)."
+            : r.Fainted ? $"The night monsters wore you out and you fainted. A kind neighbour carried you home and took {r.GoldLost}g for the trouble."
+            : $"You fell asleep outside. A kind neighbour carried you home and took {r.GoldLost}g for the trouble.";
+        var notes = new List<(string Text, Color Color, Action<Vector2>? Sign)>
+        {
+            (r.Tomorrow switch
+            {
+                Weather.Rain => "Rain this morning. No watering needed!",
+                Weather.Snow => "Snow this morning. Bundle up.",
+                _ => "Clear skies this morning.",
+            }, Ink, at => sb.Draw(Sprites.WeatherIcon[(int)r.Tomorrow], at, Color.White)),
+        };
+        foreach (var line in r.Friends.Take(3))
+            notes.Add((line, line.Contains("birthday") ? Red : Ink, line.Contains("birthday")
+                ? at => GiftTray.DrawCake(sb, (int)at.X - 1, (int)at.Y - 2, time)
+                : at => HeartToast.DrawHeart(sb, at.X + 5, at.Y + 5, 2)));
+        if (r.Merchant != null) notes.Add(($"{r.Merchant} is on the road today.", Hex(0x8A5A14), at => sb.Draw(Sprites.Coin, at, Color.White)));
+        if (r.Produce > 0) notes.Add(($"{r.Produce} eggs, wool and milk are waiting in the barns.", Ink, null));
+        int High(string text, bool sign) => f.Wrap(text, right - x - (sign ? 17 : 0)).Count() * 10;
+        int gap = 5, room = vh - 48 - 48 - 37 - 16 - (r.NewSeason ? 21 : 0) - (night != null ? High(night, false) + 5 : 0) - notes.Sum(n => High(n.Text, n.Sign != null));
+        if (room - notes.Count * gap < 48) gap = 2;
+
         // What was sold, a line each, with dots from the name to the price.
-        int lines = Math.Max(3, (vh - 172) / 16), shown = 0, top = y;
+        int lines = Math.Max(2, (room - notes.Count * gap) / 16), shown = 0;
         if (r.Sales.Count == 0) { f.Draw(sb, "Nothing was sold today.", new Vector2(x, y + 3), Faded); y += 16; }
         foreach (var line in r.Sales)
         {
@@ -176,27 +201,21 @@ public sealed class MorningPage
         sb.Fill(new Rectangle(right - tw, y + 2, tw, 1), Ink * 0.6f);
         y += 11;
 
-        void Note(string text, Color c, Sprite? sign = null, int gap = 5)
+        void Note(string text, Color c, Action<Vector2>? sign, int after)
         {
             int inset = sign == null ? 0 : 17;
-            if (sign != null) sb.Draw(sign, new Vector2(x + 1, y - 2), Color.White);
+            sign?.Invoke(new Vector2(x + 1, y - 2));
             foreach (var l in f.Wrap(text, right - x - inset))
             {
                 f.Draw(sb, l, new Vector2(x + inset, y), c);
                 y += 10;
             }
-            y += gap;
+            y += after;
         }
 
-        if (r.PassedOut || r.StayedUp)
-            Note(r.StayedUp
-                ? "You stayed up all night. Your hearts haven't mended, and you're running on what energy is left (at least half)."
-                : r.Fainted
-                    ? $"The night monsters wore you out and you fainted. A kind neighbour carried you home and took {r.GoldLost}g for the trouble."
-                    : $"You fell asleep outside. A kind neighbour carried you home and took {r.GoldLost}g for the trouble.", Red);
+        if (night != null) Note(night, Red, null, 5);
 
         // How the new day begins.
-        var season = r.NewSeason ? r.Season.Next() : r.Season;
         string morning = $"The morning of {season} {(r.NewSeason ? 1 : r.Day + 1)}";
         int mw = f.Measure(morning), mid = (x + right) / 2;
         f.Draw(sb, morning, new Vector2(mid - mw / 2, y), Faded);
@@ -219,14 +238,7 @@ public sealed class MorningPage
             f.Draw(sb, $"{season} is here!", new Vector2(band.X + 19, band.Y + 4), Hex(0xFFF8E4));
             y += 21;
         }
-        Note(r.Tomorrow switch
-        {
-            Weather.Rain => "Rain this morning. No watering needed!",
-            Weather.Snow => "Snow this morning. Bundle up.",
-            _ => "Clear skies this morning.",
-        }, Ink, Sprites.WeatherIcon[(int)r.Tomorrow]);
-        if (r.Merchant != null) Note($"{r.Merchant} is on the road today.", Hex(0x8A5A14), Sprites.Coin);
-        if (r.Produce > 0) Note($"{r.Produce} eggs, wool and milk are waiting in the barns.", Ink);
+        foreach (var (text, color, sign) in notes) Note(text, color, sign, gap);
 
         // Somebody drew in the empty part of the page.
         int bottom = Button.Y - 8;

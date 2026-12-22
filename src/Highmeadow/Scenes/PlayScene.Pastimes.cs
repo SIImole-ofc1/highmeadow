@@ -61,7 +61,7 @@ public sealed partial class PlayScene
                 Voice(v.Data, 0.45f, v.Pos);
                 // A high five a day warms a neighbour to you.
                 if (_lastHighFiveDay != _s.Clock.Day) { _highFived.Clear(); _lastHighFiveDay = _s.Clock.Day; }
-                if (_highFived.Add(v.Data.Id)) v.Data.Friendship += 4;
+                if (_highFived.Add(v.Data.Id)) _s.Befriend(v.Data, 4);
                 break;
             }
             // Others nearby join in with the merry ones, and bow back.

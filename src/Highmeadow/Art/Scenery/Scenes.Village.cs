@@ -218,6 +218,7 @@ public static partial class Scenery
         Person(e, sp, town, 1.6f, g, 11.2f, Any(23, true), toSun, 0.55f, false, air, 0.14f, f => f.Side());
         Person(e, sp, town, -1.8f, g, 10.4f, Any(31, false), toSun, 0.55f, true, air, 0.12f, f => f.Side(carry: true, what: 0x9A6A3A));
         Person(e, sp, town, -1.35f, g, 6.6f, e.Look, toSun, 0.55f, true, air, 0.02f, f => f.Side(carry: true, what: 0xC08A48));
+        if (e.Friend is { } friend) Person(e, sp, town, -0.62f, g, 6.7f, friend, toSun, 0.55f, true, air, 0.02f, f => f.Side(carry: true, what: 0xE0A860));
         // Strings of little flags across the street.
         foreach (var (z, y0, y1, sag) in new[] { (8.6f, 3.0f, 3.5f, 1.0f), (13.4f, 3.7f, 3.3f, 1.0f), (20f, 4.2f, 3.8f, 1.1f) })
             for (float t = 0; t < 1; t += 0.35f / (sp.Scale(z) * 10.6f))

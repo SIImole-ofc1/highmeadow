@@ -156,6 +156,12 @@ public static partial class Scenery
         var seat = sp.At(-1.92f, -0.27f, 8.0f);
         V2 mug = default;
         sp.Stand(home, 7.9f, t => mug = new Figure(t, e.Look, seat.X, seat.Y, sp.Scale(8) * 0.0262f, V(-0.75f, -0.5f), 0.5f, 0x2A2048, 0.12f).Sit(mug: true));
+        // A friend comes up the path to the step, with something in their hands.
+        if (e.Friend is { } friend)
+        {
+            var by = sp.At(-3.05f, deck, 7.9f);
+            sp.Stand(home, 7.85f, t => new Figure(t, friend, by.X, by.Y, sp.Scale(8) * 0.0302f, V(-0.75f, -0.5f), 0.5f, 0x2A2048, 0.12f).Side(carry: true, what: 0xE0C8A0));
+        }
         var cat = sp.At(-1.22f, deck, 7.2f);
         sp.Stand(home, 7.1f, t => Build.Cat(t, cat.X, cat.Y, sp.Scale(7.2f) * 0.0215f, new Ramp(0x2A1410, 0x7A3E1E, 0xC87A34, 0xF4B868), 0.42f, V(-0.8f, -0.4f), false));
         // Pots of flowers on the steps and along the rail, a climbing rose on the posts.

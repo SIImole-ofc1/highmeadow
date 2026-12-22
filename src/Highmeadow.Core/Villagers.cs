@@ -16,10 +16,17 @@ public sealed class Villager
     public string Village { get; set; } = "";
     public VillagerRole Role { get; set; }
 
+    /// <summary>How things stand between them and the farmer. (Playing together, everybody has their own: see <see cref="SaveData.Bonds"/>.)</summary>
+    public Bond Bond { get; set; } = new();
+
     /// <summary>Friendship points: 10 make a heart, 100 is the most.</summary>
-    public int Friendship { get; set; }
-    public bool TalkedToday { get; set; }
-    public bool GiftToday { get; set; }
+    public int Friendship { get => Bond.Friendship; set => Bond.Friendship = value; }
+    public bool TalkedToday { get => Bond.TalkedToday; set => Bond.TalkedToday = value; }
+    public bool GiftToday { get => Bond.GiftToday; set => Bond.GiftToday = value; }
+
+    /// <summary>What a farmer's friendships are filed under: the home village's people by who they are, others by number.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string BondKey => Folk ?? "v" + Id;
 
     /// <summary>How high their voice is, as a pitch step for the babble while they talk.</summary>
     public float Voice { get; set; }
@@ -339,6 +346,21 @@ public static partial class VillagerDb
         {
             // (Someone who has already said hello in their first-meeting scene goes straight on to chatting.)
             if (!v.TalkedToday && v.Friendship == 0 && s.Counter("met:v" + v.Id) == 0) return folk.Hello.Replace("{village}", v.Village);
+            var nature = Bonds.Of(v);
+            if (nature != null)
+            {
+                if (!v.TalkedToday && Bonds.IsBirthday(v, s.Clock)) return nature.Birthday;
+                if (v.Bond.News)
+                {
+                    v.Bond.News = false;
+                    return nature.News;
+                }
+                // The better they know you, the more they say that they wouldn't say to just anybody.
+                var later = nature.Later.Where(l => v.Hearts >= l.Hearts).Select(l => l.Line).ToList();
+                if (later.Count > 0 && rng.NextDouble() < 0.2 + 0.03 * v.Hearts)
+                    // (What they've only just begun to say comes up most.)
+                    return later[Math.Max(rng.Next(later.Count), rng.Next(later.Count))].Replace("{village}", v.Village);
+            }
             // Mostly their own talk, now and then the weather or the season like everyone else.
             if (rng.NextDouble() < 0.7)
             {
@@ -391,6 +413,7 @@ public static partial class VillagerDb
             VillagerRole.Trader => "A merchant's wagon came through last week. Fancy clothes! Too fancy for me.",
             _ => "I'm thinking of planting a little garden. Any tips?",
         });
+        if (Bonds.IsBirthday(v, s.Clock) && !v.TalkedToday) return $"{{happy}}It's my birthday today! {{shy}}I wasn't going to say anything. {{laugh}}Well, now I have.";
         return lines[rng.Next(lines.Count)];
     }
 }

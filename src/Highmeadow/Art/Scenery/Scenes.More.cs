@@ -118,6 +118,12 @@ public static partial class Scenery
         for (int x = -18; x < 12; x++) for (int y = -1; y < 3; y++) lawn.Tint((int)(at.X + x * U), (int)(at.Y + y), Tone.Rgb(0x1C4038), 0.45f);
         new Figure(lawn, e.Look, at.X, at.Y, U * 1.34f, V(0.8f, -0.5f), 0.55f, 0x90B890, 0.06f).Side(carry: true, what: 0xC89A58);
         var basket = new Figure(lawn, e.Look, at.X, at.Y, U * 1.34f, V(0.8f, -0.5f)).At(12, -31);
+        if (e.Friend is { } friend)
+        {
+            float fx = at.X + 62 * U, fy = at.Y - 4 * U;
+            for (int x = -12; x < 18; x++) for (int y = -1; y < 3; y++) lawn.Tint((int)(fx + x * U), (int)(fy + y), Tone.Rgb(0x1C4038), 0.45f);
+            new Figure(lawn, friend, fx, fy, U * 1.3f, V(0.8f, -0.5f), 0.55f, 0x90B890, 0.06f, left: true).Side();
+        }
         for (int i = 0; i < 12; i++) Brush.Rose(lawn, basket.X + ((float)rng.NextDouble() - 0.5f) * 14 * U, basket.Y - (float)rng.NextDouble() * 5 * U, 2.2f * U, i % 2 == 0 ? pink : cream, toSun, rng, 0.62f);
         Brush.Rays(lawn, e.X(0.98f), -60 * U, 1.7f, 2.9f, 560 * U, 0xFFF8D0, 0.16f, 5, 5);
 
@@ -328,6 +334,12 @@ public static partial class Scenery
         var by = V(e.X(0.405f), e.Y(0.895f));
         for (int x = -18; x < 18; x++) for (int y = -2; y < 4; y++) hill.Tint((int)(by.X + x * U), (int)(by.Y + y), Tone.Rgb(0x04100E), 0.5f);
         var hand = new Figure(walk, e.Look, by.X, by.Y, U * 1.5f, V(0.7f, -0.3f), 0.40f, 0x0E2C2A, 0.26f).Stand(cloak: true, lantern: true, wind: 0.3f);
+        if (e.Friend is { } friend)
+        {
+            float fx = by.X + 58 * U, fy = by.Y - 4 * U;
+            for (int x = -18; x < 18; x++) for (int y = -2; y < 4; y++) hill.Tint((int)(fx + x * U), (int)(fy + y), Tone.Rgb(0x04100E), 0.5f);
+            new Figure(walk, friend, fx, fy, U * 1.5f, V(-0.5f, -0.3f), 0.40f, 0x0E2C2A, 0.24f).Stand(wind: 0.2f);
+        }
         e.Stir(new Flicker(new[] { (hand.X, hand.Y, 44 * U), (hand.X, hand.Y, 13 * U) }, 0xFFB050, 0.38f, 0.2f, 3));
         // Ferns, shining toadstools and a fallen trunk in front.
         var front = e.Sheet(1);
@@ -439,6 +451,12 @@ public static partial class Scenery
         Brush.Beam(ledge, V(post.X, Top(post.X)), post, 3 * U, Build.Timber, 0.5f, -1, 5);
         e.Stir(new Bunting(e, pole.X, pole.Y + 3 * U, post.X, post.Y + 2 * U, 30 * U, 13, 9 * U, 0xE8584A, 0xF8C850, 0x58B080, 0x5890D0, 0xF4F0E4));
         for (int x = -16; x < 34; x++) for (int y = 0; y < 3; y++) ledge.Tint((int)(px + x * U), (int)(Top(px) + 3 * U + y), Tone.Rgb(0x34386C), 0.5f * (1 - MathF.Abs(x - 8) / 28f));
+        if (e.Friend is { } friend)
+        {
+            float fx = px - 52 * U;
+            for (int x = -16; x < 34; x++) for (int y = 0; y < 3; y++) ledge.Tint((int)(fx + x * U), (int)(Top(fx) + 3 * U + y), Tone.Rgb(0x34386C), 0.5f * (1 - MathF.Abs(x - 8) / 28f));
+            new Figure(ledge, friend, fx, Top(fx) + 3 * U, U * 1.42f, V(-0.95f, -0.2f), 0.46f, 0x34386C, 0.24f, left: true).Stand(cloak: true, wind: 1.6f);
+        }
         new Figure(ledge, e.Look, px, Top(px) + 3 * U, U * 1.42f, V(-0.95f, -0.2f), 0.44f, 0x34386C, 0.26f, left: true).Walk(2.0f, cloak: true, staff: true);
 
         // Nearest: drifts and a dark crag.
@@ -534,7 +552,13 @@ public static partial class Scenery
         Build.Crow(field, S(38, -107).X, S(38, -107).Y, 1.35f * U, true, 0.44f);
         // The farmer runs for home with a hat to hold on to.
         var run = V(e.X(0.575f), e.Y(0.845f));
-        new Figure(field, e.Look, run.X, run.Y, U * 1.22f, V(-0.9f, -0.2f), 0.52f, 0x3A3A34, 0.12f).Walk(2.4f, cloak: true);
+        // (With a friend along, nobody runs: they stand and watch it come.)
+        if (e.Friend is { } friend)
+        {
+            new Figure(field, e.Look, run.X, run.Y, U * 1.22f, V(-0.9f, -0.2f), 0.52f, 0x3A3A34, 0.12f).Stand(cloak: true, wind: 2.2f);
+            new Figure(field, friend, run.X + 34 * U, run.Y, U * 1.22f, V(-0.9f, -0.2f), 0.52f, 0x3A3A34, 0.12f, left: true).Stand(wind: 2.0f);
+        }
+        else new Figure(field, e.Look, run.X, run.Y, U * 1.22f, V(-0.9f, -0.2f), 0.52f, 0x3A3A34, 0.12f).Walk(2.4f, cloak: true);
         Brush.Wheat(field, x => e.Y(0.795f) + (N.V(x / (30 * U), 3, 5) - 0.5f) * 10 * U, H + 20 * U, 18 * U, 42 * U, gold, (x, y) => Bright(x, y) + 0.12f, rng, 0.95f, 0.62f, (x, y) => !(MathF.Abs(x - run.X) < 24 * U && y < run.Y - 3 * U) && !(MathF.Abs(x - man.X) < 9 * U && y < man.Y));
 
         var front = e.Sheet(1);

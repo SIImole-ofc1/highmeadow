@@ -40,7 +40,7 @@ public sealed partial class PlayScene
     float _boxShow;
 
     /// <summary>The game holds still while somebody says who they are, or for a boss's entrance: monsters, their shots and wild beasts wait, and nothing can hurt the farmer.</summary>
-    bool Frozen => _mode is Mode.Cutscene or Mode.BossIntro;
+    bool Frozen => _mode is Mode.Cutscene or Mode.BossIntro or Mode.Heart;
 
     /// <summary>
     /// Starts talking to somebody. The first time (by key, and if they have an introduction to give) they say who they
@@ -120,6 +120,12 @@ public sealed partial class PlayScene
             case TalkChoice.Land:
                 StartLand();
                 break;
+            case TalkChoice.Give:
+                OfferGift(p);
+                break;
+            case TalkChoice.Along when p.Villager is { } friend && Bonds.Due(friend.Data) is { } chapter:
+                StartChapter(friend, chapter);
+                break;
             case TalkChoice.Close:
                 EndTalk();
                 break;
@@ -129,6 +135,8 @@ public sealed partial class PlayScene
 
     void EndTalk()
     {
+        // A picture painted for a chapter they didn't go along to: it'll be painted again.
+        if (_chapter == null) _chapterPic.Drop();
         _mode = Mode.Playing;
         _with = null;
         _talking = null;
@@ -186,7 +194,8 @@ public sealed partial class PlayScene
 
     void UpdateCloseUp(float dt)
     {
-        bool want = _with != null && TalkClose && (Conversing || _mode == Mode.Shop);
+        bool chapter = _chapter is { Step: not (ChapterStep.Dark or ChapterStep.Over) };
+        bool want = _with != null && TalkClose && (Conversing || _mode is Mode.Shop or Mode.Gift || _mode == Mode.Heart);
         if (want)
         {
             _closeFace = _with!.Face();
@@ -194,8 +203,9 @@ public sealed partial class PlayScene
             _closeTo = _close <= 0 ? to : Vector2.Lerp(_closeTo, to, 1 - MathF.Exp(-dt * 8));
         }
         _close = Math.Clamp(_close + (want ? dt / 0.62f : -dt / 0.45f), 0, 1);
-        _bars = Math.Clamp(_bars + (want && Conversing ? dt / 0.5f : -dt / 0.3f), 0, 1);
-        _boxShow = Math.Clamp(_boxShow + (_with != null && Conversing ? dt / 0.34f : -dt / 0.2f), 0, 1);
+        _bars = Math.Clamp(_bars + (want && Conversing || chapter ? dt / 0.5f : -dt / 0.3f), 0, 1);
+        bool talk = Conversing || _chapter is { Step: ChapterStep.Tell or ChapterStep.Answer };
+        _boxShow = Math.Clamp(_boxShow + (_with != null && talk ? dt / 0.34f : -dt / 0.2f), 0, 1);
     }
 
     static float Smooth(float k) => k * k * (3 - 2 * k);
@@ -209,7 +219,7 @@ public sealed partial class PlayScene
     Vector2 CloseUpSpot()
     {
         int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
-        if (_mode == Mode.Shop) return new Vector2(Math.Max(40, ShopMenu.LeftEdge / 2f), vh * 0.44f);
+        if (_mode is Mode.Shop or Mode.Gift) return new Vector2(Math.Max(40, (_mode == Mode.Gift ? GiftTray.LeftEdge : ShopMenu.LeftEdge) / 2f), vh * 0.44f);
         float top = BarH(vh), bottom = TalkBox.BoxFor(vw, vh).Y, z = CloseZoom * RoomZoom;
         var me = _player.Pos;
         // From the top of the higher hat to the lower pair of boots.
@@ -248,13 +258,13 @@ public sealed partial class PlayScene
 
     void DrawTalk(SpriteBatch sb, int vw, int vh)
     {
-        if (_bars > 0)
+        if (_bars > 0 && !InChapterPicture)
         {
             int bar = (int)MathF.Round(BarH(vh) * Smooth(_bars));
             sb.Fill(new Rectangle(0, 0, vw, bar), Color.Black);
             sb.Fill(new Rectangle(0, vh - bar, vw, bar), Color.Black);
         }
-        if (_boxShow > 0) _box.Draw(sb, vw, vh, _boxShow, _mode == Mode.Cutscene);
+        if (_boxShow > 0) _box.Draw(sb, vw, vh, _boxShow, _mode is Mode.Cutscene or Mode.Heart);
     }
 
     // ───────────────────────── Who they are ─────────────────────────
@@ -322,7 +332,13 @@ public sealed partial class PlayScene
         var v = a.Data;
         a.Hush();
         a.Chat(_player.Pos);
-        var options = new List<(string, TalkChoice)> { ("Chat", TalkChoice.Chat) };
+        // A chapter of the story waiting to be had: they ask the farmer along, and its picture is painted meanwhile.
+        var chapter = Bonds.Due(v);
+        if (chapter != null) PaintChapter(a, chapter);
+        var options = new List<(string, TalkChoice)>();
+        if (chapter != null) options.Add(("Go along", TalkChoice.Along));
+        options.Add(("Chat", TalkChoice.Chat));
+        if (!v.Passing) options.Add(("Give", TalkChoice.Give));
         if (VillagerDb.Stock(v, _s.Clock.Season).Count > 0) options.Add(("Buy", TalkChoice.Buy));
         if (v.Buys) options.Add(("Sell", TalkChoice.Sell));
         if (v.Role == VillagerRole.Elder) options.Add(("Buy land", TalkChoice.Land));
@@ -351,7 +367,11 @@ public sealed partial class PlayScene
             },
             Animate = _ => a.Chat(_player.Pos), // they keep facing you while you talk
             Villager = a,
-        }, "v" + v.Id, introduces ? () => Introduction(v) : null, () => SaysTo(a));
+        }, "v" + v.Id, introduces ? () => Introduction(v) : null, () =>
+        {
+            string hello = SaysTo(a);
+            return chapter == null ? hello : chapter.Ask.Replace("{village}", v.Village);
+        });
         // Waving hello, if they've a hand free.
         if (!introduces || _mode == Mode.Cutscene) a.Act(Emote.Wave, _player.Pos, 0.3f);
     }

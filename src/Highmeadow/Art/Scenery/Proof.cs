@@ -6,7 +6,8 @@ namespace Highmeadow.Art.Scenery;
 
 /// <summary>
 /// Paints the big pictures to files without opening the game, to look at them while working on them:
-///   Highmeadow --scenery OUT.png [NAME or number, or all] [WxH] [seconds in]
+///   Highmeadow --scenery OUT.png [NAME or number, or all] [WxH] [seconds in] [FRIEND]
+/// With a friend's name from the home village (tobiah, hanne ...) they stand in the picture beside the farmer.
 /// </summary>
 public static class Proof
 {
@@ -15,11 +16,12 @@ public static class Proof
         string path = args.Length > 1 ? args[1] : "scenery.png", which = args.Length > 2 ? args[2] : "all";
         var size = (args.Length > 3 ? args[3] : "640x400").Split('x').Select(int.Parse).ToArray();
         float at = args.Length > 4 ? float.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 4;
+        var friend = args.Length > 5 ? VillagerDb.FolkByKey(args[5])?.Look : null;
         var list = which == "all" ? Enumerable.Range(0, Scenery.All.Count).ToArray() : which.Split(',').Select(n => int.TryParse(n, out int i) ? i : Scenery.Find(n)).ToArray();
         foreach (int i in list)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var pic = Scenery.Paint(i, size[0], size[1], new Appearance());
+            var pic = Scenery.Paint(i, size[0], size[1], new Appearance(), 7, friend);
             long ms = clock.ElapsedMilliseconds;
             string to = list.Length == 1 ? path : Path.Combine(Path.GetDirectoryName(path) ?? "", $"{Path.GetFileNameWithoutExtension(path)}_{i:00}.png");
             Save(to, size[0], size[1], Show(pic, size[0], size[1], at));
