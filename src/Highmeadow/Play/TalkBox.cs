@@ -345,13 +345,13 @@ public sealed class TalkBox
 
         // The name on its ribbon across the top edge, what they are beside it, and their hearts.
         int tx = frame.Right + 11, right = box.Right - 13;
-        int nameW = f.Measure(_who.Name) + 24;
+        int nameW = Ui.BannerW(_who.Name) + 4;
         Ui.Banner(sb, tx + 8 + nameW / 2, box.Y - 5, _who.Name);
         string title = _who.Title;
-        int room = right - (_who.Hearts != null ? HeartToast.RowW + 8 : 0) - (tx + nameW + 24);
+        int room = right - (_who.Hearts != null ? HeartToast.RowW + 8 : 0) - (tx + nameW + 26);
         while (f.Measure(title) > room && title.Contains(' ')) title = title[..title.LastIndexOf(' ')];
         if (title.EndsWith(" of") || title.EndsWith(" from")) title = title[..title.LastIndexOf(' ')];
-        f.Draw(sb, title, new Vector2(tx + nameW + 24, box.Y + 9), Gfx.TextMid);
+        f.Draw(sb, title, new Vector2(tx + nameW + 26, box.Y + 9), Gfx.TextMid);
         if (_who.Hearts is { } hearts) HeartToast.DrawRow(sb, right - HeartToast.RowW, box.Y + 9, hearts());
         Ui.Rule(sb, tx, box.Y + 20, right - tx);
         for (int i = 0; i < 3; i++) sb.Fill(new Rectangle(right - (i + 1) / 2 - 1, box.Y + 19 + i, 1 + i % 2 * 2, 1), Hex(0xC9963E));

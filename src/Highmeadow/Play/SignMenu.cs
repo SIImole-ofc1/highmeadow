@@ -10,7 +10,8 @@ namespace Highmeadow.Play;
 /// The pause menu: a signpost that's driven into a little hill in front of us. The blow sets everything on it going: its
 /// arrow boards whirl round the post and nod on their nails until they've come to rest, the lantern and what hangs beside
 /// it swing, earth and grass fly. A small bird comes and sits on whatever is chosen, and the board dips under it. Going
-/// back to the farm, the post is pulled out again and away.
+/// back to the farm, the post is pulled out again and away. When one of its pages is opened we look up to where that
+/// hangs (see <see cref="NoticeBoard"/>), and the sign sinks out of sight; coming back, we look down again.
 /// </summary>
 sealed class SignMenu
 {
@@ -35,7 +36,9 @@ sealed class SignMenu
     Arm[] _arms = Array.Empty<Arm>();
     string _title = "";
     int _sel, _season;
-    bool _open, _leaving, _down;
+    bool _open, _leaving, _down, _sinking;
+    float _low, _vLow;                       // how far below its place we see it, looking up or down
+    readonly Layer _layer = new();
     float _t, _left, _y, _v, _tilt, _vTilt, _hill, _idle;
     readonly Random _rng = new();
     readonly Solid _solid = new();
@@ -78,9 +81,13 @@ sealed class SignMenu
 
     /// <summary>Whether it's still on its way out, after it has been left.</summary>
     public bool Closing => _open && _leaving;
+    /// <summary>Whether it's still sinking out of sight, under a page that has come.</summary>
+    public bool Sinking => _open && _sinking;
     public int Selected => _sel;
 
-    /// <summary>There: it's standing already, as when one comes back to it from one of its pages.</summary>
+    static float Under => HighmeadowGame.ViewH + 30;
+
+    /// <summary>There: it's standing already, and we look down to it, as when one comes back from one of its pages.</summary>
     public void Open(string title, int selected, bool there, int season, params Entry[] entries)
     {
         bool same = _open && !_leaving && _arms.Length == entries.Length;
@@ -96,8 +103,10 @@ sealed class SignMenu
             if (same) (_arms[i].Yaw, _arms[i].VYaw, _arms[i].Roll, _arms[i].VRoll, _arms[i].Out) = (old[i].Yaw, old[i].VYaw, old[i].Roll, old[i].VRoll, old[i].Out);
         }
         Lay();
+        _sinking = false;
         if (same) return;
         _open = true;
+        (_low, _vLow) = (there ? Under : 0, 0);
         _leaving = false;
         _t = _left = _tilt = _vTilt = 0;
         Dust.Clear();
@@ -141,16 +150,24 @@ sealed class SignMenu
         _fly = 0;
     }
 
-    /// <summary>It's gone at once, for a page that takes its place.</summary>
-    public void Shut() => _open = _leaving = false;
+    /// <summary>It's gone at once.</summary>
+    public void Shut() => _open = _leaving = _sinking = false;
+
+    /// <summary>We look up, to a page: it sinks out of the picture.</summary>
+    public void Sink()
+    {
+        if (!_open || _leaving) return;
+        _sinking = true;
+        _vLow = 240;
+    }
 
     /// <summary>Goes on moving while it's on its way out.</summary>
     public void Settle(float dt)
     {
-        if (!_leaving) _open = false;   // something else has taken its place
+        if (!_leaving && !_sinking) _open = false;   // something else has taken its place
         if (!_open) return;
         Run(dt);
-        if (_t >= Gone) Shut();
+        if (_leaving ? _t >= Gone : _low >= Under) Shut();
     }
 
     // ───────────────────────── Where everything is ─────────────────────────
@@ -244,6 +261,8 @@ sealed class SignMenu
     void Move(float h)
     {
         _t += h;
+        if (_sinking) _low += (_vLow += 9000 * h) * h;
+        else if (_low != 0 || _vLow != 0) PackPhysics.Spring(ref _low, ref _vLow, 0, 520, 45, 0.5f, h);
         _hill = _leaving ? Math.Max(0, _hill - h / 0.2f) : Math.Min(1, _hill + h / 0.12f);
         if (_leaving)
         {
@@ -404,10 +423,16 @@ sealed class SignMenu
     public void Draw(SpriteBatch sb, float t, string? note = null)
     {
         if (!_open) return;
+        float shown = _leaving ? _hill : Math.Min(1, _t / 0.12f);
+        Ui.Shade(sb, 0.55f * shown);
+        if (_low == 0) DrawAll(sb, t, note);
+        else sb.Draw(_layer.Paint(sb, () => DrawAll(sb, t, note)), new Vector2(0, MathF.Floor(_low + 0.5f)), Color.White);
+    }
+
+    void DrawAll(SpriteBatch sb, float t, string? note)
+    {
         Lay();
         _solid.Middle = new Vector2(_cx, HighmeadowGame.ViewH / 2f);
-        float shown = _leaving ? _hill : Math.Min(1, _t / 0.12f);
-        Ui.Dim(sb, 0.55f * shown);
         // The boards that are behind the post just now.
         for (int i = _arms.Length - 1; i >= 0; i--) if (MathF.Cos(_arms[i].Yaw) < 0) DrawArm(sb, _arms[i], i == _sel);
         bool leans = _tilt != 0;

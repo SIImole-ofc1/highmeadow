@@ -16,13 +16,29 @@ static class Ui
     public static void Dim(SpriteBatch sb, float a) =>
         sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), new Color(16, 12, 20) * a);
 
+    static float _shade;
+    /// <summary>A new picture begins: nothing is dimmed yet.</summary>
+    public static void NewFrame() => _shade = 0;
+
+    /// <summary>Dims everything so far to this much, all in all: two things that share a dark background don't add up.</summary>
+    public static void Shade(SpriteBatch sb, float a)
+    {
+        if (a <= _shade) return;
+        Dim(sb, 1 - (1 - a) / (1 - _shade));
+        _shade = a;
+    }
+
     /// <summary>A box of this size in the middle of the screen.</summary>
     public static Rectangle Center(int w, int h) =>
         new(HighmeadowGame.ViewW / 2 - w / 2, HighmeadowGame.ViewH / 2 - h / 2, w, h);
 
-    /// <summary>A red ribbon with folded, notched tails, with a title on it, centred on cx.</summary>
+    /// <summary>How wide a ribbon with this title is, between its ends.</summary>
+    public static int BannerW(string text) => Lettering.Knows(text) ? Frames.RibbonW(text) : Gfx.Font.Measure(text) + 24;
+
+    /// <summary>A red ribbon with folded, notched ends, with a title on it, centred on cx.</summary>
     public static void Banner(SpriteBatch sb, int cx, int y, string text)
     {
+        if (Frames.DrawRibbon(sb, cx, y - 2, text)) return;
         var f = Gfx.Font;
         int w = f.Measure(text) + 24, x = cx - w / 2;
         // The tails, tucked behind and notched.
@@ -327,7 +343,7 @@ public sealed class ShopMenu
 
         string title = _villager != null ? (_selling ? $"Selling to {_villager.Name}" : $"{_villager.Name} the {_villager.Title}")
             : _witch ? WitchHut.Name : _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds";
-        Ui.Banner(sb, Box.X + 30 + f.Measure(title) / 2, Box.Y + 8, title);
+        Ui.Banner(sb, Box.X + 24 + Ui.BannerW(title) / 2, Box.Y - 3, title);
         // (The rows keep their places: the words are broken into lines as a whole, and then come out.)
         int left = (int)_typed;
         var lines = f.Wrap(_says.Text, Box.Width - 36);
@@ -487,7 +503,7 @@ public sealed class ChoiceBox
 /// <summary>Text in a box at the bottom of the screen, typed out a letter at a time.</summary>
 public sealed class DialogueBox
 {
-    static Rectangle Box => new(HighmeadowGame.ViewW / 2 - 190, HighmeadowGame.ViewH - 106, 380, 66);
+    static Rectangle Box => new(HighmeadowGame.ViewW / 2 - 190, HighmeadowGame.ViewH - 110, 380, 70);
     readonly Queue<string> _pages = new();
     string _speaker = "";
     string _text = "";
@@ -547,16 +563,11 @@ public sealed class DialogueBox
             string l = lines[i];
             string part = left >= l.Length ? l : l[..Math.Max(0, left)];
             left -= l.Length + 1;
-            f.Draw(sb, part, new Vector2(Box.X + 12, Box.Y + 11 + i * 11), Gfx.TextDark);
+            f.Draw(sb, part, new Vector2(Box.X + 12, Box.Y + 15 + i * 11), Gfx.TextDark);
             if (left < 0) break;
         }
         // Name tag.
-        int nw = f.Measure(_speaker) + 14;
-        var tag = new Rectangle(Box.X + 10, Box.Y - 9, nw, 14);
-        sb.Fill(new Rectangle(tag.X + 1, tag.Y, tag.Width - 2, tag.Height), Hex(0x2A1E22));
-        sb.Fill(new Rectangle(tag.X, tag.Y + 1, tag.Width, tag.Height - 2), Hex(0x2A1E22));
-        sb.Fill(new Rectangle(tag.X + 1, tag.Y + 1, tag.Width - 2, tag.Height - 2), Hex(0x8A5A33));
-        f.Draw(sb, _speaker, new Vector2(tag.X + 7, tag.Y + 3), Hex(0xFFF3D6));
+        Ui.Banner(sb, Box.X + 24 + Ui.BannerW(_speaker) / 2, Box.Y - 9, _speaker);
         if (_shown >= _text.Length)
         {
             float bob = MathF.Round(MathF.Sin(time * 6) * 1.5f);
@@ -597,26 +608,28 @@ public static class ControlsPanel
         ("M / F11", "Mute / fullscreen"),
     };
 
-    public static void Draw(SpriteBatch sb)
+    public static Rectangle Box => Ui.Center(466, 50 + (Rows.Length + 1) / 2 * 13);
+    static readonly NoticeBoard Board = new("Controls");
+    public static void GetReady() => NoticeBoard.GetReady("Controls", Box);
+
+    public static void Draw(SpriteBatch sb) => Board.Hang(sb, Box, () => DrawPage(sb));
+
+    static void DrawPage(SpriteBatch sb)
     {
         var f = Ui.Font;
-        Ui.Dim(sb, 0.5f);
         int half = (Rows.Length + 1) / 2;
-        var box = Ui.Center(466, 52 + half * 13);
-        sb.Panel(box);
-        f.DrawCentered(sb, "Controls", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
-        Ui.Rule(sb, box.X + 8, box.Y + 22, box.Width - 16);
+        var box = Box;
         // Two columns, with a rule between.
-        sb.Fill(new Rectangle(box.Center.X - 1, box.Y + 28, 1, half * 13), Hex(0xC9AE7C));
+        sb.Fill(new Rectangle(box.X + 238, box.Y + 28, 1, half * 13), Hex(0xC9AE7C));
         for (int i = 0; i < Rows.Length; i++)
         {
             var (k, w) = Rows[i];
-            int col = i / half, x = box.X + 12 + col * 230;
+            int col = i / half, x = box.X + 12 + col * 234;
             int y = box.Y + 29 + (i % half) * 13;
             f.Draw(sb, k, new Vector2(x, y), Hex(0xB5452F));
             f.Draw(sb, w, new Vector2(x + (col == 0 ? 86 : 56), y), Gfx.TextDark);
         }
-        f.Draw(sb, "A gamepad works too.", new Vector2(box.X + 16, box.Bottom - 18), Ui.Muted);
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 20, ("Esc", "back"));
+        f.DrawCentered(sb, "A gamepad works too.", new Vector2(box.Center.X, box.Bottom - 17), Ui.Muted);
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Esc", "back"));
     }
 }

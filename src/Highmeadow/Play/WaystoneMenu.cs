@@ -255,7 +255,7 @@ public sealed class WaystoneMenu
         Ui.Dim(sb, 0.45f * e);
         var box = Box;
         sb.Panel(box);
-        f.DrawCentered(sb, "Waystones", new Vector2(box.Center.X, box.Y + 9), Gfx.TextDark);
+        Ui.Banner(sb, box.Center.X, box.Y - 3, "Waystones");
         string sub = _here != null ? $"The {_here.Name} stone hums under your hand." : "Where to?";
         f.DrawCentered(sb, sub, new Vector2(box.Center.X, box.Y + 22), Ui.Muted);
         Ui.Rule(sb, box.X + 8, box.Y + 34, box.Width - 16);

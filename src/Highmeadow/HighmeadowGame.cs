@@ -130,6 +130,7 @@ public sealed partial class HighmeadowGame : Game
     {
         Batch = new SpriteBatch(GraphicsDevice);
         Gfx.Init(GraphicsDevice);
+        Art.Frames.GetReady();
         WorldShader.Init(GraphicsDevice);
         WorldShader.Enabled = (Settings.Shaders || _dev.Pack > 0) && !_dev.Flat;
         WorldShader.Pack = Math.Clamp(_dev.Pack > 0 ? _dev.Pack : Settings.ShaderPack, 1, ShaderPacks.Count);
@@ -391,6 +392,7 @@ public sealed partial class HighmeadowGame : Game
         float dt = Math.Min(0.05f, (float)gameTime.ElapsedGameTime.TotalSeconds);
         if (_dev.IsShot) dt = 1 / 60f;
         Time += dt;
+        Play.NoticeBoard.Update(dt, (name, volume) => Audio.Play(name, volume));
         if (!_dev.IsShot || _dev.Login != null) Friends.Update(dt);
 
         if (_resized && !_gdm.IsFullScreen && !_fixedView)
@@ -575,6 +577,7 @@ public sealed partial class HighmeadowGame : Game
         GraphicsDevice.Clear(Color.Transparent);
         WorldShader.NewFrame();
         WorldShader.NoCloseUp();
+        Play.Ui.NewFrame();
         if (_dev.Hitches) Prof.Start();
         _scene.Draw(Batch);
         if (_dev.Hitches)

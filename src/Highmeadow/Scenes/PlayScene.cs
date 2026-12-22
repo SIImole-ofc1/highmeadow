@@ -372,6 +372,20 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._achToast.Add(Achievements.Get("green_thumb")!, Achievements.PrizeFor("green_thumb").Text);
                 break;
             case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
+            case "pageopen": // from the signpost up to a page
+                scene.OpenPause();
+                for (int i = 0; i < 90; i++) scene._sign.Update(1 / 60f, new Input(), (_, _) => { });
+                scene._sign.Sink();
+                scene._settings.Open();
+                scene._mode = Mode.Settings;
+                break;
+            case "pageback": // and from a page down to it again
+                scene._settings.Open();
+                scene._mode = Mode.Settings;
+                scene._devBack = 1;
+                break;
+            case "invite": scene.OpenInvite(fromPause: false); break;
+            case "friendlist": scene.OpenFriends(fromPause: false); break;
             case "songs": scene.SongsWin.Open(); scene._mode = Mode.Songs; break;
             case "songscalm": scene.SongsWin.Open(); scene.SongsWin.DevTab("calm"); scene._mode = Mode.Songs; break;
             case "skills":
@@ -973,8 +987,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_mode != Mode.Backpack) _backpack.Settle(dt);
         if (_mode != Mode.Pause) _sign.Settle(dt);
         if (_signSeason != _s.Clock.Season) PaintSign();
+        PaintBoards(dt);
+        if (_devBack > 0 && (_devBack -= dt) <= 0) OpenPause(6);
         // The HUD eases away when a big panel opens and eases back once it has gone, instead of snapping.
-        bool hudWanted = !HudHidden && !_backpack.Closing && !_sign.Closing;
+        bool hudWanted = !HudHidden && !_backpack.Closing && !_sign.Closing && !NoticeBoard.Any;
         _hudShow = Math.Clamp(_hudShow + (hudWanted ? dt / 0.3f : -dt / 0.14f), 0, 1);
         _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(dt, _s);
@@ -1060,23 +1076,14 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 UpdatePause(dt);
                 break;
             case Mode.Controls:
-                if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
-                {
-                    Sfx("menu");
-                    OpenPause(7);
-                }
+                if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed) OpenPause(7);
                 break;
             case Mode.Achievements:
-                if (!_achPanel.Update(dt, In, Sfx))
-                {
-                    Sfx("menu");
-                    OpenPause(4);
-                }
+                if (!_achPanel.Update(dt, In, Sfx)) OpenPause(4);
                 break;
             case Mode.Skills:
                 if (!_tree.Update(dt, In, _s, Sfx))
                 {
-                    Sfx("menu");
                     if (_treeFromPause) OpenPause(5);
                     else _mode = Mode.Playing;
                 }
@@ -1191,7 +1198,6 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             StopFishing();
             SongsWin.Open();
             _mode = Mode.Songs;
-            Sfx("menu");
             return;
         }
         _s.Facing = _player.Dir;
@@ -1328,7 +1334,27 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     {
         _signSeason = _s.Clock.Season;
         SignMenu.GetReady((int)_s.Clock.Season, PauseTitle, PauseEntries().Select(e => e.Name).ToArray());
+        NoticeBoard.Season = (int)_s.Clock.Season;
+        _boardsToPaint = 0;
+        _boardWait = 1.5f;
     }
+
+    int _boardsToPaint;
+    float _boardWait, _devBack;
+
+    /// <summary>The boards of the pages, dressed for the season: painted one after another, so nothing else has to wait for them.</summary>
+    void PaintBoards(float dt)
+    {
+        if (_boardsToPaint >= PageBoards.Length || (_boardWait -= dt) > 0) return;
+        PageBoards[_boardsToPaint++]();
+        _boardWait = 0.4f;
+    }
+
+    static readonly Action[] PageBoards =
+    {
+        SettingsMenu.GetReady, SkillTree.GetReady, AchievementsPanel.GetReady, ControlsPanel.GetReady, FriendsPanel.GetReady,
+        () => NoticeBoard.GetReady("Play together", InviteBox),
+    };
 
     string PauseTitle => Together ? "Menu" : "Paused";
 
@@ -1374,7 +1400,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             _mode = Mode.Playing;
             return;
         }
-        if (c != 3) _sign.Shut();
+        if (c is 8 or 9) _sign.Shut();
+        else if (c != 3) _sign.Sink();
         switch (c)
         {
             case 1:
@@ -1421,7 +1448,6 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _tree.Open(_s);
         _treeFromPause = fromPause;
         _mode = Mode.Skills;
-        Sfx("menu");
     }
 
     /// <summary>Saves the world where the farmer stands. Returns why it couldn't, or null when it worked.</summary>
@@ -1827,6 +1853,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_fishing.Fighting)
             _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
         DrawMimicAmbush(sb, t);
+        if (_mode != Mode.Pause && _sign.Sinking) _sign.Draw(sb, t);
         switch (_mode)
         {
             case Mode.Dialogue:
@@ -1884,6 +1911,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 SongsWin.Draw(sb, t);
                 break;
         }
+        NoticeBoard.Finish(sb);
         DrawChat(sb, vw, vh);
         DrawMic(sb, vh, t);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
@@ -1908,7 +1936,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,

@@ -20,6 +20,20 @@ public static class SignSounds
         Band(b, at, 0.02f, 0.16f * loud, 900 * pitch, 3000 * pitch, attack: 0.0005f, decay: 170, seed: seed);
     }
 
+    /// <summary>Rope that takes weight: a row of tiny slips, closer together or further apart as it turns.</summary>
+    static void Creak(float[] b, float at, float seconds, float loud, float from, float to, int seed)
+    {
+        var r = new Random(seed);
+        float t = 0;
+        while (t < seconds)
+        {
+            float k = t / seconds, swell = MathF.Sin(k * MathF.PI), pitch = from + (to - from) * k;
+            Tone(b, at + t, 0.018f, pitch * 3.1f, pitch * 2.9f, loud * swell * (0.7f + 0.5f * (float)r.NextDouble()), attack: 0.0006f, decay: 190);
+            Tone(b, at + t, 0.014f, pitch * 5.3f, pitch * 5.0f, loud * 0.5f * swell, attack: 0.0005f, decay: 260);
+            t += 1 / (58 + 46 * swell) * (0.85f + 0.3f * (float)r.NextDouble());
+        }
+    }
+
     /// <summary>Two or three beats of small wings.</summary>
     static void Flutter(float[] b, float at, int beats, float loud, int seed)
     {
@@ -65,6 +79,28 @@ public static class SignSounds
         {
             Knock(b, 0.002f, 0.36f, 0.92f, 7180);
             for (int i = 0; i < 3; i++) Band(b, 0.004f + i * 0.021f, 0.006f, 0.07f, 2600, 6200, attack: 0.0004f, decay: 420, seed: 7181 + i);
+        });
+        // A notice board let down: through the air, the ropes go taut (0.15) and creak as it swings.
+        d["boarddown"] = Make(1.1f, b =>
+        {
+            Noise(b, 0, 0.17f, 0.12f, 260, 1300, attack: 0.11f, decay: 14, seed: 7201);
+            for (int i = 0; i < 9; i++) Band(b, 0.012f + i * 0.015f, 0.010f, 0.05f, 1400 + 60 * i, 3800, attack: 0.001f, decay: 240, seed: 7202 + i);   // rope running over wood
+            Tone(b, 0.150f, 0.20f, 128, 70, 0.34f, attack: 0.001f, decay: 18);
+            Knock(b, 0.150f, 0.70f, 0.62f, 7215);
+            Knock(b, 0.196f, 0.42f, 0.78f, 7216);
+            Knock(b, 0.262f, 0.20f, 0.70f, 7217);
+            Creak(b, 0.24f, 0.20f, 0.075f, 236, 300, 7220);
+            Creak(b, 0.56f, 0.24f, 0.045f, 284, 226, 7221);
+            Reverb(b, 0.05f);
+        });
+        // And pulled up again.
+        d["boardup"] = Make(0.5f, b =>
+        {
+            Creak(b, 0, 0.09f, 0.06f, 230, 330, 7230);
+            Knock(b, 0.004f, 0.34f, 0.74f, 7231);
+            Noise(b, 0.02f, 0.26f, 0.13f, 380, 1900, attack: 0.09f, decay: 9, seed: 7232);
+            for (int i = 0; i < 12; i++) Band(b, 0.02f + i * 0.015f, 0.010f, 0.045f, 1500 + 90 * i, 4200, attack: 0.001f, decay: 240, seed: 7233 + i);
+            Knock(b, 0.21f, 0.16f, 0.9f, 7250);
         });
         // Chosen: a knuckle on the board.
         d["signpick"] = Make(0.3f, b =>

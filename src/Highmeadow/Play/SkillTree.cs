@@ -14,7 +14,7 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class SkillTree
 {
-    const int W = 400, H = 252, NodeSize = 22, TierH = 30, TabH = 22;
+    const int W = 400, H = 252, NodeSize = 22, TierH = 32, TabH = 22;
     const int TabsTop = 31, GridTop = 81, GridW = 216, InfoX = 234;
     static readonly Color Gold = Hex(0xE8B83E), GoldDark = Hex(0xB5822A), Green = Hex(0x5AAE4A), DarkGreen = Hex(0x3E7A2A);
 
@@ -29,7 +29,7 @@ public sealed class SkillTree
     static int TabW => (W - 20) / Branches;
     static int ColW => GridW / Skills.Paths;
 
-    static Rectangle TabRect(int b) => new(Box.X + 10 + b * TabW, Box.Y + TabsTop, TabW - 2, TabH);
+    static Rectangle TabRect(int b) => new(Box.X + 11 + b * TabW, Box.Y + TabsTop, TabW - 2, TabH);
 
     static Rectangle NodeRect(int path, int tier)
     {
@@ -144,21 +144,23 @@ public sealed class SkillTree
         return "";
     }
 
-    public void Draw(SpriteBatch sb, GameState s, float time)
+    readonly NoticeBoard _board = new("Level-up tree");
+    public static void GetReady() => NoticeBoard.GetReady("Level-up tree", Box);
+
+    public void Draw(SpriteBatch sb, GameState s, float time) => _board.Hang(sb, Box, () => DrawPage(sb, s, time));
+
+    void DrawPage(SpriteBatch sb, GameState s, float time)
     {
         var f = Ui.Font;
-        Ui.Dim(sb, 0.5f);
         var box = Box;
-        sb.Panel(box);
-        f.Draw(sb, "Level-up tree", new Vector2(box.X + 14, box.Y + 9), Gfx.TextDark);
+        // The level and what there is to spend, to the left and right of the board's name.
+        f.Draw(sb, $"Level {s.Level}", new Vector2(box.X + 12, box.Y + 15), Gfx.TextDark);
         string pts = s.SkillPoints switch { 0 => "No points to spend", 1 => "1 point to spend", var n => $"{n} points to spend" };
-        string head = $"Level {s.Level} - {pts}";
-        f.Draw(sb, head, new Vector2(box.Right - 14 - f.Measure(head), box.Y + 9), s.SkillPoints > 0 ? DarkGreen : Gfx.TextMid);
-        Ui.Rule(sb, box.X + 8, box.Y + 21, box.Width - 16);
+        f.Draw(sb, pts, new Vector2(box.Right - 12 - f.Measure(pts), box.Y + 15), s.SkillPoints > 0 ? DarkGreen : Gfx.TextMid);
 
         // How far to the next level.
         int need = Skills.XpToNext(s.Level);
-        var bar = new Rectangle(box.X + 14, box.Y + 25, box.Width - 28, 3);
+        var bar = new Rectangle(box.X + 11, box.Y + 25, box.Width - 22, 3);
         sb.Fill(bar, Hex(0xD8C49A));
         sb.Fill(new Rectangle(bar.X, bar.Y, (int)(bar.Width * Math.Clamp(s.Xp / (float)need, 0, 1)), bar.Height), Hex(0x6CC83A));
 
@@ -205,14 +207,14 @@ public sealed class SkillTree
             sb.Draw(Gfx.Glow, new Rectangle(r.X - 10, r.Y - 10, r.Width + 20, r.Height + 20), Hex(0xFFE27A) * (0.6f * _flash));
         }
 
-        DrawInfo(sb, s, new Rectangle(box.X + InfoX, box.Y + 56, box.Right - 10 - (box.X + InfoX), 162));
+        DrawInfo(sb, s, new Rectangle(box.X + InfoX, box.Y + 56, box.Right - 11 - (box.X + InfoX), 172));
 
         if (_noteTime > 0 && _note is { Length: > 0 })
         {
             float a = Math.Min(1, _noteTime * 3);
-            f.Draw(sb, _note, new Vector2(box.X + 14, box.Bottom - 20), Hex(0xB5452F) * a);
+            f.Draw(sb, _note, new Vector2(box.X + 12, box.Bottom - 14), Hex(0xB5452F) * a);
         }
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 22, ("Q R", "branch"), ("E", "learn"), ("Esc", "back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Q R", "branch"), ("E", "learn"), ("Esc", "back"));
     }
 
     /// <summary>A branch's tab: its picture, a bar for how much is learned, and a green dot when a perk is ready.</summary>

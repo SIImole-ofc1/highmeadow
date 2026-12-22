@@ -38,7 +38,7 @@ public sealed class SettingsMenu
 
     public const int EnvironmentTab = 2, OnlineTab = 5, UpdatesTab = 6;
 
-    static Rectangle Box => Ui.Center(340, Math.Min(HighmeadowGame.ViewH - 12, 252));
+    static Rectangle Box => Ui.Center(354, Math.Min(HighmeadowGame.ViewH - 18, 252));
 
     /// <summary>A tab: as wide as its name, the room left over shared out between them all.</summary>
     static Rectangle TabRect(int i)
@@ -53,7 +53,7 @@ public sealed class SettingsMenu
     }
     const int RowH = 15;
     static int ListTop => Box.Y + 42;
-    static int Visible => Math.Max(3, (Box.Bottom - 52 - ListTop) / RowH);
+    static int Visible => Math.Max(3, (Box.Bottom - 40 - ListTop) / RowH);
     static Rectangle RowRect(int slot) => new(Box.X + 8, ListTop + slot * RowH, Box.Width - 24, RowH - 1);
     static Rectangle Track => new(Box.Right - 12, ListTop, 4, Visible * RowH - 1);
     static Rectangle BarCell(int y, int cell) => new(Box.X + 150 + cell * 8, y + 3, 6, 7);
@@ -464,14 +464,27 @@ public sealed class SettingsMenu
         _ => "Check for updates",
     };
 
+    readonly NoticeBoard _board = new("Settings");
+
+    /// <summary>Has its board painted ahead, for when it's opened.</summary>
+    public static void GetReady()
+    {
+        NoticeBoard.GetReady("Settings", Box);
+        MusicPanel.GetReady();
+    }
+
     public void Draw(SpriteBatch sb, float time)
+    {
+        _board.Hang(sb, Box, () => DrawPage(sb, time));
+        if (_account.IsOpen) _account.Draw(sb, time);
+        else if (_songs.IsOpen) _songs.Draw(sb, time, over: true);
+    }
+
+    void DrawPage(SpriteBatch sb, float time)
     {
         var f = Gfx.Font;
         var u = _g.Updater;
         var box = Box;
-        Ui.Dim(sb, 0.5f);
-        sb.Panel(box);
-        Ui.Banner(sb, box.Center.X, box.Y + 6, "Settings");
 
         // The tabs.
         for (int i = 0; i < _tabs.Length; i++)
@@ -534,9 +547,7 @@ public sealed class SettingsMenu
         for (int i = 0; i < help.Count && i < 2; i++) f.Draw(sb, help[i], new Vector2(x, y + i * 10), Gfx.TextMid);
 
         if (_tab == UpdatesTab) DrawUpdates(sb, u, x, ListTop + 2 * RowH + 2, width);
-        if (_account.IsOpen) _account.Draw(sb, time);
-        else if (_songs.IsOpen) _songs.Draw(sb, time);
-        else Ui.Hints(sb, box.Right - 10, box.Bottom - 17, ("Q/R", "tab"), ("◄►", "change"), ("Esc", "back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Q/R", "tab"), ("◄►", "change"), ("Esc", "back"));
     }
 
     void DrawUpdates(SpriteBatch sb, Updater u, int x, int y, int width)

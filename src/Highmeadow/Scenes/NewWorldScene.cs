@@ -329,7 +329,7 @@ public sealed class NewWorldScene : IScene
         var f = Gfx.Font;
         var box = Box;
         sb.Panel(box);
-        f.DrawCentered(sb, _page == Page.Valley ? "The valley" : "How this world plays", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Banner(sb, box.Center.X, box.Y - 3, _page == Page.Valley ? "The valley" : "How this world plays");
         Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         for (int i = 0; i < RuleRows; i++)
@@ -755,7 +755,7 @@ public sealed class NewWorldScene : IScene
         var f = Gfx.Font;
         var box = Box;
         sb.Panel(box);
-        f.DrawCentered(sb, "A new world", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Banner(sb, box.Center.X, box.Y - 3, "A new world");
         Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         f.Draw(sb, "Name of your valley", new Vector2(NameField.X, NameField.Y - 12), Gfx.TextMid);
@@ -765,7 +765,8 @@ public sealed class NewWorldScene : IScene
         DrawButton(sb, DiceButton, "Roll", _focus == 2);
 
         string note = "Each world keeps its own farm, house, animals and calendar.";
-        f.DrawCentered(sb, note, new Vector2(box.Center.X, box.Y + 128), Ui.Muted);
+        var words = f.Wrap(note, box.Width - 44);
+        for (int i = 0; i < words.Count; i++) f.DrawCentered(sb, words[i], new Vector2(box.Center.X, box.Y + 128 + i * 11), Ui.Muted);
         DrawButton(sb, BackButton, "Back", _focus == 4);
         DrawButton(sb, NextButton, "Next ►", _focus == 3);
         Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Tab", "Next field"), ("Enter", "Continue"), ("Esc", "Back"));

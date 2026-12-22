@@ -57,17 +57,18 @@ public sealed class AchievementsPanel
         return !(input.Cancel || input.RightPressed || (_t > 0.2f && input.Confirm));
     }
 
-    public void Draw(SpriteBatch sb, GameState s, float time)
+    readonly NoticeBoard _board = new("Achievements");
+    public static void GetReady() => NoticeBoard.GetReady("Achievements", Box);
+
+    public void Draw(SpriteBatch sb, GameState s, float time) => _board.Hang(sb, Box, () => DrawPage(sb, s, time));
+
+    void DrawPage(SpriteBatch sb, GameState s, float time)
     {
         var f = Ui.Font;
-        Ui.Dim(sb, 0.5f);
         var box = Box;
-        sb.Panel(box);
-        f.Draw(sb, "Achievements", new Vector2(box.X + 14, box.Y + 9), Gfx.TextDark);
         int got = Achievements.All.Count(a => s.Achieved.ContainsKey(a.Id));
         string count = $"{got} of {Achievements.All.Count} in {s.Name}";
-        f.Draw(sb, count, new Vector2(box.Right - 14 - f.Measure(count), box.Y + 9), Gfx.TextMid);
-        Ui.Rule(sb, box.X + 8, box.Y + 21, box.Width - 16);
+        f.Draw(sb, count, new Vector2(box.Right - 14 - f.Measure(count), LeftArrow.Y + 2), Gfx.TextMid);
 
         int colW = (box.Width - 24) / Cols;
         float slide = _turn * _turn * 10;
@@ -89,7 +90,7 @@ public sealed class AchievementsPanel
             int x = LeftArrow.Right + 6 + p * 7, y = LeftArrow.Y + 4;
             sb.Fill(new Rectangle(x, y, 4, 4), p == _page ? GoldDark : Gfx.ParchmentDark);
         }
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 26, ("A/D", "page"), ("Esc", "back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("A/D", "page"), ("Esc", "back"));
     }
 
     static void DrawArrow(SpriteBatch sb, Rectangle r, int dir, bool on)

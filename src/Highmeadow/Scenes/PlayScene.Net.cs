@@ -1158,7 +1158,6 @@ public sealed partial class PlayScene
         _inviteFromPause = fromPause;
         _inviteFocus = 1;
         _mode = Mode.Invite;
-        Sfx("menu");
     }
 
     void UpdateInvite(float dt)
@@ -1171,7 +1170,6 @@ public sealed partial class PlayScene
         }
         if (In.Cancel || (In.LeftPressed && InviteBack.Contains(In.Mouse)))
         {
-            Sfx("menu");
             if (_inviteFromPause) OpenPause(1);
             else _mode = Mode.Playing;
             return;
@@ -1181,7 +1179,6 @@ public sealed partial class PlayScene
         {
             if (main)
             {
-                Sfx("menu");
                 if (_inviteFromPause) OpenPause(1);
                 else _mode = Mode.Playing;
             }
@@ -1202,14 +1199,18 @@ public sealed partial class PlayScene
         }
     }
 
+    readonly NoticeBoard _inviteBoard = new("Play together");
+
     void DrawInvite(SpriteBatch sb, float t)
+    {
+        _inviteBoard.Hang(sb, InviteBox, () => DrawInvitePage(sb, t));
+        _accountPanelMade?.Draw(sb, t);
+    }
+
+    void DrawInvitePage(SpriteBatch sb, float t)
     {
         var f = Gfx.Font;
         var box = InviteBox;
-        Ui.Dim(sb, 0.45f);
-        sb.Panel(box);
-        f.DrawCentered(sb, IsGuest ? $"Farmers in {_guestWorld}" : "Play together", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
-        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
         int y = box.Y + 34;
         void Line(string text, Color c)
         {
@@ -1253,7 +1254,7 @@ public sealed partial class PlayScene
             var names = new List<string> { IsGuest ? $"{_hostName} (host)" : $"{MyName} (you, the host)" };
             if (IsGuest) names.Add($"{MyName} (you)");
             names.AddRange(_farmers.Values.Where(x => x.Id != 0).Select(x => x.Ready ? x.Name : x.Name + " (making their farmer)"));
-            f.DrawCentered(sb, $"{names.Count} of {Wire.MaxPlayers} farmers", new Vector2(box.Center.X, y), Gfx.TextMid);
+            f.DrawCentered(sb, IsGuest ? $"{names.Count} of {Wire.MaxPlayers} farmers in {_guestWorld}" : $"{names.Count} of {Wire.MaxPlayers} farmers", new Vector2(box.Center.X, y), Gfx.TextMid);
             y += 12;
             foreach (var n in names.Take(8))
             {
@@ -1265,8 +1266,7 @@ public sealed partial class PlayScene
         DrawInviteButton(sb, InviteBack, "Back");
         string main = IsGuest ? "OK" : _net == null ? "Open to friends" : "Close to friends";
         DrawInviteButton(sb, InviteMain, main);
-        _accountPanelMade?.Draw(sb, t);
-        Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Enter", main), ("Esc", "Back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Enter", main), ("Esc", "Back"));
     }
 
     void DrawInviteButton(SpriteBatch sb, Rectangle r, string text)

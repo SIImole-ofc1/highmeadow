@@ -25,7 +25,6 @@ public sealed partial class PlayScene
         _friendsFromPause = fromPause;
         FriendsWin.Open(talkTo);
         _mode = Mode.Friends;
-        Sfx("menu");
     }
 
     void UpdateFriends(float dt)

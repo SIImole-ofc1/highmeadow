@@ -762,10 +762,11 @@ public sealed partial class Hud
         ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("G", "set a torch down"), ("Z", "drop item (Shift: all)"), ("K", "level-up tree"), ("Esc", "menu"), ("H", "hide tips"),
     };
 
-    const int TipRowH = 12;
+    /// <summary>In a low window the rows stand closer, so that the board ends above the hotbar.</summary>
+    static int TipRowH => ViewH < 300 ? 11 : 12;
 
     /// <summary>The tips, down the left side under the minimap.</summary>
-    static Rectangle TipsBox => new(6, LeftTop, 124, 5 + TipLines.Length * TipRowH);
+    static Rectangle TipsBox => new(6, LeftTop, 134, 10 + TipLines.Length * TipRowH);
 
     /// <summary>
     /// The panels that things drawn along the screen's edges keep clear of: the clock, gold and
@@ -784,13 +785,12 @@ public sealed partial class Hud
     {
         var lines = TipLines;
         var r = TipsBox;
-        sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), new Color(30, 22, 20) * 0.7f);
-        sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), new Color(30, 22, 20) * 0.7f);
+        sb.Panel(r, parchment: false);
         for (int i = 0; i < lines.Length; i++)
         {
             var (key, text) = lines[i];
-            sb.KeyCap(new Vector2(r.X + 4, r.Y + 4 + i * TipRowH), key);
-            Font.Draw(sb, text, new Vector2(r.X + 8 + Gfx.KeyCapWidth(key), r.Y + 6 + i * TipRowH), Hex(0xFFF3D6));
+            sb.KeyCap(new Vector2(r.X + 8, r.Y + 6 + i * TipRowH), key);
+            Font.Draw(sb, text, new Vector2(r.X + 12 + Gfx.KeyCapWidth(key), r.Y + 8 + i * TipRowH), Hex(0xFFF3D6));
         }
     }
 

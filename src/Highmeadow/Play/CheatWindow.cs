@@ -393,15 +393,14 @@ public sealed class CheatWindow
         var a = _openT;
         sb.Panel(box);
         string title = _creative ? "Creative" : _owner ? "Owner" : "Cheats";
-        int tx = box.X + 14;
+        int ribbon = Ui.BannerW(title), tx = box.X + 24 + ribbon + Frames.RibbonEnd + 5;
+        Ui.Banner(sb, box.X + 24 + ribbon / 2, box.Y - 3, title);
         if (_owner && !_creative)
         {
             AccountPanel.Crown(sb, tx, box.Y + 7, time);
-            tx += 12;
+            tx += 13;
         }
-        f.Draw(sb, title, new Vector2(tx, box.Y + 8), _owner && !_creative ? Hex(0xA8723F) : Gfx.TextDark);
-        f.Draw(sb, _creative ? "everything is free" : _owner ? "yours in every world" : "a gift from the owner",
-            new Vector2(tx + f.Measure(title) + 8, box.Y + 8), Ui.Muted);
+        f.Draw(sb, _creative ? "everything is free" : _owner ? "yours in every world" : "a gift from the owner", new Vector2(tx, box.Y + 9), Ui.Muted);
         for (int t = 0; t < _tabs.Count; t++)
         {
             var r = TabRect(t);

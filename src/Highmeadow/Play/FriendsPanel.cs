@@ -92,11 +92,11 @@ public sealed class FriendsPanel
     static Rectangle Box => Ui.Center(424, 238);
     static Rectangle TabRect(int i) => new(Box.X + 12 + i * 70, Box.Y + 26, 68, 14);
     static Rectangle Row(int slot) => new(Box.X + 12, Box.Y + 44 + slot * RowH, 140, RowH - 1);
-    static Rectangle AddButton => new(Box.X + 12, Box.Bottom - 28, 140, 16);
+    static Rectangle AddButton => new(Box.X + 12, Box.Bottom - 34, 140, 16);
     static Rectangle Right => new(Box.X + 162, Box.Y + 26, Box.Width - 174, Box.Height - 54);
     static Rectangle Button(int i) => new(Right.X + i * 82, Right.Y + 24, 78, 15);
     static Rectangle TalkBox => new(Right.X, Right.Y + 44, Right.Width, Right.Height - 62);
-    static Rectangle WriteField => new(Right.X, Box.Bottom - 28, Right.Width, 16);
+    static Rectangle WriteField => new(Right.X, Box.Bottom - 34, Right.Width, 16);
     static Rectangle SignInButton => new(Box.Center.X - 50, Box.Y + 116, 100, 16);
 
     // ───────────────────────── Every frame ─────────────────────────
@@ -316,22 +316,27 @@ public sealed class FriendsPanel
 
     // ───────────────────────── Drawing ─────────────────────────
 
+    readonly NoticeBoard _board = new("Friends");
+    public static void GetReady() => NoticeBoard.GetReady("Friends", Box);
+
     public void Draw(SpriteBatch sb, float time)
     {
         if (!IsOpen) return;
+        _board.Hang(sb, Box, () => DrawPage(sb, time));
+        if (!_g.Settings.SignedIn) _account.Draw(sb, time);
+    }
+
+    void DrawPage(SpriteBatch sb, float time)
+    {
         var f = Gfx.Font;
         var box = Box;
-        Ui.Dim(sb, 0.5f * _openT);
-        sb.Panel(box);
-        Ui.Banner(sb, box.Center.X, box.Y + 6, "Friends");
 
         if (!_g.Settings.SignedIn)
         {
             f.DrawCentered(sb, "Sign in to have friends: they see when you're playing,", new Vector2(box.Center.X, box.Y + 80), Gfx.TextMid);
             f.DrawCentered(sb, "write to you, and join your world.", new Vector2(box.Center.X, box.Y + 92), Gfx.TextMid);
             DrawButton(sb, SignInButton, "Sign in", true);
-            Ui.Hints(sb, box.Right - 12, box.Bottom + 4, ("Enter", "sign in"), ("Esc", "close"));
-            _account.Draw(sb, time);
+            Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Enter", "sign in"), ("Esc", "close"));
             return;
         }
 
@@ -398,7 +403,7 @@ public sealed class FriendsPanel
 
         // The right side.
         var right = Right;
-        sb.Fill(new Rectangle(right.X - 6, right.Y, 1, box.Bottom - 12 - right.Y), Hex(0xC9AE7C));
+        sb.Fill(new Rectangle(right.X - 6, right.Y, 1, box.Bottom - 18 - right.Y), Hex(0xC9AE7C));
         if (_tab == Tab.Friends && n > 0)
         {
             var fr = sorted[Math.Clamp(_sel, 0, n - 1)];
@@ -440,8 +445,8 @@ public sealed class FriendsPanel
 
         string? note = _pending != null ? "Asking the meadow post" + new string('.', (int)(time * 3) % 4) : _note ?? F.Problem;
         if (note != null)
-            f.DrawCentered(sb, f.Wrap(note, box.Width - 30)[0], new Vector2(box.Center.X, box.Bottom - 10), _noteBad || (_note == null && F.Problem != null) ? Hex(0xB0402A) : Hex(0x2E6B2A));
-        Ui.Hints(sb, box.Right - 12, box.Bottom + 4, _typing || _adding
+            f.DrawCentered(sb, f.Wrap(note, box.Width - 30)[0], new Vector2(box.Center.X, box.Bottom - 16), _noteBad || (_note == null && F.Problem != null) ? Hex(0xB0402A) : Hex(0x2E6B2A));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, _typing || _adding
             ? new[] { ("Enter", "send"), ("Esc", "stop") }
             : new[] { ("Tab", "requests"), ("A", "add"), ("S", "star"), ("J", "join"), ("Esc", "close") });
     }

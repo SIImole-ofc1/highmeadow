@@ -52,6 +52,9 @@ public sealed class TitleScene : IScene, IHiResScene
         RefreshWorlds();
 
         _settings = new SettingsMenu(g, inGame: false);
+        NoticeBoard.Season = -1;      // we're indoors: nothing grows on the boards here
+        SettingsMenu.GetReady();
+        FriendsPanel.GetReady();
         _friends = new FriendsPanel(g) { JoinWorld = code => _g.SwitchTo(new JoinScene(_g, _bg, code)) };
         g.Friends.World = "";
         g.Friends.Code = "";
@@ -333,6 +336,7 @@ public sealed class TitleScene : IScene, IHiResScene
 
         if (_inSettings) _settings.Draw(sb, t);
         _friends.Draw(sb, t);
+        NoticeBoard.Finish(sb);
         if (_confirmDelete) _confirm.Draw(sb, t, 0.5f);
 
         float fade = Math.Max(_fadeIn, Math.Max(0, _fadeOut));
@@ -346,7 +350,7 @@ public sealed class TitleScene : IScene, IHiResScene
         var box = WorldsBox;
         Ui.Dim(sb, 0.25f);
         sb.Panel(box);
-        f.DrawCentered(sb, "Your worlds", new Vector2(box.Center.X, box.Y + 9), Gfx.TextDark);
+        Ui.Banner(sb, box.Center.X, box.Y - 3, "Your worlds");
         Ui.Rule(sb, box.X + 12, box.Y + 22, box.Width - 24);
         // The rows glide as the list scrolls, cut off cleanly at its edges.
         Scroller.BeginClip(sb, new Rectangle(box.X, WorldRow(0).Y - 1, box.Width, ListRows * 24));

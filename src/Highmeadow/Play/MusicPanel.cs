@@ -26,7 +26,7 @@ public sealed class MusicPanel
         ("Ruins", t => t.Moods.HasFlag(Moods.Dungeon)),
     };
 
-    static Rectangle Box => Ui.Center(448, 244);
+    static Rectangle Box => Ui.Center(448, 249);
     /// <summary>A tab, as wide as its name and an even share of the room left over.</summary>
     static Rectangle TabRect(int i)
     {
@@ -239,23 +239,25 @@ public sealed class MusicPanel
         return text;
     }
 
-    public void Draw(SpriteBatch sb, float time)
+    readonly NoticeBoard _board = new("Songs");
+    public static void GetReady() => NoticeBoard.GetReady("Songs", Box);
+
+    /// <summary>Over: it comes over another page (the settings).</summary>
+    public void Draw(SpriteBatch sb, float time, bool over = false)
     {
-        if (!IsOpen) return;
+        if (IsOpen) _board.Hang(sb, Box, () => DrawPage(sb, time), over ? 0.4f : 0.55f, over);
+    }
+
+    void DrawPage(SpriteBatch sb, float time)
+    {
         var f = Gfx.Font;
         var a = _g.Audio;
         var box = Box;
-        Ui.Dim(sb, 0.55f * _openT);
-        int lift = (int)MathF.Round((1 - _openT) * (1 - _openT) * 12);
-        box.Y += lift;
-        sb.Panel(box);
-        Ui.Banner(sb, box.Center.X, box.Y + 6, "Songs");
 
         // The tabs, each with how many songs it holds.
         for (int i = 0; i < Tabs.Length; i++)
         {
             var r = TabRect(i);
-            r.Y += lift;
             bool on = i == _tab;
             bool hover = _g.Input.MouseInView && r.Contains(_g.Input.Mouse);
             var face = on ? Hex(0xD9A441) : hover ? Ui.Highlight : Hex(0xD8C39A);
@@ -269,7 +271,6 @@ public sealed class MusicPanel
         // The list, cut off cleanly at its top and bottom as it glides.
         var now = a.NowPlaying;
         var area = ListArea;
-        area.Y += lift;
         Scroller.BeginClip(sb, new Rectangle(area.X, area.Y, area.Width, area.Height));
         for (int i = 0; i < _list.Count; i++)
         {
@@ -299,7 +300,6 @@ public sealed class MusicPanel
         }
         Scroller.EndClip(sb);
         var track = Track;
-        track.Y += lift;
         _scroll.DrawBar(sb, track, Visible, _list.Count);
         if (_list.Count == 0) f.DrawCentered(sb, "No songs here.", new Vector2(box.Center.X, area.Y + 30), Ui.Muted);
 
@@ -310,7 +310,6 @@ public sealed class MusicPanel
         if (a.Paused) title += "  - paused";
         f.Draw(sb, Fit(title, box.Width - 30), new Vector2(box.X + 14, y + 4), Gfx.TextDark);
         var bar = Progress;
-        bar.Y += lift;
         float done = now != null && a.TrackLength > 0 ? Math.Clamp(a.TrackTime / a.TrackLength, 0, 1) : 0;
         sb.Fill(bar, Hex(0x8A6A48) * 0.35f);
         sb.Fill(new Rectangle(bar.X, bar.Y, (int)MathF.Round(bar.Width * done), bar.Height), Hex(0xC8903A));
@@ -328,13 +327,12 @@ public sealed class MusicPanel
         for (int i = 0; i < buttons.Length; i++)
         {
             var r = ButtonRect(i);
-            r.Y += lift;
             bool lit = (i == 2 && _g.Settings.MusicRepeat) || (i == 0 && a.Paused);
             bool hover = _g.Input.MouseInView && r.Contains(_g.Input.Mouse);
             sb.Fill(r, hover ? Hex(0xFFE7A8) : lit ? Hex(0xE8C27A) : Gfx.ParchmentDark);
             sb.Border(r, hover || lit ? Hex(0xD9502F) : Hex(0x7A5636));
             f.DrawCentered(sb, buttons[i].Label, new Vector2(r.Center.X, r.Y + 3), Gfx.TextDark);
         }
-        Ui.Hints(sb, box.Right - 10, box.Y + 228, ("Enter", "play"), ("N", "next"), ("R", "repeat"), ("Esc", "back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Enter", "play"), ("N", "next"), ("R", "repeat"), ("Esc", "back"));
     }
 }

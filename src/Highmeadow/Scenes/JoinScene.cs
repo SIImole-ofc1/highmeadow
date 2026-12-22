@@ -325,7 +325,7 @@ public sealed class JoinScene : IScene
         var f = Gfx.Font;
         var box = Box;
         sb.Panel(box);
-        f.DrawCentered(sb, "Join a friend", new Vector2(box.Center.X, box.Y + 10), Gfx.TextDark);
+        Ui.Banner(sb, box.Center.X, box.Y - 3, "Join a friend");
         Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         if (_step is Step.Form or Step.Failed)

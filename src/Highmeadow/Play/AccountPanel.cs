@@ -327,7 +327,7 @@ public sealed class AccountPanel
         box.Y += lift;
         Ui.Dim(sb, 0.55f * _openT);
         sb.Panel(box);
-        Ui.Banner(sb, box.Center.X, box.Y + 6, _page switch
+        Ui.Banner(sb, box.Center.X, box.Y - 3, _page switch
         {
             Page.Create => "New account",
             Page.Password => "New password",

@@ -95,12 +95,31 @@ public static class Gfx
     public static readonly Color Gold = ColorX.Hex(0xF2C14E);
 
     /// <summary>
-    /// A wooden frame with a parchment inside, with rounded corners: a soft shadow under it, grain in the
-    /// wood, brass caps on the corners, and paper that darkens a little toward its edges, with a few fibres in it.
+    /// A window: an oak frame with brass on its corners, and old paper in it (or a dark plank), with a soft shadow under
+    /// it (see <see cref="Art.Frames"/>). A big one's frame reaches 3 pixels over r.
     /// </summary>
     public static void Panel(this SpriteBatch sb, Rectangle r, bool parchment = true)
     {
         if (Glow != null) sb.Draw(Glow, new Rectangle(r.X - 6, r.Y - 2, r.Width + 12, r.Height + 12), Color.Black * 0.3f);
+        if (r.Width < 16 || r.Height < 12 || !Art.Frames.Draw(sb, r, parchment)) Plain(sb, r, parchment);
+        else if (r.Width >= 120 && r.Height >= 64 && parchment) return;
+        // Brass caps on the corners, each with a rivet catching the light.
+        if (r.Width > 30 && r.Height > 30)
+            foreach (var (cx, cy) in new[] { (r.X, r.Y), (r.Right - 6, r.Y), (r.X, r.Bottom - 6), (r.Right - 6, r.Bottom - 6) })
+            {
+                sb.Fill(new Rectangle(cx + 1, cy, 4, 6), ColorX.Hex(0x7E5414));
+                sb.Fill(new Rectangle(cx, cy + 1, 6, 4), ColorX.Hex(0x7E5414));
+                sb.Fill(new Rectangle(cx + 1, cy + 1, 4, 4), ColorX.Hex(0xD0A044));
+                sb.Fill(new Rectangle(cx + 1, cy + 1, 3, 1), ColorX.Hex(0xF2D27A));
+                sb.Fill(new Rectangle(cx + 1, cy + 1, 1, 3), ColorX.Hex(0xEAC25A));
+                sb.Fill(new Rectangle(cx + 2, cy + 2, 2, 2), ColorX.Hex(0x7A5420));
+                sb.Fill(new Rectangle(cx + 2, cy + 2, 1, 1), ColorX.Hex(0xFFF2B4));
+            }
+    }
+
+    /// <summary>A window drawn with nothing but a white pixel, while the good one is still being painted.</summary>
+    static void Plain(SpriteBatch sb, Rectangle r, bool parchment)
+    {
         // Outer ink line with the corners knocked off.
         sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Ink);
         sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Ink);
@@ -148,16 +167,6 @@ public static class Gfx
                 sb.Fill(new Rectangle(fx, fy, 2 + k % 3, 1), edge * 0.35f);
             }
         }
-        // Brass caps on the corners, each with a rivet catching the light.
-        if (r.Width > 30 && r.Height > 30)
-            foreach (var (cx, cy) in new[] { (r.X, r.Y), (r.Right - 6, r.Y), (r.X, r.Bottom - 6), (r.Right - 6, r.Bottom - 6) })
-            {
-                sb.Fill(new Rectangle(cx + 1, cy, 4, 6), ColorX.Hex(0x9A6E2A));
-                sb.Fill(new Rectangle(cx, cy + 1, 6, 4), ColorX.Hex(0x9A6E2A));
-                sb.Fill(new Rectangle(cx + 1, cy + 1, 4, 4), ColorX.Hex(0xD8A84A));
-                sb.Fill(new Rectangle(cx + 2, cy + 2, 2, 2), ColorX.Hex(0xF6DA8A));
-                sb.Fill(new Rectangle(cx + 3, cy + 3, 1, 1), ColorX.Hex(0x7A5420));
-            }
     }
 
     /// <summary>A single inventory-style slot.</summary>
