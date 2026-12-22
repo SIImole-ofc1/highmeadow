@@ -144,7 +144,7 @@ public sealed class MerchantActor : IActor
     {
         _visit = visit;
         _layout = layout;
-        _look = Appearance.Random(new Random(visit.LookSeed));
+        _look = VillagerDb.MerchantLook(visit);
     }
 
     public string Name => _visit.Name;

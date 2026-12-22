@@ -107,7 +107,7 @@ public static partial class Sprites
         BuildPlaceables(); BuildYard(); yield return "furniture";
         BuildCrops(); yield return "crops";
         BuildSky(); yield return "sky";
-        BuildUi(); yield return "menus";
+        BuildUi(); PortraitFrame(2); yield return "menus";
         PrepareFaces(); yield return "depth";
         yield return "farmer";
         yield return "ready";

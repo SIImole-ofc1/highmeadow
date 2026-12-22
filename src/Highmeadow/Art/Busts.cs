@@ -8,8 +8,12 @@ namespace Highmeadow.Art;
 /// <summary>A beard on a bust, from a few days' stubble to one down to the chest.</summary>
 public enum Beard { None, Stubble, Moustache, Short, Full, Long }
 
-/// <summary>What's behind someone in their portrait: their shop, their stall, the marsh.</summary>
-public enum BustScene { Village, Hall, Bakery, Smithy, Butcher, Florist, Tackle, Store, Garden, Market, Stall, Marsh, Wagon, Adventurer }
+/// <summary>What's behind someone in their portrait: their shop, their stall, the marsh; and for the neighbours, somewhere about the village.</summary>
+public enum BustScene
+{
+    Village, Hall, Bakery, Smithy, Butcher, Florist, Tackle, Store, Garden, Market, Stall, Marsh, Wagon, Adventurer,
+    Lane, Orchard, Kitchen, Riverside, Barn, Evening,
+}
 
 /// <summary>
 /// Someone drawn head and shoulders for their portrait: their look, and what the little walking figure can't
@@ -43,35 +47,52 @@ public sealed record BustLook(string Key, Appearance Look, BustScene Scene)
 }
 
 /// <summary>
-/// Portraits: a person head and shoulders at the size they're shown, 40 by 54, painted from their look (skin,
-/// eyes, make-up, every hair style, every hat, top, cloak, pair of glasses, necklace and pack), in three frames:
-/// as they are, blinking, and with their mouth open mid-word. Behind them, a picture of where they work.
+/// Portraits: a person head and shoulders, 40 by 54, painted from their look (skin, eyes, make-up, every hair
+/// style, every hat, top, cloak, pair of glasses, necklace and pack). There's a sheet of six frames for each mood
+/// they can be in: at rest, blinking, three shapes of a talking mouth, and glancing aside. Behind them, a picture
+/// of where they work or live.
 /// </summary>
 public static partial class Sprites
 {
-    public const int BustW = 40, BustH = 54, BustFrames = 3;
+    public const int BustW = 40, BustH = 54, BustFrames = 6;
 
-    static readonly PaintedCache BustSheets = new(64);
+    /// <summary>The frames of a portrait sheet.</summary>
+    public const int BustRest = 0, BustBlink = 1, BustSmall = 2, BustWide = 3, BustRound = 4, BustGlance = 5;
+
+    static readonly PaintedCache BustSheets = new(110);
     static readonly Dictionary<BustScene, Sprite> BustBacks = new();
 
-    /// <summary>Someone's portrait, three frames across: as they are, blinking, and mid-word.</summary>
-    public static Sprite Bust(BustLook b)
+    public static string BustKey(BustLook b, Mood mood) => $"{b.SheetKey}#{(int)mood}";
+
+    /// <summary>Someone's portrait in a mood, six frames across.</summary>
+    public static Sprite Bust(BustLook b, Mood mood = Mood.Calm)
     {
-        string key = b.SheetKey;
-        return BustSheets.TryGet(key, out var have) ? have : BustSheets.Keep(_gd, key, PaintBust(b));
+        string key = BustKey(b, mood);
+        return BustSheets.TryGet(key, out var have) ? have : BustSheets.Keep(_gd, key, PaintBust(b, mood));
     }
 
-    public static bool HasBust(string sheetKey) => BustSheets.Has(sheetKey);
+    /// <summary>
+    /// Someone's portrait in a mood without holding the game up: while that mood is still being painted on another
+    /// core, their calm face (which is painted here and now only if it isn't there either).
+    /// </summary>
+    public static Sprite BustNow(BustLook b, Mood mood)
+    {
+        if (mood == Mood.Calm || HasBust(b, mood)) return Bust(b, mood);
+        Prepaint.Bust(b, mood);
+        return Bust(b);
+    }
+
+    public static bool HasBust(BustLook b, Mood mood = Mood.Calm) => BustSheets.Has(BustKey(b, mood));
 
     /// <summary>Paints a portrait sheet; like a farmer sheet it can be painted on a worker thread.</summary>
-    public static Canvas PaintBust(BustLook b)
+    public static Canvas PaintBust(BustLook b, Mood mood)
     {
         var sheet = new Canvas(BustW * BustFrames, BustH);
-        for (int f = 0; f < BustFrames; f++) sheet.Blit(new BustPainter(b, f == 1, f == 2).Paint(), f * BustW, 0);
+        for (int f = 0; f < BustFrames; f++) sheet.Blit(new BustPainter(b, mood, f).Paint(), f * BustW, 0);
         return sheet;
     }
 
-    public static void KeepBust(string sheetKey, Canvas sheet) => BustSheets.Keep(_gd, sheetKey, sheet);
+    public static void KeepBust(string key, Canvas sheet) => BustSheets.Keep(_gd, key, sheet);
 
     /// <summary>What's behind someone in their portrait.</summary>
     public static Sprite BustBackdrop(BustScene scene)
@@ -89,17 +110,18 @@ public static partial class Sprites
         if (!BustBacks.ContainsKey(scene)) BustBacks[scene] = picture.ToTexture(_gd);
     }
 
-    /// <summary>For checking looks: the three frames of a bust side by side, each over its backdrop.</summary>
-    public static Sprite BustPreview(BustLook b)
+    /// <summary>For checking looks: a bust over its backdrop, one row for each mood given, all its frames across.</summary>
+    public static Sprite BustPreview(BustLook b, params Mood[] moods)
     {
-        var c = new Canvas(BustW * BustFrames + 2 * (BustFrames - 1), BustH);
+        if (moods.Length == 0) moods = new[] { Mood.Calm };
+        var c = new Canvas((BustW + 2) * BustFrames - 2, (BustH + 2) * moods.Length - 2);
         var back = PaintBustScene(b.Scene);
-        for (int f = 0; f < BustFrames; f++)
-        {
-            int ox = f * (BustW + 2);
-            c.Blit(back, ox, 0);
-            c.Blit(new BustPainter(b, f == 1, f == 2).Paint(), ox, 0);
-        }
+        for (int m = 0; m < moods.Length; m++)
+            for (int f = 0; f < BustFrames; f++)
+            {
+                c.Blit(back, f * (BustW + 2), m * (BustH + 2));
+                c.Blit(new BustPainter(b, moods[m], f).Paint(), f * (BustW + 2), m * (BustH + 2));
+            }
         return c.ToTexture(_gd);
     }
 
@@ -125,17 +147,24 @@ public static partial class Sprites
         readonly Canvas _c = new(W, H);
         readonly BustLook _b;
         readonly Appearance _a;
-        readonly bool _blink, _open, _male;
+        readonly bool _blink, _male;
+        readonly Mood _mood;
+        readonly Lips _lips;
+        readonly int _glance;
+        // The open mouth, which a beard grows round.
+        readonly HashSet<(int X, int Y)> _mouthAt = new();
         readonly int _style;
         readonly Color _s, _sL, _sS, _sD, _h, _hL, _hS, _hD, _lash, _brow, _mouth;
         readonly ClothingDef? _hat, _top, _cloak, _glasses, _neck, _back;
 
-        public BustPainter(BustLook b, bool blink, bool open)
+        public BustPainter(BustLook b, Mood mood, int frame)
         {
             _b = b;
             _a = b.Look;
-            _blink = blink;
-            _open = open;
+            _mood = mood;
+            _blink = frame == BustBlink;
+            _lips = frame switch { BustSmall => Lips.Small, BustWide => Lips.Wide, BustRound => Lips.Round, _ => Lips.Rest };
+            _glance = frame == BustGlance ? 1 : 0;
             _male = !_a.Female;
             _style = Math.Clamp(_a.HairStyle, 0, Appearance.HairStyleCount - 1);
             _s = SkinTones[Math.Clamp(_a.Skin, 0, SkinTones.Length - 1)];
@@ -906,87 +935,233 @@ public static partial class Sprites
 
         void Face()
         {
-            // Lines of age, under everything else.
-            if (_b.Age >= 1)
-            {
-                Set(17, 28, _sS);
-                Set(22, 28, _sS);
-            }
-            if (_b.Age >= 2)
-            {
-                Set(12, 23, _sS);
-                Set(27, 23, _sD);
-                Set(15, 25, _sS);
-                Set(16, 25, _sS);
-                Set(23, 25, _sS);
-                Set(24, 25, _sS);
-                Set(16, 29, _sS);
-                Set(23, 29, _sS);
-                for (int x = 15; x <= 24; x++) if (x is not 19 and not 20) Set(x, 16, _sS);
-            }
-
-            // Eyebrows: arched, thicker on a man, bushy and pale when old.
-            var brow = _b.Age >= 2 && Lum(_h) > 0.6f ? Color.Lerp(_h, Color.White, 0.2f) : _brow;
-            for (int x = 14; x <= 17; x++)
-            {
-                Set(x, 19, brow);
-                Set(39 - x, 19, brow);
-            }
-            Set(13, 20, brow);
-            Set(26, 20, brow);
-            if (_male || _b.Age >= 2)
-            {
-                Set(14, 20, brow.Mul(0.9f));
-                Set(15, 20, brow.Mul(0.9f));
-                Set(25, 20, brow.Mul(0.9f));
-                Set(24, 20, brow.Mul(0.9f));
-            }
-            if (_b.Age >= 2)
-            {
-                Set(13, 19, brow);
-                Set(26, 19, brow);
-            }
-
-            // Eyes: a lid of lashes, whites either side of the iris, a highlight up and to the left.
-            var iris = EyeColors[Math.Clamp(_a.Eyes, 0, EyeColors.Length - 1)];
+            AgeLines();
+            Brows();
             if (_a.ShadowShown > 0)
             {
                 var sh = ShadowColors[_a.ShadowShown];
                 for (int x = 14; x <= 17; x++)
                 {
-                    Blend(x, 21, sh, 0.7f);
-                    Blend(39 - x, 21, sh, 0.7f);
+                    Blend(x, 20, sh, 0.7f);
+                    Blend(39 - x, 20, sh, 0.7f);
                 }
             }
-            foreach (int ex in new[] { 14, 22 })
-            {
-                bool left = ex == 14;
-                if (_blink)
-                {
-                    for (int x = ex; x <= ex + 3; x++) Set(x, 23, _lash);
-                    Set(left ? ex : ex + 3, 24, _lash);
-                }
-                else
-                {
-                    for (int x = ex; x <= ex + 3; x++) Set(x, 22, _lash);
-                    Set(ex, 23, White);
-                    Set(ex + 1, 23, Color.Lerp(iris, Color.White, 0.6f));
-                    Set(ex + 2, 23, iris.Mul(0.45f));
-                    Set(ex + 3, 23, White);
-                    Set(ex, 24, _sS);
-                    Set(ex + 1, 24, iris);
-                    Set(ex + 2, 24, iris.Mul(0.8f));
-                    Set(ex + 3, 24, _sS);
-                }
-                if (!_male)
-                {
-                    // Lashes flicked out at the corners.
-                    Set(left ? ex - 1 : ex + 4, 22, _lash);
-                    Set(left ? ex - 1 : ex + 4, 21, _lash);
-                }
-            }
+            Eye(14, true);
+            Eye(22, false);
+            Nose();
+            Cheeks();
+            Mouth();
+            Marks();
+        }
 
-            // The nose: shadow down its right side and under it, a glint on the tip.
+        /// <summary>The years, under everything else.</summary>
+        void AgeLines()
+        {
+            if (_b.Age >= 1)
+            {
+                Set(17, 28, _sS);
+                Set(22, 28, _sS);
+            }
+            if (_b.Age < 2) return;
+            Set(12, 23, _sS);
+            Set(27, 23, _sD);
+            Set(15, 25, _sS);
+            Set(16, 25, _sS);
+            Set(23, 25, _sS);
+            Set(24, 25, _sS);
+            Set(16, 29, _sS);
+            Set(23, 29, _sS);
+            for (int x = 15; x <= 24; x++) if (x is not 19 and not 20) Set(x, 16, _sS);
+        }
+
+        /// <summary>
+        /// Eyebrows: arched, thicker on a man, bushy and pale when old. They do half the work of a mood: up when
+        /// surprised or pleased, drawn down to the nose when cross, up in the middle when sad.
+        /// </summary>
+        void Brows()
+        {
+            var brow = _b.Age >= 2 && Lum(_h) > 0.6f ? Color.Lerp(_h, Color.White, 0.2f) : _brow;
+            // How far the outer and the inner end move, for the left brow and the right one.
+            var (lo, li, ro, ri) = _mood switch
+            {
+                Mood.Happy => (0, -1, 0, -1),
+                Mood.Laugh => (0, -1, 0, -1),
+                Mood.Sad => (1, -2, 1, -2),
+                Mood.Surprised => (-1, -2, -1, -2),
+                Mood.Cross => (-1, 3, -1, 3),
+                Mood.Shy => (0, -2, 0, -2),
+                Mood.Thinking => (-1, -2, 2, 2),
+                Mood.Sleepy => (1, 1, 1, 1),
+                Mood.Wink => (-1, -2, 2, 1),
+                _ => (0, 0, 0, 0),
+            };
+            bool thick = _male || _b.Age >= 2;
+            for (int i = 0; i < 5; i++)
+            {
+                // From the outer tip (which hangs a pixel lower) in toward the nose.
+                int Row(int outer, int inner) => (i == 0 ? 19 : 18) + (int)MathF.Round(outer + (inner - outer) * i / 4f);
+                int ly = Row(lo, li), ry = Row(ro, ri);
+                Set(13 + i, ly, brow);
+                Set(26 - i, ry, brow);
+                if (thick && i is 1 or 2 && _mood != Mood.Surprised)
+                {
+                    Set(13 + i, ly + 1, brow.Mul(0.9f));
+                    Set(26 - i, ry + 1, brow.Mul(0.9f));
+                }
+            }
+            if (_b.Age >= 2)
+            {
+                Set(13, 18 + lo, brow);
+                Set(26, 18 + ro, brow);
+            }
+            // The crease between them.
+            if (_mood == Mood.Cross)
+            {
+                Set(19, 19, _sD);
+                Set(20, 19, _sD);
+                Set(19, 20, _sS);
+                Set(20, 20, _sS);
+            }
+        }
+
+        /// <summary>
+        /// An eye four pixels wide from x and three tall under its lid: whites either side of the iris, the pupil in the
+        /// middle of it, and a highlight up and to the left.
+        /// </summary>
+        void Eye(int x, bool left)
+        {
+            var iris = EyeColors[Math.Clamp(_a.Eyes, 0, EyeColors.Length - 1)];
+            var deep = iris.Mul(0.42f);
+            var shade = Color.Lerp(White, _sS, 0.45f);
+            // Along the eye from the outer corner (0) to the inner one (3).
+            int At(int i) => left ? x + i : x + 3 - i;
+            void Lid(int y, int i0 = 0, int i1 = 3)
+            {
+                for (int i = i0; i <= i1; i++) Set(At(i), y, _lash);
+            }
+            // The lashes flick up at the outer corner.
+            void Lashes(int y)
+            {
+                if (_male) return;
+                Set(At(-1), y, _lash);
+                Set(At(-1), y - 1, _lash);
+            }
+            void Smiling(int y)
+            {
+                Set(x, y + 1, _lash);
+                Set(x + 1, y, _lash);
+                Set(x + 2, y, _lash);
+                Set(x + 3, y + 1, _lash);
+                if (!_male) Set(At(-1), y, _lash);
+            }
+            // Laughing, winking: a shut eye that smiles.
+            if (_mood == Mood.Laugh && _glance == 0 || _mood == Mood.Wink && !left || _mood == Mood.Happy && _blink)
+            {
+                Smiling(22);
+                return;
+            }
+            if (_blink)
+            {
+                Lid(23);
+                Set(At(0), 24, _lash);
+                Lashes(23);
+                return;
+            }
+            // Where the iris sits: in the middle, or looking to one side.
+            int look = _glance != 0 ? 1 : _mood switch { Mood.Thinking => 1, Mood.Shy => -1, _ => 0 };
+            int a = x + 1 + look;
+            // A row of the eye: its top, its middle or its foot.
+            void Row(int y, int part)
+            {
+                for (int i = x; i <= x + 3; i++) Set(i, y, part == 2 ? shade : White);
+                Set(a, y, part switch { 0 => Color.Lerp(iris, Color.White, 0.72f), 1 => deep, _ => iris });
+                Set(a + 1, y, part switch { 0 => deep, 1 => Color.Lerp(deep, Outline, 0.5f), _ => Color.Lerp(iris, Color.White, 0.18f) });
+            }
+            switch (_mood)
+            {
+                case Mood.Surprised:
+                    // Wide open, the white showing all round.
+                    Lid(20);
+                    for (int i = 0; i < 4; i++) Set(x + i, 21, White);
+                    Row(22, 0);
+                    Row(23, 1);
+                    for (int i = 0; i < 4; i++) Set(x + i, 24, White);
+                    for (int i = 1; i < 3; i++) Set(x + i, 25, shade);
+                    Lashes(20);
+                    break;
+                case Mood.Sleepy:
+                    for (int y = 21; y <= 22; y++) for (int i = 0; i < 4; i++) Set(x + i, y, _sS);
+                    Lid(23);
+                    Row(24, 2);
+                    Lashes(23);
+                    break;
+                case Mood.Shy:
+                    // Looking down and away.
+                    for (int i = 0; i < 4; i++) Set(x + i, 21, _sS);
+                    Lid(22);
+                    for (int i = 0; i < 4; i++) Set(x + i, 23, White);
+                    Row(24, 1);
+                    Set(a, 23, iris);
+                    Set(a + 1, 23, iris);
+                    Lashes(22);
+                    break;
+                case Mood.Cross:
+                    // The lid comes down toward the nose.
+                    Row(22, 0);
+                    Row(23, 1);
+                    Row(24, 2);
+                    Set(At(0), 21, _lash);
+                    Set(At(1), 21, _lash);
+                    Set(At(1), 22, _lash);
+                    Set(At(2), 22, _lash);
+                    Set(At(3), 22, _lash);
+                    Set(At(3), 23, _lash);
+                    Lashes(21);
+                    break;
+                case Mood.Sad:
+                    // The lid hangs at the outer corner, and the eye is wet.
+                    Row(22, 0);
+                    Row(23, 1);
+                    Row(24, 2);
+                    Set(At(3), 20, _lash);
+                    Set(At(2), 21, _lash);
+                    Set(At(1), 21, _lash);
+                    Set(At(0), 22, _lash);
+                    Set(At(3), 21, White);
+                    Set(a, 24, Color.Lerp(iris, Color.White, 0.6f));
+                    Set(a + 1, 24, Color.Lerp(iris, Color.White, 0.4f));
+                    for (int i = 0; i < 4; i++) Blend(x + i, 25, Hex(0xBFE0F2), 0.4f);
+                    Lashes(23);
+                    break;
+                case Mood.Thinking when !left:
+                    // One eye narrowed at the thought.
+                    for (int i = 0; i < 4; i++) Set(x + i, 21, _sS);
+                    Lid(22);
+                    Row(23, 1);
+                    Row(24, 2);
+                    Lashes(22);
+                    break;
+                case Mood.Happy or Mood.Wink:
+                    // A pleased eye creases from below.
+                    Lid(21);
+                    Row(22, 0);
+                    Row(23, 1);
+                    for (int i = 0; i < 4; i++) Set(x + i, 24, i is 0 or 3 ? _sD : _sS);
+                    Lashes(21);
+                    break;
+                default:
+                    Lid(21);
+                    Row(22, 0);
+                    Row(23, 1);
+                    Row(24, 2);
+                    Lashes(21);
+                    break;
+            }
+        }
+
+        /// <summary>The nose: shadow down its right side and under it, a glint on the tip.</summary>
+        void Nose()
+        {
             if (_b.Hooked)
             {
                 for (int y = 23; y <= 27; y++)
@@ -1003,23 +1178,24 @@ public static partial class Sprites
                 Set(21, 33, Hex(0x8A7A5A));
                 Set(22, 33, Hex(0x6E6048));
                 Set(21, 32, Hex(0xA89878));
+                return;
             }
-            else
+            Set(20, 25, _sS);
+            Set(20, 26, _sS);
+            Set(18, 26, _sL);
+            Set(19, 27, _sS);
+            Set(20, 27, _sD);
+            if (_male || _b.Age >= 1)
             {
-                Set(20, 25, _sS);
-                Set(20, 26, _sS);
-                Set(18, 26, _sL);
-                Set(19, 27, _sS);
-                Set(20, 27, _sD);
-                if (_male || _b.Age >= 1)
-                {
-                    Set(18, 27, _sS);
-                    Set(21, 27, _sS);
-                    Set(20, 24, _sS);
-                }
+                Set(18, 27, _sS);
+                Set(21, 27, _sS);
+                Set(20, 24, _sS);
             }
+        }
 
-            // Cheeks: blush, rosy from the wind, freckles, a beauty mark.
+        /// <summary>Cheeks: blush, rosy from the wind, going pink with pleasure or shyness; freckles, a beauty mark.</summary>
+        void Cheeks()
+        {
             if (_a.BlushShown > 0 || _b.Rosy)
             {
                 var bl = _a.BlushShown > 0 ? BlushColors[_a.BlushShown] : Hex(0xE0705E);
@@ -1027,41 +1203,149 @@ public static partial class Sprites
                 foreach (var (x, y) in new[] { (14, 27), (15, 27), (24, 27), (25, 27), (14, 28), (25, 28) })
                     Blend(x, y, bl, y == 28 ? k * 0.6f : k);
             }
+            float glow = _mood switch { Mood.Shy => 0.55f, Mood.Laugh => 0.4f, Mood.Happy => 0.3f, _ => 0 };
+            if (glow > 0)
+                foreach (var (x, y) in new[] { (13, 26), (14, 26), (15, 26), (13, 27), (14, 27), (15, 27), (16, 27), (14, 28), (15, 28) })
+                {
+                    Blend(x, y, Hex(0xE8685E), glow);
+                    Blend(39 - x, y, Hex(0xE8685E), glow);
+                }
             if (_a.Marks is 1 or 3)
                 foreach (var (x, y) in new[] { (15, 26), (17, 27), (14, 28), (22, 27), (24, 26), (25, 28) })
                     Blend(x, y, Hex(0x8A4A2A), 0.42f);
             if (_a.Marks is 2 or 3) Set(24, 30, Hex(0x3A2224));
+        }
 
-            // The mouth: a small smile, or open mid-word.
+        /// <summary>The mouth: at rest as the mood has it, or shaping a sound.</summary>
+        void Mouth()
+        {
             int lips = _a.LipsShown;
             var lip = lips > 0 ? LipColors[lips] : Color.Lerp(_s, _mouth, 0.4f);
             var line = lips > 0 ? LipColors[lips].Mul(0.75f) : _mouth;
-            Set(17, 29, _sS);
-            Set(22, 29, _sS);
-            if (_open)
+            var teeth = Color.Lerp(White, _s, 0.12f);
+            void Row(int y, int x0, int x1, Color c)
             {
-                for (int x = 18; x <= 21; x++) Set(x, 29, line);
-                for (int x = 18; x <= 21; x++) Set(x, 30, Inside);
-                Set(18, 31, Inside);
-                Set(19, 31, Tongue);
-                Set(20, 31, Tongue);
-                Set(21, 31, Inside);
-                Set(19, 32, lip);
-                Set(20, 32, lip);
+                for (int x = x0; x <= x1; x++) Dot(x, y, c);
             }
-            else
+            void Dot(int x, int y, Color c)
             {
-                for (int x = 18; x <= 21; x++) Set(x, 30, line);
-                Set(19, 31, lip);
-                Set(20, 31, lip);
-                if (_b.Hooked)
-                {
-                    Set(17, 29, _mouth);
-                    Set(22, 29, _mouth);
-                }
+                Set(x, y, c);
+                _mouthAt.Add((x, y));
             }
+            bool merry = _mood is Mood.Happy or Mood.Laugh or Mood.Wink;
+            switch (_lips)
+            {
+                case Lips.Small:
+                    Row(29, merry ? 17 : 18, merry ? 22 : 21, line);
+                    Row(30, 18, 21, Inside);
+                    Row(30, 19, 20, teeth);
+                    Row(31, 18, 21, lip);
+                    return;
+                case Lips.Wide when merry:
+                    Row(29, 16, 23, line);
+                    Row(30, 17, 22, teeth);
+                    Row(31, 17, 22, Inside);
+                    Row(32, 18, 21, Inside);
+                    Row(32, 19, 20, Tongue);
+                    Row(33, 18, 21, lip);
+                    return;
+                case Lips.Wide when _mood == Mood.Cross:
+                    Row(29, 17, 22, line);
+                    Row(30, 17, 22, teeth);
+                    Row(31, 17, 22, Inside);
+                    Row(32, 18, 21, lip);
+                    return;
+                case Lips.Wide:
+                    Row(29, 18, 21, line);
+                    Row(30, 18, 21, Inside);
+                    Row(31, 18, 21, Inside);
+                    Row(31, 19, 20, Tongue);
+                    Row(32, 19, 20, lip);
+                    return;
+                case Lips.Round:
+                    Row(29, 19, 20, line);
+                    Row(30, 18, 21, line);
+                    Row(30, 19, 20, Inside);
+                    Row(31, 18, 21, line);
+                    Row(31, 19, 20, Inside);
+                    Row(32, 19, 20, lip);
+                    return;
+            }
+            switch (_mood)
+            {
+                case Mood.Happy:
+                    Dot(16, 29, line);
+                    Dot(23, 29, line);
+                    Row(30, 17, 22, line);
+                    Row(31, 18, 21, lip);
+                    break;
+                case Mood.Laugh:
+                    Row(29, 16, 23, line);
+                    Row(30, 17, 22, teeth);
+                    Row(31, 17, 22, Inside);
+                    Row(32, 18, 21, Inside);
+                    Row(32, 19, 20, Tongue);
+                    Row(33, 18, 21, lip);
+                    break;
+                case Mood.Sad:
+                    Row(30, 18, 21, line);
+                    Dot(17, 31, line);
+                    Dot(22, 31, line);
+                    Row(31, 19, 20, lip);
+                    break;
+                case Mood.Surprised:
+                    Row(29, 19, 20, line);
+                    Row(30, 18, 21, line);
+                    Row(30, 19, 20, Inside);
+                    Row(31, 18, 21, line);
+                    Row(31, 19, 20, Inside);
+                    Row(32, 19, 20, lip);
+                    break;
+                case Mood.Cross:
+                    Row(30, 17, 22, line);
+                    Dot(16, 31, line);
+                    Dot(23, 31, line);
+                    Row(32, 19, 20, _sS);
+                    break;
+                case Mood.Shy:
+                    Dot(18, 30, line);
+                    Dot(19, 31, line);
+                    Dot(20, 30, line);
+                    Dot(21, 31, line);
+                    break;
+                case Mood.Thinking:
+                    Row(30, 19, 22, line);
+                    Dot(23, 29, line);
+                    Row(31, 20, 21, lip);
+                    break;
+                case Mood.Sleepy:
+                    Row(30, 19, 21, line);
+                    Row(31, 19, 20, lip);
+                    break;
+                case Mood.Wink:
+                    Row(30, 17, 21, line);
+                    Dot(22, 29, line);
+                    Dot(23, 28, line);
+                    Row(31, 19, 20, lip);
+                    break;
+                default:
+                    // At rest, the least bit of a smile.
+                    Set(17, 29, Color.Lerp(_s, line, 0.55f));
+                    Set(22, 29, Color.Lerp(_s, line, 0.55f));
+                    Row(30, 18, 21, line);
+                    Row(31, 19, 20, lip);
+                    if (_b.Hooked)
+                    {
+                        Set(17, 29, _mouth);
+                        Set(22, 29, _mouth);
+                    }
+                    break;
+            }
+        }
 
-            // Flour on the nose, soot on the cheek, an old scar through the brow.
+        /// <summary>Flour on the nose, soot on the cheek, an old scar through the brow.</summary>
+        void Marks()
+        {
             if (_b.Smudge == 1)
                 foreach (var (x, y) in new[] { (18, 26), (19, 26), (13, 26), (14, 27), (24, 17), (25, 17) })
                     Blend(x, y, Hex(0xFBF7EE), 0.8f);
@@ -1085,7 +1369,7 @@ public static partial class Sprites
                 if (x % 3 == 1 && y % 2 == 0) c = c.Mul(0.86f);
                 return c;
             }
-            bool Mouth(int x, int y) => x is >= 18 and <= 21 && (_open ? y is >= 30 and <= 32 : y == 30 || (y == 31 && x is 19 or 20));
+            bool Mouth(int x, int y) => y >= 30 && _mouthAt.Contains((x, y));
 
             if (_b.Beard == Beard.Stubble)
             {
@@ -1660,6 +1944,39 @@ public static partial class Sprites
         {
             for (int x = 0; x < BustW; x++) { c.Set(x, y, wood); c.Set(x, y + 1, wood.Mul(0.7f)); }
         }
+        void Cloud(int cx, int cy, int r)
+        {
+            foreach (var (dx, dy, k) in new[] { (0, 0, 1f), (-0.7f, 0.25f, 0.6f), (0.75f, 0.2f, 0.65f) })
+                for (int y = cy - r; y <= cy + r / 3; y++)
+                    for (int x = cx - r * 2; x <= cx + r * 2; x++)
+                    {
+                        float ex = (x - cx - dx * r) / (r * k * 1.1f), ey = (y - cy - dy * r) / (r * k * 0.55f);
+                        if (ex * ex + ey * ey <= 1) c.Set(x, y, ey > 0.35f ? Hex(0xD4E2EE) : Hex(0xF8FBFC));
+                    }
+        }
+        void Window(int x0, int y0, int w, int h, Color glass)
+        {
+            for (int y = y0 - 1; y <= y0 + h; y++)
+                for (int x = x0 - 1; x <= x0 + w; x++)
+                {
+                    bool frame = x == x0 - 1 || x == x0 + w || y == y0 - 1 || y == y0 + h || w > 5 && x == x0 + w / 2 || h > 5 && y == y0 + h / 2;
+                    c.Set(x, y, frame ? Hex(0x6A4630) : (x - x0 + y - y0) % 7 == 2 ? Color.Lerp(glass, Color.White, 0.5f) : Color.Lerp(glass, Color.White, (y0 + h - y) / (float)h * 0.2f));
+                }
+        }
+        // Clumps of leaves: light at the top left, dark underneath, with ragged edges.
+        void Leaves((int X, int Y, int R)[] clumps, Color mid, Color light, Color dark)
+        {
+            foreach (var (lx, ly, lr) in clumps)
+                for (int y = ly - lr; y <= ly + lr; y++)
+                    for (int x = lx - lr; x <= lx + lr; x++)
+                    {
+                        float d = MathF.Sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) * 1.3f) / lr;
+                        int grain = (x * 7 + y * 13 + lx) % 5;
+                        if (d > 1 - grain * 0.05f) continue;
+                        float lit = (lx - x + (ly - y) * 1.4f) / lr;
+                        c.Set(x, y, lit > 0.45f && grain < 3 || grain == 0 && lit > 0 ? light : lit < -0.5f || grain == 4 && lit < 0.1f ? dark : mid);
+                    }
+        }
         var rng = new Random((int)scene * 7919 + 13);
         switch (scene)
         {
@@ -1858,13 +2175,161 @@ public static partial class Sprites
                 for (int x = 3; x <= 7; x++) c.Set(x, 21 + (7 - x) / 2, Hex(0x6A4A32));
                 break;
 
-            default:
-                // The village: sky, the hills, a hedge.
-                Gradient(Hex(0xB4DCF0), Hex(0xE2F0F2), 0, 30);
+            case BustScene.Lane:
+                // A lane between the houses: a timbered gable with a lit window, a lamp post, cobbles.
+                Gradient(Hex(0x9ECBE6), Hex(0xE8EED8), 0, 30);
+                Cloud(26, 6, 7);
+                for (int x = 0; x < BustW; x++)
+                    for (int y = 27 + (int)(MathF.Sin(x * 0.2f) * 2); y < BustH; y++) c.Set(x, y, y < 38 ? Hex(0x7EAE5E) : Hex(0x6A9850));
+                // The house on the left: a steep roof, white plaster between dark beams.
+                for (int y = 4; y < 44; y++)
+                    for (int x = 0; x <= 14; x++)
+                    {
+                        int eave = 4 + Math.Max(0, x - 2);
+                        if (y < eave) continue;
+                        if (y < eave + 3) { c.Set(x, y, (x + y) % 3 == 0 ? Hex(0x7E3A2E) : Hex(0x9A4A38)); continue; }
+                        if (x > 12) continue;
+                        bool beam = x is 0 or 6 or 12 || y is 24 or 25 || y - 26 == 12 - x && y > 26;
+                        c.Set(x, y, beam ? Hex(0x5A3E2A) : (x * 3 + y * 5) % 13 == 0 ? Hex(0xDCCDB2) : Hex(0xEADFC8));
+                    }
+                Window(2, 16, 4, 6, Hex(0xF6D98A));
+                for (int x = 1; x <= 6; x++) { c.Set(x, 22, Hex(0x5A3E2A)); if (x % 2 == 0) c.Set(x, 21, Hex(0xD9505A)); else c.Set(x, 21, Hex(0x4E8A3E)); }
+                // The lamp post on the right.
+                for (int y = 14; y < 46; y++) { c.Set(34, y, Hex(0x3A3438)); c.Set(35, y, Hex(0x2A2428)); }
+                for (int y = 9; y <= 14; y++) for (int x = 32; x <= 37; x++) c.Set(x, y, y is 9 or 14 || x is 32 or 37 ? Hex(0x3A3438) : Hex(0xF4E0A0));
+                for (int x = 33; x <= 36; x++) c.Set(x, 8, Hex(0x3A3438));
+                for (int y = 44; y < BustH; y++)
+                    for (int x = 0; x < BustW; x++)
+                        c.Set(x, y, (x + y / 3 % 2 * 2) % 5 == 0 || y % 3 == 0 ? Hex(0x9A8E78) : (x * 7 + y) % 5 == 0 ? Hex(0xC2B69C) : Hex(0xB2A68C));
+                break;
+
+            case BustScene.Orchard:
+                // Under the apple trees: leaves overhead with the sky between, red apples, grass in the sun.
+                Gradient(Hex(0xBFE2EE), Hex(0xF2F0D0), 0, 34);
+                for (int y = 32; y < BustH; y++)
+                    for (int x = 0; x < BustW; x++)
+                        c.Set(x, y, (x * 5 + y * 3) % 11 == 0 ? Hex(0xA6CC62) : y < 40 ? Hex(0x8CBC58) : Hex(0x76A84C));
+                foreach (int tx in new[] { 3, 33 })
+                    for (int y = 14; y < 46; y++)
+                        for (int x = tx; x <= tx + 3; x++) c.Set(x, y, x == tx ? Hex(0x8A6444) : x == tx + 3 ? Hex(0x4E3626) : Hex(0x6E4E36));
+                Leaves(new[] { (4, 6, 9), (15, 3, 7), (26, 3, 7), (36, 7, 9), (0, 16, 5), (39, 17, 5) }, Hex(0x5E9A42), Hex(0x86BE56), Hex(0x3E7234));
+                foreach (var (ax, ay) in new[] { (3, 10), (10, 7), (17, 6), (25, 6), (32, 9), (37, 13), (1, 18), (38, 19) })
+                {
+                    c.Set(ax, ay, Hex(0xD8402E)); c.Set(ax + 1, ay, Hex(0xC03226)); c.Set(ax, ay + 1, Hex(0xB02A22)); c.Set(ax + 1, ay + 1, Hex(0x8E1E1E));
+                    c.Set(ax, ay, Hex(0xF07A5A));
+                }
+                break;
+
+            case BustScene.Kitchen:
+                // A cottage kitchen: tiles, copper pans on hooks, a window with a pot of herbs, jars on the shelf.
+                for (int y = 0; y < BustH; y++)
+                    for (int x = 0; x < BustW; x++)
+                        c.Set(x, y, y < 34 ? ((x * 5 + y * 3) % 19 == 0 ? Hex(0xE2CFA8) : Hex(0xEEDDB8)) : y == 34 ? Hex(0x8A5A33) : (x % 6 == 0 || (y - 35) % 6 == 0) ? Hex(0xB8C4C0) : ((x / 6 + (y - 35) / 6) % 2 == 0 ? Hex(0xE8EEEA) : Hex(0x7FA6B8)));
+                Window(27, 7, 10, 13, Hex(0xBFE4F2));
+                for (int x = 26; x <= 38; x++) c.Set(x, 21, Hex(0x6A4630));
+                for (int x = 30; x <= 34; x++) for (int y = 18; y <= 20; y++) c.Set(x, y, Hex(0xB8603A));
+                Leaves(new[] { (32, 15, 3) }, Hex(0x5E9A42), Hex(0x8EC65A), Hex(0x3E7234));
+                for (int x = 0; x <= 13; x++) c.Set(x, 6, Hex(0x5A3E2A));
+                foreach (var (px, pr) in new[] { (3, 3), (10, 2) })
+                {
+                    for (int y = 7; y < 11; y++) c.Set(px, y, Hex(0x6E4A30));
+                    for (int y = -pr; y <= pr; y++) for (int x = -pr; x <= pr; x++)
+                        if (x * x + y * y <= pr * pr + 1) c.Set(px + x, 13 + y, x + y < -1 ? Hex(0xF0B074) : x + y > 2 ? Hex(0x8E4E2A) : Hex(0xC8763E));
+                }
+                Shelf(29, Hex(0x8A5A33));
+                foreach (var (jx, jc) in new[] { (1, Hex(0xB83A3A)), (5, Hex(0xE0A83A)), (9, Hex(0x6A8E3A)) })
+                    for (int y = 24; y <= 28; y++) for (int x = jx; x <= jx + 2; x++) c.Set(x, y, y == 24 ? Hex(0xE8DCC0) : x == jx ? Color.Lerp(jc, Color.White, 0.35f) : jc);
+                break;
+
+            case BustScene.Riverside:
+                // By the lake: hills across the water, their reflection, reeds and bulrushes.
+                Gradient(Hex(0x8EC6E4), Hex(0xF0E8D0), 0, 24);
+                Cloud(8, 7, 6);
+                Cloud(30, 11, 5);
                 for (int x = 0; x < BustW; x++)
                 {
-                    int hill = 28 + (int)(MathF.Sin(x * 0.25f) * 3 + MathF.Sin(x * 0.11f + 1) * 2);
-                    for (int y = hill; y < BustH; y++) c.Set(x, y, y > 40 ? Hex(0x6E9E52) : Hex(0x8FBF6A));
+                    int far = 20 + (int)(MathF.Sin(x * 0.18f + 2) * 3), near = 23 + (int)(MathF.Sin(x * 0.33f) * 1.6f);
+                    for (int y = far; y < 27; y++) c.Set(x, y, Hex(0x8FB0B4));
+                    for (int y = near; y < 27; y++) c.Set(x, y, Hex(0x5E8E5A));
+                    for (int y = 27; y < BustH; y++)
+                    {
+                        var water = Color.Lerp(Hex(0x7FB8CC), Hex(0x3E7A9A), (y - 27) / 26f);
+                        if (y < 31) water = Color.Lerp(water, Hex(0x4E7E62), 0.55f);
+                        if ((x + y * 5) % 13 < 3 && y % 3 == 0) water = Color.Lerp(water, Color.White, 0.35f);
+                        c.Set(x, y, water);
+                    }
+                }
+                foreach (var (rx, top) in new[] { (1, 24), (3, 18), (5, 27), (7, 31), (33, 29), (35, 21), (37, 16), (39, 25) })
+                {
+                    for (int y = top; y < BustH; y++) c.Set(rx, y, y % 5 == 0 ? Hex(0x8EB04E) : Hex(0x6A923E));
+                    if (rx is 3 or 37 or 35) for (int y = top; y < top + 5; y++) { c.Set(rx, y, Hex(0x7A4A2A)); c.Set(rx + (rx < 20 ? 1 : -1), y, Hex(0x5A3420)); }
+                }
+                break;
+
+            case BustScene.Barn:
+                // Inside the barn: planks with the sun between them, hay, a horseshoe, a hurricane lamp.
+                for (int y = 0; y < BustH; y++)
+                    for (int x = 0; x < BustW; x++)
+                    {
+                        int board = x / 8, at = x % 8;
+                        var wood = at == 0 ? Hex(0xE8C47A) : (y * 3 + board * 17 + at / 3) % 23 == 0 ? Hex(0x6E4A2E) : board % 2 == 0 ? Hex(0x8E623C) : Hex(0x7E5634);
+                        if (at == 0 && (y + board * 11) % 19 < 5) wood = Hex(0x5A3C26);
+                        c.Set(x, y, y is 8 or 9 ? Hex(0x5A3C26) : wood);
+                    }
+                foreach (var (hx, hy) in new[] { (30, 14), (30, 15), (30, 16), (31, 17), (31, 13), (32, 18), (33, 18), (34, 17), (34, 13), (35, 14), (35, 15), (35, 16) }) c.Set(hx, hy, Hex(0xB8BEC6));
+                for (int y = 10; y <= 13; y++) c.Set(5, y, Hex(0x3A2A22));
+                for (int y = 14; y <= 20; y++) for (int x = 3; x <= 7; x++) c.Set(x, y, y is 14 or 20 ? Hex(0x3A3438) : x is 3 or 7 ? Hex(0x6E5A3A) : Color.Lerp(Hex(0xFFE9A0), Hex(0xF2A83A), (y - 15) / 5f));
+                for (int y = 38; y < BustH; y++)
+                    for (int x = 0; x < BustW; x++)
+                    {
+                        int top = 40 + (int)(MathF.Sin(x * 0.4f) * 1.5f + MathF.Abs(x - 20) * -0.15f);
+                        if (y >= top) c.Set(x, y, ((x * 7 + y * 11) % 9) switch { 0 => Hex(0xF2D27A), 1 or 2 => Hex(0xB88A3A), _ => Hex(0xD8B058) });
+                    }
+                break;
+
+            case BustScene.Evening:
+                // Dusk over the village: a rose sky, the first stars, roofs in shadow with their windows lit.
+                Gradient(Hex(0x3E3A6E), Hex(0xC8648A), 0, 18);
+                Gradient(Hex(0xC8648A), Hex(0xF8BE7E), 19, 31);
+                foreach (var (sx, sy) in new[] { (4, 4), (12, 8), (27, 3), (35, 7), (31, 13), (8, 13) }) c.Set(sx, sy, Hex(0xFFF3D6));
+                for (int y = 3; y <= 8; y++) for (int x = 17; x <= 22; x++) if (Vector2.Distance(new Vector2(x, y), new Vector2(19, 5.5f)) < 3 && Vector2.Distance(new Vector2(x, y), new Vector2(21, 4.5f)) > 2.4f) c.Set(x, y, Hex(0xFFF0C8));
+                for (int x = 0; x < BustW; x++)
+                    for (int y = 30 + (int)(MathF.Sin(x * 0.17f + 1) * 2); y < BustH; y++) c.Set(x, y, Hex(0x5E4468));
+                foreach (var (hx, hw, hy) in new[] { (-3, 14, 25), (27, 15, 22) })
+                {
+                    for (int y = hy; y < BustH; y++)
+                        for (int x = hx; x < hx + hw; x++)
+                        {
+                            int slope = Math.Abs(x * 2 - (hx * 2 + hw - 1)) / 2;
+                            if (y < hy + slope) continue;
+                            c.Set(x, y, y < hy + slope + 3 ? Hex(0x3A2A46) : Hex(0x4A3654));
+                        }
+                    for (int wy = 0; wy < 2; wy++)
+                        for (int y = 0; y < 4; y++) for (int x = 0; x < 3; x++) c.Set(hx + hw / 2 - 1 + x + (wy == 0 ? 0 : hx < 0 ? 2 : -2), hy + 9 + wy * 8 + y, y == 0 ? Hex(0xFFE9A8) : Hex(0xF6B84E));
+                }
+                break;
+
+            default:
+                // The village: sky, the hills with a little church on one, a hedge in flower.
+                Gradient(Hex(0xA6D4EE), Hex(0xE8F2EC), 0, 30);
+                Cloud(9, 7, 7);
+                Cloud(31, 12, 5);
+                for (int x = 0; x < BustW; x++)
+                {
+                    int far = 24 + (int)(MathF.Sin(x * 0.16f + 2) * 3);
+                    for (int y = far; y < BustH; y++) c.Set(x, y, Hex(0xA8CCA0));
+                    int hill = 29 + (int)(MathF.Sin(x * 0.25f) * 3 + MathF.Sin(x * 0.11f + 1) * 2);
+                    for (int y = hill; y < BustH; y++) c.Set(x, y, y == hill ? Hex(0xB4D884) : (x * 3 + y * 7) % 17 == 0 ? Hex(0x7EAE5A) : Hex(0x8FBF6A));
+                }
+                for (int y = 17; y <= 24; y++) for (int x = 33; x <= 36; x++) c.Set(x, y, x == 33 ? Hex(0xF4ECDC) : Hex(0xD8CCB8));
+                for (int y = 11; y <= 16; y++) for (int x = 33; x <= 36; x++) if (Math.Abs(x * 2 - 69) <= (y - 10)) c.Set(x, y, Hex(0x8A4A3A));
+                c.Set(34, 20, Hex(0x5A4A5A));
+                for (int y = 41; y < BustH; y++)
+                    for (int x = 0; x < BustW; x++)
+                        c.Set(x, y, y == 41 && x % 3 == 0 ? c.Get(x, y) : (x * 5 + y * 3) % 7 == 0 ? Hex(0x7EB454) : (x + y * 3) % 5 == 0 ? Hex(0x3E6E34) : Hex(0x558A42));
+                foreach (var (fx, fy) in new[] { (2, 44), (6, 48), (35, 45), (38, 50), (3, 51), (33, 51) })
+                {
+                    c.Set(fx, fy, Hex(0xF2A8C0)); c.Set(fx + 1, fy, Hex(0xE07A9A)); c.Set(fx, fy + 1, Hex(0xE07A9A));
                 }
                 break;
         }

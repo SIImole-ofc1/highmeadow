@@ -1,15 +1,13 @@
 using Highmeadow.Art;
 using Highmeadow.Core;
 using Highmeadow.Engine;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
 /// <summary>
-/// Who has a portrait, and what it shows. The valley's named people (Bruno, Baba Yaga, the travelling merchants,
-/// everyone who keeps a shop or the land records, and the home village's own folk) are drawn head and shoulders,
-/// with what their trade leaves on them; the rest of the villagers keep their little figure.
+/// Everybody's portrait, head and shoulders, with what their years and their trade leave on them: Bruno, Baba Yaga,
+/// the travelling merchants, the home village's own folk, everyone who keeps a shop, and every neighbour and
+/// traveller in the valley. (<see cref="LiveFace"/> brings one to life.)
 /// </summary>
 public static class Portraits
 {
@@ -26,26 +24,33 @@ public static class Portraits
     };
 
     /// <summary>Baba Yaga by her cauldron, in her starry hat.</summary>
-    public static BustLook Witch => new("witch", WitchActor.Look, BustScene.Marsh) { Hooked = true, Age = 2 };
+    public static readonly BustLook Witch = new("witch", WitchActor.Look, BustScene.Marsh) { Hooked = true, Age = 2 };
 
-    /// <summary>A travelling merchant, from their look.</summary>
-    public static BustLook Merchant(Appearance look, int seed)
+    /// <summary>A travelling merchant in front of their wagon.</summary>
+    public static BustLook Merchant(MerchantVisit visit)
     {
-        int r = seed & 0x7fffffff;
-        return new BustLook($"merchant{r}", look, BustScene.Wagon)
+        var look = VillagerDb.MerchantLook(visit);
+        var known = VillagerDb.MerchantByName(visit.Name);
+        int r = visit.LookSeed & 0x7fffffff;
+        var b = new BustLook("merchant:" + visit.Name, look, BustScene.Wagon) { Age = Years(known?.Stage ?? LifeStage.Grown) };
+        return visit.Name switch
         {
-            Beard = look.Female ? Beard.None : (r % 5) switch { 0 => Beard.None, 1 => Beard.Stubble, 2 => Beard.Moustache, 3 => Beard.Short, _ => Beard.Full },
-            Age = (r / 5) % 3 == 0 ? 1 : 0,
-            Rosy = (r / 15) % 3 == 0,
+            "Old Tobin" => b with { Beard = Beard.Long, Rosy = true },
+            "Garrick Vane" => b with { Beard = Beard.Moustache },
+            "Corvin Ashby" => b with { Beard = Beard.Full, Rosy = true },
+            "Fennick Roe" => b with { Rosy = true },
+            _ when known != null || look.Female => b,
+            _ => b with { Beard = (r % 5) switch { 0 => Beard.None, 1 => Beard.Stubble, 2 => Beard.Moustache, 3 => Beard.Short, _ => Beard.Full } },
         };
     }
 
-    /// <summary>A villager's portrait, or null for a neighbour with no trade (they keep their little figure).</summary>
-    public static BustLook? Of(Villager v, Appearance look)
+    static int Years(LifeStage stage) => stage switch { LifeStage.Young => 0, LifeStage.Grown => 1, _ => 2 };
+
+    /// <summary>A villager's portrait: their look, their years, and their shop or a corner of the village behind them.</summary>
+    public static BustLook Of(Villager v, Appearance look)
     {
         var folk = VillagerDb.FolkOf(v);
-        if (folk == null && v.Role == VillagerRole.Neighbor) return null;
-        var b = new BustLook($"v{v.Id}:{v.Folk}", look, SceneOf(v.Role, folk));
+        var b = new BustLook($"v{v.Id}:{v.Folk}:{v.LookSeed}", look, SceneOf(v, folk));
         return folk?.Key switch
         {
             "tobiah" => b with { Beard = Beard.Moustache, Age = 2, Rosy = true },
@@ -59,30 +64,31 @@ public static class Portraits
         };
     }
 
-    /// <summary>Someone from another village: a beard or not, their years, and what their trade leaves on them.</summary>
+    /// <summary>Someone from the valley: a beard or not, their years, and what their trade leaves on them.</summary>
     static BustLook Seeded(BustLook b, Villager v)
     {
         int r = v.LookSeed & 0x7fffffff;
-        var beard = b.Look.Female ? Beard.None : (r % 7) switch
+        var stage = VillagerDb.StageOf(v);
+        var beard = b.Look.Female ? Beard.None : stage switch
         {
-            0 or 1 => Beard.None,
-            2 => Beard.Stubble,
-            3 => Beard.Moustache,
-            4 => Beard.Short,
-            5 => Beard.Full,
-            _ => v.Role == VillagerRole.Elder ? Beard.Long : Beard.Moustache,
+            LifeStage.Young => (r % 7) switch { 0 or 1 or 2 or 3 => Beard.None, 4 => Beard.Moustache, _ => Beard.Stubble },
+            LifeStage.Grown => (r % 7) switch { 0 => Beard.None, 1 => Beard.Stubble, 2 => Beard.Moustache, 3 or 4 => Beard.Short, _ => Beard.Full },
+            _ => (r % 7) switch { 0 => Beard.None, 1 or 2 => Beard.Moustache, 3 => Beard.Short, 4 => Beard.Full, _ => Beard.Long },
         };
         return b with
         {
             Beard = beard,
-            Age = v.Role == VillagerRole.Elder ? 2 : (r / 7) % 3 == 0 ? 1 : 0,
+            Age = Years(stage),
             Smudge = v.Role switch { VillagerRole.Baker => 1, VillagerRole.Smith => 2, _ => 0 },
             Apron = v.Role switch { VillagerRole.Baker => 1, VillagerRole.Butcher => 2, VillagerRole.Smith => 3, _ => 0 },
             Rosy = v.Role is VillagerRole.Baker or VillagerRole.Fisher || (r / 21) % 4 == 0,
         };
     }
 
-    static BustScene SceneOf(VillagerRole role, FolkDef? folk) => role switch
+    static readonly BustScene[] About =
+        { BustScene.Village, BustScene.Lane, BustScene.Orchard, BustScene.Kitchen, BustScene.Riverside, BustScene.Barn, BustScene.Evening };
+
+    static BustScene SceneOf(Villager v, FolkDef? folk) => v.Passing ? BustScene.Lane : v.Role switch
     {
         VillagerRole.Elder => BustScene.Hall,
         VillagerRole.Baker => BustScene.Bakery,
@@ -93,21 +99,6 @@ public static class Portraits
         VillagerRole.Trader => BustScene.Store,
         VillagerRole.Seeds => BustScene.Garden,
         VillagerRole.Buyer => BustScene.Market,
-        _ => folk != null ? BustScene.Adventurer : BustScene.Village,
+        _ => folk != null ? BustScene.Adventurer : About[(int)((uint)Seeds.Mix(v.LookSeed, 3, 71) % About.Length)],
     };
-
-    /// <summary>
-    /// Draws a portrait centred in a frame: where they work behind them, then them, breathing slowly, blinking,
-    /// and moving their mouth while their words are coming out.
-    /// </summary>
-    public static void Draw(SpriteBatch sb, Rectangle frame, BustLook b, float time, bool talking, float alpha = 1)
-    {
-        var at = new Rectangle(frame.X + (frame.Width - Sprites.BustW) / 2, frame.Y + (frame.Height - Sprites.BustH) / 2, Sprites.BustW, Sprites.BustH);
-        sb.Draw(Sprites.BustBackdrop(b.Scene), at, Color.White * alpha);
-        bool blink = time % 4f > 3.86f;
-        int f = blink ? 1 : talking && (int)(time * 7) % 2 == 0 ? 2 : 0;
-        int bob = time % 3.4f > 1.7f ? 1 : 0;
-        sb.Draw(Sprites.Bust(b), new Rectangle(at.X, at.Y + bob, Sprites.BustW, Sprites.BustH - bob),
-            new Rectangle(f * Sprites.BustW, 0, Sprites.BustW, Sprites.BustH - bob), Color.White * alpha);
-    }
 }

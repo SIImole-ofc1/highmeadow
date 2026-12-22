@@ -221,7 +221,8 @@ public sealed class SettingsMenu
         {
             Toggle("Night monsters", () => S.NightCreatures, v => S.NightCreatures = v, Saved, "Slimes, gnomes and skeletons come out after dark."),
             Toggle("Boss entrances", () => S.BossIntros, v => S.BossIntros = v, Saved, "The VS card and FIGHT! when a boss wakes."),
-            Toggle("Cutscenes", () => S.Cutscenes, v => S.Cutscenes = v, Saved, "Close-ups when you first meet a shopkeeper, a baker, the witch or a boss."),
+            Toggle("Talk close-ups", () => S.TalkCloseUp, v => S.TalkCloseUp = v, Saved, "The camera closes in on whoever you're talking to, every time."),
+            Toggle("Cutscenes", () => S.Cutscenes, v => S.Cutscenes = v, Saved, "Shopkeepers, merchants and the witch say who they are the first time you meet, and bosses make a speech."),
             Toggle("Welcome letter", () => S.WelcomeLetter, v => S.WelcomeLetter = v, Saved, "The letter on the cabin door when a new world starts. Esc skips it any time."),
             Toggle("Hit pause", () => S.HitPause, v => S.HitPause = v, Saved, "A split-second freeze when a big blow lands."),
             Toggle("Always run", () => S.AlwaysRun, v => S.AlwaysRun = v, Misc, "Run without holding Shift (hold it to walk)."),

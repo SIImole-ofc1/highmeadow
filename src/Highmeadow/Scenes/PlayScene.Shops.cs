@@ -170,12 +170,10 @@ public sealed partial class PlayScene
             case "counter" or "talk" or "meet" or "buy" or "sell":
                 _player.PlaceAt(ShopRooms.CounterX + ShopRooms.CounterW / 2, ShopRooms.CounterRow + 1, 1);
                 _target = new Point(_player.Tile.X, ShopRooms.CounterRow);
-                if (what == "meet") Meet("v" + keeper.Data.Id, () => ShopkeeperScene(keeper), () => TalkTo(keeper));
-                else if (what != "counter") TalkTo(keeper);
-                if (what is not ("buy" or "sell")) break;
-                _shop.OpenVillager(_s, keeper.Data, keeper.Look, selling: what == "sell");
-                _shopFromVillager = true;
-                _mode = Mode.Shop;
+                if (what is "counter") break;
+                if (what != "meet") _s.Bump("met:v" + keeper.Data.Id);
+                TalkTo(keeper);
+                if (what is "buy" or "sell") _with?.Shop?.Invoke(what == "sell");
                 break;
             case "behind":
                 _player.PlaceAt(ShopRooms.CounterX + 1, ShopRooms.KeeperRow, 3);

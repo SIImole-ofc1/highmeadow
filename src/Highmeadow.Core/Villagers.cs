@@ -295,6 +295,10 @@ public static partial class VillagerDb
 
     public static int OfferFor(Villager v, ItemDef def) => (int)MathF.Round(def.SellPrice * BuyFactor(v, def));
 
+    /// <summary>What this shopkeeper would take off the farmer's hands, out of the hotbar and the bag.</summary>
+    public static List<ItemDef> WouldBuy(Villager v, Inventory bag)
+        => bag.Slots.Where(st => st != null).Select(st => st!.Def).DistinctBy(d => d.Id).Where(d => OfferFor(v, d) > 0).ToList();
+
     /// <summary>Gold per tile of land: wild land is cheap, land near villages costs more.</summary>
     public static int LandPricePerTile(World w, TileRect r)
     {
@@ -344,7 +348,7 @@ public static partial class VillagerDb
                 return own[rng.Next(own.Count)];
             }
         }
-        if (!v.TalkedToday && v.Friendship == 0)
+        if (folk == null && !v.TalkedToday && v.Friendship == 0)
             return v.Role switch
             {
                 VillagerRole.Elder => $"Welcome to {v.Village}! I keep the land records for this part of the valley. If you ever want more room to farm, I can sell you a plot.",

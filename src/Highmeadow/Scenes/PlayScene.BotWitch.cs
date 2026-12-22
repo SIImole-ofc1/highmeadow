@@ -37,29 +37,43 @@ public sealed partial class PlayScene
         slime.ShowNow();
         _monsters.Add(slime);
         int hp = _s.Health;
-        BotCheck(Interact() && _mode == Mode.Cutscene && _cut?.Name == WitchHut.Witch, "meeting Baba Yaga starts her cutscene");
+        BotCheck(Interact() && _mode == Mode.Cutscene && _with?.Who.Name == WitchHut.Witch, "meeting Baba Yaga starts her introduction");
         var slimeAt = slime.Pos;
-        yield return 0.9f;
-        BotCheck(_cut is { Zoom: > 1.9f }, $"the camera closed in on her (x{_cut?.Zoom:0.00})");
-        yield return 0.6f;
-        BotCheck(_cut is { Shown.Length: > 10 }, $"she speaks: \"{_cut?.Shown}\"");
-        BotCheck(slime.Pos == slimeAt && _s.Health == hp, $"the slime beside the farmer froze and did no harm during the cutscene (health {hp} -> {_s.Health})");
-        _monsters.Remove(slime);
-        for (int i = 0; i < 20 && _cut is { Leaving: false }; i++)
+        var moods = new HashSet<Mood>();
+        for (int i = 0; i < 20; i++)
         {
-            _cut.Next();
-            yield return 0.05f;
+            moods.Add(_box.Mood);
+            yield return 0.08f;
         }
-        for (float t = 0; t < 1.5f && _mode == Mode.Cutscene; t += 0.05f) yield return 0.05f;
-        yield return 0.05f; // a frame drawn since, so the picture's zoom is the shop's, not the cutscene's last
-        BotCheck(_mode == Mode.Shop && WorldShader.CutZoom <= 1.001f, $"after her last line the camera eased back and her shop opened (mode {_mode}, zoom x{WorldShader.CutZoom:0.000})");
-        _mode = Mode.Playing;
-        BotCheck(Interact() && _mode == Mode.Shop, "the next time, talking to the witch opens her shop straight away");
+        BotCheck(WorldShader.CutZoom > 1.9f, $"the camera closed in on her (x{WorldShader.CutZoom:0.00})");
+        BotCheck(_box.Shown.Length > 10, $"she speaks: \"{_box.Shown}\"");
+        BotCheck(moods.Contains(Mood.Laugh), $"and her face goes with it ({string.Join(", ", moods)})");
+        BotCheck(slime.Pos == slimeAt && _s.Health == hp, $"the slime beside the farmer froze and did no harm while she did (health {hp} -> {_s.Health})");
+        _monsters.Remove(slime);
+        foreach (var x in BotHearOut()) yield return x;
+        BotCheck(_mode == Mode.Villager && WorldShader.CutZoom > 1.9f, $"she's said it all, the camera stays with her and there are things to do ({_mode}, x{WorldShader.CutZoom:0.00})");
+        Choose(_with!, TalkChoice.Chat);
+        foreach (var x in BotHearOut()) yield return x;
+        BotCheck(_mode == Mode.Villager && _box.Shown.Length > 10, $"a chat: \"{_box.Shown}\"");
+        Choose(_with!, TalkChoice.Buy);
+        yield return 0.3f;
+        BotCheck(_mode == Mode.Shop && WorldShader.CutZoom > 1.9f, $"her shop opened with her still up close ({_mode}, x{WorldShader.CutZoom:0.00})");
+        BackFromShop(false);
+        yield return 0.1f;
+        EndTalk();
+        yield return 0.8f;
+        BotCheck(_mode == Mode.Playing && WorldShader.CutZoom <= 1.001f, $"goodbye, and the camera eased back ({_mode}, x{WorldShader.CutZoom:0.000})");
+        BotCheck(Interact() && _mode == Mode.Villager, "the next time she has a word of greeting");
+        yield return 0.9f;
+        BotCheck(WorldShader.CutZoom > 1.9f, $"and the camera closes in on her every time (x{WorldShader.CutZoom:0.00})");
+        foreach (var x in BotHearOut()) yield return x;
+        Choose(_with!, TalkChoice.Buy);
+        BotCheck(_mode == Mode.Shop, "and then her shop");
         _s.Gold += 5000;
         int gold = _s.Gold;
         _s.Buy("mire_boots", 1, _ev);
         BotCheck(_s.OwnedClothes.Contains("mire_boots") && _s.Gold == gold - _s.Cost(3600), "bought the Mire-Walker Boots");
-        _mode = Mode.Playing;
+        EndTalk();
         yield return 0.1f;
 
         // Out onto deep water in the boots: standing on it, not swimming.

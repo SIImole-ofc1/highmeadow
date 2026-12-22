@@ -78,8 +78,10 @@ public sealed class Settings
 
     // Game.
     public bool BossIntros { get; set; } = true;
-    /// <summary>Close-ups when first meeting a shopkeeper, the witch or a boss.</summary>
+    /// <summary>People who matter say who they are the first time you meet them, and bosses make a speech.</summary>
     public bool Cutscenes { get; set; } = true;
+    /// <summary>The camera closes in on whoever you're talking to, every time.</summary>
+    public bool TalkCloseUp { get; set; } = true;
     /// <summary>The welcome letter on the door when a new world starts.</summary>
     public bool WelcomeLetter { get; set; } = true;
     /// <summary>The split-second freeze when a big blow lands.</summary>

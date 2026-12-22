@@ -63,14 +63,9 @@ public sealed class MerchantVisit
     public const int Arrives = 8 * 60;
     public const int Leaves = 18 * 60;
 
-    static readonly string[] NamePool =
-    {
-        "Mira the Tailor", "Old Tobin", "Sella of the Roads", "Garrick Vane", "Ysolde", "Brannoch", "Wendeline", "Corvin Ashby",
-    };
-
     public string Name { get; set; } = "";
 
-    /// <summary>Seed for how the merchant looks and what their horse and wagon look like.</summary>
+    /// <summary>Seed for what their horse and wagon look like. (How the merchant looks goes by their name: see <see cref="VillagerDb.MerchantLook"/>.)</summary>
     public int LookSeed { get; set; }
 
     public List<string> Stock { get; set; } = new();
@@ -83,7 +78,7 @@ public sealed class MerchantVisit
     {
         if (daysSinceLast < 3 && rng.NextDouble() > 0.45) return null;
 
-        var v = new MerchantVisit { Name = NamePool[rng.Next(NamePool.Length)], LookSeed = rng.Next() };
+        var v = new MerchantVisit { Name = VillagerDb.Merchants[rng.Next(VillagerDb.Merchants.Count)].Name, LookSeed = rng.Next() };
         var clothes = ClothingDb.All.Where(c => !c.Starter && !c.Sewn && !c.Magic && !c.Found && !owned.Contains(c.Id)).OrderBy(_ => rng.Next()).Take(6);
         v.Stock.AddRange(clothes.Select(c => c.Id));
 

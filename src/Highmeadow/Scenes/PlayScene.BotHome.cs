@@ -29,22 +29,21 @@ public sealed partial class PlayScene
         {
             if (_mode == Mode.Cutscene)
             {
-                BotCheck(_cut?.Name == "Tobiah", $"Tobiah said who he is in a cutscene ({_cut?.Name})");
-                _cut?.Skip();
-                yield return 0.6f;
+                BotCheck(_with?.Who.Name == "Tobiah", $"Tobiah said who he is ({_with?.Who.Name})");
+                foreach (var x in BotHearOut()) yield return x;
                 continue;
             }
             BotInteract(new Point(seatTile.X, seatTile.Y - 1));
             yield return 0.4f;
         }
         BotCheck(_mode == Mode.Villager && _talking == tobiah, $"talking with Tobiah ({_mode})");
+        BotCheck(tobiah.Data is { TalkedToday: true, Friendship: > 0 }, $"which made them better friends ({tobiah.Data.Friendship})");
         _s.Inventory.Add("egg", 2);
         int gold = _s.Gold;
         _s.SellTo(tobiah.Data, "egg", 2, _ev);
         HandleEvents();
         BotCheck(_s.Gold > gold, $"sold him two eggs for {_s.Gold - gold}g, paid on the spot");
-        _mode = Mode.Playing;
-        _talking = null;
+        EndTalk();
 
         var brannock = _villagerActors.FirstOrDefault(a => a.Data.Role == VillagerRole.Butcher);
         var venison = ItemDb.Get("venison");

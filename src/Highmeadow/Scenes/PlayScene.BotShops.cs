@@ -59,8 +59,7 @@ public sealed partial class PlayScene
         HandleEvents();
         BotCheck(_s.Inventory.Count("bread") == had + 1, "bought a loaf");
         _s.Gold = gold;
-        _mode = Mode.Playing;
-        _talking = null;
+        EndTalk();
         yield return 0.2f;
 
         // A chair at a table.
@@ -155,7 +154,17 @@ public sealed partial class PlayScene
         BotCheck(longest < 60, $"nobody walks against a wall for long ({longest / 30f:0.0} s at most)");
     }
 
-    /// <summary>Up to the counter and a word with the keeper, past the scene the first time.</summary>
+    /// <summary>Hears out whoever is talking, to the point where there are things to choose from.</summary>
+    IEnumerable<float> BotHearOut()
+    {
+        for (int i = 0; i < 60 && Conversing && (!_box.Finished || _mode == Mode.Cutscene); i++)
+        {
+            _box.Next();
+            yield return 0.05f;
+        }
+    }
+
+    /// <summary>Up to the counter and a word with the keeper, past their introduction the first time.</summary>
     IEnumerable<float> BotAtCounter(ShopPerson keeper)
     {
         bool met = false;
@@ -163,10 +172,9 @@ public sealed partial class PlayScene
         {
             if (_mode == Mode.Cutscene)
             {
-                if (!met) BotCheck(_cut?.Name == keeper.Data.Name, $"{keeper.Data.Name} said who they are in a cutscene ({_cut?.Name})");
+                if (!met) BotCheck(_with?.Who.Name == keeper.Data.Name, $"{keeper.Data.Name} said who they are ({_with?.Who.Name})");
                 met = true;
-                _cut?.Skip();
-                yield return 0.6f;
+                foreach (var x in BotHearOut()) yield return x;
                 continue;
             }
             // Wherever along the counter the keeper is, and wait for them to turn up there.

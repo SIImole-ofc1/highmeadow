@@ -293,6 +293,28 @@ public static class Emotes
         }
     }
 
+    /// <summary>What somebody feels as they talk, floating over their head: a heart, a note, an exclamation mark, a tear.</summary>
+    public static void DrawMood(SpriteBatch sb, Core.Mood mood, float t, Vector2 head)
+    {
+        // It pops up with a little bounce, hangs there, and fades.
+        float pop = t < 0.12f ? t / 0.12f * 1.25f : t < 0.2f ? 1.25f - (t - 0.12f) / 0.08f * 0.25f : 1;
+        float a = Math.Clamp((2.1f - t) * 3, 0, 1);
+        if (a <= 0 && mood is not (Core.Mood.Sleepy or Core.Mood.Thinking)) return;
+        var at = head + new Vector2(0, -8 - MathF.Round(MathF.Sin(t * 3) * 0.8f));
+        switch (mood)
+        {
+            case Core.Mood.Happy: Bit(sb, Note, at, a, pop); break;
+            case Core.Mood.Laugh: DrawOver(sb, Emote.Laugh, t, head, 0); break;
+            case Core.Mood.Sad: Bit(sb, Tear, at, a, pop); break;
+            case Core.Mood.Surprised: Bit(sb, Bang, at, a, pop); break;
+            case Core.Mood.Cross: Bit(sb, Anger, at, a, pop * (0.9f + 0.15f * MathF.Sin(t * 14))); break;
+            case Core.Mood.Shy: Bit(sb, Sweat, at + new Vector2(6, 3), a, pop); break;
+            case Core.Mood.Wink: Bit(sb, Star, at + new Vector2(4, 1), a, pop); break;
+            case Core.Mood.Thinking: DrawOver(sb, Emote.Think, t % 3.4f, head, 0); break;
+            case Core.Mood.Sleepy: DrawOver(sb, Emote.Doze, t, head, 0); break;
+        }
+    }
+
     /// <summary>A drink in hand: the mug held at the mouth (or at the side between sips), foam on top.</summary>
     public static void DrawMug(SpriteBatch sb, Vector2 head, int dir, float t, bool atMouth)
     {

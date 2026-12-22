@@ -12,9 +12,8 @@ namespace Highmeadow.Scenes;
 public sealed partial class PlayScene
 {
     readonly List<VillagerActor> _villagerActors = new();
-    readonly VillagerPanel _villagerPanel = new();
     VillagerActor? _talking;
-    bool _shopFromVillager, _shopTraded;
+    bool _shopTraded;
 
     // Choosing a plot of land to buy.
     Point _landAt;            // top-left tile of the plot
@@ -168,18 +167,24 @@ public sealed partial class PlayScene
         {
             float dx = Math.Abs(a.Pos.X - cx), dy = Math.Abs(a.Pos.Y - cy);
             if (dx < vw * 2 && dy < vh * 2) Art.Prepaint.Farmer(a.Look);
-            if (dx < vw && dy < vh) Art.Prepaint.Bust(Portraits.Of(a.Data, a.Look));
+            if (dx < vw && dy < vh) PrepaintFace(Portraits.Of(a.Data, a.Look));
         }
         foreach (var f in _farmers.Values) Art.Prepaint.Farmer(f.Look);
         if (_s.Merchant is { } visit)
         {
-            var look = Appearance.Random(new Random(visit.LookSeed));
-            Art.Prepaint.Farmer(look);
-            Art.Prepaint.Bust(Portraits.Merchant(look, visit.LookSeed));
+            Art.Prepaint.Farmer(VillagerDb.MerchantLook(visit));
+            PrepaintFace(Portraits.Merchant(visit));
         }
-        Art.Prepaint.Bust(Portraits.Bruno);
-        Art.Prepaint.Bust(Portraits.Witch);
+        PrepaintFace(Portraits.Bruno);
+        PrepaintFace(Portraits.Witch);
         PrepaintShops();
+    }
+
+    /// <summary>Somebody's calm face and a pleased one: what a talk usually starts with.</summary>
+    static void PrepaintFace(Art.BustLook b)
+    {
+        Art.Prepaint.Bust(b);
+        Art.Prepaint.Bust(b, Mood.Happy);
     }
 
     bool _backdropsAsked;
@@ -208,67 +213,6 @@ public sealed partial class PlayScene
         return best;
     }
 
-    // ───────────────────────── Talking ─────────────────────────
-
-    void TalkTo(VillagerActor a)
-    {
-        _talking = a;
-        a.Hush();
-        a.Chat(_player.Pos);
-        _player.FaceTile(new Point((int)MathF.Floor(a.Pos.X / 16), (int)MathF.Floor(a.Pos.Y / 16)));
-        _eventOrigin = a.Pos - new Vector2(0, 26);
-        string line = SaysTo(a);
-        _villagerPanel.Open(a.Data, a.Look, line, _s.Clock.Season);
-        _mode = Mode.Villager;
-        HandleEvents();
-    }
-
-    void UpdateVillagerTalk(float dt)
-    {
-        if (_talking is not { } a)
-        {
-            _mode = Mode.Playing;
-            return;
-        }
-        a.Chat(_player.Pos); // they keep facing you while you talk
-        var v = a.Data;
-        var pick = _villagerPanel.Update(dt, In, n => Sfx(n), pitch => _g.Audio.PlayAt($"babble{_rng.Next(5)}", 0.3f, pitch),
-            () => { var line = SaysTo(a); HandleEvents(); return line; });
-        switch (pick)
-        {
-            case VillagerPanel.Choice.Close:
-                _mode = Mode.Playing;
-                _talking = null;
-                break;
-            case VillagerPanel.Choice.Buy:
-            case VillagerPanel.Choice.Sell:
-                _shop.OpenVillager(_s, v, a.Look, selling: pick == VillagerPanel.Choice.Sell);
-                _shopFromVillager = true;
-                _mode = Mode.Shop;
-                break;
-            case VillagerPanel.Choice.Land:
-                StartLand();
-                break;
-        }
-        HandleEvents();
-    }
-
-    /// <summary>Back from the shop to the villager, who has something to say about it.</summary>
-    void ReturnToVillager(bool traded)
-    {
-        _shopFromVillager = false;
-        if (_talking is not { } a)
-        {
-            _mode = Mode.Playing;
-            return;
-        }
-        string[] thanks = traded
-            ? new[] { "Pleasure doing business!", "Thank you kindly. Come again!", "Good trade. Mind how you go!" }
-            : new[] { "Nothing caught your eye? Maybe next time.", "No worries, I'm here most days.", "Come back whenever you like." };
-        _villagerPanel.Say(thanks[_rng.Next(thanks.Length)]);
-        _mode = Mode.Villager;
-    }
-
     /// <summary>
     /// For screenshots: the farmer in the home village with everyone at work. "home" stands on the road by the
     /// stand and the square, "homeback" up among the homes behind the shops, "homenight" after dark; "tobiah"
@@ -293,10 +237,11 @@ public sealed partial class PlayScene
         switch (menu)
         {
             case "tobiah" when Who("tobiah") is { } t:
+                _s.Bump("met:v" + t.Data.Id);
                 TalkTo(t);
                 break;
             case "cuttobiah" when Who("tobiah") is { } t:
-                Meet("v" + t.Data.Id, () => ShopkeeperScene(t), () => TalkTo(t));
+                TalkTo(t);
                 break;
             case "butcher":
                 _s.Inventory.Add("venison", 3);
@@ -425,7 +370,7 @@ public sealed partial class PlayScene
             _mode = Mode.Playing;
             return;
         }
-        _villagerPanel.Say(said ?? "Changed your mind? The land isn't going anywhere.");
+        _box.Say(said ?? "{thinking}Changed your mind? The land isn't going anywhere.");
         _mode = Mode.Villager;
     }
 

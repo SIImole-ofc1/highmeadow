@@ -575,7 +575,7 @@ public sealed partial class HighmeadowGame : Game
         GraphicsDevice.SetRenderTarget(_view);
         GraphicsDevice.Clear(Color.Transparent);
         WorldShader.NewFrame();
-        WorldShader.CutZoom = 1;
+        WorldShader.NoCloseUp();
         if (_dev.Hitches) Prof.Start();
         _scene.Draw(Batch);
         if (_dev.Hitches)

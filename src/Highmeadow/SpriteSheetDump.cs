@@ -99,7 +99,8 @@ public static class SpriteSheetDump
         }
         if (names != null && names.Any(n => n.StartsWith("bust")))
         {
-            // busts: the valley's named people; busthair: every hair style; bustwear: one of each kind of clothes.
+            // busts: the valley's named people; busthair: every hair style; bustwear: one of each kind of clothes;
+            // bustmoods: a few people in every mood; bustfolk: neighbours from all over the valley; bustscenes: every backdrop.
             var list = new List<string>();
             void Add(string n, BustLook b)
             {
@@ -113,15 +114,15 @@ public static class SpriteSheetDump
                 foreach (var f in Core.VillagerDb.Folk)
                 {
                     var v = new Core.Villager { Id = 1, Name = f.Name, Role = f.Role, Folk = f.Key };
-                    Add(f.Key, Play.Portraits.Of(v, f.Look.Clone())!);
+                    Add(f.Key, Play.Portraits.Of(v, f.Look.Clone()));
                 }
                 foreach (var role in Enum.GetValues<Core.VillagerRole>().Where(r => r != Core.VillagerRole.Neighbor))
                 {
                     var v = new Core.Villager { Id = 50 + (int)role, LookSeed = 777 + (int)role * 31, Role = role, Name = role.ToString() };
-                    Add(role.ToString().ToLowerInvariant(), Play.Portraits.Of(v, Core.VillagerDb.LookOf(v))!);
+                    Add(role.ToString().ToLowerInvariant(), Play.Portraits.Of(v, Core.VillagerDb.LookOf(v)));
                 }
-                for (int i = 0; i < 4; i++)
-                    Add($"merchant{i}", Play.Portraits.Merchant(Core.Appearance.Random(new Random(100 + i)), 100 + i));
+                for (int i = 0; i < Core.VillagerDb.Merchants.Count; i++)
+                    Add($"merchant{i}", Play.Portraits.Merchant(new Core.MerchantVisit { Name = Core.VillagerDb.Merchants[i].Name }));
             }
             if (names.Contains("busthair"))
                 for (int style = 0; style < Core.Appearance.HairStyleCount; style++)
@@ -140,6 +141,34 @@ public static class SpriteSheetDump
                     Add(d.Id, new BustLook("wear" + d.Id, look, BustScene.Village));
                 }
             }
+            if (names.Contains("bustmoods"))
+            {
+                var moods = Enum.GetValues<Core.Mood>();
+                void AddMoods(string n, BustLook b)
+                {
+                    sprites.Add((n, Sprites.BustPreview(b, moods)));
+                    list.Add(n);
+                }
+                AddMoods("bruno", Play.Portraits.Bruno);
+                AddMoods("witch", Play.Portraits.Witch);
+                foreach (var key in new[] { "marigold", "tobiah", "ysolde", "dorran" })
+                {
+                    var f = Core.VillagerDb.FolkByKey(key)!;
+                    AddMoods(key, Play.Portraits.Of(new Core.Villager { Id = 1, Name = f.Name, Role = f.Role, Folk = f.Key }, f.Look.Clone()));
+                }
+            }
+            if (names.Contains("bustfolk"))
+                for (int i = 0; i < 30; i++)
+                {
+                    var v = new Core.Villager { Id = 100 + i, LookSeed = 9001 + i * 977, Name = new[] { "Agna", "Bertil", "Cora", "Edvin", "Frida", "Gunnar", "Hedda", "Kasimir", "Ilse", "Magnus" }[i % 10] };
+                    Add($"{v.Name}{i}", Play.Portraits.Of(v, Core.VillagerDb.LookOf(v)));
+                }
+            if (names.Contains("bustscenes"))
+                foreach (var scene in Enum.GetValues<BustScene>())
+                {
+                    sprites.Add((scene.ToString(), Sprites.BustBackdrop(scene)));
+                    list.Add(scene.ToString());
+                }
             names = list.ToArray();
             scale = 3;
             pageH = 1400;

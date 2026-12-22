@@ -544,20 +544,18 @@ public sealed partial class PlayScene
         {
             if (_merchant is { Parked: true } m && (m.InReach(_player.Pos) || (_mouseAim && m.InReach(aim))))
             {
-                Meet("merchant:" + m.Name, () => MerchantScene(m), () => OpenShop(m));
+                TalkToMerchant(m);
                 return true;
             }
             if (WitchInReach(aim) && _witch is { } witch)
             {
-                Meet("witch", () => WitchScene(witch), OpenWitchShop);
+                TalkToWitch(witch);
                 return true;
             }
         }
         if (VillagerInReach() is { } va)
         {
-            // A shopkeeper or a baker says who they are, the first time.
-            if (va.Data.KeepsShop || va.Data.KeepsStand) Meet("v" + va.Data.Id, () => ShopkeeperScene(va), () => TalkTo(va));
-            else TalkTo(va);
+            TalkTo(va);
             return true;
         }
         if (!w.IsInterior)
@@ -589,7 +587,7 @@ public sealed partial class PlayScene
             case InteractResult.None:
                 return false;
             case InteractResult.OpenShop:
-                Meet("bruno", BrunoScene, () => OpenShop(null));
+                TalkToBruno();
                 break;
             case InteractResult.AskSleep:
                 _bedTile = _target;

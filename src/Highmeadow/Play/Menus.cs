@@ -63,21 +63,44 @@ static class Ui
     }
 }
 
-/// <summary>Bruno's seed stall, or a travelling merchant's wagon.</summary>
+/// <summary>
+/// Somebody's goods: Bruno's seeds, a merchant's wagon, the witch's wares, a village shop. The keeper looks on from
+/// a frame beside the list, says a word about it, and has feelings about what you buy.
+/// </summary>
 public sealed class ShopMenu
 {
-    static Rectangle Box => Ui.Center(300, 246);
+    const int BoxW = 306, BoxH = 246, FrameW = Sprites.BustW * 2 + 2 * Sprites.FrameEdge, FrameH = Sprites.BustH * 2 + 2 * Sprites.FrameEdge;
+    /// <summary>The frame hangs on the panel's left edge, over it by this much.</summary>
+    const int Overlap = 5, TryOnW = 54;
+
+    /// <summary>
+    /// The list and the portrait beside it stand over to the right, so that the keeper themselves can be seen on the
+    /// left; on a small screen they're in the middle.
+    /// </summary>
+    static Rectangle Box
+    {
+        get
+        {
+            int vw = HighmeadowGame.ViewW, whole = FrameW - Overlap + BoxW + TryOnW;
+            int left = Math.Max((vw - whole) / 2, Math.Min(vw - whole - 24, vw / 2 - 130));
+            return new Rectangle(Math.Max(4, left) + FrameW - Overlap, HighmeadowGame.ViewH / 2 - BoxH / 2, BoxW, BoxH);
+        }
+    }
+
+    static Rectangle Frame => new(Box.X + Overlap - FrameW, Box.Y - 2, FrameW, FrameH);
+    /// <summary>Where the shop begins on the screen: whoever keeps it stands to the left of that.</summary>
+    public static int LeftEdge => Frame.X;
+
     const int RowH = 19, Rows = 6;
     static int RowTop => Box.Y + 74;
 
     int _sel, _scroll;
-    float _scrollF;
-    float _blink;
-    string _greeting = "";
+    float _scrollF, _typed, _wait;
+    Speech _says = new("");
     MerchantActor? _merchant;
-    Appearance? _merchantLook;
-    /// <summary>The shopkeeper's portrait, head and shoulders (none: their little figure).</summary>
-    BustLook? _bust;
+    LiveFace _face = new(Portraits.Bruno);
+    float _voice;
+    readonly Random _rng = new();
     Villager? _villager;
     bool _selling;
     bool _witch;
@@ -89,27 +112,43 @@ public sealed class ShopMenu
         if (_villager != null)
         {
             if (!_selling) return VillagerDb.Stock(_villager, s.Clock.Season, s.Clock.TotalDays);
-            // What they'd take off your hands, from your hotbar and bag.
-            var v = _villager;
-            return s.Inventory.Slots.Where(st => st != null).Select(st => st!.Def).DistinctBy(d => d.Id)
-                .Where(d => VillagerDb.OfferFor(v, d) > 0).ToList();
+            return VillagerDb.WouldBuy(_villager, s.Inventory);
         }
         return _merchant != null ? s.MerchantStock() : s.ShopStock();
     }
 
-    /// <summary>Opens a villager's shop: their goods, or (selling) what they'll buy from you.</summary>
-    public void OpenVillager(GameState s, Villager v, Appearance look, bool selling)
+    /// <summary>The keeper says something, written out beside their portrait.</summary>
+    void Say(string words)
+    {
+        _says = new Speech(words);
+        _typed = _wait = 0;
+        _face.GetReady(_says);
+        _face.Feel(_says.MoodAt(0));
+    }
+
+    /// <summary>What's being said just now, as far as it's been said (for the test bot).</summary>
+    public string Said => _says.Text[..(int)_typed];
+
+    void Start(LiveFace face, float voice)
     {
         _sel = 0;
         _scroll = 0;
         _scrollF = 0;
         _merchant = null;
         _witch = false;
+        _villager = null;
+        _selling = false;
+        _face = face;
+        _voice = voice;
+    }
+
+    /// <summary>Opens a villager's shop: their goods, or (selling) what they'll buy from you.</summary>
+    public void OpenVillager(GameState s, Villager v, LiveFace face, bool selling)
+    {
+        Start(face, v.Voice);
         _villager = v;
         _selling = selling;
-        _merchantLook = look;
-        _bust = Portraits.Of(v, look);
-        _greeting = selling
+        Say(selling
             ? v.Role switch
             {
                 VillagerRole.Baker => "Fresh vegetables, eggs and milk, I'll pay well for those.",
@@ -126,53 +165,37 @@ public sealed class ShopMenu
                 VillagerRole.Seeds => "This season's seeds up top, next season's below, so you can plan ahead. Happy sowing!",
                 VillagerRole.Butcher => "Cuts for the pot, jerky for the road, salami for the soul.",
                 _ => $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.",
-            };
+            });
     }
 
     /// <summary>Opens Baba Yaga's shop of magic things, by her cauldron: each hut's witch has her own wares.</summary>
-    public void OpenWitch(GameState s, Building hut)
+    public void OpenWitch(GameState s, Building hut, LiveFace face)
     {
-        Open(s);
+        Start(face, Keepers.WitchVoice);
         _witch = true;
         _witchStock = WitchHut.Stock(s.Seed, hut);
-        _merchantLook = WitchActor.Look;
-        _bust = Portraits.Witch;
-        bool night = s.Clock.Minutes >= 20 * 60 || s.Clock.Minutes < 5 * 60;
-        _greeting = s.OwnedClothes.Any(id => ClothingDb.Get(id) is { Magic: true })
-            ? "Back again, little dove? The marsh told me you were coming. A spell-stitched coat? A brew? A tool that works by itself?"
-            : night
-                ? "Fu-fu! I smell a farmer at my door at this hour. Brave! Clothes sewn with moonlight, brews, a cauldron of your own. Look, but touch with coin."
-                : "Fu-fu! I smell a farmer. Don't be shy, I only eat the rude ones. Spell-sewn clothes, potions, enchanted tools. Each does something. Try and see.";
+        Say(s.OwnedClothes.Any(id => ClothingDb.Get(id) is { Magic: true })
+            ? "{happy}A spell-stitched coat? A brew? {wink}A tool that works by itself?"
+            : "{happy}Don't be shy, I only eat the rude ones. {calm}Spell-sewn clothes, potions, enchanted tools. Each does something. {wink}Try and see.");
     }
 
-    public void Open(GameState s, MerchantActor? merchant = null)
+    /// <summary>Opens Bruno's seed stall, or a travelling merchant's wagon.</summary>
+    public void Open(GameState s, LiveFace face, MerchantActor? merchant = null)
     {
-        _sel = 0;
-        _scroll = 0;
-        _scrollF = 0;
-        _witch = false;
-        _villager = null;
-        _selling = false;
+        Start(face, merchant != null && s.Merchant is { } visit ? Keepers.MerchantVoice(visit) : Keepers.BrunoVoice);
         _merchant = merchant;
-        _merchantLook = merchant != null && s.Merchant != null ? Appearance.Random(new Random(s.Merchant.LookSeed)) : null;
-        _bust = _merchantLook != null ? Portraits.Merchant(_merchantLook, s.Merchant!.LookSeed) : merchant == null ? Portraits.Bruno : null;
         if (merchant != null)
         {
-            _greeting = "Wares from over the passes! Fine clothes, curios and seeds for the coming season. Have a look.";
+            Say("{happy}Wares from over the passes! Fine clothes, curios and seeds for the coming season. Have a look.");
             return;
         }
-        _greeting = s.Weather switch
+        Say(s.Clock.Season switch
         {
-            Weather.Rain => "Rain's good for the seeds and bad for my hat. What can I get you?",
-            Weather.Snow => "Brr! Frost kale is the only thing brave enough for this cold. Have a look.",
-            _ => s.Clock.Season switch
-            {
-                Season.Spring => "Fresh spring seeds, straight from the valley! Radishes are quick, edelweiss pays well.",
-                Season.Summer => "Summer up here is short, so plant fast! Blueberries keep giving all season.",
-                Season.Fall => "Pumpkins take their time, but folks pay a lot for them at the harvest fair.",
-                _ => "Not much grows in winter. Frost kale doesn't mind the snow, though.",
-            },
-        };
+            Season.Spring => "Radishes are quick, edelweiss pays well. {happy}Every packet's from my own shed.",
+            Season.Summer => "Blueberries keep giving all season. {thinking}Water them well, mind, in this heat.",
+            Season.Fall => "Pumpkins take their time. {happy}So does everything worth having.",
+            _ => "Frost kale, and not much else. {happy}But what a kale it is!",
+        });
     }
 
     static Rectangle RowRect(int i) => new(Box.X + 8, RowTop + i * RowH, Box.Width - 16, RowH - 1);
@@ -188,9 +211,9 @@ public sealed class ShopMenu
     }
 
     /// <summary>Returns false when the shop closes.</summary>
-    public bool Update(float dt, Input input, GameState s, List<GameEvent> ev, Action<string> sound)
+    public bool Update(float dt, Input input, GameState s, List<GameEvent> ev, Action<string> sound, Action<float> babble)
     {
-        _blink += dt;
+        Talk(dt, babble);
         var stock = Stock(s);
         if (stock.Count == 0) return false;
         _sel = Math.Clamp(_sel, 0, stock.Count - 1);
@@ -225,11 +248,52 @@ public sealed class ShopMenu
         {
             var def = stock[_sel];
             int qty = input.Shift && def.Kind is not (ItemKind.Clothing or ItemKind.Animal) ? 5 : 1;
+            int gold = s.Gold;
             if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
             else if (_villager != null) s.Buy(def.Id, qty, ev, unitPrice: Price(s, def));
             else s.Buy(def.Id, qty, ev, merchant: _merchant != null);
+            Mind(def, s, gold);
         }
         return true;
+    }
+
+    /// <summary>What the keeper makes of that: pleased with a sale, sorry when the purse is too light.</summary>
+    void Mind(ItemDef def, GameState s, int before)
+    {
+        if (s.Gold > before) React(Mood.Happy, Keepers.Bought);
+        else if (s.Gold < before) React(before - s.Gold >= 500 ? Mood.Laugh : Mood.Happy, Keepers.Sold);
+        else if (def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id)) _face.React(Mood.Thinking);
+        else if (!_selling && s.Gold < Price(s, def) && !s.IsCreative) React(Mood.Sad, Keepers.TooDear);
+        else if (!_selling && !s.IsCreative) React(Mood.Surprised, Keepers.NoRoom);
+
+        void React(Mood mood, Func<Random, string> words)
+        {
+            _face.React(mood);
+            // (A word every time would soon be too many.)
+            if (Said.Length == _says.Text.Length && _rng.NextDouble() < 0.6 || mood is Mood.Sad or Mood.Surprised) Say(words(_rng));
+        }
+    }
+
+    /// <summary>The words coming out, and the mouth and the voice with them.</summary>
+    void Talk(float dt, Action<float> babble)
+    {
+        string text = _says.Text;
+        bool talking = _typed < text.Length;
+        if (talking)
+        {
+            _wait -= dt;
+            int before = (int)_typed;
+            if (_wait <= 0) _typed = Math.Min(text.Length, _typed + dt * TalkBox.TypeSpeed);
+            int now = (int)_typed;
+            if (now != before)
+            {
+                if (Speech.PauseAfter(text, now - 1) is > 0 and var rest) _wait = rest / TalkBox.TypeSpeed;
+                if (now < text.Length) _face.Feel(_says.MoodAt(now));
+                if (now / 2 != before / 2 && now < text.Length && char.IsLetter(text[now])) babble(_voice + (now * 7 % 5 - 2) * 0.04f);
+            }
+            _face.Say(_wait > 0 || now >= text.Length ? Lips.Rest : Speech.LipsFor(text, now));
+        }
+        _face.Update(dt, talking && _wait <= 0);
     }
 
     void KeepInViewUnlessScrolled(Input input)
@@ -240,31 +304,20 @@ public sealed class ShopMenu
     public void Draw(SpriteBatch sb, GameState s, float time)
     {
         var f = Ui.Font;
-        Ui.Dim(sb, 0.45f);
+        Ui.Dim(sb, 0.3f);
         sb.Panel(Box);
-
-        // The shopkeeper's portrait in a little frame.
-        var frame = new Rectangle(Box.X + 9, Box.Y + 9, 40, 54);
-        sb.Fill(frame, Hex(0xBFD9E8));
-        sb.Fill(new Rectangle(frame.X, frame.Bottom - 16, frame.Width, 16), Hex(0x8FBF6A));
-        sb.Border(frame, Hex(0x5E3A20));
-        int blink = (_blink % 4f) > 3.85f ? 1 : 0;
-        if (_bust != null)
-        {
-            Portraits.Draw(sb, frame, _bust, time, talking: false);
-            sb.Border(frame, Hex(0x5E3A20));
-        }
-        else if (_merchantLook != null)
-            sb.Draw(Sprites.FarmerSheet(_merchantLook), new Rectangle(frame.X + 4, frame.Y - 2, 32, 56), Sprites.FarmerFrame(0, 0), Color.White);
-        else
-            sb.Draw(Sprites.Bruno, new Rectangle(frame.X + 4, frame.Y + 5, 32, 48), new Rectangle(blink * 16, 0, 16, 24), Color.White);
 
         string title = _villager != null ? (_selling ? $"Selling to {_villager.Name}" : $"{_villager.Name} the {_villager.Title}")
             : _witch ? WitchHut.Name : _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds";
-        f.Draw(sb, title, new Vector2(Box.X + 58, Box.Y + 11), Gfx.TextDark);
-        var lines = f.Wrap(_greeting, Box.Width - 72);
-        for (int i = 0; i < lines.Count && i < 4; i++)
-            f.Draw(sb, lines[i], new Vector2(Box.X + 58, Box.Y + 25 + i * 10), Gfx.TextMid);
+        Ui.Banner(sb, Box.X + 30 + f.Measure(title) / 2, Box.Y + 8, title);
+        // (The rows keep their places: the words are broken into lines as a whole, and then come out.)
+        int left = (int)_typed;
+        var lines = f.Wrap(_says.Text, Box.Width - 36);
+        for (int i = 0; i < lines.Count && i < 4 && left > 0; i++)
+        {
+            f.Draw(sb, left >= lines[i].Length ? lines[i] : lines[i][..left], new Vector2(Box.X + 20, Box.Y + 28 + i * 10), Gfx.TextMid);
+            left -= lines[i].Length + 1;
+        }
 
         Ui.Rule(sb, Box.X + 8, RowTop - 5, Box.Width - 16);
 
@@ -312,7 +365,7 @@ public sealed class ShopMenu
         int dy = RowTop + Rows * RowH + 4;
         Ui.Rule(sb, Box.X + 8, dy, Box.Width - 16);
         var cur = stock[Math.Clamp(_sel, 0, stock.Count - 1)];
-        if (cur.Kind == ItemKind.Clothing && _merchantLook != null && _villager == null) DrawTryOn(sb, s, cur, frame);
+        if (cur.Kind == ItemKind.Clothing) DrawTryOn(sb, s, cur);
         string info = ClothingDb.Get(cur.Id) is { Magic: true } magic ? "Magic: " + magic.Gift : cur.Description;
         if (cur.CropId != null)
         {
@@ -330,10 +383,16 @@ public sealed class ShopMenu
         sb.Draw(Sprites.Coin, new Vector2(Box.X + 12, fy + 2), Color.White);
         f.Draw(sb, s.IsCreative ? "Endless gold" : $"{s.Gold}g", new Vector2(Box.X + 24, fy + 2), Gfx.TextDark);
         Ui.Hints(sb, Box.Right - 10, fy, ("Enter", _selling ? "sell" : "buy"), ("Shift", "x5"), ("Esc", "leave"));
+
+        // The keeper, in a carved frame hung on the edge of it all.
+        var frame = Frame;
+        sb.Draw(Gfx.Glow, new Rectangle(frame.X - 10, frame.Y - 4, frame.Width + 20, frame.Height + 16), Color.Black * 0.4f);
+        _face.Draw(sb, frame.X + Sprites.FrameEdge, frame.Y + Sprites.FrameEdge, 2);
+        sb.Draw(Sprites.PortraitFrame(2), new Vector2(frame.X, frame.Y), Color.White);
     }
 
     /// <summary>Shows the farmer wearing the selected piece of clothing, next to the shop.</summary>
-    static void DrawTryOn(SpriteBatch sb, GameState s, ItemDef cur, Rectangle portrait)
+    static void DrawTryOn(SpriteBatch sb, GameState s, ItemDef cur)
     {
         var c = ClothingDb.Get(cur.Id);
         if (c == null) return;

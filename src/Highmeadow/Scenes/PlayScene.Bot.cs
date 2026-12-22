@@ -455,12 +455,13 @@ public sealed partial class PlayScene
                 // (A goat or a cow that wanders within reach is petted first, so try again once it has moved on.)
                 for (int i = 0; i < 6 && _mode != Mode.Shop; i++)
                 {
-                    if (_mode == Mode.Cutscene)
+                    if (Conversing)
                     {
-                        // Meeting Bruno for the first time: he says who he is.
-                        BotCheck(_cut?.Name == "Bruno", $"Bruno introduced himself in a cutscene ({_cut?.Name})");
-                        _cut?.Skip();
-                        yield return 0.6f;
+                        // Meeting Bruno for the first time: he says who he is. Then to his seeds.
+                        BotCheck(_with?.Who.Name == "Bruno" && _mode == Mode.Cutscene, $"Bruno introduced himself ({_with?.Who.Name}, {_mode})");
+                        foreach (var x in BotHearOut()) yield return x;
+                        if (_with is { } bruno) Choose(bruno, TalkChoice.Buy);
+                        yield return 0.3f;
                         continue;
                     }
                     BotInteract(new Point(stall.X + 1, stall.Y + stall.H - 1));
@@ -470,7 +471,10 @@ public sealed partial class PlayScene
                 _s.Buy("potato_seeds", 3, _ev);
                 HandleEvents();
                 yield return 0.5f;
-                _mode = Mode.Playing;
+                BackFromShop(true);
+                yield return 0.4f;
+                BotCheck(_mode == Mode.Villager && _box.Shown.Length > 0, $"and he had a word about it: \"{_box.Shown}\"");
+                EndTalk();
                 foreach (var step in BotHomeVillage()) yield return step;
                 if (only == null)
                     foreach (var step in BotShops()) yield return step;

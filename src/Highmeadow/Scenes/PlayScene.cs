@@ -333,7 +333,9 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "cryptvault": scene.DevDungeon(BuildingKind.Crypt, "vault"); break;
             case "decor": scene.DevDecor(); break;
             case "witch" or "witchnight" or "witchshop": scene.DevWitch(d.Menu); break;
-            case "cutwitch" or "cutbruno" or "cutmerchant" or "cutbaker": scene.DevCutscene(d.Menu); break;
+            case string tm when tm.Split(':')[0] is "cutwitch" or "cutbruno" or "cutmerchant" or "cutbaker" or "talkwitch" or "talkbruno" or "talkmerchant" or "mood":
+                scene.DevTalk(tm);
+                break;
             case "waystones": scene.DevWaystones(); break;
             case "cheats" or "cheatsplayer" or "cheatsworld" or "cheatssearch" or "cheatsadmin": scene.DevCheats(d.Menu); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
@@ -594,16 +596,22 @@ public sealed partial class PlayScene : IScene, IHiResScene
             case "home" or "homenight" or "homeback" or "tobiah" or "cuttobiah" or "butcher" or "seedshop":
                 scene.DevHome(d.Menu, setHour: d.Hour == null);
                 break;
-            case "villager":
+            case string vm when vm.Split(':')[0] == "villager":
             case "land":
-                if (scene._villagerActors.Where(v => d.Menu == "villager" ? !v.Data.KeepsShop : v.Data.Role == VillagerRole.Elder)
-                        .OrderBy(v => Vector2.Distance(v.Pos, scene._player.Pos)).FirstOrDefault() is { } va)
+            {
+                // villager:N talks to the Nth nearest neighbour, for a look at different faces.
+                int nth = d.Menu.Split(':') is { Length: > 1 } bits && int.TryParse(bits[1], out int which) ? which : 0;
+                if (scene._villagerActors.Where(v => d.Menu != "land" ? !v.Data.KeepsShop : v.Data.Role == VillagerRole.Elder)
+                        .OrderBy(v => Vector2.Distance(v.Pos, scene._player.Pos)).Skip(nth).FirstOrDefault() is { } va)
                 {
+                    if (d.Hour == null) s.Clock.Minutes = 11 * 60;
                     va.ComeOut();
+                    scene.StandBeside(va.Pos);
                     scene.TalkTo(va);
                     if (d.Menu == "land") scene.StartLand();
                 }
                 break;
+            }
             case "backpack": scene.OpenBackpack(Backpack.Tab.Bag, near); break;
             case "tools": // every tier of tool side by side, to tell them apart
                 foreach (var id in new[] { "copper_axe", "iron_axe", "gold_axe", "copper_pickaxe", "iron_pickaxe", "copper_hoe", "iron_hoe", "iron_scythe", "iron_sword" })
@@ -930,6 +938,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             UpdateAmbientFx(dt, sky);
             Prof.Mark("ambient");
         }
+        UpdateCloseUp(dt);
         if (_mode != Mode.Backpack) _backpack.Settle(dt);
         // The HUD eases away when a big panel opens and eases back once it has gone, instead of snapping.
         bool hudWanted = !HudHidden && !_backpack.Closing;
@@ -966,19 +975,17 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case Mode.Shop:
                 Idle(dt);
-                if (!_shop.Update(dt, In, _s, _ev, Sfx))
+                if (!_shop.Update(dt, In, _s, _ev, Sfx, pitch => _g.Audio.PlayAt($"babble{_rng.Next(5)}", 0.3f, pitch)))
                 {
-                    if (_shopFromVillager) ReturnToVillager(_shopTraded || _ev.Count > 0);
-                    else _mode = Mode.Playing;
+                    BackFromShop(_shopTraded || _ev.Count > 0);
                     _shopTraded = false;
                 }
                 else if (_ev.Count > 0) _shopTraded = true;
                 HandleEvents();
                 break;
             case Mode.Villager:
-                Idle(dt);
-                _s.Clock.Advance(dt * 0.25f); // time runs slowly while you chat
-                UpdateVillagerTalk(dt);
+            case Mode.Cutscene:
+                UpdateTalk(dt);
                 break;
             case Mode.Wheel:
                 UpdateWheel(dt);
@@ -1067,9 +1074,6 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case Mode.Dead:
                 UpdateDead(dt);
-                break;
-            case Mode.Cutscene:
-                UpdateCutscene(dt);
                 break;
             case Mode.BossIntro:
                 UpdateBossIntro(dt);
@@ -1265,7 +1269,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
 
     void OpenShop(MerchantActor? merchant)
     {
-        _shop.Open(_s, merchant);
+        _shop.Open(_s, FaceOf(merchant != null && _s.Merchant is { } visit ? Portraits.Merchant(visit) : Portraits.Bruno), merchant);
         _mode = Mode.Shop;
         Sfx(merchant != null ? "horse" : "door", 0.5f);
     }
@@ -1596,7 +1600,6 @@ public sealed partial class PlayScene : IScene, IHiResScene
         {
             Mode.Building => GhostCenter,
             Mode.Land => LandCenter,
-            Mode.Cutscene when _cut != null => CutsceneFocus(_cut),
             Mode.BossIntro when _introBoss != null => BossFocus(_introBoss),
             _ => _player.Pos,
         };
@@ -1654,13 +1657,13 @@ public sealed partial class PlayScene : IScene, IHiResScene
         if (_mode != Mode.Summary)
         {
             var cam = DrawCam;
-            SetCutsceneZoom(cam);
+            SetCloseUp(cam);
             SetBossZoom(cam);
             CollectActors();
             int zoom = RoomZoom;
-            if (zoom > 1)
+            if (zoom > 1 || !WorldShader.On && WorldShader.CutZoom > 1.001f)
             {
-                // Rooms are drawn small, then scaled up into the view.
+                // Rooms are drawn small, then scaled up into the view (and without shaders, so is a close-up).
                 var gd = sb.GraphicsDevice;
                 var (rw, rh) = WorldView;
                 if (_roomTarget == null || _roomTarget.Width != rw || _roomTarget.Height != rh)
@@ -1675,7 +1678,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 WorldShader.Zoom = 1;
                 gd.SetRenderTarget(_g.ViewTarget);
                 sb.Begin(samplerState: SamplerState.PointClamp);
-                sb.Draw(_roomTarget, new Rectangle(0, 0, rw * zoom, rh * zoom), Color.White);
+                sb.Draw(_roomTarget, WorldShader.Closer(new Rectangle(0, 0, rw * zoom, rh * zoom), Vector2.Zero, 1), Color.White);
                 sb.End();
             }
             else DrawWorld(sb, cam, t);
@@ -1709,7 +1712,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             }
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
-            if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Wheel) _hud.ShowTips = false;
+            if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Cutscene or Mode.Shop or Mode.Wheel || _close > 0) _hud.ShowTips = false;
             _hud.SongMovesDown = _achToast.Busy && AchievementBannerShows;
             Hud.MinimapShown = _g.Settings.Minimap && !_s.World.IsInterior;
             Minimap.Corner = (Minimap.Place)Math.Clamp(_g.Settings.MinimapCorner, 0, 3);
@@ -1717,7 +1720,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
             Prof.Mark("hud");
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             Prof.Mark("minimap");
-            if (_mode is not (Mode.Cutscene or Mode.BossIntro)) DrawMarkers(sb, t);
+            if (_close <= 0 && _mode != Mode.BossIntro) DrawMarkers(sb, t);
             _hud.ShowTips = tips;
             if (layered)
             {
@@ -1728,7 +1731,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 sb.Draw(_hudLayer!, Vector2.Zero, Color.White * a);
             }
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene))
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager))
         {
             DrawPopups(sb);
             DrawRoastMeter(sb);
@@ -1750,9 +1753,6 @@ public sealed partial class PlayScene : IScene, IHiResScene
                 break;
             case Mode.Building:
                 DrawBuildingBanner(sb, t);
-                break;
-            case Mode.Villager:
-                _villagerPanel.Draw(sb, t);
                 break;
             case Mode.Wheel:
                 _wheel.Draw(sb, _s, t);
@@ -1802,7 +1802,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         if (_mode is not (Mode.Summary or Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
         DrawBossIntro(sb, vw, vh, t);
-        DrawCutscene(sb, vw, vh, t);
+        DrawTalk(sb, vw, vh);
         DrawTeleportFlash(sb);
         float fade = Math.Max(_fade, _enterFade);
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
@@ -1818,7 +1818,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
@@ -1841,6 +1841,7 @@ public sealed partial class PlayScene : IScene, IHiResScene
         _fishing.DrawWorld(sb, cam, _player.RodTip, t);
         DrawMimicStandIn(sb, cam);
         DrawWebbed(sb, cam, t);
+        DrawTalkMood(sb, cam);
         if (_mode == Mode.Building)
         {
             DrawOwnedLand(sb, cam, t);

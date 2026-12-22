@@ -2,7 +2,7 @@ namespace Highmeadow.Core;
 
 /// <summary>Someone of the home village: who they are, how they look, and what they talk about.</summary>
 public sealed record FolkDef(string Key, string Name, VillagerRole Role, string? Title, float Voice, Appearance Look,
-    string Hello, string Friendly, string[] Lines);
+    string Hello, string Friendly, string[] Lines, LifeStage Stage = LifeStage.Grown);
 
 /// <summary>
 /// The people of the farm's own village. They are the same in every world, each with their own look and
@@ -27,7 +27,7 @@ public static partial class VillagerDb
                 "My late wife grew the biggest marrows in the valley. Won the fair three years running. I still keep the ribbons.",
                 "Bring me your best and I'll pay what it's worth. A good pumpkin pays its way.",
                 "Sit with me a bit if you like. The road's busy at this hour. Well, busy for {village}.",
-            }),
+            }, LifeStage.Old),
         new("marigold", "Marigold", VillagerRole.Seeds, null, 0.26f,
             new Appearance { Body = 1, Skin = 1, HairStyle = 16, HairColor = 4, Marks = 1, Blush = 2, Hat = "flower_wreath", Top = "bodice_green",
                 Bottom = "long_skirt_blue", Shoes = "clogs", Back = "basket_pack" },
@@ -45,7 +45,7 @@ public static partial class VillagerDb
         new("hanne", "Hanne", VillagerRole.Baker, null, 0.1f,
             new Appearance { Body = 1, Skin = 0, HairStyle = 3, HairColor = 3, Blush = 1, Hat = "headscarf_red", Top = "sweater_cream",
                 Bottom = "long_skirt_red", Shoes = "clogs" },
-            "Welcome, welcome! I'm Hanne, and this is my bakery. The ovens are lit at four every morning, so forgive the flour on my nose. Bring me eggs, milk and good vegetables, and I'll pay better than Tobiah!",
+            "Welcome, welcome! I'm Hanne, and this is my bakery. {shy}The ovens are lit at four every morning, so forgive the flour on my nose. {happy}Bring me eggs, milk and good vegetables, and I'll pay better than Tobiah!",
             "I've started saving the best bun of every batch for you. Don't tell Brannock.",
             new[]
             {
@@ -92,7 +92,7 @@ public static partial class VillagerDb
                 "The fountain went up the year of the long winter, to remind us the water always comes back.",
                 "Marigold and Hanne have argued about rye for twenty years. I keep the minutes.",
                 "Land's cheapest out in the wilds. But nothing beats a plot you can see from your own door.",
-            }),
+            }, LifeStage.Old),
         new("ysolde", "Ysolde", VillagerRole.Neighbor, "Retired Adventurer", 0.02f,
             new Appearance { Body = 1, Skin = 3, HairStyle = 2, HairColor = 13, Marks = 2, Hat = "", Top = "jerkin",
                 Bottom = "trousers_black", Shoes = "boots_black", Cloak = "cape_short_green", Back = "quiver" },
@@ -111,9 +111,6 @@ public static partial class VillagerDb
 
     public static FolkDef? FolkByKey(string? key) => key == null ? null : Folk.FirstOrDefault(f => f.Key == key);
     public static FolkDef? FolkOf(Villager v) => FolkByKey(v.Folk);
-
-    /// <summary>How a villager looks: their own clothes for the home village's people, or a look from their seed.</summary>
-    public static Appearance LookOf(Villager v) => FolkOf(v)?.Look.Clone() ?? Appearance.Random(new Random(v.LookSeed));
 
     /// <summary>The home village's people, one for each of its houses, with ids from firstId.</summary>
     public static List<Villager> HomeFolk(VillageSite site, int firstId)

@@ -31,13 +31,13 @@ public static class Prepaint
         Task.Run(() => Finish(Kind.Farmer, key, () => Sprites.PaintFarmerSheet(copy)));
     }
 
-    public static void Bust(BustLook? b)
+    /// <summary>Someone's portrait in one mood.</summary>
+    public static void Bust(BustLook b, Mood mood = Mood.Calm)
     {
-        if (b == null) return;
-        var key = b.SheetKey;
-        if (Sprites.HasBust(key) || !Ask("b" + key)) return;
+        var key = Sprites.BustKey(b, mood);
+        if (Sprites.HasBust(b, mood) || !Ask("b" + key)) return;
         var copy = b with { Look = b.Look.Clone() };
-        Task.Run(() => Finish(Kind.Bust, key, () => Sprites.PaintBust(copy)));
+        Task.Run(() => Finish(Kind.Bust, key, () => Sprites.PaintBust(copy, mood)));
     }
 
     /// <summary>The pictures behind the portraits: few, so they're all painted once, early.</summary>

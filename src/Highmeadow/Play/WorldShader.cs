@@ -109,9 +109,28 @@ public sealed class WorldShader
     /// <summary>The world finished this frame, waiting at full resolution to be shown.</summary>
     public static WorldShader? Pending { get; private set; }
 
-    /// <summary>How much bigger the finished world is shown, for a cutscene's close-up (1 for none), and about which point of the view.</summary>
-    public static float CutZoom { get; set; } = 1;
-    public static Vector2 CutFocus { get; set; }
+    /// <summary>
+    /// The close-up: how much bigger the finished world is shown (1 for none), which point of the view it's about, and
+    /// where in the view that point ends up.
+    /// </summary>
+    public static float CutZoom { get; private set; } = 1;
+    static Vector2 _cutFocus, _cutTo;
+
+    public static void NoCloseUp() => CutZoom = 1;
+
+    public static void CloseUp(float zoom, Vector2 focus, Vector2 to) => (CutZoom, _cutFocus, _cutTo) = (zoom, focus, to);
+
+    /// <summary>Where a spot of the view (in view pixels) is shown in the close-up.</summary>
+    public static Vector2 Closer(Vector2 at) => CutZoom <= 1.001f ? at : _cutTo + (at - _cutFocus) * CutZoom;
+
+    /// <summary>The same for a whole rectangle, measured from <paramref name="origin"/> in pixels <paramref name="scale"/> times as fine.</summary>
+    public static Rectangle Closer(Rectangle r, Vector2 origin, float scale)
+    {
+        if (CutZoom <= 1.001f) return r;
+        float x = origin.X + _cutTo.X * scale + (r.X - origin.X - _cutFocus.X * scale) * CutZoom;
+        float y = origin.Y + _cutTo.Y * scale + (r.Y - origin.Y - _cutFocus.Y * scale) * CutZoom;
+        return new Rectangle((int)MathF.Round(x), (int)MathF.Round(y), (int)MathF.Round(r.Width * CutZoom), (int)MathF.Round(r.Height * CutZoom));
+    }
 
     RenderTarget2D? _scene, _lit, _out, _rays;
     Texture2D? _map;
@@ -760,13 +779,8 @@ public sealed class WorldShader
         var r = new Rectangle(view.X + (int)(p._area.X * scale), view.Y + (int)(p._area.Y * scale),
             (int)MathF.Round(p._area.Width * scale), (int)MathF.Round(p._area.Height * scale));
         bool close = CutZoom > 1.001f;
-        if (close)
-        {
-            // A cutscene's close-up: the finished world, bigger, about the speaker's face.
-            float fx = view.X + CutFocus.X * scale, fy = view.Y + CutFocus.Y * scale, z = CutZoom;
-            r = new Rectangle((int)MathF.Round(fx + (r.X - fx) * z), (int)MathF.Round(fy + (r.Y - fy) * z),
-                (int)MathF.Round(r.Width * z), (int)MathF.Round(r.Height * z));
-        }
+        // A close-up: the finished world, bigger, about the speaker's face.
+        if (close) r = Closer(r, new Vector2(view.X, view.Y), scale);
         sb.Begin(blendState: blend, samplerState: close ? SamplerState.PointClamp : SamplerState.LinearClamp);
         sb.Draw(pic, r, tint);
         sb.End();

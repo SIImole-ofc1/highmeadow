@@ -54,8 +54,8 @@ public sealed partial class PlayScene
     void SetBossZoom(Vector2 cam)
     {
         if (_mode != Mode.BossIntro || _introBoss is not { } m || BossZoom <= 1.001f) return;
-        WorldShader.CutZoom = BossZoom;
-        WorldShader.CutFocus = (BossFace(m) - cam) * RoomZoom;
+        var at = (BossFace(m) - cam) * RoomZoom;
+        WorldShader.CloseUp(BossZoom, at, at);
     }
 
     /// <summary>The boss that's up and near the farmer, if there is one.</summary>

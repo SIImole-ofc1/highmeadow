@@ -499,7 +499,7 @@ public sealed partial class PlayScene
     }
 
     /// <summary>Where a spot in the world is on the screen.</summary>
-    Vector2 ToScreen(Vector2 world) => (world - BaseCam) * RoomZoom;
+    Vector2 ToScreen(Vector2 world) => WorldShader.Closer((world - BaseCam) * RoomZoom);
 
     /// <summary>Crouches toward a tile the farmer just picked from or planted in.</summary>
     void CrouchFor(GameEvent e, float seconds = 0.32f)
