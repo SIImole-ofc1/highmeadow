@@ -80,7 +80,7 @@ public sealed partial class PlayScene
                 foreach (var id in new[] { "honey", "bread", "radish", "beer", "cigarette", "egg" }) v.Bond.Known.Add(id);
                 v.Bond.Scenes.AddRange(scenes.Select(c => c.Id));
                 TalkTo(a);
-                if (words[0] == "given") GiveTo(a, words.Length > 2 ? words[2] : "honey");
+                if (words[0] == "given") GiveTo(_with!, words.Length > 2 ? words[2] : "honey");
                 else OfferGift(_with!);
                 break;
             case "heart":
@@ -115,6 +115,54 @@ public sealed partial class PlayScene
                 _s.Befriend(v, 1);
                 break;
         }
+    }
+
+    /// <summary>
+    /// "talk:KEY:N" has a talk with somebody (one of the village's nine, "merchant", "stranger" or "passing") who's a
+    /// friend of N hearts, with what there is to say; "talk:KEY:N:TOPIC" has the farmer say that, ":TOPIC:said" is the
+    /// answer to it, ":TOPIC:ask" what they ask back, and ":TOPIC:reply1" what they say to the first answer.
+    /// </summary>
+    void DevTopics(string menu)
+    {
+        var words = menu.Split(':');
+        string key = words.Length > 1 ? words[1] : "hanne", topic = words.Length > 3 ? words[3] : "", more = words.Length > 4 ? words[4] : "";
+        int n = words.Length > 2 && int.TryParse(words[2], out int h) ? h : 3;
+        if (_s.Somebody(key) is { } known) (known.Friendship, known.TalkedToday, known.GiftToday) = (n * 10, true, true);
+        if (key is "bruno" or "witch" or "merchant") DevTalk("talk" + key);
+        else
+        {
+            var a = DevFriend(VillagerDb.FolkByKey(key) != null ? key : "hanne", n);
+            if (key is "stranger" or "passing" && a != null)
+            {
+                // Somebody of another village, or somebody on the way to one.
+                SyncPassing();
+                if (_villagerActors.FirstOrDefault(x => x.Data.Folk == null && x.Data.Passing == (key == "passing")) is not { } other) return;
+                other.ComeOut();
+                other.Pos = a.Pos;
+                a.Pos += new Vector2(0, -60);
+                a = other;
+            }
+            if (a == null) return;
+            if (Bonds.Of(a.Data) is { } nature) a.Data.Bond.Scenes.AddRange(nature.Scenes.Select(c => c.Id));
+            TalkTo(a);
+        }
+        if (_with is not { } p) return;
+        // (Something's been said before, so that not everything has a star.)
+        var all = Talks.For(p.Person);
+        foreach (var t in all.Take(all.Count / 4)) if (t.Id != topic) p.Person.Bond.Told[t.Id] = Talks.Remembered(_s.Clock.TotalDays - 2, 0);
+        _mode = Mode.Villager;
+        StartTopics(p);
+        _box.SkipAll();
+        if (topic == "" || all.FirstOrDefault(t => t.Id == topic) is not { } it || _talk is not { } talk) return;
+        if (more == "")
+        {
+            _box.Utter(new TalkBox.Line(Talks.Fill(_s, p.Person, it.Say)) { About = it.About }, () => Hear(p, talk.Say(it, _ev)));
+            return;
+        }
+        Hear(p, talk.Say(it, _ev));
+        if (more == "said") return;
+        _box.SkipAll();
+        if (more.StartsWith("reply")) Hear(p, talk.Reply(more[^1] - '1', _ev));
     }
 
     void DevPeople(string key)

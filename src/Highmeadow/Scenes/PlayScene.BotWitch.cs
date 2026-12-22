@@ -53,8 +53,14 @@ public sealed partial class PlayScene
         foreach (var x in BotHearOut()) yield return x;
         BotCheck(_mode == Mode.Villager && WorldShader.CutZoom > 1.9f, $"she's said it all, the camera stays with her and there are things to do ({_mode}, x{WorldShader.CutZoom:0.00})");
         Choose(_with!, TalkChoice.Chat);
+        yield return 0.6f;
+        BotCheck(_talk != null && _box.Asking && _box.Sayable.Count > 3, $"there are {_box.Sayable.Count - 1} things to say to her");
+        foreach (var x in BotPress(Microsoft.Xna.Framework.Input.Keys.Enter)) yield return x;
+        for (float t = 0; t < 6 && _box.Uttering; t += 0.1f) yield return 0.1f;
         foreach (var x in BotHearOut()) yield return x;
-        BotCheck(_mode == Mode.Villager && _box.Shown.Length > 10, $"a chat: \"{_box.Shown}\"");
+        BotCheck(_mode == Mode.Villager && _box.Shown.Length > 10 && _s.Somebody("witch")!.Bond.Told.Count == 1, $"and she answers: \"{_box.Shown}\"");
+        _g.Input.Script = null;
+        EndTopics();
         Choose(_with!, TalkChoice.Buy);
         yield return 0.3f;
         BotCheck(_mode == Mode.Shop && WorldShader.CutZoom > 1.9f, $"her shop opened with her still up close ({_mode}, x{WorldShader.CutZoom:0.00})");

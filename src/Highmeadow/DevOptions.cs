@@ -34,7 +34,7 @@ public sealed class DevOptions
     public bool Silent;
     public string? HoldItem;
     public bool Bot;
-    /// <summary>--botonly PART: only this part of the bot's run ("days", "shops", "friends", "fights", "brews", "ruins", "bosses", "summons", or "summons:1/2" for every other boss), to try one thing quickly or to run them side by side.</summary>
+    /// <summary>--botonly PART: only this part of the bot's run ("days", "shops", "friends", "talks", "fights", "brews", "ruins", "bosses", "summons", or "summons:1/2" for every other boss), to try one thing quickly or to run them side by side.</summary>
     public string? BotOnly;
     /// <summary>--botpics FOLDER: the bot leaves pictures of some of its stops there.</summary>
     public string? BotPics;

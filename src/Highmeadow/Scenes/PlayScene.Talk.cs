@@ -11,7 +11,8 @@ namespace Highmeadow.Scenes;
 /// Talking to people, all of them the same way: the camera closes in on whoever it is, every time, black bars slide
 /// in, and they talk in the box at the bottom, with their face alive in its frame. The first time the farmer meets
 /// somebody who matters (Baba Yaga by her cauldron, Bruno at his stall, each merchant of the road, every shopkeeper)
-/// they say who they are, and the game holds still for it. (Bosses get theirs in their entrance.)
+/// they say who they are, and the game holds still for it. (Bosses get theirs in their entrance.) "Talk" makes it a
+/// talk between two: the farmer's own face comes in at the right, with what there is to say beside it.
 /// </summary>
 public sealed partial class PlayScene
 {
@@ -19,10 +20,10 @@ public sealed partial class PlayScene
     sealed class Partner
     {
         public required Speaker Who { get; init; }
+        /// <summary>Who that is: they remember what's been talked about, and how good a friend the farmer is.</summary>
+        public required Villager Person { get; init; }
         /// <summary>Their face, in world pixels: the camera closes in on it.</summary>
         public required Func<Vector2> Face { get; init; }
-        /// <summary>Something else to talk about.</summary>
-        public required Func<string> Chat { get; init; }
         /// <summary>Back from the goods: a parting word, whether or not anything changed hands.</summary>
         public required Func<bool, string> Parting { get; init; }
         public required (string Label, TalkChoice Pick)[] Options { get; init; }
@@ -36,6 +37,8 @@ public sealed partial class PlayScene
 
     readonly TalkBox _box = new();
     Partner? _with;
+    /// <summary>What they're talking about, once the farmer has something to say too.</summary>
+    Conversation? _talk;
     /// <summary>How far the box is up: it slides in after the camera, and away as the camera draws back.</summary>
     float _boxShow;
 
@@ -50,7 +53,9 @@ public sealed partial class PlayScene
     {
         _with = p;
         _talking = p.Villager;
+        _talk = null;
         _box.Open(p.Who, p.Options);
+        PrepaintMe();
         var at = p.Face();
         _player.FaceTile(new Point((int)MathF.Floor(at.X / 16), (int)MathF.Floor((at.Y + 14) / 16)));
         _eventOrigin = at - new Vector2(0, 8);
@@ -86,9 +91,18 @@ public sealed partial class PlayScene
         var before = _box.Mood;
         int page = _box.PageNumber;
         _box.Update(dt, pitch => _g.Audio.PlayAt($"babble{_rng.Next(5)}", 0.3f, pitch));
-        if (_box.Mood != before || _box.PageNumber != page) Gesture(p, _box.Mood);
+        if (_box.Mood != before || _box.PageNumber != page)
+        {
+            Gesture(p, _box.Mood);
+            if (_box.TwoOfUs && !_box.Uttering) _box.Listen(_box.Mood);
+        }
 
         if (scene && _box.Finished) _mode = Mode.Villager;
+        if (_talk is { } talk)
+        {
+            UpdateTopics(p, talk);
+            return;
+        }
         if (In.Cancel)
         {
             Sfx("menu");
@@ -111,7 +125,7 @@ public sealed partial class PlayScene
         switch (what)
         {
             case TalkChoice.Chat:
-                _box.Say(p.Chat());
+                StartTopics(p);
                 break;
             case TalkChoice.Buy:
             case TalkChoice.Sell:
@@ -140,6 +154,153 @@ public sealed partial class PlayScene
         _mode = Mode.Playing;
         _with = null;
         _talking = null;
+        _talk = null;
+        _box.Apart();
+    }
+
+    // ───────────────────────── Talking about things ─────────────────────────
+
+    /// <summary>The farmer's own portrait, in what they're wearing now.</summary>
+    BustLook MyBust => new("farmer", _s.Look, BustScene.Adventurer);
+
+    /// <summary>How the farmer's voice sounds: by their build, and a little by their name.</summary>
+    float MyVoice => (_s.Look.Female ? 0.17f : -0.06f) + (_s.FarmerName.Aggregate(5, (h, c) => unchecked(h * 31 + c)) & 0x7fffffff) % 5 * 0.025f - 0.05f;
+
+    /// <summary>The faces the farmer makes in a talk, painted on other cores while the two are still saying hello.</summary>
+    void PrepaintMe()
+    {
+        var me = MyBust;
+        foreach (var mood in new[] { Mood.Calm, Mood.Happy, Mood.Thinking, Mood.Laugh, Mood.Surprised, Mood.Shy, Mood.Wink, Mood.Sad }) Prepaint.Bust(me, mood);
+    }
+
+    /// <summary>"Talk": the farmer's face comes in, with what there is to say beside it.</summary>
+    void StartTopics(Partner p)
+    {
+        _talk = new Conversation(_s, p.Person, _rng);
+        _box.Together(FaceOf(MyBust), MyVoice);
+        PutLines();
+    }
+
+    /// <summary>And that's all for now: back to what else there is to do with them.</summary>
+    void EndTopics()
+    {
+        _talk = null;
+        _box.Apart();
+        _box.Offer(TalkChoice.Close);
+    }
+
+    /// <summary>What there is to say just now: an answer, if they've asked something, or things to ask and tell them.</summary>
+    void PutLines()
+    {
+        if (_talk is not { } talk || _with is not { } p) return;
+        if (talk.Asked is { Back: { } back })
+        {
+            _box.Speak(back.Select(r => new TalkBox.Line(r.Label) { Mood = FaceFor(r.Label, Mood.Calm) }));
+            return;
+        }
+        var lines = talk.Lines.Select(t => new TalkBox.Line(Talks.Fill(_s, p.Person, t.Say))
+        {
+            About = t.About, New = talk.IsNew(t), Old = !talk.IsNew(t) && !t.Always,
+            Mood = FaceFor(t.Say, t.About switch
+            {
+                Subject.Joke or Subject.Food or Subject.Farm or Subject.Talk => Mood.Happy,
+                Subject.Secret => Mood.Wink,
+                Subject.Heart => Mood.Shy,
+                Subject.Sky or Subject.People or Subject.Ask => Mood.Thinking,
+                _ => Mood.Calm,
+            }),
+        }).Append(new TalkBox.Line("That's all for now.") { Leaves = true, Mood = Mood.Happy });
+        var (heard, all) = Conversation.Known(p.Person);
+        int fresh = talk.NewToday;
+        _box.Speak(lines, $"{heard} of {all} heard", fresh, fresh > 0 ? $"{fresh} new today" : talk.Later);
+    }
+
+    /// <summary>The face that goes with a line, from how it's written.</summary>
+    static Mood FaceFor(string line, Mood otherwise) =>
+        line.StartsWith('(') ? line.Contains("augh") ? Mood.Laugh : Mood.Happy
+        : line.EndsWith('!') ? Mood.Happy
+        : line.Contains("...") ? Mood.Shy
+        : otherwise == Mood.Calm && line.EndsWith('?') ? Mood.Thinking
+        : otherwise;
+
+    void UpdateTopics(Partner p, Conversation talk)
+    {
+        bool press = In.Confirm || In.InteractPressed || In.LeftPressed;
+        if (_box.Uttering)
+        {
+            // (The farmer's own words needn't be heard out.)
+            if (press || In.Cancel) _box.HurryUp();
+            return;
+        }
+        if (_box.Asking)
+        {
+            if (In.Cancel)
+            {
+                Sfx("menu");
+                if (talk.Asked == null)
+                {
+                    EndTopics();
+                    return;
+                }
+                talk.Shrug();
+                _box.Say(_rng.Next(3) switch { 0 => "{calm}Never mind. {happy}It'll keep.", 1 => "{thinking}Think about it. {happy}I'll ask you again.", _ => "{calm}No? Well. {happy}Some other time." });
+                PutLines();
+                return;
+            }
+            int i = _box.Answer(In, n => Sfx(n));
+            if (i >= 0) SayTo(p, talk, i);
+            return;
+        }
+        if (In.Cancel)
+        {
+            Sfx("menu");
+            _box.SkipAll();
+        }
+        else if (press && _box.Next()) Sfx("select", 0.5f);
+    }
+
+    /// <summary>The farmer says one of the lines there are, and is answered.</summary>
+    void SayTo(Partner p, Conversation talk, int i)
+    {
+        var line = _box.Sayable[i];
+        if (line.Leaves)
+        {
+            EndTopics();
+            return;
+        }
+        if (talk.Asked != null) _box.Utter(line, () => Hear(p, talk.Reply(i, _ev)));
+        else
+        {
+            var topic = talk.Lines[i];
+            _box.Utter(line, () => Hear(p, talk.Say(topic, _ev)));
+        }
+    }
+
+    /// <summary>What they say to it, with everything else about them that says it too.</summary>
+    void Hear(Partner p, Heard h)
+    {
+        _box.Say(h.Lines);
+        PutLines();
+        if (h.Points > 0)
+        {
+            Parts.Hearts(p.Face() - new Vector2(0, 6), Math.Min(5, h.Points));
+            if (h.Points >= 3)
+            {
+                Sfx("heartup", 0.25f);
+                p.Villager?.Act(Emote.Happy, _player.Pos);
+            }
+        }
+        else if (h.Points < 0)
+        {
+            Sfx("error", 0.3f);
+            p.Villager?.Act(Emote.Shrug, _player.Pos);
+        }
+        if (h.Gift is { } gift)
+        {
+            _view.Fx.ItemPop(p.Face() - new Vector2(0, 8), gift);
+            Sfx("unwrap", 0.6f);
+        }
+        HandleEvents();
     }
 
     /// <summary>Back from their goods to the person, who has something to say about it.</summary>
@@ -229,7 +390,8 @@ public sealed partial class PlayScene
             ? top + spare / 2 + (_closeFace.Y - high) * z
             : Math.Max(top + 18 * z, bottom - (low - _closeFace.Y) * z);
         float aside = Math.Clamp((_closeFace.X - me.X) / 2 * z, -vw * 0.16f, vw * 0.16f);
-        return new Vector2(vw / 2f + aside, Math.Min(y, bottom - 14 * z));
+        // (With things to say at the right, the two of them stand at the left.)
+        return new Vector2(vw * (_box.TwoOfUs ? 0.25f : 0.5f) + aside, Math.Min(y, bottom - 14 * z));
     }
 
     /// <summary>How many times bigger the world gets, so that somebody fills the picture on any size of screen.</summary>
@@ -270,7 +432,9 @@ public sealed partial class PlayScene
     // ───────────────────────── Who they are ─────────────────────────
 
     static readonly (string, TalkChoice)[] KeeperOptions =
-        { ("Browse", TalkChoice.Buy), ("Chat", TalkChoice.Chat), ("Bye", TalkChoice.Close) };
+        { ("Browse", TalkChoice.Buy), ("Talk", TalkChoice.Chat), ("Give", TalkChoice.Give), ("Bye", TalkChoice.Close) };
+    static readonly (string, TalkChoice)[] MerchantOptions =
+        { ("Browse", TalkChoice.Buy), ("Talk", TalkChoice.Chat), ("Bye", TalkChoice.Close) };
 
     readonly Dictionary<string, LiveFace> _faces = new();
 
@@ -286,42 +450,53 @@ public sealed partial class PlayScene
     {
         var stall = _s.World.FindBuilding(BuildingKind.Stall);
         var face = stall == null ? _player.Pos - new Vector2(0, 40) : new Vector2(stall.X * World.Tile + 24, (stall.Y + stall.H) * World.Tile - 30);
+        var bruno = _s.Somebody("bruno")!;
         Converse(new Partner
         {
-            Who = new Speaker { Name = "Bruno", Title = "the seed seller", Voice = Keepers.BrunoVoice, Face = FaceOf(Portraits.Bruno) },
+            Who = new Speaker { Name = "Bruno", Title = "the seed seller", Voice = Keepers.BrunoVoice, Face = FaceOf(Portraits.Bruno), Hearts = () => bruno.Hearts },
+            Person = bruno,
             Face = () => face,
-            Chat = () => Keepers.BrunoChat(_s, _rng),
             Parting = traded => Keepers.BrunoBye(traded, _rng),
             Options = KeeperOptions,
             Shop = _ => OpenShop(null),
-        }, "bruno", () => Keepers.BrunoHello, () => Keepers.BrunoAgain(_s, _rng));
+        }, "bruno", () => FirstWords(bruno, Keepers.BrunoHello), () => _s.TalkTo(bruno, _ev));
+    }
+
+    /// <summary>Somebody says who they are, which counts as the day's first word with them.</summary>
+    string[] FirstWords(Villager v, string[] lines)
+    {
+        int before = _ev.Count;
+        string said = _s.TalkTo(v, _ev);
+        // (A friend from before they kept a shop may have something for you.)
+        return _ev.Skip(before).Any(e => e.Kind == Fx.Pickup) ? lines.Append(said).ToArray() : lines;
     }
 
     void TalkToWitch(WitchActor w)
     {
         bool night = _s.Clock.Minutes >= 20 * 60 || _s.Clock.Minutes < 5 * 60;
+        var yaga = _s.Somebody("witch")!;
         Converse(new Partner
         {
-            Who = new Speaker { Name = WitchHut.Witch, Title = "the witch of the marsh", Voice = Keepers.WitchVoice, Face = FaceOf(Portraits.Witch) },
+            Who = new Speaker { Name = WitchHut.Witch, Title = "the witch of the marsh", Voice = Keepers.WitchVoice, Face = FaceOf(Portraits.Witch), Hearts = () => yaga.Hearts },
+            Person = yaga,
             Face = () => w.Pos - new Vector2(0, 18),
-            Chat = () => Keepers.WitchChat(_s, _rng),
             Parting = traded => Keepers.WitchBye(traded, _rng),
             Options = KeeperOptions,
             Shop = _ => OpenWitchShop(),
             Animate = dt => w.Update(dt, _player.Pos),
-        }, "witch", () => Keepers.WitchHello(night), () => Keepers.WitchAgain(_s, _rng));
+        }, "witch", () => FirstWords(yaga, Keepers.WitchHello(night)), () => _s.TalkTo(yaga, _ev));
     }
 
     void TalkToMerchant(MerchantActor m)
     {
-        if (_s.Merchant is not { } visit) return;
+        if (_s.Merchant is not { } visit || _s.Driver is not { } driver) return;
         Converse(new Partner
         {
             Who = new Speaker { Name = m.Name, Title = "a travelling merchant", Voice = Keepers.MerchantVoice(visit), Face = FaceOf(Portraits.Merchant(visit)) },
+            Person = driver,
             Face = () => m.KeeperPos - new Vector2(0, 18),
-            Chat = () => Keepers.MerchantChat(visit, _rng),
             Parting = traded => Keepers.MerchantBye(traded, _rng),
-            Options = KeeperOptions,
+            Options = MerchantOptions,
             Shop = _ => OpenShop(m),
         }, "merchant:" + m.Name, () => Keepers.MerchantHello(visit), () => Keepers.MerchantAgain(visit, _rng));
     }
@@ -338,7 +513,7 @@ public sealed partial class PlayScene
         var options = new List<(string, TalkChoice)>();
         // (The heart is only for those the farmer can fall in love with; friends and teachers ask in their own way.)
         if (chapter != null) options.Add((chapter.Yes, Bonds.Of(v) is { Love: true } ? TalkChoice.Along : chapter.Lesson ? TalkChoice.Lesson : TalkChoice.Visit));
-        options.Add(("Chat", TalkChoice.Chat));
+        options.Add(("Talk", TalkChoice.Chat));
         if (!v.Passing) options.Add(("Give", TalkChoice.Give));
         if (VillagerDb.Stock(v, _s.Clock.Season).Count > 0) options.Add(("Buy", TalkChoice.Buy));
         if (v.Buys) options.Add(("Sell", TalkChoice.Sell));
@@ -352,8 +527,8 @@ public sealed partial class PlayScene
                 Name = v.Name, Title = $"{v.Title} {(v.Passing ? "from" : "of")} {v.Village}", Voice = v.Voice,
                 Face = FaceOf(Portraits.Of(v, a.Look)), Hearts = v.Passing ? null : () => v.Hearts,
             },
+            Person = v,
             Face = () => a.Pos - new Vector2(0, 18),
-            Chat = () => SaysTo(a),
             Parting = traded => Keepers.ShopBye(traded, _rng),
             Options = options.ToArray(),
             Shop = selling =>
@@ -424,11 +599,7 @@ public sealed partial class PlayScene
                 "And if you've anything to sell, I'll take most things. {wink}Not for much, mind!",
             },
         };
-        int before = _ev.Count;
-        string said = _s.TalkTo(v, _ev);
-        // (A friend from before they kept a shop may have something for you.)
-        if (_ev.Skip(before).Any(e => e.Kind == Fx.Pickup)) lines = lines.Append(said).ToArray();
-        return lines;
+        return FirstWords(v, lines);
     }
 
     // ───────────────────────── For screenshots ─────────────────────────

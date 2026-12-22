@@ -111,7 +111,7 @@ public static partial class VillagerDb
             }),
     };
 
-    public static FolkDef? FolkByKey(string? key) => key == null ? null : Folk.FirstOrDefault(f => f.Key == key);
+    public static FolkDef? FolkByKey(string? key) => key == null ? null : Folk.FirstOrDefault(f => f.Key == key) ?? Loners.FirstOrDefault(f => f.Key == key);
     public static FolkDef? FolkOf(Villager v) => FolkByKey(v.Folk);
 
     /// <summary>The home village's people, one for each of its houses, with ids from firstId.</summary>

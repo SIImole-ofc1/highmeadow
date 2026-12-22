@@ -23,8 +23,7 @@ public sealed partial class PlayScene
     /// <summary>"Give": the tray comes up, or they say why not today.</summary>
     void OfferGift(Partner p)
     {
-        if (p.Villager is not { } a) return;
-        if (Bonds.WhyNot(a.Data, _s.Clock) is { } no)
+        if (Bonds.WhyNot(p.Person, _s.Clock) is { } no)
         {
             _box.Say(no);
             return;
@@ -34,7 +33,7 @@ public sealed partial class PlayScene
             _box.Say("{surprised}For me? {laugh}Your hands are empty! {happy}It's the thought, I suppose.");
             return;
         }
-        _gifts.Open(_s, a.Data, FaceOf(Portraits.Of(a.Data, a.Look)));
+        _gifts.Open(_s, p.Person, p.Who.Face);
         _mode = Mode.Gift;
         Sfx("open", 0.5f);
     }
@@ -42,12 +41,12 @@ public sealed partial class PlayScene
     void UpdateGift(float dt)
     {
         Idle(dt);
-        if (_with is not { Villager: { } a } p)
+        if (_with is not { } p)
         {
             _mode = Mode.Playing;
             return;
         }
-        a.Chat(_player.Pos);
+        p.Animate?.Invoke(dt);
         switch (_gifts.Update(dt, In, n => Sfx(n)))
         {
             case GiftTray.Move.Back:
@@ -55,28 +54,28 @@ public sealed partial class PlayScene
                 _box.Say("{wink}What have you got behind your back? {happy}Nothing? Very well.");
                 break;
             case GiftTray.Move.Give when _gifts.Selected is { } def:
-                GiveTo(a, def.Id);
+                GiveTo(p, def.Id);
                 break;
         }
     }
 
     /// <summary>Hands a present over: what they say to it, and everything about them that says it too.</summary>
-    void GiveTo(VillagerActor a, string id)
+    void GiveTo(Partner p, string id)
     {
         _mode = Mode.Villager;
-        if (Bonds.Give(_s, a.Data, id, _ev) is not { } got)
+        if (Bonds.Give(_s, p.Person, id, _ev) is not { } got)
         {
             _box.Say("{thinking}Hm? Oh, never mind.");
             return;
         }
-        _view.Fx.ItemPop(a.Pos - new Vector2(0, 26), id);
+        _view.Fx.ItemPop(p.Face() - new Vector2(0, 8), id);
         Sfx("unwrap", 0.6f);
         if (got.Taste >= Taste.Likes)
         {
-            Parts.Hearts(a.Pos - new Vector2(0, 24), got.Taste == Taste.Loves || got.Birthday ? 7 : 4);
+            Parts.Hearts(p.Face() - new Vector2(0, 6), got.Taste == Taste.Loves || got.Birthday ? 7 : 4);
             Sfx(got.Taste == Taste.Loves ? "cheer" : "select", 0.4f);
         }
-        a.Act(got.Taste switch { Taste.Loves => Emote.Love, Taste.Likes => Emote.Happy, Taste.Fine => Emote.Bow, Taste.Dislikes => Emote.Shrug, _ => Emote.Angry }, _player.Pos);
+        p.Villager?.Act(got.Taste switch { Taste.Loves => Emote.Love, Taste.Likes => Emote.Happy, Taste.Fine => Emote.Bow, Taste.Dislikes => Emote.Shrug, _ => Emote.Angry }, _player.Pos);
         _box.Say(got.Line);
         HandleEvents();
     }
@@ -344,24 +343,35 @@ public sealed partial class PlayScene
     void DrawFriendSigns(SpriteBatch sb, Vector2 cam, float t)
     {
         if (_mode is not (Mode.Playing or Mode.Dialogue or Mode.Chat) || _s.World.IsInterior && !_s.World.IsShop) return;
+        if (!_s.World.IsInterior)
+        {
+            // (Bruno and Baba Yaga have birthdays, too.)
+            if (_s.StallOpen && _s.World.FindBuilding(BuildingKind.Stall) is { } stall && Bonds.IsBirthday(_s.Somebody("bruno")!, _s.Clock))
+                HeadSign(sb, new Vector2(stall.X * World.Tile + 24, (stall.Y + stall.H) * World.Tile - 11) - cam, t, 2, cake: true);
+            if (_witch is { } w && Bonds.IsBirthday(_s.Somebody("witch")!, _s.Clock)) HeadSign(sb, w.Pos - cam, t, 3, cake: true);
+        }
         foreach (var a in PeopleHere)
         {
             if (a.Data.Passing || !a.Visible || a.Acting != Emote.None || Vector2.DistanceSquared(a.Pos, _player.Pos) > 190 * 190) continue;
             bool chapter = Bonds.Due(a.Data) != null, cake = !chapter && Bonds.IsBirthday(a.Data, _s.Clock);
-            if (!chapter && !cake) continue;
-            float bob = MathF.Round(MathF.Sin(t * 3 + a.Data.Id));
-            int x = (int)MathF.Round(a.Pos.X - cam.X), y = (int)(MathF.Round(a.Pos.Y - cam.Y) - 45 + bob);
-            // A small paper bubble.
-            var ink = Hex(0x4A2E1A);
-            var paper = Hex(0xFFF6DE);
-            sb.Fill(new Rectangle(x - 8, y + 1, 17, 13), ink);
-            sb.Fill(new Rectangle(x - 7, y, 15, 15), ink);
-            sb.Fill(new Rectangle(x - 7, y + 1, 15, 13), paper);
-            sb.Fill(new Rectangle(x - 2, y + 14, 5, 2), ink);
-            sb.Fill(new Rectangle(x - 1, y + 13, 3, 2), paper);
-            sb.Fill(new Rectangle(x, y + 16, 1, 1), ink);
-            if (cake) GiftTray.DrawCake(sb, x - 5, y + 2, t);
-            else sb.Draw(Sprites.Heart, new Vector2(x + 0.5f, y + 7.5f), null, Color.White, 0, new Vector2(Sprites.Heart.Width / 2f, Sprites.Heart.Height / 2f), 1 + 0.2f * MathF.Max(0, MathF.Sin(t * 5)), SpriteEffects.None, 0);
+            if (chapter || cake) HeadSign(sb, a.Pos - cam, t, a.Data.Id, cake);
         }
+    }
+
+    /// <summary>A small paper bubble over somebody's head, with a cake in it or a heart. (<paramref name="feet"/>: where they stand.)</summary>
+    static void HeadSign(SpriteBatch sb, Vector2 feet, float t, int beat, bool cake)
+    {
+        float bob = MathF.Round(MathF.Sin(t * 3 + beat));
+        int x = (int)MathF.Round(feet.X), y = (int)(MathF.Round(feet.Y) - 45 + bob);
+        var ink = Hex(0x4A2E1A);
+        var paper = Hex(0xFFF6DE);
+        sb.Fill(new Rectangle(x - 8, y + 1, 17, 13), ink);
+        sb.Fill(new Rectangle(x - 7, y, 15, 15), ink);
+        sb.Fill(new Rectangle(x - 7, y + 1, 15, 13), paper);
+        sb.Fill(new Rectangle(x - 2, y + 14, 5, 2), ink);
+        sb.Fill(new Rectangle(x - 1, y + 13, 3, 2), paper);
+        sb.Fill(new Rectangle(x, y + 16, 1, 1), ink);
+        if (cake) GiftTray.DrawCake(sb, x - 5, y + 2, t);
+        else sb.Draw(Sprites.Heart, new Vector2(x + 0.5f, y + 7.5f), null, Color.White, 0, new Vector2(Sprites.Heart.Width / 2f, Sprites.Heart.Height / 2f), 1 + 0.2f * MathF.Max(0, MathF.Sin(t * 5)), SpriteEffects.None, 0);
     }
 }

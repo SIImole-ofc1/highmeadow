@@ -51,7 +51,7 @@ public static class Achievements
         "pebbles_pal", "fortune", "nest_egg", "big_shipper", "estate", "crypt_delver", "castle_lord", "champion_bane",
         "monster_hunter", "thousand_spells", "big_game", "dungeon_crawler", "seasoned", "old_hand", "fashion_plate", "timber_baron",
         "mountain_mover", "fisher_king", "full_barn", "trade_empire", "jeweller", "diamond_edge", "slime_sweeper", "ruin_raider",
-        "globetrotter", "social_butterfly", "master_tailor", "a_year",
+        "globetrotter", "social_butterfly", "master_tailor", "a_year", "all_ears",
     };
 
     static readonly HashSet<string> Small = new()
@@ -94,6 +94,8 @@ public static class Achievements
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
     /// <summary>Presents given, presents somebody loved, and heart scenes had with the home village's people.</summary>
     public const string Given = "given", LovedGifts = "loved_gifts", HeartScenes = "heart_scenes";
+    /// <summary>Stories and answers heard: things talked about with somebody for the first time.</summary>
+    public const string Heard = "heard";
     /// <summary>Shops gone into, one counter for each kind (the keeper's role on the end), and strokes given to their cats.</summary>
     public const string ShopVisit = "shop:", CatsPetted = "cats_petted";
     public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
@@ -140,6 +142,9 @@ public static class Achievements
         new("chatterbox", "Chatterbox", "Chat with villagers 100 times.", "berry_tart", s => (s.Counter(Talks), 100)),
         new("pebbles_pal", "Pebble's Best Friend", "Fill all of Pebble's hearts.", "goat_milk", s => (s.GoatHearts, 10)),
         new("thoughtful", "Thoughtful", "Give 10 presents.", "strawberry_jam", s => (s.Counter(Given), 10)),
+        new("good_listener", "Good Listener", "Talk about 40 different things.", "wheel:0", s => (s.Counter(Heard), 40)),
+        new("all_ears", "All Ears", "Hear all that one of your village's people has to tell.", "hot_cocoa",
+            s => s.Everybody.Where(v => v.Folk != null).Select(Conversation.Known).DefaultIfEmpty((0, 1)).MaxBy(k => k.Item1 / (float)k.Item2)),
         new("just_the_thing", "Just the Thing", "Give 5 presents that somebody loves.", "honey_cake", s => (s.Counter(LovedGifts), 5)),
         new("heart_to_heart", "Heart to Heart", "Say yes when a friend asks you.", "rocking_chair", s => (s.Counter(HeartScenes), 1)),
         new("whole_story", "The Whole Story", "Hear every friend's story to the end.", "old_bertha", s => (s.Counter(HeartScenes), Bonds.All.Sum(n => n.Scenes.Length))),

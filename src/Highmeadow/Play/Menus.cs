@@ -236,7 +236,8 @@ public sealed class ShopMenu
 
     int Price(GameState s, ItemDef def) => _villager != null
         ? (_selling ? s.OfferFor(_villager, def) : s.Cost(VillagerDb.PriceOf(def), _villager))
-        : s.Cost(GameState.PriceOf(def, _merchant != null));
+        : _merchant != null ? s.Cost(GameState.PriceOf(def, true))
+        : s.Cost(GameState.PriceOf(def, false), s.Somebody(_witch ? "witch" : "bruno")!); // (these two have friends as well)
 
     /// <summary>How many there are left today, where that's limited; otherwise nothing.</summary>
     int? Left(GameState s, ItemDef def) => _villager != null && !_selling && s.LeftAt(_villager, def) is var n && n != int.MaxValue ? n : null;
@@ -289,7 +290,7 @@ public sealed class ShopMenu
             int gold = s.Gold;
             if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
             else if (_villager != null) s.BuyFrom(_villager, def.Id, qty, ev);
-            else s.Buy(def.Id, qty, ev, merchant: _merchant != null);
+            else s.Buy(def.Id, qty, ev, merchant: _merchant != null, unitPrice: Price(s, def));
             Mind(def, s, gold);
         }
         return true;

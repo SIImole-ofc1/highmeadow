@@ -368,7 +368,7 @@ public static partial class VillagerDb
         if (folk != null)
         {
             // (Someone who has already said hello in their first-meeting scene goes straight on to chatting.)
-            if (!v.TalkedToday && v.Friendship == 0 && s.Counter("met:v" + v.Id) == 0) return folk.Hello.Replace("{village}", v.Village);
+            if (!IsLoner(v) && !v.TalkedToday && v.Friendship == 0 && s.Counter("met:v" + v.Id) == 0) return folk.Hello.Replace("{village}", v.Village);
             var nature = Bonds.Of(v);
             if (nature != null)
             {
@@ -384,6 +384,7 @@ public static partial class VillagerDb
                     // (What they've only just begun to say comes up most.)
                     return later[Math.Max(rng.Next(later.Count), rng.Next(later.Count))].Replace("{village}", v.Village);
             }
+            if (IsLoner(v)) return v.Folk == "bruno" ? Keepers.BrunoAgain(s, rng) : Keepers.WitchAgain(s, rng);
             // Mostly their own talk, now and then the weather or the season like everyone else.
             if (rng.NextDouble() < 0.7)
             {

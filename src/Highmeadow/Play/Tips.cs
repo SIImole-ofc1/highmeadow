@@ -40,6 +40,10 @@ public static class Tips
         "Old coins lie about in castles and crypts. They're worth picking up!",
         // Villages and people
         "Talk to villagers every day. Good friends sometimes have a little gift for you.",
+        "Choose Talk with anybody and pick what to say. A star marks what you've never talked about; there are new things to hear every day.",
+        "What people tell you is true: ask Tobiah's knees about tomorrow's weather, Ysolde where the nearest castle is, Baba Yaga what you could brew.",
+        "People remember what you answered them. Some come back to it days later.",
+        "Bruno and Baba Yaga make good friends, too. They have birthdays, and they like presents.",
         "Village elders sell land. Wild land is cheaper than land near a village.",
         "Each village is built in the style of one part of Europe, and next-door villages are never the same.",
         "Travelling merchants ride the road every few days with clothes you can't find anywhere else.",
@@ -47,7 +51,7 @@ public static class Tips
         "The village shops are open from 8 am to 5 pm. Walk in, look round and sit down for a while.",
         "Stand at a shop's counter and the keeper comes over. Press E to talk, buy and sell.",
         "Some shops have a cat asleep in a basket. Press E to pet it.",
-        "The first chat of the day with a villager earns you a little XP.",
+        "The first word of the day with a villager earns you a little XP, and so does everything new they tell you.",
         "You can till and build only on your own land. Buy more from a village elder.",
         // Getting about
         "Press E at the waystone by your cabin to travel. Make more at the workbench and set them wherever you roam.",

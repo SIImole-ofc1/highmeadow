@@ -118,7 +118,24 @@ public sealed class GameState
     /// <summary>In a friend's world: whose farm the animals belong to (only they buy more). Null at home.</summary>
     public string? AnimalsKeptBy { get; set; }
     public List<Villager> Villagers { get; } = new();
+
+    /// <summary>Bruno at his stand and Baba Yaga by her cauldron: they have no house of their own in the village, but they're friends to be made like everybody else.</summary>
+    public IReadOnlyList<Villager> Loners { get; } = VillagerDb.MakeLoners();
+
+    /// <summary>The merchants of the road, who remember what they've told (see <see cref="VillagerDb.MakeRoadFolk"/>).</summary>
+    public IReadOnlyList<Villager> RoadFolk { get; } = VillagerDb.MakeRoadFolk();
+
+    /// <summary>Everybody there is to be friends with.</summary>
+    public IEnumerable<Villager> Everybody => Villagers.Concat(Loners);
+
+    /// <summary>One of the farmer's village by who they are ("hanne", "bruno", "witch"), or null.</summary>
+    public Villager? Somebody(string folk) => Loners.FirstOrDefault(v => v.Folk == folk) ?? Villagers.FirstOrDefault(v => v.Folk == folk);
     public MerchantVisit? Merchant { get; set; }
+
+    /// <summary>Whoever drives the wagon that's here today, as somebody to talk with.</summary>
+    public Villager? Driver => Merchant is not { } visit ? null
+        : RoadFolk.FirstOrDefault(v => v.Name == visit.Name) ?? (_stranger?.Name == visit.Name ? _stranger : _stranger = VillagerDb.OnTheRoad(visit.Name));
+    Villager? _stranger;
     public int DaysSinceMerchant { get; set; }
     public int FishCaught { get; set; }
     public int SlimesDefeated { get; set; }
@@ -1189,6 +1206,14 @@ public sealed class GameState
                 case "winter_tree":
                     AdmireTree(x, y, ev);
                     return InteractResult.Handled;
+                case "crystal_ball":
+                    ev.Add(new(Fx.Twinkle, x, y, DayCycle.Tomorrow(this) switch
+                    {
+                        Weather.Rain => "The mist goes grey and runs down the inside of the glass. It will rain tomorrow.",
+                        Weather.Snow => "The mist breaks up into flakes, going round and round. It will snow tomorrow.",
+                        _ => "The mist parts, and there's a sun in it, no bigger than a pea. Tomorrow will be fine.",
+                    }));
+                    return InteractResult.Handled;
                 case ShopRooms.Cat: return InteractResult.PetCat;
                 case Dungeons.TreasureChest:
                     OpenTreasure(ref obj, x, y, ev);
@@ -1283,7 +1308,7 @@ public sealed class GameState
         if (o.Type is ObjType.Forage or ObjType.SnowPile || IsSeat(World, x, y)) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
-            or "snowman" or "winter_tree" or "bee_house" or "rain_barrel" or Core.Waystones.Id
+            or "snowman" or "winter_tree" or "crystal_ball" or "bee_house" or "rain_barrel" or Core.Waystones.Id
             or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile
             || o.Type == ObjType.Placed && o.Item != null && Bonds.Keepsakes.Contains(o.Item);
     }
@@ -2309,19 +2334,26 @@ public sealed class GameState
             v.TalkedToday = true;
             Befriend(v, Bonds.ForTalking(v) + (int)Bonus(Boost.Friendship));
             ev.Add(new(Fx.Talk, 0, 0, ItemId: v.Name, Amount: v.Id));
-            // Hanne has a bun ready for a friend, every morning.
-            if (!v.GiftToday && Bonds.FavoursOf(v).FirstOrDefault(f => f.Daily != null && v.Hearts >= f.Hearts) is { Daily: { } daily }
-                && Inventory.CanAdd(daily, 1))
+            // Hanne has a bun ready for a friend, every morning, and Bruno's drawers leak.
+            if (!v.GiftToday && Bonds.FavoursOf(v).FirstOrDefault(f => f.Daily != null && v.Hearts >= f.Hearts) is { Daily: { } daily })
             {
-                v.GiftToday = true;
-                Inventory.Add(daily, 1);
-                line += $" {{happy}}And here's your {ItemDb.Get(daily).Name.ToLowerInvariant()}, still warm.";
-                ev.Add(new(Fx.Pickup, 0, 0, $"+1 {ItemDb.Get(daily).Name}", daily, 1));
+                bool seeds = daily == "#seeds";
+                int count = seeds ? 3 : 1;
+                if (seeds) daily = Bonds.SeedsToday(this);
+                if (Inventory.CanAdd(daily, count))
+                {
+                    v.GiftToday = true;
+                    Inventory.Add(daily, count);
+                    string name = ItemDb.Get(daily).Name;
+                    line += seeds ? $" {{wink}}And look, some {name.ToLowerInvariant()} have fallen out of a drawer. They always do, when you come by."
+                        : $" {{happy}}And here's your {name.ToLowerInvariant()}, still warm.";
+                    ev.Add(new(Fx.Pickup, 0, 0, $"+{count} {name}", daily, count));
+                }
             }
             if (v.Hearts >= 2 && !v.GiftToday && Rng.NextDouble() < 0.25)
             {
                 v.GiftToday = true;
-                string[] gifts = v.Role switch
+                string[] gifts = v.Folk == "witch" ? new[] { "mana_tonic", "dumplings", "heal_draught" } : v.Role switch
                 {
                     VillagerRole.Baker => new[] { "berry_tart", "baked_potato" },
                     VillagerRole.Smith => new[] { "copper_bar", "coal" },

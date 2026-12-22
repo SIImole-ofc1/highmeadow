@@ -460,7 +460,7 @@ public static class ItemDb
         Magic("moon_jar", "Moon Jar", 200, new PlaceInfo(true, 60) { Low = true }, "A glass jar with a piece of moonlight caught inside.");
         Magic("star_lantern", "Star Lantern", 320, new PlaceInfo(true, 100), "A star hung from a crooked post. Monsters keep out of its light.");
         Magic("floating_candles", "Floating Candles", 260, new PlaceInfo(false, 85, PlaceWhere.Indoors), "Three candles that bob in the air all on their own.");
-        Magic("crystal_ball", "Crystal Ball", 360, new PlaceInfo(true, 40), "Mist swirls inside it. Sometimes it shows tomorrow's weather.");
+        Magic("crystal_ball", "Crystal Ball", 360, new PlaceInfo(true, 40), "Mist swirls inside it. Look into it with E, and it shows you tomorrow's weather.");
         Magic("spell_lectern", "Spellbook Lectern", 300, new PlaceInfo(true), "A heavy book of spells on a carved stand. Its pages turn by themselves.");
         Magic("owl_perch", "Owl Perch", 340, new PlaceInfo(true), "A wise old owl on a branch. It blinks at you.");
         Magic("toadstool_ring", "Toadstool Ring", 120, new PlaceInfo(false) { Flat = true }, "A fairy ring of red toadstools. Don't step inside after dark.");

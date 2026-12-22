@@ -97,9 +97,15 @@ public sealed class Bond
     public bool News { get; set; }
     /// <summary>What they mean to give the farmer, who had no room for it.</summary>
     public List<ItemStack> Holding { get; set; } = new();
+    /// <summary>What they've talked about: when it was last, and what the farmer answered (see <see cref="Talks"/>).</summary>
+    public Dictionary<string, int> Told { get; set; } = new();
+    /// <summary>The day of the last talk, how much was new in it, and what the day's talk has done for the friendship.</summary>
+    public int ChatDay { get; set; }
+    public int ChatNew { get; set; }
+    public int ChatPoints { get; set; }
 
     /// <summary>Whether there's anything in it worth keeping.</summary>
-    public bool Any => Friendship != 0 || TalkedToday || GivenToday || GiftWeek >= 0 || Known.Count > 0 || Scenes.Count > 0 || Holding.Count > 0;
+    public bool Any => Friendship != 0 || TalkedToday || GivenToday || GiftWeek >= 0 || Known.Count > 0 || Scenes.Count > 0 || Holding.Count > 0 || Told.Count > 0;
 }
 
 /// <summary>How a present went.</summary>
@@ -119,6 +125,7 @@ public static partial class Bonds
     public static Nature? ByFolk(string key)
     {
         foreach (var n in All) if (n.Key == key) return n;
+        foreach (var n in Loners) if (n.Key == key) return n;
         return null;
     }
 
@@ -321,13 +328,15 @@ public static partial class Bonds
         [Achievements.CastleChests] = ("aldous", 1),
         [Achievements.CryptChests] = ("aldous", 1),
         [Achievements.Monsters] = ("ysolde", 4),
+        [Achievements.Planted] = ("bruno", 8),
+        [Achievements.Spells] = ("witch", 6),
     };
 
     /// <summary>The farmer did something worth counting: somebody may think the better of them for it.</summary>
     internal static void Deed(GameState s, string key, int by)
     {
         if (by <= 0 || !Ways.TryGetValue(key, out var way)) return;
-        var v = s.Villagers.FirstOrDefault(x => x.Folk == way.Who);
+        var v = s.Somebody(way.Who);
         if (v == null || v.Friendship == 0) return;
         var b = v.Bond;
         b.Deeds += by;
@@ -371,7 +380,7 @@ public static partial class Bonds
     internal static Dictionary<Boost, float> Gains(GameState s)
     {
         var sum = new Dictionary<Boost, float>();
-        foreach (var v in s.Villagers)
+        foreach (var v in s.Everybody)
             if (Of(v) is { } n)
                 foreach (var f in n.Favours)
                     if (f.Boost is { } b && v.Hearts >= f.Hearts) sum[b] = sum.GetValueOrDefault(b) + f.Amount;
@@ -401,7 +410,7 @@ public static partial class Bonds
     }
 
     /// <summary>They give the farmer something, or keep it safe until there's room in the bag.</summary>
-    static bool Hand(GameState s, Villager v, string id, int count, List<GameEvent> ev)
+    internal static bool Hand(GameState s, Villager v, string id, int count, List<GameEvent> ev)
     {
         if (!ItemDb.Exists(id)) return false;
         if (!s.Inventory.CanAdd(id, count))
@@ -433,7 +442,7 @@ public static partial class Bonds
     {
         var said = new List<string>();
         bool left = false;
-        foreach (var v in s.Villagers)
+        foreach (var v in s.Everybody)
         {
             var b = v.Bond;
             b.TalkedToday = b.GiftToday = b.GivenToday = false;

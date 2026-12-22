@@ -50,6 +50,8 @@ public static class Portraits
     public static BustLook Of(Villager v, Appearance look)
     {
         var folk = VillagerDb.FolkOf(v);
+        if (folk?.Key == "bruno") return Bruno;
+        if (folk?.Key == "witch") return Witch;
         var b = new BustLook($"v{v.Id}:{v.Folk}:{v.LookSeed}", look, SceneOf(v, folk));
         return folk?.Key switch
         {

@@ -97,10 +97,8 @@ public class SpeechTests
             s.Weather = (Weather)(seed % Enum.GetValues<Weather>().Length);
             bool traded = seed % 2 == 0;
             yield return Keepers.BrunoAgain(s, rng);
-            yield return Keepers.BrunoChat(s, rng);
             yield return Keepers.BrunoBye(traded, rng);
             yield return Keepers.WitchAgain(s, rng);
-            yield return Keepers.WitchChat(s, rng);
             yield return Keepers.WitchBye(traded, rng);
             yield return Keepers.MerchantBye(traded, rng);
             yield return Keepers.ShopBye(traded, rng);
@@ -110,7 +108,6 @@ public class SpeechTests
             yield return Keepers.NoRoom(rng);
             var visit = new MerchantVisit { Name = VillagerDb.Merchants[seed % VillagerDb.Merchants.Count].Name };
             yield return Keepers.MerchantAgain(visit, rng);
-            yield return Keepers.MerchantChat(visit, rng);
             foreach (var v in s.Villagers)
             {
                 v.Friendship = seed % 101;
@@ -160,7 +157,7 @@ public class SpeechTests
             Assert.Equal(m.Voice, Keepers.MerchantVoice(visit));
             Assert.Equal(m.Hello, Keepers.MerchantHello(visit));
             // Things of their own to talk about, not the same old line.
-            Assert.True(Enumerable.Range(0, 60).Select(i => Keepers.MerchantChat(visit, new Random(i))).Distinct().Count() >= 4, m.Name);
+            Assert.True(Talks.OfMerchant(m.Name).SelectMany(t => t.Answer).Except(Talks.OfMerchant("Somebody New").SelectMany(t => t.Answer)).Count() >= 4, m.Name);
         }
         // Whoever comes by is one of them (nobody comes on most days, but after a month somebody always does).
         var came = Enumerable.Range(0, 80).Select(i => MerchantVisit.Roll(new Random(i), 30, new HashSet<string>(), (Season)(i % 4))).OfType<MerchantVisit>().ToList();

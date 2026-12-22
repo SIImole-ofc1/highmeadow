@@ -108,7 +108,7 @@ public static class DayCycle
         if (newSeason) WitherOutOfSeasonCrops(s);
         ApplySeasonDecor(s);
 
-        s.Weather = RollWeather(s.Clock.Season, rng, s.Clock.Day, s.Rules.RainScale);
+        s.Weather = WeatherOn(s);
         if (s.Weather == Weather.Rain) WaterAllSoil(w);
         // Sprinklers on a working pump water the soil around them at dawn.
         Irrigation.Refresh(w);
@@ -189,6 +189,17 @@ public static class DayCycle
             made += count;
         }
         return made;
+    }
+
+    /// <summary>The weather of the day it is. (It has dice of its own, thrown for the date alone, so that somebody with the right knees can tell it a day early.)</summary>
+    static Weather WeatherOn(GameState s) => RollWeather(s.Clock.Season, new Random(Seeds.Mix(s.Seed, s.Clock.TotalDays, 9091)), s.Clock.Day, s.Rules.RainScale);
+
+    /// <summary>What the weather will be tomorrow.</summary>
+    public static Weather Tomorrow(GameState s)
+    {
+        bool turns = s.Clock.Day >= GameClock.DaysPerSeason;
+        return RollWeather(turns ? s.Clock.Season.Next() : s.Clock.Season, new Random(Seeds.Mix(s.Seed, s.Clock.TotalDays + 1, 9091)),
+            turns ? 1 : s.Clock.Day + 1, s.Rules.RainScale);
     }
 
     public static Weather RollWeather(Season season, Random rng, int day, double wet = 1)

@@ -2,8 +2,8 @@ namespace Highmeadow.Core;
 
 /// <summary>
 /// What Bruno, Baba Yaga and the merchants of the road have to say: who they are, the first time; a word of
-/// greeting every time after; something about themselves when asked; and a parting word. (A mood in curly
-/// brackets is for their face: see <see cref="Speech"/>.)
+/// greeting every time after; and a parting word. (What there is to talk about with them is in <see cref="Talks"/>.
+/// A mood in curly brackets is for their face: see <see cref="Speech"/>.)
 /// </summary>
 public static class Keepers
 {
@@ -47,16 +47,6 @@ public static class Keepers
         return lines[rng.Next(lines.Count)];
     }
 
-    public static string BrunoChat(GameState s, Random rng) => Pick(rng,
-        "I had a farm once. {sad}Then I had a flood. {happy}Now I have a stall. A stall floats.",
-        "{thinking}Folks ask me what grows best. I tell them: whatever you remember to water.",
-        "That beard? {laugh}Thirty years. There's a sparrow in it somewhere.",
-        "Tobiah and I play checkers on Sundays. {wink}He cheats. So do I. It evens out.",
-        "Some seeds only turn up in odd places. Old chests, chickens, wizards. {thinking}I don't ask.",
-        "If a crow so much as looks at your field, put up a scarecrow. {cross}No talking it over. Crows don't listen.",
-        "{happy}You know the best smell in the world? Wet soil, just after rain. Second best is soup.",
-        "A sprinkler's a fine thing. {sad}But a watering can never let anyone down.");
-
     public static string BrunoBye(bool traded, Random rng) => traded
         ? Pick(rng, "{happy}Straight into the ground with those! Don't let them sit in your pocket.", "{happy}Good choice. Plant them deep and think nice thoughts.", "That's the stuff. {wink}Come back when you're rich.")
         : Pick(rng, "Just looking? {happy}Looking's free. For now.", "Take your time. The seeds aren't going anywhere.", "{thinking}Nothing today? Ah well. Mind the goats.");
@@ -91,82 +81,11 @@ public static class Keepers
         return lines[rng.Next(lines.Count)];
     }
 
-    public static string WitchChat(GameState s, Random rng) => Pick(rng,
-        "How old am I? {cross}Rude. {laugh}Older than your mountains, younger than their gossip.",
-        "The hut chose the chicken legs itself. {thinking}I wanted a goose. We didn't speak for a century.",
-        "I had a black cat. {sad}Then he had me. Then he opened a bakery in the next valley. {thinking}I hear it does well.",
-        "Never stir a brew the same way twice, never thank a swamp, {wink}and never, ever sell a frog a hat.",
-        "The King under the castle? {thinking}I danced with him once. He was taller. And less hollow.",
-        "{sleepy}I haven't slept since the year of the two moons. {happy}Dreams are for people with free afternoons.",
-        "People say I eat children. {cross}Nonsense! All elbows. {wink}I much prefer dumplings.",
-        "There are things under the valley that only wake when they're called. {thinking}If you find a strange thing in an old chest, ask yourself what it wants.");
-
     public static string WitchBye(bool traded, Random rng) => traded
         ? Pick(rng, "{laugh}Fu-fu! It bites a little at first. Wear it anyway.", "{happy}Spend the magic, little dove. It goes stale in cupboards.", "{wink}No refunds. The marsh doesn't do refunds.")
         : Pick(rng, "{cross}Looking and not buying? The hut will remember.", "Come back when your purse is heavier. {wink}Or your courage.", "{thinking}Off you go, then. Don't step on the frogs.");
 
     // ───────────────────────── The merchants of the road ─────────────────────────
-
-    /// <summary>What each merchant talks about when there's time to talk.</summary>
-    static readonly Dictionary<string, string[]> OnTheRoad = new()
-    {
-        ["Mira the Tailor"] = new[]
-        {
-            "I once sewed a wedding dress in a moving wagon, in a storm. {happy}The bride never knew. The groom's trousers were another matter.",
-            "{thinking}You can tell everything about a person from their hems. Yours say: brambles.",
-            "My needles are from the lowlands. My patience is not.",
-            "{sad}My mother wanted me to be a baker. {wink}I burn water. It was cloth or nothing.",
-        },
-        ["Old Tobin"] = new[]
-        {
-            "Bess here is the third Bess. {happy}They've all been called Bess. Saves learning a new name.",
-            "I saw a dragon up on the high pass, once. {thinking}It looked at me. I looked at it. We both had somewhere to be.",
-            "{sad}There used to be nine of us on this road. {happy}Now it's mostly youngsters. They drive too fast and they don't wave.",
-            "You want to live long? Porridge, walking, and never argue with a goose.",
-        },
-        ["Sella of the Roads"] = new[]
-        {
-            "I've got a list of every bridge I've ever slept under. {happy}Yours is in the top five!",
-            "{surprised}Oh! I saw a fish with legs! It might have been a frog. {laugh}But I like it better my way.",
-            "My lute's called Ferdinand. {sad}He's got a string missing. {happy}So have I, probably.",
-            "{thinking}One day I'll stop somewhere. Not today, though. Today there's a hill I haven't seen the back of.",
-        },
-        ["Garrick Vane"] = new[]
-        {
-            "I have dined with three dukes. {thinking}Two of them owed me money. The third does now.",
-            "{cross}Someone in the last village called my monocle 'a bit much'. A bit much! It is exactly enough.",
-            "One hears that you farm. {thinking}With one's own hands? How very vigorous.",
-            "{wink}Between you and me, the crystal is worth twice what I ask. Don't tell the crystal.",
-        },
-        ["Isaura Quill"] = new[]
-        {
-            "I taught half this valley to read. {happy}The other half taught me to milk goats. I had the worse of it.",
-            "{thinking}A story is like a seed, dear. You never know which ones will come up.",
-            "{sad}My husband drove this wagon before me. {happy}He never once knew where we were. We saw everything.",
-            "I'm writing a book about the valley. {wink}You're in chapter nine. You come out of it rather well.",
-        },
-        ["Fennick Roe"] = new[]
-        {
-            "I packed the wagon by size! {sad}My uncle says you pack it by weight. {thinking}That does explain the hills.",
-            "{surprised}Did you know there are villages where they've never seen a turnip? I sold one as a lamp!",
-            "I'm saving up for my own horse. {shy}This one's borrowed. Don't tell her, she thinks we're friends.",
-            "{sad}I got lost for two days last week. {happy}But I found a really good stick!",
-        },
-        ["Wendeline"] = new[]
-        {
-            "The moon and I are not on speaking terms. {thinking}It knows what it did.",
-            "Your shadow is a little ahead of you today. {happy}That's good luck. Or noon.",
-            "{thinking}I read the leaves this morning. They said: more tea.",
-            "Every road is one road. {wink}Some of it just has potholes.",
-        },
-        ["Corvin Ashby"] = new[]
-        {
-            "I once carried a church bell over the pass on my back. {laugh}Well, half the pass. Well, to the door of the church.",
-            "{happy}Hanne's buns. That's the only reason I take this road. Don't tell the other roads.",
-            "Lost a wheel in the river, found a trout in my boot. {happy}I call that even.",
-            "{thinking}You learn to pack a wagon by packing it wrong nine times. This is time nine.",
-        },
-    };
 
     static readonly string[] HelloFromTheRoad =
     {
@@ -180,9 +99,6 @@ public static class Keepers
 
     public static string MerchantAgain(MerchantVisit visit, Random rng) =>
         Pick(rng, VillagerDb.MerchantByName(visit.Name)?.Again ?? new[] { "{happy}Good to see you again! Wares from over the passes, as ever. Have a look." });
-
-    public static string MerchantChat(MerchantVisit visit, Random rng) =>
-        Pick(rng, OnTheRoad.GetValueOrDefault(visit.Name) ?? new[] { "The pass was clear, but the wind has teeth. {happy}It's good to stop somewhere friendly." });
 
     public static float MerchantVoice(MerchantVisit visit) => VillagerDb.MerchantByName(visit.Name)?.Voice ?? 0.1f;
 

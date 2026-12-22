@@ -900,6 +900,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene.StartBuilding(BlueprintDb.Get(BuildingKind.Coop));
                 break;
             case string fm when fm.Split(':')[0] is "gift" or "given" or "heart" or "chapter" or "toast" or "people" or "friendmorning" or "keepsakes": scene.DevFriends(fm); break;
+            case string tk when tk.Split(':')[0] == "talk": scene.DevTopics(tk); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
             case "lowhp": // badly hurt: blood at the screen's edges
                 s.Health = s.MaxHealth / 10;

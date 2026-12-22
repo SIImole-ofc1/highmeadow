@@ -211,7 +211,7 @@ public static class SaveSystem
             Perks = s.Perks.ToList(),
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
-            Bonds = s.Villagers.Where(v => v.Bond.Any).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Bond),
+            Bonds = s.Everybody.Concat(s.RoadFolk).Where(v => v.Bond.Any).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Bond),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Where(r => !r.IsShop).Select(ToMap).ToList(), // (shops are always as they were)
             BossesBeaten = s.BossesBeaten.ToList(),
@@ -407,7 +407,7 @@ public static class SaveSystem
         s.MovedIn = doorstep != null;
         // Everybody's friendships with this farmer.
         if (d.Bonds != null)
-            foreach (var v in s.Villagers) v.Bond = d.Bonds.TryGetValue(v.BondKey, out var bond) && bond != null ? bond : new Bond();
+            foreach (var v in s.Everybody.Concat(s.RoadFolk)) v.Bond = d.Bonds.TryGetValue(v.BondKey, out var bond) && bond != null ? bond : new Bond();
         s.RefreshFriends();
 
         spot = null;

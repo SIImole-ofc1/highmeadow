@@ -11,7 +11,8 @@ namespace Highmeadow.Play;
 /// <summary>
 /// The people the farmer knows, each with a page: their living portrait, what the farmer is to them, their birthday,
 /// what wins them over, the presents tried on them so far, what the friendship brings, how far their story has got,
-/// and what there is to know about them. The home village's seven come first, then anybody else met.
+/// and what there is to know about them. The home village's seven come first, then Bruno and Baba Yaga, then anybody
+/// else met.
 /// </summary>
 public sealed partial class Backpack
 {
@@ -28,7 +29,7 @@ public sealed partial class Backpack
     {
         var home = s.Villagers.Where(v => v.Folk != null).OrderBy(v => VillagerDb.Folk.ToList().FindIndex(f => f.Key == v.Folk));
         var met = s.Villagers.Where(v => v.Folk == null && !v.Passing && v.Bond.Any).OrderByDescending(v => v.Friendship);
-        return home.Concat(met);
+        return home.Concat(s.Loners).Concat(met);
     }
 
     void LookUpPeople(GameState s)
@@ -40,7 +41,7 @@ public sealed partial class Backpack
         foreach (var v in _people.Take(12)) Prepaint.Farmer(VillagerDb.LookOf(v));
     }
 
-    static bool Met(GameState s, Villager v) => v.Bond.Any || s.Counter("met:v" + v.Id) > 0;
+    static bool Met(GameState s, Villager v) => v.Bond.Any || s.Counter(VillagerDb.IsLoner(v) ? "met:" + v.Folk : "met:v" + v.Id) > 0;
 
     void UpdatePeople(GameState s, float dt)
     {
@@ -120,7 +121,7 @@ public sealed partial class Backpack
         }
         Scroller.EndClip(sb, _xf, _within);
         Scroller.Bar(sb, new Rectangle(top.Right + 1, top.Y, 3, JourneyRows * JourneyRowH - 1), _listScrollF, JourneyRows, _people.Count);
-        int friends = s.Villagers.Count(v => v.Hearts >= 4);
+        int friends = s.Everybody.Count(v => v.Hearts >= 4);
         f.Draw(sb, friends == 1 ? "1 friend" : $"{friends} friends", new Vector2(inside.X + 6, inside.Bottom - 12), InkFaint);
 
         // Their page.
@@ -140,7 +141,7 @@ public sealed partial class Backpack
         int px = Lettering.Knows(who.Name) ? Lettering.Fit(who.Name, right - tx, 15) : 0;
         if (px > 0) Lettering.Draw(sb, who.Name, new Vector2(tx, y + 14), px, Lettering.Brown);
         else f.Draw(sb, who.Name, new Vector2(tx, y + 1), Ink, 2);
-        string title = $"{who.Title} of {who.Village}";
+        string title = who.Village.Length > 0 ? $"{who.Title} of {who.Village}" : who.Title;
         f.Draw(sb, f.Measure(title) <= right - tx ? title : Short(who.Title, right - tx), new Vector2(tx, y + 20), InkFaint);
         HeartToast.DrawRow(sb, tx, y + 30, who.Hearts);
         // How far to the next.
@@ -152,9 +153,16 @@ public sealed partial class Backpack
         f.Draw(sb, Bonds.Stage(who), new Vector2(tx, y + 42), BossRed);
         var (season, day) = Bonds.BirthdayOf(who);
         int days = Bonds.DaysToBirthday(who, s.Clock);
-        string when = days == 0 ? "today!" : days == 1 ? "tomorrow" : days < 15 ? $"in {days} days" : "";
+        string when = $"{season} {day}";
+        // (As much of it as there's room for.)
+        foreach (var soon in days == 0 ? new[] { ", today!" } : days == 1 ? new[] { ", tomorrow", ": 1 day" } : days < 15 ? new[] { $", in {days} days", $": {days} days" } : Array.Empty<string>())
+            if (f.Measure(when + soon) <= right - tx - 14)
+            {
+                when += soon;
+                break;
+            }
         GiftTray.DrawCake(sb, tx, y + 49, time);
-        f.Draw(sb, $"{season} {day}{(when != "" ? ", " + when : "")}", new Vector2(tx + 14, y + 52), days == 0 ? BossRed : Ink);
+        f.Draw(sb, when, new Vector2(tx + 14, y + 52), days == 0 ? BossRed : Ink);
 
         // The writing.
         var text = PersonText;
@@ -255,8 +263,18 @@ public sealed partial class Backpack
         foreach (var favour in Bonds.FavoursOf(v))
             Body(favour.Text, v.Hearts >= favour.Hearts ? Ink : InkFaint, favour.Hearts, v.Hearts < favour.Hearts);
 
+        Head("What you've talked about");
+        var (heard, all) = Conversation.Known(v);
+        if (heard == 0) Body("Nothing yet. Ask them something!", InkFaint);
+        else Body(heard == all ? $"Everything there is: all {all} things they have to tell." : $"{heard} of the {all} things they have to tell.", Ink);
+        if (heard < all)
+        {
+            var talk = new Conversation(s, v, new Random(1));
+            Body(talk.NewToday is > 0 and var more ? $"{more} new {(more == 1 ? "one" : "ones")} today." : Hearsay.Cap(talk.Later) + ".", InkFaint);
+        }
+
         if (n == null) return page;
-        Head("Your story together");
+        if (n.Scenes.Length > 0) Head("Your story together");
         for (int i = 0; i < n.Scenes.Length; i++)
         {
             var c = n.Scenes[i];
