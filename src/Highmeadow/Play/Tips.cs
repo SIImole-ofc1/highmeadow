@@ -19,8 +19,8 @@ public static class Tips
         "Set a water pump beside a lake, a stream or the well, then lay channels to your sprinklers.",
         "Water channels join up by themselves, and you can see the water running along them.",
         "Slow crop growth sometimes skips a night; fast growth often grows watered crops two steps.",
-        "Bruno's seed stall is down the path to the east, open 8 am to 6 pm.",
-        "Bruno's seeds change with the season. Check his stall each new season.",
+        "Bruno's seed stand is by the fountain in your village, open 8 am to 6 pm.",
+        "Bruno's seeds change with the season. Look in at his stand each new season.",
         // Animals
         "Build a coop or a barn, and Bruno sells chicks, lambs and calves too.",
         "Chickens lay eggs, sheep grow wool and cows give milk.",

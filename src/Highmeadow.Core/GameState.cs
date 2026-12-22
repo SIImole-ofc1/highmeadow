@@ -287,6 +287,9 @@ public sealed class GameState
 
     public ItemDef? SelectedItem => Inventory.SelectedStack?.Def;
 
+    /// <summary>Just loaded from a version before the farmer's house stood in the village: it has moved there (not saved; the play scene tells the farmer).</summary>
+    public bool MovedIn { get; set; }
+
     public bool StallOpen => Clock.Minutes >= StallOpens && Clock.Minutes < StallCloses;
 
     public bool MerchantHere => Merchant != null && Clock.Minutes >= MerchantVisit.Arrives && Clock.Minutes < MerchantVisit.Leaves;

@@ -13,6 +13,8 @@ public sealed class DevOptions
     public int Frames = 120;
     /// <summary>--film EVERYxSHOTS: from --frames on, a numbered shot every so many frames, to look at something moving (and all of them small on NAME_sheet.png).</summary>
     public (int Every, int Shots) Film = (1, 1);
+    /// <summary>A part of the picture to save enlarged: x, y, width, height and how many times bigger.</summary>
+    public int[]? Cut { get; set; }
     public string? SheetOnly;
     public string Scene = "title";
     public float? Hour;
@@ -22,6 +24,8 @@ public sealed class DevOptions
     public string? Menu;
     /// <summary>Settings to try in a screenshot, as Name=number pairs split by commas (e.g. MountainSize=5,MoonSize=2).</summary>
     public string? Set;
+    /// <summary>--world FILE: a copy of a saved world to look at instead of the test one (it's never written to).</summary>
+    public string? WorldFile;
     public (int X, int Y)? Pos;
     /// <summary>Where the mouse sits in the view during a screenshot, for hover effects.</summary>
     public (int X, int Y)? MousePos;
@@ -103,6 +107,9 @@ public sealed class DevOptions
                     var fl = Next().Split('x');
                     o.Film = (Math.Max(1, int.Parse(fl[0])), Math.Max(1, int.Parse(fl[1])));
                     break;
+                case "--cut": // X:Y:W:H:SCALE: this part of the picture, enlarged (NAME_cut.png; with --film, on the sheet instead of the whole view)
+                    o.Cut = Next().Split(',', ':').Select(int.Parse).ToArray();
+                    break;
                 case "--scene": o.Scene = Next(); break;
                 case "--hour": o.Hour = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--season": o.Season = Enum.Parse<Season>(Next(), ignoreCase: true); break;
@@ -110,6 +117,7 @@ public sealed class DevOptions
                 case "--day": o.Day = int.Parse(Next()); break;
                 case "--menu": o.Menu = Next(); break;
                 case "--set": o.Set = Next(); break;
+                case "--world": o.WorldFile = Next(); break;
                 case "--pos":
                     var p = Next().Split(',');
                     o.Pos = (int.Parse(p[0]), int.Parse(p[1]));

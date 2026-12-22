@@ -10,6 +10,8 @@ namespace Highmeadow.Play;
 /// Things lying on the ground. A dropped stack is tossed out in an arc, bounces off the ground and
 /// off walls, slides to a stop and then bobs gently; when the farmer comes near (and a moment has
 /// passed, so what was just dropped isn't snatched straight back) it is drawn in and picked up.
+/// What the farmer put down themself, and what bounced back to their feet off a wall, stays put
+/// until they've stepped away from it.
 /// The stacks themselves live in <see cref="World.Drops"/>, so they stay put between visits and
 /// saves; only how they move is kept here.
 /// </summary>
@@ -20,6 +22,8 @@ public sealed class GroundItems
         public Vector2 V;
         public float Z, VZ, Wait, Pull, Phase, Glint;
         public bool Flying;
+        /// <summary>Put down by the farmer, who hasn't stepped away from it yet.</summary>
+        public bool Mine;
     }
 
     const float Gravity = 330f, PullRange = 22f, TakeRange = 5f;
@@ -31,9 +35,9 @@ public sealed class GroundItems
     public readonly List<Vector2> Landed = new();
 
     /// <summary>Sends a fresh drop flying: out along vel (pixels a second), up with a hop.</summary>
-    public void Toss(GroundDrop d, Vector2 vel, float wait = 1.1f)
+    public void Toss(GroundDrop d, Vector2 vel, float wait = 1.1f, bool mine = false)
     {
-        _bodies[d] = new Body { V = vel, VZ = 95 + (float)_rng.NextDouble() * 25, Z = 10, Wait = wait, Phase = (float)_rng.NextDouble() * 6, Flying = true };
+        _bodies[d] = new Body { V = vel, VZ = 95 + (float)_rng.NextDouble() * 25, Z = 10, Wait = wait, Phase = (float)_rng.NextDouble() * 6, Flying = true, Mine = mine };
     }
 
     Body BodyOf(GroundDrop d)
@@ -102,7 +106,8 @@ public sealed class GroundItems
             var at = new Vector2(d.X, d.Y);
             var to = farmer - at;
             float dist = to.Length();
-            if (canPick && b.Wait <= 0 && dist < PullRange)
+            if (dist >= PullRange && !b.Flying) b.Mine = false;
+            if (canPick && !b.Mine && b.Wait <= 0 && dist < PullRange)
             {
                 b.Pull = Math.Min(1, b.Pull + dt * 2.5f);
                 float step = (50 + 190 * b.Pull) * dt;

@@ -641,11 +641,13 @@ public sealed partial class WorldRenderer
             foreach (var b in w.Buildings)
             {
                 if (b.Kind == BuildingKind.Fountain) _paved.Add(new TileRect(b.X - 2, b.Y - 1, 6, 4));
+                if (b.Kind == BuildingKind.Stall && w.Layout.InVillage) _paved.Add(new TileRect(b.X - 2, b.Y - 1, 7, 4));
                 if (b.Kind == BuildingKind.ShippingBin && b.W >= 3) _paved.Add(new TileRect(b.X - 1, b.Y + b.H, b.W + 2, 1));
             }
             _cobbled = new bool[w.Width];
             foreach (var b in w.Buildings.Where(b => b is { Kind: BuildingKind.ShippingBin, W: >= 3 } or { Kind: BuildingKind.Fountain }))
-                for (int x = Math.Max(0, b.X - 4); x < Math.Min(w.Width, b.X + b.W + 4); x++) _cobbled[x] = true;
+                // (Past the fountain as far as the merchants' wagons pull up.)
+                for (int x = Math.Max(0, b.X - 4); x < Math.Min(w.Width, b.X + b.W + (b.Kind == BuildingKind.Fountain && w.Layout.InVillage ? 14 : 4)); x++) _cobbled[x] = true;
             foreach (var v in w.Layout.Villages)
             {
                 if (v.Houses.Count < 2) continue;
@@ -748,14 +750,6 @@ public sealed partial class WorldRenderer
             sb.Fill(pos.X + x, pos.Y + ry, 4, 1, rut);
             if (Noise.Hash(tx * 4 + x / 4, ty, 962) < 0.4f) sb.Fill(pos.X + x, pos.Y + ry + (top ? 1 : -1), 4, 1, rut * 0.45f);
         }
-        // Now and then a puddle lies in the mud.
-        if (look == RoadLook.Mud && season != 3 && Noise.Hash(tx, ty, 963) < 0.18f)
-        {
-            int px = 3 + (int)(Noise.Hash(tx, ty, 964) * 6);
-            sb.Fill(pos.X + px, pos.Y + 6, 7, 3, new Color(70, 84, 92));
-            sb.Fill(pos.X + px + 1, pos.Y + 5, 5, 1, new Color(70, 84, 92));
-            sb.Fill(pos.X + px + 1, pos.Y + 6, 2, 1, new Color(150, 170, 180));
-        }
     }
 
     static void DrawFringes(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, int season)
@@ -767,6 +761,145 @@ public sealed partial class WorldRenderer
     }
 
     // ───────────────────────── Things that stand up ─────────────────────────
+
+    /// <summary>
+    /// How much room there is for a puddle on a tile (0 none, 1 plenty), whether it's a road (where the
+    /// dips run along it), and how wet it stays in dry weather: the marsh always has some water standing.
+    /// </summary>
+    public Vector3 RoomForWater(World w, int tx, int ty) => Room(w, tx, ty);
+
+    /// <summary>How well old snow keeps on a tile in early spring, 0 to 1: long in the grass, less on roads, where people have cleared it hardly at all.</summary>
+    public float RoomForSnow(World w, int tx, int ty)
+    {
+        if (!w.InBounds(tx, ty)) return 0;
+        var g = w.GroundAt(tx, ty);
+        if (g is not (Ground.Grass or Ground.Path) || w.HasBridge(tx, ty)) return 0;
+        if (g == Ground.Grass) return w.ObjectAt(tx, ty) is { Type: ObjType.Placed, Item: { } id } && IsFlatPlaced(id) ? 0.2f : 1;
+        return LookOf(w, tx, ty) is RoadLook.Cobble or RoadLook.Flags ? 0.45f : 0.7f;
+    }
+
+    Vector3 Room(World w, int tx, int ty)
+    {
+        if (!w.InBounds(tx, ty)) return Vector3.Zero;
+        var g = w.GroundAt(tx, ty);
+        if (g is not (Ground.Grass or Ground.Path) || w.HasBridge(tx, ty) || w.BuildingAt(tx, ty) != null) return new Vector3(0, g == Ground.Path ? 1 : 0, 0);
+        var o = w.ObjectAt(tx, ty);
+        if (o.Type == ObjType.Placed && o.Item != null && IsFlatPlaced(o.Item)) return Vector3.Zero;
+        bool marsh = w.Layout.BiomeAt(tx) == Biome.Marsh;
+        if (g == Ground.Grass) return new Vector3(marsh ? 0.86f : 0.76f, 0, marsh ? 0.5f : 0);
+        return LookOf(w, tx, ty) switch
+        {
+            RoadLook.Mud => new Vector3(1, 1, 0.62f),
+            RoadLook.Cobble => new Vector3(0.9f, 1, 0),
+            RoadLook.Flags => new Vector3(0.88f, 1, 0),
+            _ => new Vector3(1, 1, 0),
+        };
+    }
+
+    /// <summary>True while the picture in the puddles is being painted: no shadows, smoke, names or bubbles in it.</summary>
+    public static bool Mirroring { get; private set; }
+
+    static readonly RasterizerState BothSides = new() { CullMode = CullMode.None };
+
+    /// <summary>
+    /// Everything that stands by the water, upside down from its own feet, the way still water shows it:
+    /// what stands nearest to it in front. <paramref name="water"/> tells whether there's any in a stretch
+    /// of the world (left, right, top, bottom), so that only what will be seen is drawn.
+    /// </summary>
+    public void DrawMirrored(SpriteBatch sb, GameState s, Vector2 cam, float time, IReadOnlyList<IActor> actors, bool brunoHere, Func<float, float, float, float, bool> water)
+    {
+        var w = s.World;
+        if (_yardWorld != w) return; // (it hasn't been drawn yet)
+        int season = (int)s.Clock.Season;
+        var (x0, y0, x1, y1) = Range(w, cam, 0);
+        y0 = Math.Max(0, y0 - 5);
+        _items.Clear();
+        for (int ty = y0; ty <= y1; ty++)
+            for (int tx = x0; tx <= x1; tx++)
+            {
+                int i = w.Idx(tx, ty);
+                var o = w.Objects[i];
+                if (o.IsEmpty || o.Type is ObjType.Lilypad or ObjType.Weed or ObjType.Twig or ObjType.Flower or ObjType.Forage or ObjType.Mushroom or ObjType.SnowPile
+                    || o.Type == ObjType.Bench && o.Variant == 1 || o.Type == ObjType.Placed && o.Item != null && IsFlatPlaced(o.Item)) continue;
+                bool tree = o.Type is ObjType.Pine or ObjType.Birch or ObjType.Oak;
+                float foot = (ty + 1) * 16, half = tree ? 20 : 8;
+                if (water(tx * 16 + 8 - half, tx * 16 + 8 + half, foot - 2, foot + (tree ? 50 : 26)))
+                    _items.Add(new Item { SortY = foot, Kind = Kind.Object, X = tx, Y = ty, Index = i });
+            }
+        for (int b = 0; b < w.Buildings.Count; b++)
+        {
+            var bd = w.Buildings[b];
+            float left = bd.X * 16, right = (bd.X + bd.W) * 16, foot = (bd.Y + bd.H) * 16;
+            if (left > cam.X + HighmeadowGame.ViewW || right < cam.X || foot > cam.Y + HighmeadowGame.ViewH || foot < cam.Y - 90) continue;
+            if (water(left - 4, right + 4, foot - 2, foot + 84)) _items.Add(new Item { SortY = foot, Kind = Kind.Building, Index = b });
+        }
+        for (int a = 0; a < actors.Count; a++)
+        {
+            float foot = actors[a].SortY;
+            if (foot > cam.Y + HighmeadowGame.ViewH || foot < cam.Y - 70) continue;
+            if (FeetOf(actors[a]) is { } at && !water(at.X - 14, at.X + 14, foot - 2, foot + 40)) continue;
+            _items.Add(new Item { SortY = foot, Kind = Kind.Actor, Index = a });
+        }
+        if (_items.Count == 0) return;
+        _items.Sort((a, b) => a.SortY != b.SortY ? a.SortY.CompareTo(b.SortY) : a.Kind.CompareTo(b.Kind));
+
+        var camR = new Vector2(MathF.Round(cam.X), MathF.Round(cam.Y));
+        var farmer = _farmer;
+        _farmer = null;
+        Mirroring = true;
+        float line = float.NaN;
+        foreach (var it in _items)
+        {
+            // What stands on one line is turned over about it together.
+            if (it.SortY != line)
+            {
+                if (!float.IsNaN(line)) sb.End();
+                line = it.SortY;
+                sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: BothSides,
+                    transformMatrix: Matrix.CreateScale(1, -1, 1) * Matrix.CreateTranslation(0, 2 * MathF.Round(line - camR.Y), 0));
+            }
+            switch (it.Kind)
+            {
+                case Kind.Object: DrawObject(sb, w, it.X, it.Y, season, camR, time, null); break;
+                case Kind.Building: DrawBuilding(sb, w.Buildings[it.Index], season, camR, time, brunoHere); break;
+                case Kind.Actor: actors[it.Index].Draw(sb, camR); break;
+            }
+        }
+        sb.End();
+        Mirroring = false;
+        _farmer = farmer;
+    }
+
+    /// <summary>Where somebody stands, in world pixels, for those who walk about on their own feet.</summary>
+    public static Vector2? FeetOf(IActor a) => a switch
+    {
+        Player f => f.Pos,
+        VillagerActor v => v.Pos,
+        FarmAnimal an => an.Pos,
+        Goat g => g.Pos,
+        Critter { Dead: false } c => c.Pos,
+        Monster { Dead: false } m => m.Pos,
+        _ => null,
+    };
+
+    /// <summary>The lit windows, upside down below their houses (into an adding batch).</summary>
+    public void DrawMirroredWindows(SpriteBatch sb, World w, Vector2 cam, float night, float time)
+    {
+        foreach (var b in w.Buildings)
+        {
+            float left = b.X * 16 - MathF.Round(cam.X), bottom = (b.Y + b.H) * 16 - MathF.Round(cam.Y);
+            if (left < -120 || left > HighmeadowGame.ViewW + 60 || bottom < -90 || bottom > HighmeadowGame.ViewH) continue;
+            var tex = b.Kind switch
+            {
+                BuildingKind.Cabin => Sprites.CabinGlow,
+                BuildingKind.House => Sprites.HouseGlow,
+                BuildingKind.VillagerHouse => Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)],
+                _ => null,
+            };
+            if (tex == null) continue;
+            sb.Draw(tex, new Vector2(left, bottom), null, Color.White * (0.85f * night * Flicker(time, b.Id * 13 + 5, false)), 0, Vector2.Zero, 1, SpriteEffects.FlipVertically, 0);
+        }
+    }
 
     public void DrawStanding(SpriteBatch sb, GameState s, Vector2 cam, float time, IReadOnlyList<IActor> actors, Player? player, bool brunoHere)
     {
@@ -843,7 +976,7 @@ public sealed partial class WorldRenderer
     void DrawSeasonCover(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, float shade)
     {
         float cover = Look.SnowCover;
-        if (cover > 0)
+        if (cover > 0 && !Puddles.Available) // (with it, the old snow is drawn with the melt water)
         {
             if (Snowfield(w, tx, ty, cover))
             {
@@ -1163,14 +1296,7 @@ public sealed partial class WorldRenderer
                 break;
             }
             case BuildingKind.Stall:
-                sb.Draw(Sprites.StallBack[season], new Vector2(left, bottom - 48), Color.White);
-                if (brunoHere)
-                {
-                    int frame = (time % 4) < 0.15f ? 1 : 0;
-                    float sway = MathF.Round(MathF.Sin(time * 1.3f) * 0.6f);
-                    sb.Draw(Sprites.Bruno, new Vector2(left + 16, bottom - 40 + sway), new Rectangle(frame * 16, 0, 16, 24), Color.White);
-                }
-                sb.Draw(Sprites.StallFront[season], new Vector2(left, bottom - 48), Color.White);
+                DrawSeedStand(sb, left, bottom, season, time, brunoHere);
                 break;
             case BuildingKind.WitchHut:
                 DrawWitchHut(sb, b, left, bottom, season, time);
@@ -1227,6 +1353,28 @@ public sealed partial class WorldRenderer
     };
 
     Villager? _standKeeper;
+
+    /// <summary>
+    /// Bruno's seed stand: his cabinet, then Bruno himself, then the roof and the counter in front of him.
+    /// He waves when the farmer comes by. After hours the canvas is let down.
+    /// </summary>
+    void DrawSeedStand(SpriteBatch sb, float left, float bottom, int season, float time, bool brunoHere)
+    {
+        var at = new Vector2(left - Sprites.SeedStandLeft, bottom - Sprites.SeedStandH);
+        var front = (brunoHere ? Sprites.SeedStandFront : Sprites.SeedStandShut)[season];
+        sb.Draw(Gfx.Glow, new Rectangle((int)left - 5, (int)bottom - 10, 60, 15), Color.Black * 0.32f);
+        Sun.Cast(sb, front, at, bottom - 2, 1);
+        if (brunoHere)
+        {
+            sb.Draw(Sprites.SeedStandBack[season], at, Color.White);
+            int frame = (time % 4) < 0.15f ? 1 : 0;
+            if (_farmer is { } f && Vector2.Distance(f, new Vector2(left + 24, bottom) + _camNow) is > 26 and < 92 && time % 7 < 1.7f)
+                frame = (int)(time * 5) % 2 == 0 ? 2 : 3;
+            float sway = MathF.Round(MathF.Sin(time * 1.3f) * 0.6f);
+            sb.Draw(Sprites.Bruno, new Vector2(left + 16, bottom - 40 + sway), new Rectangle(frame * 16, 0, 16, 24), Color.White);
+        }
+        sb.Draw(front, at, Color.White);
+    }
 
     /// <summary>
     /// The home village's market stand, with Tobiah's stool beside it. Walk up close and its name and
@@ -1303,6 +1451,7 @@ public sealed partial class WorldRenderer
     /// <summary>A chimney that is smoking: noted for the scene's smoke, which rises and leans with the wind.</summary>
     void DrawSmoke(SpriteBatch sb, Vector2 top, int seed, float time)
     {
+        if (Mirroring) return;
         if (Vents.Count < 64) Vents.Add(top + _camNow);
     }
 
@@ -1466,7 +1615,7 @@ public sealed partial class WorldRenderer
         float fade = color.A / 255f;
         if (shadow) Sun.Cast(sb, tex, at, foot, fade);
         if (depth > 0 && SideFaces) Side(sb, tex, at, depth, fade);
-        if (MathF.Abs(sway) < 0.5f) { sb.Draw(tex, at, color); return; }
+        if (MathF.Abs(sway) < 0.5f || Mirroring) { sb.Draw(tex, at, color); return; }
         // Swaying in the wind: the crown moves most, the trunk not at all, a band of rows at a time.
         int h = tex.Height;
         for (int y = 0; y < h; y += 2)
@@ -1535,7 +1684,7 @@ public sealed partial class WorldRenderer
                     case ObjType.Lantern:
                     {
                         float fl = Flicker(time, tx * 31 + ty * 7, true);
-                        lights.Add(foot - new Vector2(0, 24), 78 * fl, Warm * (night * fl), 0.6f * night * fl);
+                        lights.Add(foot - new Vector2(0, 24), 78 * fl, Warm * (night * fl), 0.6f * night * fl, 24);
                         break;
                     }
                     case ObjType.Mushroom when o.Variant == 2:
@@ -1558,7 +1707,7 @@ public sealed partial class WorldRenderer
                         if (Sprites.MagicGlow.TryGetValue(o.Item, out var magic)) (col, height) = (magic.Col, magic.Height);
                         // Indoors the lights burn all day; outside they only matter after dark.
                         float k = (w.IsInterior ? 1 : Math.Max(night, 0.15f)) * fl;
-                        lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k);
+                        lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k, height);
                         break;
                     }
                 }
@@ -1581,6 +1730,14 @@ public sealed partial class WorldRenderer
                 }
                 var cp = CauldronAt(hl, hb);
                 lights.Add(cp + new Vector2(12, 12), 58, new Color(255, 170, 90) * (0.9f * night * Flicker(time, b.Id * 7 + 1, true)), 0.4f * night);
+                continue;
+            }
+            if (b.Kind == BuildingKind.Stall)
+            {
+                // The lantern on Bruno's stand burns all night.
+                float fl = Flicker(time, b.Id * 11 + 3, true);
+                var lamp = new Vector2(b.X * 16 - Sprites.SeedStandLeft + Sprites.SeedStandLamp.X, (b.Y + b.H) * 16 - Sprites.SeedStandH + Sprites.SeedStandLamp.Y) - cam;
+                lights.Add(lamp, 66 * fl, Warm * (0.95f * night * fl), 0.55f * night * fl, Sprites.SeedStandH - Sprites.SeedStandLamp.Y);
                 continue;
             }
             if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse)) continue;

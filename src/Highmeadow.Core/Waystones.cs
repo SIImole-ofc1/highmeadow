@@ -15,6 +15,8 @@ public static class Places
     public static string NameAt(World outdoors, int x, int y)
     {
         var layout = outdoors.Layout;
+        // Around the farmer's own doorstep it's home, whoever's land the street in front of it is.
+        if (Math.Abs(x - layout.CabinDoorX) <= 6 && Math.Abs(y - layout.CabinDoorY) <= 5) return "Home";
         if (layout.Owns(x, y) && Math.Abs(x - layout.CabinDoorX) < 40) return "Home";
         foreach (var v in layout.Villages)
             if (Math.Abs(x - v.X) < (v.Houses.Count > 1 ? 22 : 8)) return v.Name;
@@ -98,6 +100,18 @@ public static class Waystones
             for (int x = w.MinX; x < w.Width; x++)
                 if (w.ObjectAt(x, y) is { Type: ObjType.Placed, Item: Id } && At(s, x, y) == null)
                     s.Waystones.Add(new Waystone { X = x, Y = y, Name = DefaultName(s, x, y) });
+    }
+
+    /// <summary>When the farmer's house has moved: the stone that stood by the old doorstep comes along, with its name.</summary>
+    public static void MoveHome(GameState s, (int X, int Y) from)
+    {
+        var w = s.Outdoors;
+        var old = s.Waystones.Where(ws => Math.Abs(ws.X - from.X) <= 7 && Math.Abs(ws.Y - from.Y) <= 4 && w.InBounds(ws.X, ws.Y)
+            && w.ObjectAt(ws.X, ws.Y) is { Type: ObjType.Placed, Item: Id }).MinBy(ws => Math.Abs(ws.X - from.X) + Math.Abs(ws.Y - from.Y));
+        if (old == null || PlaceHome(s) is not { } stone) return;
+        (stone.Name, stone.Starred) = (old.Name, old.Starred);
+        w.ObjectAt(old.X, old.Y) = default;
+        s.Waystones.Remove(old);
     }
 
     /// <summary>Sets the home stone a few steps from the cabin door, on the other side from the Christmas tree.</summary>

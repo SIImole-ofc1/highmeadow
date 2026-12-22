@@ -68,7 +68,7 @@ public partial class PlayScene
         var drop = _s.Drop(id, count, from.X, from.Y);
         if (_s.World.IsShop) return; // (it's waiting outside the door)
         float spread = ((float)Random.Shared.NextDouble() - 0.5f) * 30;
-        _ground.Toss(drop, dir * 46 + new Vector2(-dir.Y, dir.X) * spread);
+        _ground.Toss(drop, dir * 46 + new Vector2(-dir.Y, dir.X) * spread, mine: true);
         Sfx("swing", 0.4f, 0.15f);
     }
 

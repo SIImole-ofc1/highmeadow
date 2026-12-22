@@ -167,7 +167,8 @@ public sealed class WorldShader
             off.x += fx.r * sin(wp.y * 0.55 + t * 9.0) * Fx.y;
             off.y += fx.r * (sin(wp.x * 0.45 + t * 7.0) * 0.6 - 0.4) * Fx.y;
             off.x += water * sin(wp.y * 0.6 + wp.x * 0.07 + t * 2.1) * Fx.z;
-            vec3 s = texture2D(Texture, uv + off).rgb;
+            vec4 drawn = texture2D(Texture, uv + off);
+            vec3 s = drawn.rgb;
             // Reflections: up from each spot of water to the bank above it, and what stands on the bank
             // mirrored back down into the water, rippling, fading out over two tiles.
             if (water > 0.5 && Refl.z > 0.0)
@@ -204,6 +205,8 @@ public sealed class WorldShader
             vec3 lit = s * sky * (1.0 + lamp * Light.x * Tint.w) + m.rgb * (lamp * lamp * Light.y * Tint.w);
             float l = dot(lit, {{Luma}});
             lit = mix(vec3(l), lit, 1.0 + lamp * Light.w);
+            // What's drawn see-through shines by itself, whatever the hour: lamps in the puddles.
+            lit = mix(s, lit, drawn.a);
             gl_FragColor = vec4(lit + ({{Noise}} - 0.5) * Light.z, 1.0);
         }
         """;

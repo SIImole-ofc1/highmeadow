@@ -9,8 +9,6 @@ public static partial class Sprites
 {
     public static Sprite[] Cabin = null!;      // [season] 64x64
     public static Sprite CabinGlow = null!;    // window light, drawn on top at night
-    public static Sprite[] StallBack = null!;  // [season] 48x48
-    public static Sprite[] StallFront = null!; // [season] 48x48
     public static Sprite[] ShippingBin = null!; // [season] 18x18
     public static Sprite[] Well = null!;       // [season] 32x40
 
@@ -21,8 +19,6 @@ public static partial class Sprites
     static void BuildBuildings()
     {
         Cabin = new Sprite[4];
-        StallBack = new Sprite[4];
-        StallFront = new Sprite[4];
         ShippingBin = new Sprite[4];
         Well = new Sprite[4];
         for (int s = 0; s < 4; s++)
@@ -30,13 +26,12 @@ public static partial class Sprites
             int season = s;
             Cabin[s] = Bake(Raised(() => MakeCabin(season, glowOnly: false)), $"cabin{s}");
             CabinChimney = _chimney;
-            StallBack[s] = Bake(MakeStallBack(s), $"stallback{s}");
-            StallFront[s] = Bake(MakeStallFront(s), $"stallfront{s}");
             ShippingBin[s] = Bake(MakeBin(s), $"bin{s}");
             Well[s] = Bake(Raised(() => MakeWell(season), rise: 12), $"well{s}");
         }
         CabinGlow = Bake(Raised(() => MakeCabin(0, glowOnly: true), glow: true), "cabinglow");
         BuildMarket();
+        BuildSeedStand();
     }
 
     static bool InTri(float x, float y, float ax, float ay, float bx, float by, float cx, float cy)
@@ -199,102 +194,6 @@ public static partial class Sprites
                 }
             c.HLine(window.X - 2, window.Right + 1, window.Bottom + 1, Snow);
             c.HLine(window.X - 2, window.Right + 1, window.Bottom, Snow);
-        }
-        return c;
-    }
-
-    static Canvas MakeStallBack(int s)
-    {
-        var c = new Canvas(48, 48);
-        // Posts
-        c.Rect(3, 10, 3, 37, WoodDark);
-        c.VLine(3, 10, 46, Wood);
-        c.Rect(42, 10, 3, 37, WoodDark);
-        c.VLine(42, 10, 46, Wood);
-        // Back shelf with jars and sacks
-        c.Rect(6, 25, 36, 2, Wood);
-        c.HLine(6, 41, 25, WoodLight);
-        foreach (var (x, col) in new[] { (8, Hex(0xE0782A)), (13, Hex(0x6DA24A)), (18, Hex(0xC9453A)), (29, Hex(0xF2C14E)), (34, Hex(0x9067D6)) })
-        {
-            c.Rect(x, 20, 4, 5, Hex(0xCFE3EA));
-            c.Rect(x, 22, 4, 3, col);
-            c.HLine(x, x + 3, 19, WoodLight);
-        }
-        c.Rect(23, 18, 5, 7, Hex(0xC9A274));
-        c.HLine(23, 27, 18, Hex(0xB08A5E));
-        c.Set(25, 17, Hex(0x8A6A44));
-        // Awning
-        for (int y = 3; y < 15; y++)
-            for (int x = 0; x < 48; x++)
-            {
-                bool red = (x / 6) % 2 == 0;
-                Color col = red ? Hex(0xC0493A) : Hex(0xF2E6C9);
-                if (y < 5) col = red ? Hex(0xD8654F) : Hex(0xFFF6E0);
-                if (y > 12) col = red ? Hex(0x9A3428) : Hex(0xD9C9A6);
-                c.Set(x, y, col);
-            }
-        // Scalloped edge
-        for (int x = 0; x < 48; x++)
-        {
-            int k = x % 6;
-            bool red = (x / 6) % 2 == 0;
-            int depth = k is 0 or 5 ? 0 : k is 1 or 4 ? 1 : 2;
-            for (int d = 0; d <= depth; d++) c.Set(x, 15 + d, red ? Hex(0x9A3428) : Hex(0xD9C9A6));
-        }
-        c.Rect(0, 1, 48, 2, WoodDark);
-        c.HLine(0, 47, 1, Wood);
-        c.Outline(Outline);
-        if (Pal[s].Snow)
-        {
-            c.Rect(0, 0, 48, 2, Snow);
-            c.HLine(0, 47, 2, SnowShade);
-        }
-        return c;
-    }
-
-    static Canvas MakeStallFront(int s)
-    {
-        var c = new Canvas(48, 48);
-        // Counter
-        c.Rect(2, 31, 44, 16, WoodLight);
-        for (int x = 2; x < 46; x += 4) c.VLine(x, 32, 46, Wood);
-        c.Rect(1, 28, 46, 3, WoodHi);
-        c.HLine(1, 46, 30, WoodDark);
-        c.HLine(2, 45, 46, WoodDark);
-        // Crate of pumpkins
-        c.Rect(5, 24, 11, 5, WoodDark);
-        c.HLine(5, 15, 24, Wood);
-        if (s != 3)
-        {
-            c.Ball(8, 23, 2.5f, 2, Hex(0xF09A48), Hex(0xE0782A), Hex(0xB85A1C));
-            c.Ball(13, 23, 2.5f, 2, Hex(0xF09A48), Hex(0xE0782A), Hex(0xB85A1C));
-            c.Set(8, 21, Hex(0x3F7A33));
-            c.Set(13, 21, Hex(0x3F7A33));
-        }
-        // Seed packets standing in a box
-        c.Rect(19, 25, 10, 4, WoodDark);
-        foreach (var (x, col) in new[] { (20, Hex(0xD9435E)), (23, Hex(0x6DA24A)), (26, Hex(0xF2C14E)) })
-        {
-            c.Rect(x, 20, 3, 5, Hex(0xF2E6C9));
-            c.Rect(x, 22, 3, 2, col);
-        }
-        // Basket of berries / apples
-        c.Rect(32, 24, 11, 5, Hex(0xB08A5E));
-        for (int x = 32; x < 43; x += 2) c.VLine(x, 25, 28, Hex(0x957250));
-        foreach (int x in new[] { 34, 37, 40 })
-        {
-            c.Ball(x, 23, 1.8f, 1.6f, Hex(0xF27A6E), Hex(0xD93B3B), Hex(0xA82A2A));
-        }
-        // Little price board
-        c.Rect(18, 35, 12, 7, Hex(0x3D3A3A));
-        c.HLine(20, 27, 37, Hex(0xF2E6C9));
-        c.HLine(20, 25, 39, Hex(0xF2E6C9));
-        c.Outline(Outline);
-        if (Pal[s].Snow)
-        {
-            c.HLine(1, 46, 27, Snow);
-            c.HLine(5, 15, 23, Snow);
-            c.HLine(32, 42, 23, Snow);
         }
         return c;
     }

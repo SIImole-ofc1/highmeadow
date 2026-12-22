@@ -152,7 +152,7 @@ public sealed class MerchantActor : IActor
 
     /// <summary>The wagon's left edge, from the point it stands on.</summary>
     static float Left(Vector2 wagon) => wagon.X - 30;
-    Vector2 Stop => new(_layout.MerchantStopX * 16 + 8, (_layout.MerchantStopY + 1) * 16 + 4);
+    Vector2 Stop => new(_visit.StopX(_layout) * 16 + 8, (_layout.MerchantStopY + 1) * 16 + 4);
     Vector2 StallSpot => Stop + new Vector2(-40, -6);
     Vector2 SeatSpot => new(Left(WagonPos) + Sprites.WagonSeat.X, WagonPos.Y);
     Vector2 FootOfSeat => Stop + new Vector2(Sprites.WagonSeat.X - 30 + 2, 4);

@@ -7,7 +7,7 @@ namespace Highmeadow.Art;
 
 public static partial class Sprites
 {
-    public static Sprite Bruno = null!;      // 2 frames (blink) of 16x24
+    public static Sprite Bruno = null!;      // 4 frames of 16x24: standing, a blink, and two of a wave
     public static Sprite Goat = null!;       // 2 frames of 20x16, facing right
     public static Sprite Butterflies = null!; // 4 colours x 2 frames of 5x4
     public static Sprite Heart = null!;      // 7x6
@@ -89,8 +89,8 @@ public static partial class Sprites
 
     static void BuildCharacters()
     {
-        var bruno = new Canvas(32, 24);
-        for (int f = 0; f < 2; f++)
+        var bruno = new Canvas(64, 24);
+        for (int f = 0; f < 4; f++)
         {
             var c = new Canvas(16, 24);
             c.Ascii(BrunoArt, BrunoPal);
@@ -99,6 +99,19 @@ public static partial class Sprites
                 c.Set(6, 7, BrunoPal['S']);
                 c.Set(9, 7, BrunoPal['S']);
             }
+            if (f >= 2)
+            {
+                // His arm up beside his hat, leaning out and back.
+                for (int y = 13; y < 18; y++) for (int x = 13; x < 15; x++) c.Set(x, y, Color.Transparent);
+                int lean = f == 2 ? 1 : 0;
+                c.Rect(13, 10, 2, 3, BrunoPal['w']);
+                c.Rect(12 + lean + 1, 8, 1 + (1 - lean), 3, BrunoPal['w']);
+                c.Rect(13 + lean, 5, 2 - lean + (lean > 0 ? 1 : 0), 3, BrunoPal['s']);
+            }
+            // The sun from the left, and the brim's shade on his brow.
+            for (int y = 0; y < 24; y++)
+                for (int x = 0; x < 16; x++)
+                    if (c.Has(x, y)) c.Set(x, y, Lit(c.Get(x, y), 1.1f - x / 15f * 0.26f - (y == 6 ? 0.14f : 0)));
             c.Outline(Outline);
             bruno.Blit(c, f * 16, 0);
         }

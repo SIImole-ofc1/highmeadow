@@ -319,7 +319,7 @@ public sealed partial class PlayScene
     void AddMagicLights(Lights lights, Vector2 cam)
     {
         foreach (var b in _bolts)
-            lights.Add(b.Pos - cam - new Vector2(0, BoltLift), b.Spell == Spells.Fireball ? 46 : 26, BoltColor(b.Spell), 0.5f);
+            lights.Add(b.Pos - cam - new Vector2(0, BoltLift), b.Spell == Spells.Fireball ? 46 : 26, BoltColor(b.Spell), 0.5f, BoltLift);
         foreach (var (at, t) in _blasts)
             lights.Add(at - cam - new Vector2(0, 6), 40 + 60 * (t / 0.4f), new Color(255, 160, 70), 0.8f * (1 - t / 0.4f));
     }

@@ -10,7 +10,7 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class Lights
 {
-    public readonly record struct Light(Vector2 Pos, float Radius, Color Color, float Halo, Sprite? Shape = null, Rectangle Source = default);
+    public readonly record struct Light(Vector2 Pos, float Radius, Color Color, float Halo, Sprite? Shape = null, Rectangle Source = default, float Rise = 0);
 
     readonly List<Light> _items = new();
     public IReadOnlyList<Light> Items => _items;
@@ -18,12 +18,13 @@ public sealed class Lights
     public void Clear() => _items.Clear();
 
     /// <param name="halo">How strong the glow drawn on top is, 0 for none.</param>
-    public void Add(Vector2 pos, float radius, Color color, float halo = 0)
+    /// <param name="rise">How far above the ground it burns, for its reflection in the puddles; 0 for none.</param>
+    public void Add(Vector2 pos, float radius, Color color, float halo = 0, float rise = 0)
     {
         if (radius <= 0.5f) return;
         int w = HighmeadowGame.ViewW, h = HighmeadowGame.ViewH;
         if (pos.X + radius < 0 || pos.Y + radius < 0 || pos.X - radius > w || pos.Y - radius > h) return;
-        _items.Add(new Light(pos, radius, color, halo));
+        _items.Add(new Light(pos, radius, color, halo, Rise: rise));
     }
 
     /// <summary>

@@ -399,19 +399,22 @@ public static partial class WorldGen
     /// <summary>How far west of the farm's middle the home village reaches.</summary>
     const int HomeVillageWest = 56;
 
-    /// <summary>The cabin, the well, the farm field and Bruno's stall by the road. (The market stand is in the home village.)</summary>
+    /// <summary>
+    /// The farmer's house in the front row of the village, the well beside it, the farm field, and Bruno's stand by
+    /// the fountain across the road. (The rest of the village comes after: <see cref="PlaceHomeVillage"/>.)
+    /// </summary>
     static void PlaceHome(World w, int home)
     {
         var l = w.Layout;
         int road = l.RoadAt(home);
         var farm = new TileRect(home - 8, road - 12, FarmW, FarmH);
-        int cabX = farm.X - 9, cabY = farm.Y - 2, stallX = farm.X + 31;
+        int cabX = farm.X - 9, cabY = road - HouseRow;
 
-        // Clear, level ground for the whole homestead.
-        for (int y = cabY - 2; y < road; y++)
-            for (int x = cabX - 3; x <= stallX + 4; x++)
+        // Clear, level ground for the whole homestead, and for the square across the road.
+        for (int y = farm.Y - 4; y < road + 7; y++)
+            for (int x = cabX - (y < road ? 3 : 8); x <= (y < road ? farm.X + FarmW + 4 : cabX + 18); x++)
             {
-                if (y <= Horizon) continue;
+                if (y <= Horizon || y == road || y == road + 1) continue;
                 w.SetGround(x, y, Ground.Grass);
                 w.Level[w.Idx(x, y)] = 0;
                 w.ObjectAt(x, y) = default;
@@ -420,8 +423,6 @@ public static partial class WorldGen
         w.Farm = farm;
         w.AddBuilding(new Building(BuildingKind.Cabin, cabX, cabY, 4, 3));
         w.AddBuilding(new Building(BuildingKind.Well, cabX + 6, cabY, 2, 1));
-        w.AddBuilding(new Building(BuildingKind.Stall, stallX, road - 3, 3, 2));
-        for (int x = stallX; x <= stallX + 2; x++) w.SetGround(x, road - 1, Ground.Path);
 
         l.CabinDoorX = cabX + 2;
         l.CabinDoorY = cabY + 3;
@@ -430,16 +431,172 @@ public static partial class WorldGen
             w.SetGround(cabX + 2, y, Ground.Path);
             w.SetGround(cabX + 3, y, Ground.Path);
         }
-        w.ObjectAt(cabX + 4, cabY + 5) = WorldObject.Of(ObjType.Lantern);
+        HouseFront(w, cabX, cabY);
+        PlaceStall(w, new TileRect(cabX, road + 2, 6, 4));
 
         l.PreTilled = new TileRect(farm.X + 2, farm.Y + 1, 5, 3);
         for (int y = l.PreTilled.Y; y < l.PreTilled.Y + l.PreTilled.H; y++)
             for (int x = l.PreTilled.X; x < l.PreTilled.X + l.PreTilled.W; x++)
                 w.SetGround(x, y, Ground.Tilled);
 
-        l.MerchantStopX = stallX + 13;
+        l.MerchantStopX = WagonStop(cabX);
         l.MerchantStopY = road;
-        l.Owned.Add(new TileRect(cabX - 2, cabY - 1, farm.X + farm.W - (cabX - 2), farm.Y + farm.H - (cabY - 1)));
+        l.InVillage = true;
+        int top = farm.Y - 3;
+        l.Owned.Add(new TileRect(cabX - 2, top, farm.X + farm.W - (cabX - 2), farm.Y + farm.H - top));
+    }
+
+    /// <summary>How many rows above the road the farmer's house stands: in line with the shops.</summary>
+    const int HouseRow = 5;
+
+    /// <summary>Where a merchant's wagon stands when it stops right beside the fountain: its left end just past the basin.</summary>
+    static int WagonStop(int cabX) => cabX + 6;
+
+    /// <summary>A lantern by the door of the farmer's house, and flowers under its windows.</summary>
+    static void HouseFront(World w, int cabX, int cabY)
+    {
+        void Put(int x, int y, WorldObject o)
+        {
+            if (w.InBounds(x, y) && w.GroundAt(x, y) == Ground.Grass && w.IsClear(x, y)) w.ObjectAt(x, y) = o;
+        }
+        Put(cabX + 4, cabY + 3, WorldObject.Of(ObjType.Lantern));
+        for (int i = 0; i < 2; i++)
+        {
+            Put(cabX - 1, cabY + 1 + i, WorldObject.Of(ObjType.Flower, (cabX + i * 3) & 7));
+            Put(cabX + 4, cabY + 1 + i, WorldObject.Of(ObjType.Flower, (cabX + 5 + i * 3) & 7));
+        }
+    }
+
+    /// <summary>
+    /// Bruno's stand beside the fountain, on cobbles of its own: left of the square, or right of it if something of
+    /// the farmer's is in the way there. Returns false if there's no room on either side.
+    /// </summary>
+    static bool PlaceStall(World w, TileRect square)
+    {
+        foreach (int dx in new[] { -6, square.W })
+        {
+            var r = new TileRect(square.X + dx, square.Y, 6, square.H);
+            if (!AreaFree(w, r)) continue;
+            Clear(w, r.X, r.Y, r.W, r.H);
+            for (int y = r.Y; y < r.Y + r.H; y++)
+                for (int x = r.X; x < r.X + r.W; x++)
+                    w.SetGround(x, y, Ground.Path);
+            w.AddBuilding(new Building(BuildingKind.Stall, dx < 0 ? r.X + 1 : r.X + 2, r.Y + 1, 3, 2));
+            return true;
+        }
+        return false;
+    }
+
+    // ───────────────────────── Older worlds: moving into the village ─────────────────────────
+
+    /// <summary>
+    /// For a world from before 1.1.15: the farmer's house comes down from the hill into the village's front row,
+    /// across the road from the fountain, and Bruno's stand comes to the square. What the farmer put down is never
+    /// lost: the house goes a little to the left or right if that's enough, and otherwise what's in its way is set
+    /// down beside it. Crops and other buildings are never touched. Returns the old doorstep if the house moved.
+    /// </summary>
+    public static (int X, int Y)? MoveIntoVillage(World w)
+    {
+        var l = w.Layout;
+        if (w.IsInterior || l.InVillage || !l.HomeByCabin) return null;
+        if (w.FindBuilding(BuildingKind.Cabin) is not { } cabin || w.FindBuilding(BuildingKind.Fountain) is not { } fountain) return null;
+        int square = fountain.X - 2;
+        if (Math.Abs(cabin.X - square) > 12) return null;
+        var old = l.CabinDoorFront;
+
+        // Where: in line with the square if it can be, with as little as possible in the way.
+        int best = int.MinValue, least = int.MaxValue;
+        foreach (int dx in new[] { 0, 1, -1, 2, -2, 3, 4 })
+        {
+            int road = l.RoadAt(square + dx + 2), most = 0;
+            bool can = road == l.RoadAt(square + dx) && road == l.RoadAt(square + dx + 3);
+            foreach (var (x, y) in HouseTiles(square + dx, road))
+            {
+                if (!w.InBounds(x, y) || w.LevelAt(x, y) != 0 || w.GroundAt(x, y) is Ground.Water or Ground.Cliff or Ground.Stairs
+                    || w.CropAt(x, y) != null || w.BuildingAt(x, y) is { } b && b != cabin) { can = false; break; }
+                if (w.ObjectAt(x, y).Type is ObjType.Placed or ObjType.Fence or ObjType.Bench or ObjType.Lantern) most++;
+            }
+            if (can && most < least) (best, least) = (square + dx, most);
+        }
+        if (best == int.MinValue) return null;
+        int r = l.RoadAt(best + 2), hy = r - HouseRow;
+
+        // The old place: its path goes back to grass, and its lantern comes along.
+        for (int y = old.Y; y < hy; y++)
+            for (int x = old.X; x <= old.X + 1; x++)
+                if (w.GroundAt(x, y) == Ground.Path && w.ObjectAt(x, y).IsEmpty) w.SetGround(x, y, Ground.Grass);
+        if (w.InBounds(old.X + 2, old.Y + 2) && w.ObjectAt(old.X + 2, old.Y + 2).Type == ObjType.Lantern) w.ObjectAt(old.X + 2, old.Y + 2) = default;
+
+        foreach (var (x, y) in HouseTiles(best, r))
+        {
+            if (w.ObjectAt(x, y).Type is ObjType.Placed or ObjType.Fence or ObjType.Bench or ObjType.Lantern) SetAside(w, x, y, best, r);
+            else w.ObjectAt(x, y) = default;
+            if (w.GroundAt(x, y) != Ground.Path || y < hy + 3) w.SetGround(x, y, Ground.Grass);
+        }
+        cabin.X = best;
+        cabin.Y = hy;
+        w.SetBuildings(w.Buildings.ToList());
+        l.CabinDoorX = best + 2;
+        l.CabinDoorY = hy + 3;
+        for (int y = l.CabinDoorY; y < r; y++)
+            foreach (int x in new[] { best + 2, best + 3 })
+                if (w.GroundAt(x, y) != Ground.Path) w.SetGround(x, y, Ground.Path);
+        HouseFront(w, best, hy);
+
+        // Bruno, and the merchants' wagons.
+        var stall = w.FindBuilding(BuildingKind.Stall);
+        if (PlaceStall(w, new TileRect(square, fountain.Y - 1, 6, 4)) && stall != null)
+        {
+            for (int x = stall.X; x < stall.X + stall.W; x++) Unpave(w, x, stall.Y + stall.H);
+            w.SetBuildings(w.Buildings.Where(b => b != stall).ToList());
+        }
+        l.MerchantStopX = WagonStop(square);
+        l.MerchantStopY = l.RoadAt(square + 6);
+        for (int x = square + 6; x <= square + 18; x++)
+            for (int y = l.RoadAt(x) + 2; y < l.RoadAt(x) + 6; y++)
+                if (w.InBounds(x, y) && !l.Owns(x, y) && w.ObjectAt(x, y).Type is ObjType.Pine or ObjType.Birch or ObjType.Oak or ObjType.Stump or ObjType.Boulder)
+                    w.ObjectAt(x, y) = default;
+        l.InVillage = true;
+        return old;
+    }
+
+    /// <summary>The tiles the farmer's house and its doorstep take up, with its left edge at x.</summary>
+    static IEnumerable<(int X, int Y)> HouseTiles(int x, int road)
+    {
+        for (int y = road - HouseRow; y < road - HouseRow + 3; y++)
+            for (int i = 0; i < 4; i++) yield return (x + i, y);
+        for (int y = road - HouseRow + 3; y < road; y++)
+            for (int i = 2; i < 4; i++) yield return (x + i, y);
+    }
+
+    /// <summary>
+    /// Sets something the farmer put down on the nearest free ground of theirs, with everything that's in it.
+    /// Paving and fence posts are only taken up, and lie by the doorstep.
+    /// </summary>
+    static void SetAside(World w, int x, int y, int house, int road)
+    {
+        var o = w.ObjectAt(x, y);
+        string? thing = o.Type == ObjType.Fence ? "fence" : o.Type == ObjType.Placed ? o.Item : null;
+        if (thing != null && ItemDb.Exists(thing) && (o.Type == ObjType.Fence || ItemDb.Get(thing).Place is { Flat: true }))
+        {
+            w.Drops.Add(new GroundDrop { Id = thing, Count = 1, X = (house + 1) * World.Tile + 8 + (x - house) * 5, Y = (road - 1) * World.Tile + 4 + (y & 1) * 5 });
+            w.ObjectAt(x, y) = default;
+            return;
+        }
+        var keep = HouseTiles(house, road).ToHashSet();
+        for (int far = 1; far < 40; far++)
+            for (int dy = -far; dy <= far; dy++)
+                for (int dx = -far; dx <= far; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != far) continue;
+                    int tx = x + dx, ty = y + dy;
+                    if (!w.InBounds(tx, ty) || !w.Layout.Owns(tx, ty) || keep.Contains((tx, ty)) || w.GroundAt(tx, ty) != Ground.Grass
+                        || w.LevelAt(tx, ty) != 0 || w.BuildingAt(tx, ty) != null || !w.ObjectAt(tx, ty).IsEmpty || w.CropAt(tx, ty) != null) continue;
+                    w.ObjectAt(tx, ty) = w.ObjectAt(x, y);
+                    w.ObjectAt(x, y) = default;
+                    if (w.Chests.Remove(w.Idx(x, y), out var slots)) w.Chests[w.Idx(tx, ty)] = slots;
+                    return;
+                }
     }
 
     // ───────────────────────── The home village ─────────────────────────
@@ -630,11 +787,13 @@ public static partial class WorldGen
     {
         if (w.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= StandW) is not { } stand) return;
         var rng = new Random(Seeds.Mix(seed, stand.X, 7272));
-        for (int x = stand.X - 34; x <= stand.X + 12; x++)
+        for (int x = stand.X - 34; x <= stand.X + 24; x++)
         {
             int road = w.Layout.RoadAt(x);
             for (int y = Math.Max(Horizon + 1, road - 15); y <= road + 7; y++)
             {
+                // (Past the square, only where the merchants' wagons pull up.)
+                if (x > stand.X + 12 && (y < road + 2 || y > road + 5)) continue;
                 if (!w.InBounds(x, y) || w.Layout.Owns(x, y)) continue;
                 ref var o = ref w.ObjectAt(x, y);
                 if (o.Type is ObjType.Pine or ObjType.Birch or ObjType.Oak or ObjType.Stump or ObjType.Rock or ObjType.Boulder

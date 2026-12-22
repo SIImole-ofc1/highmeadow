@@ -13,7 +13,7 @@ namespace Highmeadow.Scenes;
 public partial class PlayScene
 {
     Ripples Ripples => _view.Ripples;
-    readonly Puddles _puddles = new();
+    Puddles _puddles => _view.Puddles;
     readonly Footprints _prints = new();
     float _puddleStep;
     bool _wasWading, _wasSwimming;
@@ -30,15 +30,15 @@ public partial class PlayScene
         var w = _s.World;
         bool frozen = _s.Clock.Season == Season.Winter;
         _player.WaterFrozen = frozen;
-        _puddles.Update(dt, w, _s.Weather == Weather.Rain, DrawCam);
         _prints.Update(dt);
+        PuddleSteps(dt);
         // Through a puddle: a splash at each step.
         _puddleStep -= dt;
         if (_player.Moving && !_player.InAir && !_player.Wading && !_player.Swimming && _puddleStep <= 0 && _puddles.In(w, _player.Pos))
         {
             _puddleStep = 0.24f;
             Parts.Splash(_player.Pos, 4);
-            Ripples.Add(_player.Pos, 7, 0.6f, 0.7f);
+            _puddles.Step(_player.Pos);
             Sfx("splash", 0.06f, 0.3f);
         }
         if (w.IsInterior)
@@ -142,12 +142,44 @@ public partial class PlayScene
         }
     }
 
+    float _pattering;
+
+    /// <summary>Rings in the puddles under everybody else who walks through them: neighbours, friends, animals, monsters.</summary>
+    void PuddleSteps(float dt)
+    {
+        _pattering -= dt;
+        if (_pattering > 0 || _s.World.IsInterior || _puddles.Wetness < 0.2f) return;
+        _pattering = 0.26f;
+        foreach (var a in _actors)
+        {
+            if (a == _player || WorldRenderer.FeetOf(a) is not { } p) continue;
+            bool moved = _treadFrom.TryGetValue(a, out var was) && Vector2.DistanceSquared(was, p) is > 3 and < 900;
+            _treadFrom[a] = p;
+            if (!moved || !_puddles.In(_s.World, p)) continue;
+            _puddles.Step(p, 0.8f);
+            Parts.Splash(p, 2);
+        }
+        if (_treadFrom.Count > 200) _treadFrom.Clear();
+    }
+
+    readonly Dictionary<IActor, Vector2> _treadFrom = new();
+
     /// <summary>A jump that comes down in the shallows lands with a splash instead of a thump.</summary>
     bool SplashLanding()
     {
         var t = _player.Tile;
         var w = _s.World;
-        if (w.IsInterior || _player.WaterFrozen || w.GroundAt(t.X, t.Y) != Ground.Water || w.HasBridge(t.X, t.Y)) return false;
+        if (w.IsInterior || _player.WaterFrozen || w.GroundAt(t.X, t.Y) != Ground.Water || w.HasBridge(t.X, t.Y))
+        {
+            // Both feet into a puddle!
+            if (_puddles.In(w, _player.Pos))
+            {
+                Parts.Splash(_player.Pos, _player.HighLanding ? 20 : 12);
+                _puddles.Step(_player.Pos, 1.6f);
+                Sfx("splash", 0.2f, 0.25f);
+            }
+            return false;
+        }
         if (_player.WaterWalk)
         {
             // Down onto the water as onto a floor: one wide ring and a glimmer.

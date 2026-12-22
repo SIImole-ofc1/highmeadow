@@ -15,7 +15,7 @@ public static class Keepers
 
     public static readonly string[] BrunoHello =
     {
-        "{surprised}Well, look at that! The new farmer from the old cabin up the hill. I'm Bruno. I've sold seeds at this stall for thirty years.",
+        "{surprised}Well, look at that! The new farmer from the cabin across the square. I'm Bruno. I've sold seeds by this fountain for thirty years.",
         "Radishes for the impatient, pumpkins for the patient, and frost kale for the stubborn. I'm here from eight every morning.",
         "Plant it, water it, sell it. Then come back and buy more from me. {laugh}That's farming!",
     };

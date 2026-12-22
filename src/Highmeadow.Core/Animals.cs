@@ -70,6 +70,15 @@ public sealed class MerchantVisit
 
     public List<string> Stock { get; set; } = new();
 
+    /// <summary>The furthest from the fountain a merchant pulls up, in tiles.</summary>
+    public const int Reach = 5;
+
+    /// <summary>How many tiles past the fountain the wagon stops this time, 0 to <see cref="Reach"/>: a different place each visit, the same for everybody playing.</summary>
+    public int Along => (int)((uint)Seeds.Mix(LookSeed, 41, 6067) % (Reach + 1));
+
+    /// <summary>The column of the road the wagon stands at.</summary>
+    public int StopX(WorldLayout l) => l.MerchantStopX + (l.InVillage ? Along : 0);
+
     /// <summary>
     /// Rolls whether a merchant comes tomorrow and what they bring. They come about every other day,
     /// and never stay away more than three days.

@@ -37,7 +37,7 @@ public static class Sun
     /// </summary>
     public static void Cast(SpriteBatch sb, Sprite tex, Vector2 at, float foot, float fade = 1, Rectangle? part = null)
     {
-        if (Alpha <= 0.01f) return;
+        if (Alpha <= 0.01f || WorldRenderer.Mirroring) return;
         var src = part ?? tex.Bounds;
         int bottom = (int)MathF.Round(foot - at.Y) - src.Y; // rows of the picture above the ground
         bottom = Math.Min(bottom, src.Height);
@@ -59,6 +59,7 @@ public static class Sun
     /// <summary>A small walker's shadow: a soft smudge stretched the way the light falls, from the feet.</summary>
     public static void Smudge(SpriteBatch sb, Vector2 feet, float width, float height, float fade = 1)
     {
+        if (WorldRenderer.Mirroring) return;
         if (Alpha > 0.01f)
         {
             float len = height * Length;

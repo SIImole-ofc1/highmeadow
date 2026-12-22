@@ -132,6 +132,7 @@ public sealed partial class HighmeadowGame : Game
         Gfx.Init(GraphicsDevice);
         Art.Frames.GetReady();
         WorldShader.Init(GraphicsDevice);
+        Puddles.Init(GraphicsDevice);
         WorldShader.Enabled = (Settings.Shaders || _dev.Pack > 0) && !_dev.Flat;
         WorldShader.Pack = Math.Clamp(_dev.Pack > 0 ? _dev.Pack : Settings.ShaderPack, 1, ShaderPacks.Count);
         WorldShader.Strength = ShaderPacks.StrengthOf(_dev.Strength >= 0 ? _dev.Strength : Settings.ShaderStrength);
@@ -654,15 +655,29 @@ public sealed partial class HighmeadowGame : Game
             hi.DrawHiRes(Batch, whole);
             Batch.End();
         }
+        var part = _dev.Cut is { Length: 5 } c ? new Rectangle(c[0], c[1], c[2], c[3]) : (Rectangle?)null;
         if (frame >= 0)
         {
-            const int cols = 6, gap = 2;
+            int cols = part == null ? 6 : 4;
+            const int gap = 2;
             int w = Math.Min(ViewW, 400), h = ViewH * w / ViewW;
+            if (part is { } bit) (w, h) = (bit.Width * _dev.Cut![4], bit.Height * _dev.Cut[4]);
             _reel ??= new RenderTarget2D(GraphicsDevice, cols * (w + gap), (_dev.Film.Shots + cols - 1) / cols * (h + gap), false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
             GraphicsDevice.SetRenderTarget(_reel);
-            Batch.Begin(samplerState: SamplerState.LinearClamp, blendState: BlendState.Opaque);
-            Batch.Draw(pic, new Rectangle(frame % cols * (w + gap), frame / cols * (h + gap), w, h), Color.White);
+            Batch.Begin(samplerState: part == null ? SamplerState.LinearClamp : SamplerState.PointClamp, blendState: BlendState.Opaque);
+            Batch.Draw(pic, new Rectangle(frame % cols * (w + gap), frame / cols * (h + gap), w, h), part, Color.White);
             Batch.End();
+        }
+        else if (part is { } bit)
+        {
+            using var big = new RenderTarget2D(GraphicsDevice, bit.Width * _dev.Cut![4], bit.Height * _dev.Cut[4]);
+            GraphicsDevice.SetRenderTarget(big);
+            Batch.Begin(samplerState: SamplerState.PointClamp, blendState: BlendState.Opaque);
+            Batch.Draw(pic, big.Bounds, bit, Color.White);
+            Batch.End();
+            GraphicsDevice.SetRenderTarget(null);
+            using var cut = File.Create(Path.ChangeExtension(path, null) + "_cut.png");
+            big.SaveAsPng(cut, big.Width, big.Height);
         }
         GraphicsDevice.SetRenderTarget(null);
         using var fs = File.Create(path);

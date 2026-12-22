@@ -402,6 +402,9 @@ public static class SaveSystem
             VillagerDb.MoveIn(s.Villagers, moved.Site);
             foreach (int id in moved.Gone) s.Interiors.Remove(id);
         }
+        // Since 1.1.15 the farmer's house stands in the village, across the road from the fountain, and Bruno by it.
+        var doorstep = GameState.CanGrow(s.Outdoors) ? WorldGen.MoveIntoVillage(s.Outdoors) : null;
+        s.MovedIn = doorstep != null;
         // Everybody's friendships with this farmer.
         if (d.Bonds != null)
             foreach (var v in s.Villagers) v.Bond = d.Bonds.TryGetValue(v.BondKey, out var bond) && bond != null ? bond : new Bond();
@@ -442,6 +445,7 @@ public static class SaveSystem
         Irrigation.Refresh(s.Outdoors);
         if (d.Waystones == null) Waystones.PlaceHome(s);
         else foreach (var w in d.Waystones) s.Waystones.Add(new Waystone { X = w.X, Y = w.Y, Name = w.Name ?? "", Starred = w.Starred });
+        if (doorstep is { } from) Waystones.MoveHome(s, from);
         Waystones.Sync(s);
         foreach (var w in s.Waystones.Where(w => string.IsNullOrWhiteSpace(w.Name))) w.Name = Waystones.DefaultName(s, w.X, w.Y, w);
         s.ReseedRng();

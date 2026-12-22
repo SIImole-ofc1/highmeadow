@@ -47,6 +47,134 @@ public class HomeVillageTests
         Assert.Equal(s.Villagers.Count, s.Villagers.Select(v => v.Id).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(42)]
+    [InlineData(777)]
+    [InlineData(1234)]
+    [InlineData(90001)]
+    public void The_farmers_house_and_brunos_stand_are_on_the_square(int seed)
+    {
+        var w = GameState.NewGame(seed).Outdoors;
+        var l = w.Layout;
+        var cabin = w.FindBuilding(BuildingKind.Cabin)!;
+        var fountain = w.FindBuilding(BuildingKind.Fountain)!;
+        var stall = Assert.Single(w.Buildings, b => b.Kind == BuildingKind.Stall);
+        int road = l.RoadAt(cabin.X + 2);
+        Assert.True(l.InVillage);
+        // The house in the front row over the road from the fountain, its path running down to the road.
+        Assert.InRange(road - (cabin.Y + cabin.H), 1, 3);
+        Assert.InRange(fountain.X - cabin.X, 0, 4);
+        for (int y = l.CabinDoorY; y < road; y++) Assert.Equal(Ground.Path, w.GroundAt(l.CabinDoorX, y));
+        // Bruno beside the fountain, with room to stand in front of him.
+        Assert.InRange(Math.Abs(stall.X - fountain.X), 3, 7);
+        Assert.InRange(stall.Y - fountain.Y, -1, 1);
+        Assert.True(w.CanStand(stall.X + 1, stall.Y + stall.H, 0));
+        // The merchants pull up on the road, with the fountain just to the left of them.
+        Assert.InRange(l.MerchantStopX - fountain.X, 1, 5);
+        Assert.Equal(l.RoadAt(l.MerchantStopX), l.MerchantStopY);
+    }
+
+    [Fact]
+    public void Merchants_stop_up_to_five_tiles_right_of_the_fountain_at_a_place_of_their_own()
+    {
+        var l = GameState.NewGame(5).Outdoors.Layout;
+        var stops = Enumerable.Range(0, 300).Select(i => new MerchantVisit { LookSeed = i * 7919 }.StopX(l) - l.MerchantStopX).ToList();
+        Assert.Equal(Enumerable.Range(0, MerchantVisit.Reach + 1), stops.Distinct().OrderBy(d => d));
+        // (The same visit is at the same place for everybody playing.)
+        Assert.Equal(new MerchantVisit { LookSeed = 99 }.StopX(l), new MerchantVisit { LookSeed = 99 }.StopX(l));
+    }
+
+    /// <summary>A farm as it was before 1.1.15: the house up the hill, and Bruno a walk away.</summary>
+    static GameState OldFarm(int seed, out int newX, out int newY)
+    {
+        var s = GameState.NewGame(seed);
+        var w = s.Outdoors;
+        var l = w.Layout;
+        var cabin = w.FindBuilding(BuildingKind.Cabin)!;
+        (newX, newY) = (cabin.X, cabin.Y);
+        var stall = w.FindBuilding(BuildingKind.Stall)!;
+        w.SetBuildings(w.Buildings.Where(b => b != stall).ToList());
+        for (int y = stall.Y - 1; y <= stall.Y + stall.H; y++)
+            for (int x = stall.X - 2; x < stall.X + 5; x++)
+                if (w.InBounds(x, y) && w.BuildingAt(x, y) == null) { w.SetGround(x, y, Ground.Grass); w.ObjectAt(x, y) = default; }
+        for (int y = cabin.Y - 6; y < cabin.Y + 5; y++)
+            for (int x = cabin.X - 1; x < cabin.X + 5; x++) { w.SetGround(x, y, Ground.Grass); w.ObjectAt(x, y) = default; }
+        cabin.Y -= 6;
+        w.SetBuildings(w.Buildings.ToList());
+        l.CabinDoorY -= 6;
+        for (int y = l.CabinDoorY; y < l.RoadAt(cabin.X + 2); y++)
+            foreach (int x in new[] { cabin.X + 2, cabin.X + 3 }) w.SetGround(x, y, Ground.Path);
+        w.AddBuilding(new Building(BuildingKind.Stall, cabin.X + 40, l.RoadAt(cabin.X + 41) - 3, 3, 2));
+        l.InVillage = false;
+        // The home waystone stood by the door up there too.
+        foreach (var stone in s.Waystones) w.ObjectAt(stone.X, stone.Y) = default;
+        s.Waystones.Clear();
+        Assert.NotNull(Waystones.PlaceHome(s));
+        return s;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(42)]
+    [InlineData(2024)]
+    public void An_older_farm_comes_down_to_the_square_with_everything_on_it(int seed)
+    {
+        var s = OldFarm(seed, out int hx, out int hy);
+        var w = s.Outdoors;
+        // Standing where the house will: a full chest, a fence and some paving.
+        w.ObjectAt(hx + 1, hy + 1) = WorldObject.Placed("chest");
+        s.ChestAt(hx + 1, hy + 1)[4] = new ItemStack("crystal", 9);
+        w.ObjectAt(hx, hy + 2) = WorldObject.Of(ObjType.Fence);
+        var path = Path.Combine(Path.GetTempPath(), $"highmeadow-move-{Guid.NewGuid():N}.json");
+        try
+        {
+            SaveSystem.Save(s, path);
+            var back = SaveSystem.Load(path, out _);
+            var b = back.Outdoors;
+            Assert.True(back.MovedIn);
+            Assert.True(b.Layout.InVillage);
+            var cabin = b.FindBuilding(BuildingKind.Cabin)!;
+            Assert.InRange(cabin.X - hx, -2, 4);
+            Assert.Equal(b.Layout.RoadAt(cabin.X + 2) - 5, cabin.Y);
+            Assert.Equal((cabin.X + 2, cabin.Y + 3), (b.Layout.CabinDoorX, b.Layout.CabinDoorY));
+            var stall = Assert.Single(b.Buildings, x => x.Kind == BuildingKind.Stall);
+            Assert.InRange(Math.Abs(stall.X - b.FindBuilding(BuildingKind.Fountain)!.X), 3, 7);
+
+            // Nothing is lost: the chest stands on the farm with its nine crystals, wherever it had to go.
+            var chests = new List<(int X, int Y)>();
+            for (int y = 0; y < b.Height; y++)
+                for (int x = b.MinX; x < b.Width; x++)
+                    if (b.ObjectAt(x, y) is { Type: ObjType.Placed, Item: "chest" }) chests.Add((x, y));
+            var chest = Assert.Single(chests);
+            Assert.Null(b.BuildingAt(chest.X, chest.Y));
+            Assert.Equal(9, back.ChestAt(chest.X, chest.Y).Sum(i => i is { Id: "crystal" } ? i.Count : 0));
+            Assert.Contains(back.Waystones, w => w.Name == "Home" && Math.Abs(w.X - b.Layout.CabinDoorX) <= 6);
+
+            // Only once: the next time it's opened, everything stays where it is.
+            SaveSystem.Save(back, path);
+            var again = SaveSystem.Load(path, out _);
+            Assert.False(again.MovedIn);
+            Assert.Equal((cabin.X, cabin.Y), (again.Outdoors.FindBuilding(BuildingKind.Cabin)!.X, again.Outdoors.FindBuilding(BuildingKind.Cabin)!.Y));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void The_house_goes_round_the_farmers_crops()
+    {
+        var s = OldFarm(7, out int hx, out int hy);
+        var w = s.Outdoors;
+        w.SetGround(hx, hy, Ground.Tilled);
+        w.Crops[w.Idx(hx, hy)] = new Crop { CropId = "potato" };
+        Assert.NotNull(WorldGen.MoveIntoVillage(w));
+        Assert.NotNull(w.CropAt(hx, hy));
+        Assert.Null(w.BuildingAt(hx, hy));
+    }
+
     [Fact]
     public void The_butcher_pays_more_for_meat_than_the_stand()
     {

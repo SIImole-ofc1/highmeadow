@@ -66,6 +66,7 @@ public sealed class WorldLayout
     public int CabinDoorX { get; set; } = 42;
     public int CabinDoorY { get; set; } = 9;
     public TileRect PreTilled { get; set; } = new(51, 9, 5, 3);
+    /// <summary>The nearest to the fountain a merchant's wagon pulls up (see <see cref="MerchantVisit.Along"/>); in a world without one, always here.</summary>
     public int MerchantStopX { get; set; } = 93;
     public int MerchantStopY { get; set; } = 20;
 
@@ -91,6 +92,9 @@ public sealed class WorldLayout
 
     /// <summary>Whether the home village stands round the cabin (since 1.0.93; before, it was down the road past the stall).</summary>
     public bool HomeByCabin { get; set; }
+
+    /// <summary>Whether the farmer's house and Bruno's stand are in the home village (since 1.1.15; before, the house was up the hill and Bruno far down the road).</summary>
+    public bool InVillage { get; set; }
 
     /// <summary>The country all the valley's houses are built in, picked when the world was made; -1 for each village its own.</summary>
     public int HouseRegion { get; set; } = -1;

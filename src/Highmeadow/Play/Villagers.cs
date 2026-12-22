@@ -464,7 +464,7 @@ public class VillagerActor : IActor
         _bounce.Draw(sb, Sprites.FarmerSheet(Look), new Vector2(MathF.Round(feet.X + hop.X), MathF.Round(feet.Y + hop.Y) + 1), Sprites.FarmerFrame(_dir, frame),
             new Vector2(Sprites.FarmerW / 2f, Sprites.FarmerH), Color.White * alpha, fx);
         if (Acting != Play.Emote.None) Emotes.DrawOver(sb, _act, _actT, new Vector2(feet.X + hop.X, feet.Y + hop.Y + 1 - Sprites.FarmerH + 4), _dir, Data.Id);
-        if (_emote != null)
+        if (_emote != null && !WorldRenderer.Mirroring)
         {
             float rise = MathF.Min(1, (_emoteLen - _emoteT) * 4) * MathF.Min(1, _emoteT * 3);
             var at = new Vector2(feet.X, feet.Y - Sprites.FarmerH - 6 - rise * 3);

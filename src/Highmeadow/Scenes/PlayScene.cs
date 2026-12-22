@@ -92,6 +92,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _hud.ShowTips = s.DaysPlayed == 1;
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
+        if (s.Weather == Weather.Rain && s.Clock.Minutes > 7 * 60) _puddles.Soak(0.8f); // it's been raining all morning
         DayCycle.ApplySeasonDecor(s);
         SyncAnimals(force: true);
         SyncVillagers();
@@ -121,9 +122,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         var scene = new PlayScene(g, s, id, null);
         if (!g.Settings.WelcomeLetter) return scene;
         scene._dialogue.Show("A letter on the door",
-            $"Welcome to {name}! The little cabin under the peaks is yours now, along with the meadow around it.",
+            $"Welcome to {name}! The little cabin on the village square is yours now, along with the meadow behind it.",
             "The soil next to the cabin is already tilled. Plant your radish seeds there, then hold E or C with the watering can to water every patch that's dry.",
-            "Bruno sells seeds at his stall down the path to the east, from 8 am to 6 pm. Merchants with wagons pass along the road too.",
+            "Bruno sells seeds at his stand by the fountain, right across from your door, from 8 am to 6 pm. Merchants with wagons stop by the fountain too.",
             "The road runs the whole length of the valley, past villages and lone cottages. Say hello to the folk there: they trade, and each village elder sells land if you need more room to farm.",
             "Press Tab for your backpack: craft torches, furniture and fences, plan new buildings, and change your clothes.",
             "Fires burn on the mountains at night and the dark gets deep. Lamps and fires keep the night monsters away.",
@@ -138,13 +139,32 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         var s = Worlds.Load(id, out var spot);
         var scene = new PlayScene(g, s, id, spot);
         scene.MorningNotice();
+        if (s.MovedIn) scene.TellOfTheMove();
         return scene;
+    }
+
+    /// <summary>
+    /// The first time a farm from before the village square is opened: its cabin has come down to the
+    /// square, and the neighbours have left a letter to say so.
+    /// </summary>
+    void TellOfTheMove()
+    {
+        var layout = _s.Outdoors.Layout;
+        string village = layout.Villages.Find(v => v.Home)?.Name is { Length: > 0 } its ? its : "the village";
+        bool left = _s.Outdoors.FindBuilding(BuildingKind.Stall) is not { } stall || _s.Outdoors.FindBuilding(BuildingKind.Fountain) is not { } fountain || stall.X < fountain.X;
+        _dialogue.Show("A letter on your door",
+            $"Dear {(_s.FarmerName.Length > 0 ? _s.FarmerName : "neighbour")}, don't be alarmed! Last night all of us in {village} put your cabin on rollers and brought it down to the square. It stands right across from the fountain now.",
+            "Everything inside is just as you left it, and your fields are where they've always been, up behind the house. Whatever stood in our way we set down close by, chests and all. Any paving and fence posts we had to lift are lying by your door.",
+            $"Bruno got tired of walking up that path too. His seed stand is by the fountain now, on the {(left ? "left" : "right")}, and the merchants' wagons will stop to the right of it.",
+            $"You're one of us, so your door ought to be on our street. Welcome home! Your neighbours in {village}");
+        _mode = Mode.Dialogue;
     }
 
     /// <summary>Where the save left the farmer: indoors or out. Falls back to the cabin door.</summary>
     void PlaceFromSpot(SavedSpot? spot)
     {
-        if (spot is { } sp)
+        // (A farmer who was outdoors when the neighbours moved the cabin wakes up at its new door.)
+        if (spot is { } sp && !(_s.MovedIn && sp.Location == 0))
         {
             if (sp.Location != 0 && _s.Outdoors.BuildingById(sp.Location) is { } b && _s.CanGoInto(b)) _s.Enter(b);
             else _s.GoOutside();
@@ -168,7 +188,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     public static PlayScene ForDev(HighmeadowGame g)
     {
         var d = g.Dev;
-        var s = GameState.NewGame(1234);
+        SavedSpot? spot = null;
+        var s = d.WorldFile is { } file ? SaveSystem.Load(file, out spot) : GameState.NewGame(1234);
         if (d.Season is { } season) s.Clock.Season = season;
         if (d.Day is { } day) s.Clock.Day = Math.Clamp(day, 1, GameClock.DaysPerSeason);
         if (d.Hour is { } hour) s.Clock.Minutes = (int)(hour * 6) * 10;
@@ -202,7 +223,6 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             s.Inventory.Selected = Array.FindIndex(s.Inventory.Slots, st => st?.Id == item);
         }
 
-        SavedSpot? spot = null;
         if (d.Inside && s.Outdoors.FindBuilding(BuildingKind.Cabin) is { } cabin)
         {
             var room = s.InteriorOf(cabin);
@@ -258,6 +278,15 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case "merchant":
                 scene._s.Merchant ??= MerchantVisit.Roll(new Random(7), 99, scene._s.OwnedClothes, scene._s.Clock.Season);
                 if (scene.SyncMerchant() is { } m) scene.OpenShop(m); break;
+            case "atstall": // in front of Bruno's stand, with nothing over it
+                if (s.Outdoors.FindBuilding(BuildingKind.Stall) is { } stall)
+                {
+                    scene._player.PlaceAt(stall.X + stall.W + 1, stall.Y + stall.H, 1);
+                    scene.SnapCamera();
+                }
+                scene._hud.ShowTips = false;
+                break;
+            case "moved": scene.TellOfTheMove(); break; // the neighbours' letter about the cabin
             case "pause": scene.OpenPause(); break;
             case "pauseat": // back from the settings: it's standing there already
                 scene.OpenPause(6);
@@ -502,10 +531,22 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 }
                 break;
             }
-            case "puddles": // a rainy afternoon on the farm with the puddles at their widest
-                s.Weather = Weather.Rain;
-                s.Clock.Season = Season.Summer;
-                s.Clock.Minutes = 14 * 60;
+            case "puddles" or "puddlewalk": // a rainy afternoon in the village (or --weather, --season and --hour) with the puddles at their widest (and the farmer walking through one)
+                if (d.Weather == null) s.Weather = Weather.Rain;
+                if (d.Season == null) s.Clock.Season = Season.Summer;
+                if (d.Hour == null) s.Clock.Minutes = 14 * 60;
+                if (d.Pos == null)
+                {
+                    var front = s.Outdoors.Layout.CabinDoorFront;
+                    scene._player.PlaceAt(front.X + 1, front.Y + 2, 0);
+                    if (d.Menu == "puddlewalk")
+                    {
+                        scene._player.PlaceAt(front.X - 6, front.Y + 1, 2);
+                        scene._botMove = new Vector2(-1, 0);
+                    }
+                    scene.SnapCamera();
+                }
+                scene._hud.ShowTips = false;
                 scene._puddles.Soak();
                 break;
             case "swim": // out in the middle of the nearest lake, swimming, and a dive off the bank
@@ -1630,6 +1671,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 
     void StartMorning()
     {
+        _puddles.Morning();
         PlaceGoat();
         SyncAnimals(force: true);
         SnapCamera();
@@ -1950,7 +1992,6 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             b => DrawOverlay(b, cam, t), (lights, dark) => AddSceneLights(lights, cam, dark, t),
             b =>
             {
-                _puddles.Draw(b, _s.World, cam, _s.Weather == Weather.Rain);
                 _prints.Draw(b, _s.World, cam);
                 DrawGroundLeaves(b, cam);
                 DrawDropsGround(b, cam);

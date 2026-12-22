@@ -622,7 +622,7 @@ public sealed partial class PlayScene
             float life = Math.Min(1, (fire.Lasts - fire.Age) * 1.5f);
             float flick = 1 + 0.12f * MathF.Sin(time * 17 + fire.Seed);
             if (fire.Venom) lights.Add(fire.Pos - cam - new Vector2(0, 4), 40, new Color(150, 230, 80), 0.3f * life);
-            else lights.Add(fire.Pos - cam - new Vector2(0, 6), (fire.Small ? 26 : 52) * flick, new Color(255, 130, 50), (fire.Small ? 0.4f : 0.6f) * life);
+            else lights.Add(fire.Pos - cam - new Vector2(0, 6), (fire.Small ? 26 : 52) * flick, new Color(255, 130, 50), (fire.Small ? 0.4f : 0.6f) * life, 6);
         }
         foreach (var f in _flying)
         {

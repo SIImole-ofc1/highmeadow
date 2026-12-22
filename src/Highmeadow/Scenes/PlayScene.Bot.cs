@@ -193,12 +193,14 @@ public sealed partial class PlayScene
         for (int y = soil.Y; y < soil.Y + soil.H && bare == null; y++)
             for (int x = soil.X; x < soil.X + soil.W && bare == null; x++)
                 if (w.GroundAt(x, y) == Ground.Grass && w.IsClear(x, y) && w.Layout.Owns(x, y)) bare = new Point(x, y);
-        if (bare == null)
-            for (int dx = -6; dx <= 6 && bare == null; dx++)
-            {
-                var p = new Point(home.X + dx, home.Y + 3);
-                if (w.GroundAt(p.X, p.Y) == Ground.Grass && w.IsClear(p.X, p.Y) && w.Layout.Owns(p.X, p.Y)) bare = p;
-            }
+        for (int r = 2; r < 30 && bare == null; r++)
+            for (int dy = -r; dy <= r && bare == null; dy++)
+                for (int dx = -r; dx <= r && bare == null; dx++)
+                {
+                    var p = new Point(home.X + dx, home.Y + dy);
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && w.GroundAt(p.X, p.Y) == Ground.Grass && w.IsClear(p.X, p.Y)
+                        && w.IsClear(p.X, p.Y - 1) && w.Layout.Owns(p.X, p.Y)) bare = p;
+                }
         if (bare is { } t && BotSelect("hoe"))
         {
             _player.PlaceAt(t.X, t.Y - 1, 0);
@@ -451,6 +453,9 @@ public sealed partial class PlayScene
                 yield return 1.4f;
                 BotCheck(_s.World.Drops.Contains(tossed) && _s.Inventory.Count("stone") == stones - 3,
                     $"dropped three stones: they lie on the ground {Vector2.Distance(_player.Pos, new Vector2(tossed.X, tossed.Y)):0} px away");
+                // (They stay put till you've stepped away from them once.)
+                _player.PlaceAtPixel(new Vector2(tossed.X, tossed.Y) + new Vector2(40, 0), _player.Dir);
+                yield return 0.1f;
                 _player.PlaceAtPixel(new Vector2(tossed.X, tossed.Y) + new Vector2(10, 0), _player.Dir);
                 for (float t = 0; t < 1.5f && _s.World.Drops.Contains(tossed); t += 0.1f) yield return 0.1f;
                 BotCheck(!_s.World.Drops.Contains(tossed) && _s.Inventory.Count("stone") == stones, "walked over them and picked them back up");

@@ -20,6 +20,7 @@ public sealed class MeadowView
     public readonly Ambient Ambient = new();
     public readonly Particles Fx = new();
     public readonly Ripples Ripples = new();
+    public readonly Puddles Puddles = new();
 
     public MeadowView() => Renderer.Ripples = Ripples;
     readonly Lights _lights = new();
@@ -36,6 +37,7 @@ public sealed class MeadowView
         Fx.Update(dt, farmer);
         Ripples.Update(dt, s.World, new Rectangle((int)cam.X, (int)cam.Y, HighmeadowGame.ViewW, HighmeadowGame.ViewH),
             s.Weather == Weather.Rain, s.Clock.Season == Season.Winter);
+        Puddles.Update(dt, s);
         Backdrop.Update(dt, hour >= 6 && hour < 19.5f && s.Weather == Weather.Sunny, hour, cam.X);
         if (!s.World.IsInterior)
         {
@@ -100,13 +102,16 @@ public sealed class MeadowView
         // With shaders the scene goes to a target of its own, to be lit and graded on its way back.
         bool shade = WorldShader.On;
         if (shade) PaintFxMap(sb, s, w, cam);
+        Renderer.Outside = (light, hour, s.Weather, s.Clock.Minutes);
+        bool pools = Puddles.Ready(sb.GraphicsDevice, s, Renderer, cam);
+        if (pools) Puddles.PaintMirror(sb, Renderer, s, cam, time, actors, brunoHere, _lights, light.Night);
         if (shade) _shader.BeginScene(sb.GraphicsDevice);
         Prof.Mark("fxmap");
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         if (!inside) Backdrop.Draw(sb, cam, season, light, hour, s.Weather, horizonY, time);
-        Renderer.Outside = (light, hour, s.Weather, s.Clock.Minutes);
         Renderer.DrawGround(sb, w, season, cam, time);
+        if (pools) Puddles.Draw(sb, s, cam, light, shade);
         onGround?.Invoke(sb);
         Prof.Mark("ground");
         Sun.Set(hour, light.Night, s.Weather, inside || w.IsDungeon);
