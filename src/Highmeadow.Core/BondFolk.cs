@@ -129,7 +129,7 @@ public static partial class Bonds
                     {
                         "{happy}Well, the step's not empty any more. Drink up, it's better warm. {wink}It isn't good warm, mind. Only better.",
                         "Oh, and these. For the bed along the fence. It always did well with pumpkins, that bed.",
-                    }, "pumpkin_seeds", 6),
+                    }, "pumpkin_seeds", 6) { Yes = "Share a cup" },
                 new HeartScene("tobiah6", 6, "Maren's marrows", "Harvest time, up by the mill", "Harvest at the old mill",
                     "{thinking}Would you walk up to the mill with me? There's a field there I'd like somebody to see. {shy}Somebody besides the crows.",
                     new[]
@@ -149,7 +149,7 @@ public static partial class Bonds
                     {
                         "{happy}Come on. If we're quick we'll get the whole row in before the light goes. You lift, I'll point.",
                         "{calm}And I want you to have this. It's no good to anybody in my attic. She'd rock in it and tell me I was holding the pea bowl wrong.",
-                    }, "rocking_chair"),
+                    }, "rocking_chair") { Yes = "Walk to the mill" },
                 new HeartScene("tobiah9", 9, "Eleven springs", "A spring morning, in the orchard", "Orchard in blossom",
                     "{shy}I put my hat on this morning, and my feet wanted to go somewhere they haven't been in a long while. {calm}Would you come with me?",
                     new[]
@@ -169,13 +169,14 @@ public static partial class Bonds
                     {
                         "{happy}There's a bench under the big one. Two can sit on it. I measured.",
                         "{shy}And this has been in my waistcoat long enough. It's the third one, the best one. {calm}Hang it where you'll see it in the mornings.",
-                    }, "marens_ribbon"),
+                    }, "marens_ribbon") { Yes = "Walk with him" },
             },
         },
 
         // ───────────────────────── Marigold: a garden friend ─────────────────────────
         new Nature("marigold", Season.Spring, 17)
         {
+            Love = true,
             Stages = new[] { "Customer", "Regular", "Fellow gardener", "Garden friend", "Confidante", "Kindred spirit" },
             Way = "Growing things. Every good harvest makes her happy.",
             Loves = new[] { "sunflower", "edelweiss", "enchanted_rose", "strawberry_cake", "growth_elixir" },
@@ -208,28 +209,28 @@ public static partial class Bonds
             },
             Favours = new Favour[]
             {
-                new(4, "Seeds and garden things are 10% cheaper in her shop.") { Cheaper = 0.1f },
-                new(7, "Seeds and garden things are 20% cheaper in her shop.") { Cheaper = 0.2f },
+                new(4, "Everything in her shop is 10% cheaper.") { Cheaper = 0.1f },
+                new(7, "Everything in her shop is 20% cheaper.") { Cheaper = 0.2f },
                 new(10, "Taught you her grandmother's way with soil: watered crops grow two steps in a night 8% more often.")
                     { Cheaper = 0.2f, Boost = Boost.CropGrowth, Amount = 0.08f },
             },
             About = new[]
             {
-                (0, "Keeps the seed shop, and names every packet."),
+                (0, "Grows all that's in the garden shop herself, and names every packet of seeds."),
                 (2, "Learned it all from her grandmother, who was fearsome."),
                 (4, "Has a packet with no name on it, and has never dared to plant it."),
                 (6, "Is afraid of the dark, and has never left the valley."),
                 (8, "Planted the seed after all."),
                 (10, "Has stood on the pass, and seen that it goes on."),
             },
-            Leaves = new[] { "sunflower_seeds", "carrot_seeds", "strawberry_seeds", "potted_plant" },
+            Leaves = new[] { "sunflower", "carrot", "strawberry", "potted_plant" },
             Scenes = new[]
             {
-                new HeartScene("marigold3", 3, "The packet with no name", "A rainy day in the seed shop", "Rain on the seed shop window",
+                new HeartScene("marigold3", 3, "The packet with no name", "A rainy day in the garden shop", "Rain on the shop window",
                     "{happy}It's going to rain, I can feel it in the bulbs. Come by the shop, will you? {wink}There's somebody I'd like you to meet.",
                     new[]
                     {
-                        "{happy}Perfect weather! Nobody buys seeds in the rain, so I can introduce you properly. This is Gerald. That's Philippa. Those are the twins.",
+                        "{happy}Perfect weather! Nobody comes out for carrots in the rain, so I can introduce you properly. These are next year's. This is Gerald. That's Philippa. Those are the twins.",
                         "{thinking}And this one hasn't got a name. Grandmother left it in the bottom drawer with no label on. And she labelled everything. She labelled the labels.",
                         "{shy}I've had it nine years, and I've never planted it. If it comes to nothing, then it's nothing, isn't it? {calm}As long as it's in the packet, it could be anything.",
                     },
@@ -290,6 +291,7 @@ public static partial class Bonds
         // ───────────────────────── Hanne: somebody who feeds you ─────────────────────────
         new Nature("hanne", Season.Winter, 4)
         {
+            Love = true,
             Stages = new[] { "Hungry stranger", "Regular", "Official taster", "Kitchen friend", "Favourite mouth", "One of the family" },
             Way = "Cooking. She can smell it when you've made something good.",
             Loves = new[] { "honey", "strawberry", "egg", "cheese", "hazelnut", "candied_hazelnuts" },
@@ -469,7 +471,7 @@ public static partial class Bonds
                     {
                         "{calm}Same time next week. Bring something to eat. {cross}Don't bring Tobiah. He hums.",
                         "{happy}Here. For the walk back.",
-                    }, "jerky", 3),
+                    }, "jerky", 3) { Yes = "Go fishing" },
                 new HeartScene("brannock6", 6, "Two loaves", "A wet evening on the forest path", "Homeward in the rain",
                     "{shy}If you see me go up the forest path tonight, you didn't see me. {thinking}...{calm}You could bring a lantern.",
                     new[]
@@ -489,7 +491,7 @@ public static partial class Bonds
                     {
                         "{calm}If I'm ever ill, the second loaf's your job. Rye. He spits out the white.",
                         "{happy}Come on, you're soaked. There's stew. Take a pot with you.",
-                    }, "hunters_stew", 2),
+                    }, "hunters_stew", 2) { Yes = "Bring a lantern" },
                 new HeartScene("brannock9", 9, "The second night", "By the fire, a long way up the valley", "The merchant's fire",
                     "{calm}I'm going up the valley. Two nights. {thinking}One hunt a year, my grandfather did. {shy}You'd need a blanket.",
                     new[]
@@ -509,7 +511,7 @@ public static partial class Bonds
                     {
                         "{calm}Take it. The knife. I've got the cleaver, and one edge is enough for anybody.",
                         "{happy}Hang it where you can see it. And come when I knock.",
-                    }, "hunters_knife"),
+                    }, "hunters_knife") { Yes = "Go on the hunt" },
             },
         },
 
@@ -583,7 +585,7 @@ public static partial class Bonds
                     {
                         "{happy}That'll do for a night. Take some of this home, you've earned it.",
                         "{laugh}And wash your face. You look like me.",
-                    }, "iron_bar", 3),
+                    }, "iron_bar", 3) { Yes = "Lend a hand" },
                 new HeartScene("dorran6", 6, "Old iron", "An old door, under the roots", "The door under the roots",
                     "{thinking}There's a door in the woods I've been meaning to look at. {shy}For about thirty years. {calm}Would you walk there with me?",
                     new[]
@@ -603,7 +605,7 @@ public static partial class Bonds
                     {
                         "{happy}One nail. I'll take one nail, and we'll find out how it's made at my own anvil, with the lamp lit. {calm}That's the right way to go into the dark.",
                         "{happy}And you take these. I was saving them for something that mattered.",
-                    }, "gold_bar", 2),
+                    }, "gold_bar", 2) { Yes = "Look at the door" },
                 new HeartScene("dorran9", 9, "It rings clear", "The castle over the falls", "The castle over the falls",
                     "{happy}It's done. The big thing. The thing I wouldn't tell you about! {surprised}I've borrowed a mule. Come on, it's a long way up!",
                     new[]
@@ -623,7 +625,7 @@ public static partial class Bonds
                     {
                         "{happy}It rings clear.",
                         "{calm}There's a small one that goes with it, out of the same pour. That's yours. Ring it, and I'll come, wherever I am. {laugh}I'll be out of breath, but I'll come!",
-                    }, "hand_bell"),
+                    }, "hand_bell") { Yes = "Climb up with him" },
             },
         },
 
@@ -697,7 +699,7 @@ public static partial class Bonds
                     {
                         "{happy}There. Blow on it for me, would you? Gently. {calm}You're in the record now. That's about as permanent as anybody gets.",
                         "{happy}And you'll need somewhere to start a shelf of your own.",
-                    }, "bookshelf"),
+                    }, "bookshelf") { Yes = "See the books" },
                 new HeartScene("aldous6", 6, "Small print", "In the fields, before a storm", "Before the storm",
                     "{thinking}I should like to go and look at the wind in the fields. {calm}Properly look. Would you come? I'd be glad of an arm.",
                     new[]
@@ -717,7 +719,7 @@ public static partial class Bonds
                     {
                         "{happy}Here's the rain. I can't see it, but I can hear it's on time.",
                         "{calm}Give me your arm, would you? There's a ditch along here somewhere, and we've never got on. And have these. They were my paperweights. I shall just have to hold things down.",
-                    }, "crystal", 2),
+                    }, "crystal", 2) { Yes = "Lend an arm" },
                 new HeartScene("aldous9", 9, "The first line", "The top of the pass, at sunrise", "Above the clouds",
                     "{calm}I want to go up to the pass once more. {happy}I've packed the book. Yes, the book. {wink}You'll be carrying it, naturally.",
                     new[]
@@ -737,7 +739,7 @@ public static partial class Bonds
                     {
                         "{calm}This is the very first page. I had it framed, years ago, so the moths wouldn't read it. It should hang where the next one lives.",
                         "{happy}Shall we go down? You'll have to do the looking. I'll do the talking, as usual.",
-                    }, "first_page"),
+                    }, "first_page") { Yes = "Climb to the pass" },
             },
         },
 
@@ -811,9 +813,9 @@ public static partial class Bonds
                     {
                         "{calm}That's enough. You'll be stiff tomorrow.",
                         "{happy}Carry these when you go down there. I always had one left on the day I needed two.",
-                    }, "heal_draught", 2),
+                    }, "heal_draught", 2) { Yes = "Go for a training", Lesson = true },
                 new HeartScene("ysolde6", 6, "Three swords", "A clear night, by a fire", "The merchant's fire",
-                    "{calm}There's a fire pit up the road, and it's going to be a clear night. {shy}I think I'd like to tell somebody something.",
+                    "{calm}Night lesson. There's a fire pit up the road, and it's going to be a clear night. {shy}And I think I'd like to tell somebody something.",
                     new[]
                     {
                         "{calm}I always tell people I lost three swords in a castle east of here. It's a good line. They laugh.",
@@ -831,9 +833,9 @@ public static partial class Bonds
                     {
                         "{calm}The fire's going down. You sleep first, I'll watch. Old habit. {happy}It's nice to have somebody to watch for.",
                         "{shy}Take these. I kept them for luck, and I've had mine.",
-                    }, "luck_brew", 2),
+                    }, "luck_brew", 2) { Yes = "Go on a lesson", Lesson = true },
                 new HeartScene("ysolde9", 9, "The great hall", "The castle over the falls", "The castle over the falls",
-                    "{calm}I'm going back. To the castle. Only to look. {shy}...Would you take the left side?",
+                    "{calm}Last lesson. I'm going back. To the castle. Only to look. {shy}...Would you take the left side?",
                     new[]
                     {
                         "{calm}That's the one. I haven't stood here in twelve years. {thinking}It was bigger.",
@@ -851,7 +853,7 @@ public static partial class Bonds
                     {
                         "{calm}...Thank you. It was good to see it. {happy}It's only a room.",
                         "{calm}I brought one thing out. It's notched to bits, and I'm retired. Hang it up. {wink}And when somebody young and stupid comes to your door, give them a stick.",
-                    }, "wyns_sword"),
+                    }, "wyns_sword") { Yes = "Go on a lesson", Lesson = true },
             },
         },
     };

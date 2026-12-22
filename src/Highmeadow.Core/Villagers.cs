@@ -43,7 +43,7 @@ public sealed class Villager
     {
         VillagerRole.Elder => "Village Elder",
         VillagerRole.Butcher => "Butcher",
-        VillagerRole.Seeds => "Seed Seller",
+        VillagerRole.Seeds => "Gardener",
         VillagerRole.Buyer => "Market Keeper",
         VillagerRole.Baker => "Baker",
         VillagerRole.Smith => "Smith",
@@ -55,7 +55,7 @@ public sealed class Villager
 
     public bool Sells => VillagerDb.Stock(this, Season.Spring).Count > 0;
 
-    /// <summary>Keeps a shop at home: a bakery, smithy, flower shop, tackle shop, general store, butcher's or seed shop.</summary>
+    /// <summary>Keeps a shop at home: a bakery, smithy, flower shop, tackle shop, general store, butcher's or garden shop.</summary>
     public bool KeepsShop => Role is VillagerRole.Baker or VillagerRole.Smith or VillagerRole.Florist or VillagerRole.Fisher or VillagerRole.Trader
         or VillagerRole.Butcher or VillagerRole.Seeds;
 
@@ -71,7 +71,7 @@ public sealed class Villager
         VillagerRole.Fisher => "Tackle Shop",
         VillagerRole.Trader => "General Store",
         VillagerRole.Butcher => "Butcher's",
-        VillagerRole.Seeds => "Seed Shop",
+        VillagerRole.Seeds => "Garden Shop",
         VillagerRole.Buyer => "Market Stand",
         _ => "",
     };
@@ -241,10 +241,7 @@ public static partial class VillagerDb
                 // Cigarettes are hard to come by: now and then a trader has a few under the counter.
                 .Concat(new Random(Seeds.Mix(v.Id, day, 7717)).Next(9) == 0 ? new[] { "cigarette" } : Array.Empty<string>()),
             VillagerRole.Butcher => ButcherStock,
-            // This season's seeds and next season's, so the farm can plan ahead, and the things that keep a field.
-            VillagerRole.Seeds => CropDb.All.Where(c => c.GrowsIn(season))
-                .Concat(CropDb.All.Where(c => !c.GrowsIn(season) && c.GrowsIn(Next(season)))).Select(c => c.SeedId)
-                .Concat(new[] { "scarecrow", "sprinkler", "iron_sprinkler" }),
+            VillagerRole.Seeds => Garden(season),
             _ => Array.Empty<string>(),
         };
         return ids.Where(ItemDb.Exists).Distinct().Select(ItemDb.Get).ToList();
@@ -270,7 +267,33 @@ public static partial class VillagerDb
         return opened;
     }
 
-    static Season Next(Season s) => (Season)(((int)s + 1) % 4);
+    /// <summary>What keeps in Marigold's cellar long after it was dug up or cut.</summary>
+    static readonly string[] Cellar = { "potato", "carrot", "beet", "pumpkin", "wheat" };
+
+    /// <summary>
+    /// What grows in Marigold's garden, ripe and ready: this season's crops, what she finds along her hedge, and then
+    /// what keeps in the cellar. No seeds (Bruno has those), and no tobacco.
+    /// </summary>
+    public static IEnumerable<string> Garden(Season season) => CropDb.All.Where(c => c.GrowsIn(season) && c.Id != "tobacco").Select(c => c.Id)
+        .Concat(season switch
+        {
+            Season.Spring => new[] { "wild_leek", "mint" },
+            Season.Summer => new[] { "wild_berries", "mint" },
+            Season.Fall => new[] { "hazelnut", "wild_berries" },
+            _ => new[] { "winter_root", "hazelnut" },
+        })
+        .Concat(Cellar).Distinct();
+
+    /// <summary>
+    /// How many of something there are to be had in a day: Marigold sells only what she has picked that morning, more
+    /// of the cheap things than of the dear ones. Nobody else's goods run out.
+    /// </summary>
+    public static int Picked(Villager v, ItemDef def, int day)
+    {
+        if (v.Role != VillagerRole.Seeds) return int.MaxValue;
+        float usual = Math.Clamp(300f / Math.Max(10, def.SellPrice), 3, 12);
+        return Math.Max(2, (int)MathF.Round(usual * (0.7f + 0.6f * (Seeds.Mix(v.Id * 131 + def.Id.Length * 17 + def.Id[0], day, 5501) & 0xFF) / 255f)));
+    }
 
     static readonly string[] ButcherStock = { "venison", "boar_meat", "rabbit_meat", "duck_meat", "roast_meat", "jerky", "salami" };
 

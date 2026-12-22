@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>What there is to do with somebody you're talking to.</summary>
-public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along }
+public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson }
 
 /// <summary>Somebody talking: their name and what they are, their voice, their face, and (for a villager) how good a friend they are.</summary>
 public sealed class Speaker
@@ -441,7 +441,7 @@ public sealed class TalkBox
         f.Draw(sb, _replies[i], new Vector2(r.X + 23, r.Y + 6), (sel ? Hex(0x3A2010) : Gfx.TextDark) * a);
     }
 
-    /// <summary>The little picture on a choice: a speech bubble, a coin, a basket, a deed, a present, a heart, a door.</summary>
+    /// <summary>The little picture on a choice: a speech bubble, a coin, a basket, a deed, a present, a heart, boots, sticks, a door.</summary>
     static void DrawSign(SpriteBatch sb, TalkChoice c, int x, int y, bool lit)
     {
         void P(int px, int py, int w, int h, uint col) => sb.Fill(new Rectangle(x + px, y + py, w, h), Hex(col));
@@ -470,10 +470,22 @@ public sealed class TalkBox
                 P(2, 0, 2, 2, 0xE0A83A); P(5, 0, 2, 2, 0xE0A83A); P(4, 1, 1, 1, 0xF8D878);
                 break;
             case TalkChoice.Along:
-                // A heart: a chapter of the friendship.
+                // A heart: she'd like you to come along.
                 P(1, 0, 3, 1, 0x6A1412); P(5, 0, 3, 1, 0x6A1412); P(0, 1, 9, 4, 0x6A1412); P(1, 5, 7, 1, 0x6A1412); P(2, 6, 5, 1, 0x6A1412); P(3, 7, 3, 1, 0x6A1412); P(4, 8, 1, 1, 0x6A1412);
                 P(1, 1, 3, 3, 0xE8503C); P(5, 1, 3, 3, 0xE8503C); P(4, 2, 1, 4, 0xD9402F); P(2, 4, 5, 1, 0xD9402F); P(3, 5, 3, 1, 0xC03028); P(4, 6, 1, 1, 0xC03028);
                 P(2, 1, 1, 1, 0xFFB8A0);
+                break;
+            case TalkChoice.Visit:
+                // A pair of boots: a friend would like your company.
+                P(1, 0, 3, 7, 0x3A2010); P(0, 5, 4, 4, 0x3A2010); P(5, 0, 4, 7, 0x3A2010); P(4, 5, 5, 4, 0x3A2010);
+                P(2, 1, 1, 5, 0xA8713F); P(1, 6, 2, 2, 0xA8713F); P(6, 1, 2, 5, 0xC08850); P(5, 6, 3, 2, 0xC08850);
+                P(1, 1, 3, 1, 0xE8CFA0); P(6, 1, 2, 1, 0xE8CFA0); P(5, 6, 1, 1, 0xE0B47C);
+                break;
+            case TalkChoice.Lesson:
+                // Two practice sticks, crossed.
+                for (int i = 0; i < 9; i++) { P(i, i, 1, 1, 0x4A2E1A); P(8 - i, i, 1, 1, 0x4A2E1A); }
+                for (int i = 0; i < 8; i++) { P(i + 1, i, 1, 1, 0xD8A868); P(7 - i, i, 1, 1, 0xF0CC94); }
+                P(0, 7, 2, 2, 0xB0402E); P(7, 7, 2, 2, 0xB0402E);
                 break;
             case TalkChoice.Land:
                 P(1, 0, 7, 9, 0x6A4224); P(2, 1, 5, 7, 0xFFF3D6); P(3, 2, 3, 1, 0xA8875A); P(3, 4, 3, 1, 0xA8875A);

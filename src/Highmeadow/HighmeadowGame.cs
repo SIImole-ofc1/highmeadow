@@ -175,15 +175,15 @@ public sealed partial class HighmeadowGame : Game
 
         if (loadingScreen)
         {
-            _scene = new LoadingScene(this, Sprites.BuildSteps(GraphicsDevice), Sprites.BuildStepCount, () => new TitleScene(this));
+            _scene = new LoadingScene(this, Sprites.BuildSteps(GraphicsDevice), Sprites.BuildStepCount, () => new TitleScene(this, arriving: true)) { Meanwhile = () => TitleStage.GetReady(this) };
             return;
         }
         _scene = _dev.Scene switch
         {
             "loading" => new LoadingScene(this, FakeSteps(), 40, () => new TitleScene(this), null, _dev.Menu is { } m && int.TryParse(m, out int art) ? art : null),
             "play" => PlayScene.ForDev(this),
-            "newworld" => new NewWorldScene(this, new TitleBackdrop(this)),
-            "join" => new JoinScene(this, new TitleBackdrop(this), _dev.JoinCode),
+            "newworld" => new NewWorldScene(this, new TitleStage(this)),
+            "join" => new JoinScene(this, new TitleStage(this), _dev.JoinCode),
             _ => new TitleScene(this),
         };
     }

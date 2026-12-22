@@ -5,6 +5,8 @@ if (args.Contains("--update")) return Updater.RunFromCommandLine();
 
 // "Highmeadow --music-check" (or --music-list, --music-wav) works on the music without opening the game.
 if (args.Length > 0 && args[0] == "--scenery") return Highmeadow.Art.Scenery.Proof.Run(args);
+if (args.Length > 0 && args[0] == "--overlook") return Highmeadow.Art.Scenery.Proof.Look(args);
+if (args.Length > 0 && args[0] == "--titleart") return Highmeadow.Art.BoughBoards.Proof(args);
 if (args.Length > 0 && args[0] == "--lairs") return Highmeadow.Art.Scenery.Lairs.Show(args);
 if (args.Length > 0 && args[0] == "--lettering") return Highmeadow.Engine.Lettering.Proof(args);
 if (args.Length > 0 && args[0] == "--cutouts") return Highmeadow.Art.CutoutProof.Run(args);
@@ -17,6 +19,11 @@ if (args.Length > 0 && args[0] == "--tome") return Highmeadow.Art.Tome.Proof(arg
 if (args.Length > 0 && args[0].StartsWith("--music-")) return Highmeadow.Audio.Music.MusicTool.Run(args);
 
 var dev = DevOptions.Parse(args);
+if (dev.Unknown is { } what)
+{
+    Console.Error.WriteLine($"Highmeadow doesn't know the option {what}.");
+    return 2;
+}
 using var game = new HighmeadowGame(dev);
 game.Run();
 return 0;

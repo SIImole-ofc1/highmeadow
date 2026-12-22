@@ -6,7 +6,7 @@ public sealed record FolkDef(string Key, string Name, VillagerRole Role, string?
 
 /// <summary>
 /// The people of the farm's own village. They are the same in every world, each with their own look and
-/// their own things to say: Tobiah at the market stand, Marigold's seed shop, Hanne's bakery, Brannock the
+/// their own things to say: Tobiah at the market stand, Marigold's garden shop, Hanne's bakery, Brannock the
 /// butcher, Dorran the smith, Aldous who keeps the land records, and Ysolde, who used to clear crypts.
 /// </summary>
 public static partial class VillagerDb
@@ -31,7 +31,7 @@ public static partial class VillagerDb
         new("marigold", "Marigold", VillagerRole.Seeds, null, 0.26f,
             new Appearance { Body = 1, Skin = 1, HairStyle = 16, HairColor = 4, Marks = 1, Blush = 2, Hat = "flower_wreath", Top = "bodice_green",
                 Bottom = "long_skirt_blue", Shoes = "clogs", Back = "basket_pack" },
-            "Oh! Hello, hello! I'm Marigold, and this is my seed shop. I keep this season's seeds and next season's too, so you can plan ahead. Ask me anything about what grows when!",
+            "Oh! Hello, hello! I'm Marigold, and everything in here grew in my own garden. Pulled, picked or dug up this morning! {shy}The seeds in the drawers are for me to sow. {happy}Bruno has some for you, by the fountain.",
             "You've the greenest thumbs in {village}. Don't tell my geraniums I said so.",
             new[]
             {
@@ -39,7 +39,9 @@ public static partial class VillagerDb
                 "Water in the morning, not at midday. Wet leaves in the noon sun, and, well. You'll see.",
                 "A sprinkler on a channel of water does the watering for you. I'd marry a sprinkler if I could.",
                 "A scarecrow keeps the crows away. Mine wears my grandmother's hat. The crows still fear her.",
-                "I name every seed packet. This one is Gerald. Gerald is a carrot.",
+                "I name every seed packet. This one is Gerald. Gerald is going to be a carrot.",
+                "When they're gone, they're gone. But tomorrow there'll be more! That's the nice thing about gardens.",
+                "Potatoes keep all winter, if you put them somewhere dark and don't tell them what's coming.",
                 "Hanne and I have argued for years about whether rye is a seed or a bread. It's a seed. Obviously.",
             }),
         new("hanne", "Hanne", VillagerRole.Baker, null, 0.1f,
@@ -165,6 +167,6 @@ public static partial class VillagerDb
         var now = CropDb.All.Where(c => c.GrowsIn(season)).Select(c => c.Name.ToLowerInvariant()).Take(4).ToList();
         if (now.Count == 0) return "Nothing much wants sowing this time of year. Plan for spring, and rest your soil.";
         string list = now.Count == 1 ? now[0] : string.Join(", ", now.Take(now.Count - 1)) + " and " + now[^1];
-        return $"Right now you can sow {list}. I've the seeds for all of them, and for next season's too.";
+        return $"Right now you can sow {list}. Bruno has the seeds. And if you can't wait for them to grow, well, here I am!";
     }
 }

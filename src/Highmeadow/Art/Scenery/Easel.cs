@@ -69,6 +69,9 @@ public sealed class Ramp
         return new Ramp(_c.Select(c => Tone.Mix(c, to, k)).ToArray());
     }
 
+    /// <summary>The same colours, each changed in the same way (under moonlight, say).</summary>
+    public Ramp Map(Func<V3, V3> change) => new(_c.Select(c => V3.Clamp(change(c), V3.Zero, V3.One)).ToArray());
+
     /// <summary>A cloth, a coat of paint or a head of hair of one colour, from its shadow to its light.</summary>
     public static Ramp Of(Color main, float dark = 0.34f, float light = 0.3f)
     {
@@ -278,6 +281,8 @@ public sealed class Easel
 
     public readonly int W, H;
     public readonly float U;
+    /// <summary>How many pixels wider than the screen the sheets are on each side (most pictures: <see cref="Margin"/>), and how many taller at the bottom.</summary>
+    public readonly int Side, Below;
     public readonly Random Rng;
     public readonly int Seed;
     public readonly Appearance Look;
@@ -289,19 +294,20 @@ public sealed class Easel
     /// <summary>How many colours the finished picture has.</summary>
     public int Colours = 72;
 
-    public Easel(int viewW, int viewH, int seed, Appearance look, Appearance? friend = null)
+    public Easel(int viewW, int viewH, int seed, Appearance look, Appearance? friend = null, int side = Margin, int below = 0)
     {
         Friend = friend;
-        W = viewW + Margin * 2;
-        H = viewH;
+        (Side, Below) = (side, below);
+        W = viewW + side * 2;
+        H = viewH + below;
         U = viewH / 400f;
         Seed = seed;
         Rng = new Random(seed);
         Look = look;
     }
 
-    public float X(float f) => Margin + (W - Margin * 2) * f;
-    public float Y(float f) => H * f;
+    public float X(float f) => Side + (W - Side * 2) * f;
+    public float Y(float f) => (H - Below) * f;
 
     /// <summary>A fresh sheet in front of the others.</summary>
     public Sheet Sheet(float depth)
@@ -357,7 +363,17 @@ public sealed class Picture
                 seen.Add(Tone.Lab(s.C[i]));
                 break;
             }
-        var pal = Pick(seen, e.Colours, e.Seed);
+        Settle(e.Sheets, seen, e.Colours, e.Seed);
+        return new Picture { Name = name, W = w, H = h, Sheets = e.Sheets, Life = e.Life };
+    }
+
+    /// <summary>
+    /// Sets every pixel of some sheets to one of the few colours that suit best what's seen of them (in <see cref="Tone.Lab"/>),
+    /// with a dither pattern where one runs into the next.
+    /// </summary>
+    public static void Settle(IEnumerable<Sheet> sheets, List<V3> seen, int colours, int seed)
+    {
+        var pal = Pick(seen, colours, seed);
         var rgb = pal.Select(c => V3.Clamp(Tone.FromLab(c), V3.Zero, V3.One)).ToArray();
         var ready = rgb.Select(c => new Color((byte)(c.X * 255 + 0.5f), (byte)(c.Y * 255 + 0.5f), (byte)(c.Z * 255 + 0.5f))).ToArray();
         // For each of 32 x 32 x 32 colours, the nearest one we have and the next nearest.
@@ -379,8 +395,9 @@ public sealed class Picture
                     near[(r << 10) | (g << 5) | b] = ((byte)one, (byte)two);
                 }
         });
-        foreach (var s in e.Sheets)
+        foreach (var s in sheets)
         {
+            int w = s.W, h = s.H;
             var px = new Color[w * h];
             Parallel.For(0, h, Easel.Hands, y =>
             {
@@ -410,7 +427,6 @@ public sealed class Picture
             });
             s.Px = px;
         }
-        return new Picture { Name = name, W = w, H = h, Sheets = e.Sheets, Life = e.Life };
     }
 
     /// <summary>The colours that stand for all the others: spread out first, so small bright things keep theirs, then moved to the middle of what they stand for.</summary>

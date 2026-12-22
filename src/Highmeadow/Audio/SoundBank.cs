@@ -172,6 +172,7 @@ public static class SoundBank
         BookSounds.Add(d);
         PackSounds.Add(d);
         SignSounds.Add(d);
+        TitleSounds.Add(d);
         TomeSounds.Add(d);
         LifeSounds.Add(d);
         CatchSounds.Add(d);

@@ -15,12 +15,13 @@ namespace Highmeadow.Scenes;
 /// and walk into their world. The first time, you make a new farmer for it; after that your farmer is
 /// waiting there.
 /// </summary>
-public sealed class JoinScene : IScene
+public sealed class JoinScene : IScene, IPictureScene
 {
     enum Step { Form, Connecting, Waiting, Creating, Loading, Failed }
 
     readonly HighmeadowGame _g;
-    readonly TitleBackdrop _bg;
+    readonly TitleStage _bg;
+    readonly NoticeBoard _board = new("Join a friend");
     Step _step = Step.Form;
     string _code;
     int _focus;          // 0 account, 1 code, 2 join, 3 back
@@ -33,10 +34,11 @@ public sealed class JoinScene : IScene
     SaveData? _farmer;
     Appearance? _look;
 
-    public JoinScene(HighmeadowGame g, TitleBackdrop bg, string? code = null, string? error = null)
+    public JoinScene(HighmeadowGame g, TitleStage bg, string? code = null, string? error = null)
     {
         _g = g;
         _bg = bg;
+        _bg.Clear();
         _account = new AccountPanel(g);
         _code = code ?? g.Settings.LastCode;
         _focus = g.Settings.SignedIn ? 1 : 0;
@@ -317,17 +319,21 @@ public sealed class JoinScene : IScene
 
     // ───────────────────────── Drawing ─────────────────────────
 
+    public void DrawUnder(SpriteBatch sb, Rectangle view) => _bg.Draw(sb, view);
+
     public void Draw(SpriteBatch sb)
     {
-        _bg.Draw(sb);
         sb.Begin(samplerState: SamplerState.PointClamp);
-        Ui.Dim(sb, 0.2f);
+        _board.Hang(sb, Box, () => DrawPage(sb));
+        NoticeBoard.Finish(sb);
+        _account.Draw(sb, _t);
+        sb.End();
+    }
+
+    void DrawPage(SpriteBatch sb)
+    {
         var f = Gfx.Font;
         var box = Box;
-        sb.Panel(box);
-        Ui.Banner(sb, box.Center.X, box.Y - 3, "Join a friend");
-        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
-
         if (_step is Step.Form or Step.Failed)
         {
             f.Draw(sb, "Your account", new Vector2(NameField.X, NameField.Y - 12), Gfx.TextMid);
@@ -372,8 +378,6 @@ public sealed class JoinScene : IScene
             f.DrawCentered(sb, new string('.', dots).PadRight(3), new Vector2(box.Center.X, box.Y + 104), Gfx.TextMid);
             Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("Esc", "Stop"));
         }
-        _account.Draw(sb, _t);
-        sb.End();
     }
 
     void DrawField(SpriteBatch sb, Rectangle r, string text, bool focused)

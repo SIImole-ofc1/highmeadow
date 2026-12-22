@@ -34,7 +34,8 @@ public static class Tips
         "Almost everything sells, even tools, swords and clothes. Better tools fetch more.",
         "Bakers pay well for crops, smiths for ore, fishers for fish, florists for wild flowers.",
         "Brannock the butcher pays half again as much as the stand for raw meat from your hunts.",
-        "Marigold's seed shop has next season's seeds too, so you can plan ahead.",
+        "Marigold's garden shop has whatever is ripe, picked that morning: potatoes, strawberries, pumpkins. When it's gone, it's gone till tomorrow.",
+        "In the last week of a season, Bruno has the next season's seeds too, so you can plan ahead.",
         "A tool or a weapon asks first: use the stand's crate a second time to ship it.",
         "Old coins lie about in castles and crypts. They're worth picking up!",
         // Villages and people

@@ -40,6 +40,8 @@ public static class Keepers
             Season.Fall => "Pumpkins take their time, but folks pay a lot for them at the harvest fair.",
             _ => "{thinking}Not much grows in winter. Frost kale doesn't mind the snow, though.",
         });
+        if (s.NextSeedsIn && s.Clock.Season != Season.Winter)
+            lines.Add($"The {s.Clock.Season.Next().ToString().ToLowerInvariant()} seeds have come in! {{thinking}}Have them by all means, but don't sow them before the first.");
         if (s.Clock.Day >= 25) lines.Add("{thinking}Mind the calendar, eh? Anything still in the ground when the season turns is gone.");
         if (s.Clock.Minutes < 9 * 60) lines.Add("{sleepy}First one here again. {happy}You'll make an old man look lazy.");
         return lines[rng.Next(lines.Count)];

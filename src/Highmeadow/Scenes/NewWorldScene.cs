@@ -15,14 +15,15 @@ namespace Highmeadow.Scenes;
 /// the farmer: skin, hair, eyes, and a starting outfit. Fancier clothes are sold later by the
 /// merchants on the road.
 /// </summary>
-public sealed class NewWorldScene : IScene
+public sealed class NewWorldScene : IScene, IPictureScene
 {
     enum Page { World, Rules, Valley, Farmer }
 
     const int MaxName = 20, MaxSeed = 12;
 
     readonly HighmeadowGame _g;
-    readonly TitleBackdrop _bg;
+    readonly TitleStage _bg;
+    readonly NoticeBoard _worldBoard = new("A new world"), _rulesBoard = new("How this world plays"), _valleyBoard = new("The valley");
     readonly Random _rng = new();
     readonly Appearance _look = new();
     readonly WorldRules _rules = new();
@@ -31,7 +32,9 @@ public sealed class NewWorldScene : IScene
     string _seed;
     int _focus;          // page 1: 0 name, 1 seed, 2 dice, 3 next, 4 back. page 2: rows
     float _caret;
-    float _fadeOut = -1;
+    float _fadeOut = -1, _dark;
+    /// <summary>The page that's on its way, through a moment of dark.</summary>
+    Page? _to;
     float _spin;
     /// <summary>Which way the farmer faces on the page (0 front, 1 right, 2 back, 3 left), and a moment of stepping after a turn.</summary>
     int _facing;
@@ -69,10 +72,11 @@ public sealed class NewWorldScene : IScene
         _ => r.ToString(),
     };
 
-    public NewWorldScene(HighmeadowGame g, TitleBackdrop bg)
+    public NewWorldScene(HighmeadowGame g, TitleStage bg)
     {
         _g = g;
         _bg = bg;
+        _bg.Clear();
         _seed = _rng.Next(100000, 999999).ToString();
         if (g.Dev.Menu is "creator" or "creator2") _page = Page.Farmer;
         if (g.Dev.Menu == "creator2")
@@ -121,7 +125,7 @@ public sealed class NewWorldScene : IScene
     readonly string? _guestWorld;
 
     /// <summary>The farmer page alone, for a friend joining someone's world as a new farmer.</summary>
-    public NewWorldScene(HighmeadowGame g, TitleBackdrop bg, string worldName, Action<Appearance> begin, Action back) : this(g, bg)
+    public NewWorldScene(HighmeadowGame g, TitleStage bg, string worldName, Action<Appearance> begin, Action back) : this(g, bg)
     {
         _page = Page.Farmer;
         _focus = 0;
@@ -199,7 +203,8 @@ public sealed class NewWorldScene : IScene
         if (_focus < RuleRows) Move(1, count);
         else if (_focus == RuleRows)
         {
-            _page = _page == Page.Rules ? Page.Valley : Page.Farmer;
+            if (_page == Page.Rules) _page = Page.Valley;
+            else (_to, _dark) = (Page.Farmer, 0);
             _focus = 0;
             _g.Audio.Play("menu");
         }
@@ -328,9 +333,6 @@ public sealed class NewWorldScene : IScene
     {
         var f = Gfx.Font;
         var box = Box;
-        sb.Panel(box);
-        Ui.Banner(sb, box.Center.X, box.Y - 3, _page == Page.Valley ? "The valley" : "How this world plays");
-        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         for (int i = 0; i < RuleRows; i++)
         {
@@ -380,12 +382,19 @@ public sealed class NewWorldScene : IScene
         _spin += dt;
         _turnT = Math.Max(0, _turnT - dt);
         // The room's own sounds: candles burning, and the wind outside the window.
-        _g.Audio.Loop("candles", 0.6f);
-        _g.Audio.Loop("wind", 0.05f);
-        // Low enough that the peaks and the pines fill the strip of window above the book.
-        _bg.Lift = 0.3f;
+        if (_page == Page.Farmer) _g.Audio.Loop("candles", 0.6f);
         _bg.Update(dt, _fadeOut >= 0 ? 1 - _fadeOut : 1);
         var input = _g.Input;
+
+        // In from the hill to the room with the book, or out again: through a moment of dark.
+        if (_to is { } to)
+        {
+            _g.Typing = false;
+            if ((_dark += dt * 5) < 1) return;
+            (_page, _to, _dark) = (to, null, 1);
+            return;
+        }
+        _dark = Math.Max(0, _dark - dt * 3.4f);
 
         if (_fadeOut >= 0)
         {
@@ -509,8 +518,7 @@ public sealed class NewWorldScene : IScene
         }
         if (_page == Page.Farmer)
         {
-            _page = Page.Valley;
-            _focus = RuleRows;
+            (_to, _dark, _focus) = (Page.Valley, 0, RuleNames.Length - FirstPageRows);
             return;
         }
         if (_page == Page.Valley)
@@ -723,30 +731,40 @@ public sealed class NewWorldScene : IScene
 
     // ───────────────────────── Drawing ─────────────────────────
 
+    /// <summary>The valley from its hill; or, once it's about the farmer, what there is of it outside the window of the room.</summary>
+    public void DrawUnder(SpriteBatch sb, Rectangle view)
+    {
+        if (_page == Page.Farmer) _bg.DrawOutside(sb, view, 0.16f);
+        else _bg.Draw(sb, view);
+    }
+
     public void Draw(SpriteBatch sb)
     {
         float t = _bg.Time;
-        _bg.Draw(sb);
-        // A snug room in the evening, the valley outside its window, and the book open on the desk.
         sb.Begin(samplerState: SamplerState.PointClamp);
-        CreatorRoom.DrawRoom(sb, t);
-        if (_page == Page.World) DrawWorldPage(sb, t);
-        else if (_page is Page.Rules or Page.Valley) DrawRulesPage(sb, t);
+        if (_page != Page.Farmer)
+        {
+            if (_page == Page.World) _worldBoard.Hang(sb, Box, () => DrawWorldPage(sb, t));
+            else (_page == Page.Rules ? _rulesBoard : _valleyBoard).Hang(sb, Box, () => DrawRulesPage(sb, t));
+            NoticeBoard.Finish(sb);
+        }
         else
         {
+            // A snug room in the evening, the valley outside its window, and the book open on the desk.
+            CreatorRoom.DrawRoom(sb, t);
             CreatorRoom.DrawBook(sb, t);
             DrawFarmerPage(sb, t);
-        }
-        CreatorRoom.DrawCandles(sb, t);
-        sb.End();
-        // The candles' light flickers over everything.
-        sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
-        CreatorRoom.DrawLight(sb, t);
-        sb.End();
-        sb.Begin(samplerState: SamplerState.PointClamp);
-        if (_page == Page.Farmer)
+            CreatorRoom.DrawCandles(sb, t);
+            sb.End();
+            // The candles' light flickers over everything.
+            sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
+            CreatorRoom.DrawLight(sb, t);
+            sb.End();
+            sb.Begin(samplerState: SamplerState.PointClamp);
             Ui.Hints(sb, CreatorRoom.Book.Right, HighmeadowGame.ViewH - 13, ("◄►", "Change"), ("Tab", "Page"), ("Z X", "Turn"), ("Enter", "Choose"), ("Esc", "Back"));
-        if (_fadeOut > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), Color.Black * Math.Min(1, _fadeOut));
+        }
+        float dark = Math.Max(_dark, _fadeOut);
+        if (dark > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), Color.Black * Math.Min(1, dark));
         sb.End();
     }
 
@@ -754,9 +772,6 @@ public sealed class NewWorldScene : IScene
     {
         var f = Gfx.Font;
         var box = Box;
-        sb.Panel(box);
-        Ui.Banner(sb, box.Center.X, box.Y - 3, "A new world");
-        Ui.Rule(sb, box.X + 14, box.Y + 24, box.Width - 28);
 
         f.Draw(sb, "Name of your valley", new Vector2(NameField.X, NameField.Y - 12), Gfx.TextMid);
         DrawField(sb, NameField, _name, _focus == 0);

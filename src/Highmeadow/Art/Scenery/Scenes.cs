@@ -36,7 +36,7 @@ public static partial class Scenery
         new("The door under the roots", Door, 0xB0E0C8, new[] { Sp, Su, Fa }, null, ("leaves", 0.10f), ("cryptair", 0.05f)),
         new("Above the clouds", Pass, 0xFFE8DC, new[] { Sp, Fa, Wi }, null, ("wind", 0.28f)),
         new("Before the storm", Storm, 0xE0D8B8, new[] { Su, Fa }, Weather.Rain, ("wind", 0.24f), ("leaves", 0.10f)),
-        new("Rain on the seed shop window", SeedShop, 0xF4D8B0, new[] { Sp, Su, Fa }, Weather.Rain, ("roofrain", 0.42f), ("candles", 0.2f)),
+        new("Rain on the shop window", SeedShop, 0xF4D8B0, new[] { Sp, Su, Fa }, Weather.Rain, ("roofrain", 0.42f), ("candles", 0.2f)),
     };
 
     /// <summary>

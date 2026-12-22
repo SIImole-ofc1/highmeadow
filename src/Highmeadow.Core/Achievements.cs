@@ -141,7 +141,7 @@ public static class Achievements
         new("pebbles_pal", "Pebble's Best Friend", "Fill all of Pebble's hearts.", "goat_milk", s => (s.GoatHearts, 10)),
         new("thoughtful", "Thoughtful", "Give 10 presents.", "strawberry_jam", s => (s.Counter(Given), 10)),
         new("just_the_thing", "Just the Thing", "Give 5 presents that somebody loves.", "honey_cake", s => (s.Counter(LovedGifts), 5)),
-        new("heart_to_heart", "Heart to Heart", "Go along when a friend asks you.", "rocking_chair", s => (s.Counter(HeartScenes), 1)),
+        new("heart_to_heart", "Heart to Heart", "Say yes when a friend asks you.", "rocking_chair", s => (s.Counter(HeartScenes), 1)),
         new("whole_story", "The Whole Story", "Hear every friend's story to the end.", "old_bertha", s => (s.Counter(HeartScenes), Bonds.All.Sum(n => n.Scenes.Length))),
         new("neighbourly", "Neighbourly", "Make friends with 5 villagers.", "berry_tart", s => (s.Villagers.Count(v => v.Hearts >= 1), 5)),
         new("kindred", "Kindred Spirits", "Reach 10 hearts with a villager.", "hot_cocoa",

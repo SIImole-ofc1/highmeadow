@@ -2328,14 +2328,14 @@ public sealed class GameState
                     VillagerRole.Florist => new[] { "edelweiss_seeds", "sunflower_seeds" },
                     VillagerRole.Fisher => new[] { "grilled_fish" },
                     VillagerRole.Butcher => new[] { "jerky", "salami", "roast_meat" },
-                    VillagerRole.Seeds => CropDb.All.Where(c => c.GrowsIn(Clock.Season)).Select(c => c.SeedId).DefaultIfEmpty("wild_berries").ToArray(),
+                    VillagerRole.Seeds => VillagerDb.Garden(Clock.Season).ToArray(),
                     VillagerRole.Buyer => new[] { "egg", "honey", "wild_berries" },
                     _ => new[] { "hot_cocoa", "trail_mix", "wild_berries" },
                 };
                 string gift = gifts[Rng.Next(gifts.Length)];
                 if (ItemDb.Exists(gift) && Inventory.Add(gift, 1) == 0)
                 {
-                    line += $" Oh, and here, take this {ItemDb.Get(gift).Name.ToLowerInvariant()}. I made too many.";
+                    line += $" Oh, and here, take this {ItemDb.Get(gift).Name.ToLowerInvariant()}. I {(v.Role is VillagerRole.Seeds or VillagerRole.Buyer ? "have" : "made")} too many.";
                     ev.Add(new(Fx.Pickup, 0, 0, $"+1 {ItemDb.Get(gift).Name}", gift, 1));
                 }
             }
@@ -2384,12 +2384,19 @@ public sealed class GameState
 
     // ───────────────────────── Shops ─────────────────────────
 
+    /// <summary>In the last week of a season, Bruno has the next one's seeds too.</summary>
+    public bool NextSeedsIn => Clock.Day > GameClock.DaysPerSeason - 7;
+
+    /// <summary>What Bruno has at his stand.</summary>
     public IReadOnlyList<ItemDef> ShopStock()
     {
         var list = CropDb.All.Where(c => c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)).ToList();
-        // In winter, spring seeds for beds kept warm by a fire.
-        if (Clock.Season == Season.Winter)
-            list.AddRange(CropDb.All.Where(c => c.GrowsIn(Season.Spring) && !c.GrowsIn(Season.Winter)).Select(c => ItemDb.Get(c.SeedId)));
+        // In winter, spring seeds for beds kept warm by a fire; and in the last week of a season the next one's, to plan ahead.
+        if (Clock.Season == Season.Winter || NextSeedsIn)
+            list.AddRange(CropDb.All.Where(c => c.GrowsIn(Clock.Season.Next()) && !c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)));
+        list.Add(ItemDb.Get("scarecrow"));
+        list.Add(ItemDb.Get("sprinkler"));
+        list.Add(ItemDb.Get("iron_sprinkler"));
         list.Add(ItemDb.Get("hot_cocoa"));
         list.Add(ItemDb.Get("trail_mix"));
         if (Outdoors.FindBuilding(BuildingKind.Coop) != null) list.Add(ItemDb.Get("chick"));
@@ -2404,13 +2411,41 @@ public sealed class GameState
     public IReadOnlyList<ItemDef> MerchantStock() =>
         Merchant?.Stock.Where(ItemDb.Exists).Select(ItemDb.Get).ToList() ?? new List<ItemDef>();
 
-    public static int PriceOf(ItemDef def, bool merchant) => merchant ? MerchantVisit.PriceOf(def) : def.BuyPrice;
+    /// <summary>What Bruno or a travelling merchant asks. (Bruno buys in his sprinklers, so they've no price of their own.)</summary>
+    public static int PriceOf(ItemDef def, bool merchant) => merchant ? MerchantVisit.PriceOf(def) : VillagerDb.PriceOf(def);
 
     /// <summary>What the farmer pays here, after the Bargains path.</summary>
     public int Cost(int price) => price <= 0 ? price : Math.Max(1, (int)MathF.Round(price * (1 - Capped(Boost.Discount, 0.5f))));
 
     /// <summary>What the farmer pays in somebody's shop: good friends charge less.</summary>
     public int Cost(int price, Villager v) => Cost((int)MathF.Round(price * (1 - Bonds.Cheaper(v))));
+
+    /// <summary>How many of something a villager still has today: what's picked in the morning runs out (see <see cref="VillagerDb.Picked"/>).</summary>
+    public int LeftAt(Villager v, ItemDef def)
+    {
+        int all = VillagerDb.Picked(v, def, Clock.TotalDays);
+        return all == int.MaxValue ? all : Math.Max(0, all - TakenToday(v, def.Id));
+    }
+
+    // (The day it was and how many, in one number: yesterday's doesn't count any more.)
+    int TakenToday(Villager v, string id) => Counter($"took:v{v.Id}:{id}") is var n && n / 100 == Clock.TotalDays ? n % 100 : 0;
+
+    /// <summary>Buys something in a villager's shop, at the price the farmer gets there; no more than there is.</summary>
+    public bool BuyFrom(Villager v, string itemId, int qty, List<GameEvent> ev)
+    {
+        var def = ItemDb.Get(itemId);
+        int left = LeftAt(v, def);
+        if (left <= 0)
+        {
+            ev.Add(new(Fx.Fail, 0, 0, "Sold out for today."));
+            return false;
+        }
+        qty = Math.Min(qty, left);
+        int gold = Gold;
+        if (!Buy(itemId, qty, ev, unitPrice: Cost(VillagerDb.PriceOf(def), v))) return false;
+        if (left != int.MaxValue) Counters[$"took:v{v.Id}:{itemId}"] = Clock.TotalDays * 100 + TakenToday(v, itemId) + qty;
+        return true;
+    }
 
     /// <summary>What a villager pays for something, after the Selling path; 0 if they don't want it.</summary>
     public int OfferFor(Villager v, ItemDef def) => v.KeepsStand

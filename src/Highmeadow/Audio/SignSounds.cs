@@ -5,7 +5,7 @@ namespace Highmeadow.Audio;
 /// <summary>The signpost of the pause menu: an oak post, loose boards on their nails, and the small bird that sits on them.</summary>
 public static class SignSounds
 {
-    static float[] Make(float seconds, Action<float[]> paint)
+    internal static float[] Make(float seconds, Action<float[]> paint)
     {
         var b = Buffer(seconds);
         paint(b);
@@ -13,7 +13,7 @@ public static class SignSounds
     }
 
     /// <summary>Wood on wood, dry and short.</summary>
-    static void Knock(float[] b, float at, float loud, float pitch, int seed)
+    internal static void Knock(float[] b, float at, float loud, float pitch, int seed)
     {
         Tone(b, at, 0.09f, 310 * pitch, 250 * pitch, 0.24f * loud, attack: 0.0008f, decay: 46);
         Tone(b, at, 0.05f, 742 * pitch, 700 * pitch, 0.10f * loud, attack: 0.0006f, decay: 80);
@@ -21,7 +21,7 @@ public static class SignSounds
     }
 
     /// <summary>Rope that takes weight: a row of tiny slips, closer together or further apart as it turns.</summary>
-    static void Creak(float[] b, float at, float seconds, float loud, float from, float to, int seed)
+    internal static void Creak(float[] b, float at, float seconds, float loud, float from, float to, int seed)
     {
         var r = new Random(seed);
         float t = 0;

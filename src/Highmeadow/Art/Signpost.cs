@@ -27,7 +27,7 @@ public static class Signpost
     static readonly V2 Sun = new(-0.55f, -0.83f);
 
     /// <summary>The paint on the boards, in their order.</summary>
-    static readonly Color[]?[] Paints =
+    internal static readonly Color[]?[] Paints =
     {
         Steps(0x14200F, 0x2C4420, 0x4C6E30, 0x729848, 0xA0C06A), // moss green
         Steps(0x0E1A26, 0x1E3A52, 0x34607E, 0x5688A4, 0x8CB8C8), // dusty blue
@@ -41,7 +41,7 @@ public static class Signpost
         Steps(0x140E0E, 0x2C2020, 0x4A3634, 0x6E524C, 0x987A6E), // old brown
     };
 
-    static readonly string[][] Marks =
+    internal static readonly string[][] Marks =
     {
         new[] { ".............", "..........##.", ".##.....####.", ".####..#####.", ".#####.#####.", "..#####.###..", "...####.#....", ".....####....", "......##.....", "......##.....", "......##.....", ".##########..", "############." }, // a sprout
         new[] { "...###.......", "..#####..##..", "..#####.####.", "..#####.####.", "...###..####.", ".........##..", ".#######.....", "#########.##.", "#########.###", "#########.###", "#########.###", "#########.###", "............." }, // two people
@@ -146,7 +146,7 @@ public static class Signpost
         return c;
     }
 
-    static void Picture(Canvas c, string[] rows, int ox, int oy, bool lit)
+    internal static void Picture(Canvas c, string[] rows, int ox, int oy, bool lit)
     {
         bool Has(int x, int y) => y >= 0 && y < rows.Length && x >= 0 && x < Mark && rows[y][x] == '#';
         for (int y = -1; y <= rows.Length; y++)
@@ -201,7 +201,7 @@ public static class Signpost
         }
     }
 
-    static void Leaf(Canvas c, int x, int y, Random rng)
+    internal static void Leaf(Canvas c, int x, int y, Random rng)
     {
         uint a = rng.Next(4) switch { 0 => 0xC8502Au, 1 => 0xE08A2Eu, 2 => 0xD8B040u, _ => 0xA8402Au };
         string[] rows = rng.Next(2) == 0 ? new[] { "..#..", ".###.", "#####", ".###.", "..o.." } : new[] { "##...", "####.", ".####", "..##o", "....." };

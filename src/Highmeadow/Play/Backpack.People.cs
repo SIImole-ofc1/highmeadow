@@ -237,7 +237,7 @@ public sealed partial class Backpack
         if (Bonds.Due(v) is { } due)
         {
             page.Add(new("A new chapter", BossRed));
-            Body($"{v.Name} would like a word with you. Go and see them, and go along.", Ink);
+            Body(due.Lesson ? $"{v.Name} has a lesson for you. Go and see them." : $"{v.Name} would like a word with you. Go and see them.", Ink);
         }
 
         Head("What wins them over");

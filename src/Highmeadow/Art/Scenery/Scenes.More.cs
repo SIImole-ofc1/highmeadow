@@ -572,7 +572,7 @@ public static partial class Scenery
         e.Stir(new Rain(e, 26, 0.9f, 0xC8D8E0, 420, 9, 0.24f));
     }
 
-    // ───────────────────────── Rain on the seed shop window ─────────────────────────
+    // ───────────────────────── Rain on the shop window ─────────────────────────
 
     /// <summary>
     /// Somebody leaning on a counter with their arms folded, as finely drawn as in their portrait: they blink, look aside

@@ -123,7 +123,7 @@ public sealed partial class PlayScene
             case TalkChoice.Give:
                 OfferGift(p);
                 break;
-            case TalkChoice.Along when p.Villager is { } friend && Bonds.Due(friend.Data) is { } chapter:
+            case TalkChoice.Along or TalkChoice.Visit or TalkChoice.Lesson when p.Villager is { } friend && Bonds.Due(friend.Data) is { } chapter:
                 StartChapter(friend, chapter);
                 break;
             case TalkChoice.Close:
@@ -135,7 +135,7 @@ public sealed partial class PlayScene
 
     void EndTalk()
     {
-        // A picture painted for a chapter they didn't go along to: it'll be painted again.
+        // A picture painted for a chapter they didn't say yes to: it'll be painted again.
         if (_chapter == null) _chapterPic.Drop();
         _mode = Mode.Playing;
         _with = null;
@@ -336,7 +336,8 @@ public sealed partial class PlayScene
         var chapter = Bonds.Due(v);
         if (chapter != null) PaintChapter(a, chapter);
         var options = new List<(string, TalkChoice)>();
-        if (chapter != null) options.Add(("Go along", TalkChoice.Along));
+        // (The heart is only for those the farmer can fall in love with; friends and teachers ask in their own way.)
+        if (chapter != null) options.Add((chapter.Yes, Bonds.Of(v) is { Love: true } ? TalkChoice.Along : chapter.Lesson ? TalkChoice.Lesson : TalkChoice.Visit));
         options.Add(("Chat", TalkChoice.Chat));
         if (!v.Passing) options.Add(("Give", TalkChoice.Give));
         if (VillagerDb.Stock(v, _s.Clock.Season).Count > 0) options.Add(("Buy", TalkChoice.Buy));

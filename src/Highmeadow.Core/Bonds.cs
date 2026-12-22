@@ -11,7 +11,16 @@ public sealed record Reply(string Label, int Points, params string[] Answer);
 /// (<see cref="Ask"/>), and the two of them talk in one of the big painted pictures.
 /// </summary>
 public sealed record HeartScene(string Id, int Hearts, string Title, string When, string Picture, string Ask, string[] Say, Reply[] Replies, string[] End,
-    string? Gift = null, int Count = 1);
+    string? Gift = null, int Count = 1)
+{
+    /// <summary>
+    /// The words on the button that says yes to it. "Go along" (with a heart beside it) is only for those the farmer can
+    /// fall in love with; a friend's say what it is: a cup on the porch, a morning's fishing, a training.
+    /// </summary>
+    public string Yes { get; init; } = "Go along";
+    /// <summary>It's a lesson, and not an outing.</summary>
+    public bool Lesson { get; init; }
+}
 
 /// <summary>What a friend does for the farmer from this many hearts on.</summary>
 public sealed record Favour(int Hearts, string Text)
@@ -57,6 +66,8 @@ public sealed record Nature(string Key, Season Season, int Day)
     public required HeartScene[] Scenes { get; init; }
     /// <summary>What they leave on the farm's step some mornings.</summary>
     public required string[] Leaves { get; init; }
+    /// <summary>Somebody the farmer can fall in love with. (The others are friends.)</summary>
+    public bool Love { get; init; }
 }
 
 /// <summary>

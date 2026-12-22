@@ -113,8 +113,8 @@ public static class ShopRooms
         new("meat_case", "Meat Case", 2, true, 0, "Chops and salami behind glass, with a sprig of parsley each."),
         new("shop_scale", "Weighing Scale", 1, true, 0, "You step on. It says something about the pie, and you step off."),
 
-        // The seed shop.
-        new("counter_seeds", "Seed Shop Counter", 7, true, 0, "Packets in rows, a scoop, and earth in every crack."),
+        // The garden shop.
+        new("counter_seeds", "Garden Shop Counter", 7, true, 0, "Packets in rows, a scoop, and earth in every crack."),
         new("seed_drawers", "Seed Drawers", 2, true, 0, "Forty little drawers. The labels are in very neat handwriting.", "One drawer is marked \"Don't know\"."),
         new("packet_rack", "Seed Packets", 1, true, 0, "It turns round, and it squeaks."),
         new("seed_sacks", "Seed Sacks", 1, true, 0, "Wheat, sunflower and beans, with a scoop in each."),
@@ -361,8 +361,8 @@ public static class ShopRooms
             },
             VillagerRole.Seeds => new[]
             {
-                "I plant twice what I need. The birds have to eat too.",
-                "Next season's seeds are already in. I check every day.",
+                "I only wanted one carrot. Look at my basket.",
+                "She picks them at dawn. You can still smell the garden on them.",
                 "My pumpkins came up square last year. Nobody can explain it.",
                 "Earth under the nails is how you know it's a good day.",
             },

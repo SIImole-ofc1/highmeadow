@@ -196,7 +196,7 @@ public sealed class ShopMenu
             : v.Role switch
             {
                 VillagerRole.Baker => $"Out of the oven this morning: {string.Join(", ", VillagerDb.TodaysBakes(v, s.Clock.Season, s.Clock.TotalDays).Where(ItemDb.Exists).Select(id => ItemDb.Get(id).Name.ToLowerInvariant()))}. And bread, of course!",
-                VillagerRole.Seeds => "This season's seeds up top, next season's below, so you can plan ahead. Happy sowing!",
+                VillagerRole.Seeds => "All of it picked this morning! {thinking}The potatoes and the pumpkins at the end are from my cellar, they keep for months. {happy}When it's gone, there's more tomorrow.",
                 VillagerRole.Butcher => "Cuts for the pot, jerky for the road, salami for the soul.",
                 _ => $"Welcome to the {v.Village} {v.ShopName.ToLowerInvariant()}! {v.Village} has the best prices this side of the pass.",
             });
@@ -237,6 +237,10 @@ public sealed class ShopMenu
     int Price(GameState s, ItemDef def) => _villager != null
         ? (_selling ? s.OfferFor(_villager, def) : s.Cost(VillagerDb.PriceOf(def), _villager))
         : s.Cost(GameState.PriceOf(def, _merchant != null));
+
+    /// <summary>How many there are left today, where that's limited; otherwise nothing.</summary>
+    int? Left(GameState s, ItemDef def) => _villager != null && !_selling && s.LeftAt(_villager, def) is var n && n != int.MaxValue ? n : null;
+    bool SoldOut(GameState s, ItemDef def) => Left(s, def) == 0;
 
     void KeepInView()
     {
@@ -284,7 +288,7 @@ public sealed class ShopMenu
             int qty = input.Shift && def.Kind is not (ItemKind.Clothing or ItemKind.Animal) ? 5 : 1;
             int gold = s.Gold;
             if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
-            else if (_villager != null) s.Buy(def.Id, qty, ev, unitPrice: Price(s, def));
+            else if (_villager != null) s.BuyFrom(_villager, def.Id, qty, ev);
             else s.Buy(def.Id, qty, ev, merchant: _merchant != null);
             Mind(def, s, gold);
         }
@@ -297,6 +301,7 @@ public sealed class ShopMenu
         if (s.Gold > before) React(Mood.Happy, Keepers.Bought);
         else if (s.Gold < before) React(before - s.Gold >= 500 ? Mood.Laugh : Mood.Happy, Keepers.Sold);
         else if (def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id)) _face.React(Mood.Thinking);
+        else if (SoldOut(s, def)) React(Mood.Sad, _ => "{sad}That was the last of those. {happy}But I'll be out picking again in the morning!");
         else if (!_selling && s.Gold < Price(s, def) && !s.IsCreative) React(Mood.Sad, Keepers.TooDear);
         else if (!_selling && !s.IsCreative) React(Mood.Surprised, Keepers.NoRoom);
 
@@ -368,7 +373,8 @@ public sealed class ShopMenu
             bool sel = i == _sel;
             int priceValue = Price(s, def);
             bool owned = def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id);
-            bool afford = (_selling || s.Gold >= priceValue) && !owned;
+            int? there = Left(s, def);
+            bool afford = (_selling || s.Gold >= priceValue || s.IsCreative) && !owned && there != 0;
             if (sel)
             {
                 sb.Fill(r, Ui.Highlight);
@@ -378,10 +384,11 @@ public sealed class ShopMenu
             }
             sb.Draw(Sprites.Icon(def.Id), new Vector2(r.X + 11, r.Y + 1), Color.White * (afford ? 1 : 0.5f));
             f.Draw(sb, def.Name, new Vector2(r.X + 31, r.Y + 5), afford ? Gfx.TextDark : Ui.Muted);
-            string price = owned ? "owned" : _selling ? "+" + priceValue + "g" : priceValue + "g";
+            if (there > 0) f.Draw(sb, $"×{there}", new Vector2(r.X + 37 + f.Measure(def.Name), r.Y + 5), Hex(0x6E8A3C));
+            string price = owned ? "owned" : there == 0 ? "sold out" : _selling ? "+" + priceValue + "g" : priceValue + "g";
             int pw = f.Measure(price);
-            f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), afford ? Gfx.TextDark : Hex(0xB5452F));
-            sb.Draw(Sprites.Coin, new Vector2(r.Right - 16 - pw, r.Y + 5), Color.White);
+            f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), afford ? Gfx.TextDark : there == 0 ? Ui.Muted : Hex(0xB5452F));
+            if (there != 0) sb.Draw(Sprites.Coin, new Vector2(r.Right - 16 - pw, r.Y + 5), Color.White);
             int have = def.Kind == ItemKind.Animal ? 0 : s.Inventory.Count(def.Id);
             if (_selling) have = s.Inventory.Count(def.Id);
             if (have > 0)
@@ -401,7 +408,12 @@ public sealed class ShopMenu
         var cur = stock[Math.Clamp(_sel, 0, stock.Count - 1)];
         if (cur.Kind == ItemKind.Clothing) DrawTryOn(sb, s, cur);
         string info = ClothingDb.Get(cur.Id) is { Magic: true } magic ? "Magic: " + magic.Gift : cur.Description;
-        if (cur.CropId != null)
+        if (cur.Kind == ItemKind.Crop)
+        {
+            var dishes = RecipeDb.All.Where(r => r.Needs.Any(n => n.Matches(cur))).Select(r => r.Def.Name.ToLowerInvariant()).Distinct().Take(3).ToList();
+            if (dishes.Count > 0) info += $" Good for {string.Join(", ", dishes)}.";
+        }
+        else if (cur.CropId != null)
         {
             var crop = CropDb.Get(cur.CropId);
             info = $"{crop.SeasonText}. Ready in {crop.DaysToMature} days" +

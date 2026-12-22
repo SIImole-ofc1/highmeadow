@@ -203,16 +203,67 @@ public class HomeVillageTests
     }
 
     [Fact]
-    public void The_seed_shop_has_next_seasons_seeds_too()
+    public void The_garden_shop_sells_whats_ripe_and_no_seeds()
     {
         var s = GameState.NewGame(11);
         var marigold = s.Villagers.Single(v => v.Folk == "marigold");
-        var stock = VillagerDb.Stock(marigold, Season.Spring).Select(d => d.Id).ToHashSet();
-        foreach (var c in CropDb.All.Where(c => c.GrowsIn(Season.Spring) || c.GrowsIn(Season.Summer)))
-            Assert.Contains(c.SeedId, stock);
+        Assert.Equal("Garden Shop", marigold.ShopName);
+        foreach (var season in Enum.GetValues<Season>())
+        {
+            var stock = VillagerDb.Stock(marigold, season);
+            Assert.True(stock.Count >= 7, $"{season}: only {stock.Count}");
+            Assert.All(stock, d => Assert.True(d.Kind is ItemKind.Crop or ItemKind.Forage, d.Id));
+            Assert.DoesNotContain(stock, d => d.Id == "tobacco");
+            Assert.Contains(stock, d => d.Id == "potato");   // (out of the cellar, all year round)
+            foreach (var c in CropDb.All.Where(c => c.GrowsIn(season) && c.Id != "tobacco")) Assert.Contains(stock, d => d.Id == c.Id);
+        }
         Assert.True(marigold.KeepsShop);
         Assert.False(marigold.Buys);
         Assert.True(VillagerDb.StandOpen(6 * 60) && !VillagerDb.StandOpen(19 * 60));
+    }
+
+    [Fact]
+    public void What_is_picked_in_the_morning_runs_out_till_tomorrow()
+    {
+        var s = GameState.NewGame(12);
+        s.Gold = 100000;
+        var marigold = s.Villagers.Single(v => v.Folk == "marigold");
+        var potato = ItemDb.Get("potato");
+        int first = s.LeftAt(marigold, potato);
+        Assert.InRange(first, 2, 16);
+        var ev = new List<GameEvent>();
+        int gold = s.Gold;
+        Assert.True(s.BuyFrom(marigold, "potato", 1, ev));
+        Assert.Equal(gold - s.Cost(VillagerDb.PriceOf(potato), marigold), s.Gold);
+        Assert.Equal(first - 1, s.LeftAt(marigold, potato));
+        // Asking for more than there are gets what's there, and then there's nothing.
+        Assert.True(s.BuyFrom(marigold, "potato", 99, ev));
+        Assert.Equal(first, s.Inventory.Count("potato"));
+        Assert.Equal(0, s.LeftAt(marigold, potato));
+        gold = s.Gold;
+        Assert.False(s.BuyFrom(marigold, "potato", 1, ev));
+        Assert.Equal(gold, s.Gold);
+        // It's remembered when the game is saved, and forgotten in the night.
+        var again = SaveSystem.FromData(SaveSystem.ToData(s));
+        Assert.Equal(0, again.LeftAt(again.Villagers.Single(v => v.Folk == "marigold"), potato));
+        DayCycle.EndDay(s, passedOut: false);
+        Assert.True(s.LeftAt(marigold, potato) >= 2);
+        // Nobody else runs out.
+        Assert.Equal(int.MaxValue, s.LeftAt(s.Villagers.Single(v => v.Folk == "hanne"), ItemDb.Get("bread")));
+    }
+
+    [Fact]
+    public void Bruno_has_next_seasons_seeds_in_the_last_week()
+    {
+        var s = GameState.NewGame(13);
+        s.Clock.Day = GameClock.DaysPerSeason - 7;
+        Assert.DoesNotContain(s.ShopStock(), d => d.Id == "tomato_seeds");
+        s.Clock.Day++;
+        Assert.Contains(s.ShopStock(), d => d.Id == "tomato_seeds");
+        Assert.Contains(s.ShopStock(), d => d.Id == "radish_seeds");
+        Assert.Contains(s.ShopStock(), d => d.Id == "sprinkler");
+        Assert.True(GameState.PriceOf(ItemDb.Get("sprinkler"), merchant: false) > ItemDb.Get("sprinkler").SellPrice);
+        Assert.Equal(s.ShopStock().Count, s.ShopStock().Distinct().Count());
     }
 
     [Fact]

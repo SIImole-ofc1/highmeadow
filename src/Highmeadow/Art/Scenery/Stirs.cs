@@ -484,6 +484,8 @@ public sealed class Frames : Stir
     readonly int[]? _order;
     /// <summary>Which frame to show, if something else decides.</summary>
     public Func<float, int>? Which;
+    /// <summary>What it is, for whoever shows the picture and wants to find it.</summary>
+    public string Tag = "";
 
     public Frames(float x, float y, int w, int h, Color[][] px, float fps, int[]? order = null)
         => (_x, _y, W, H, Px, _fps, _order) = (MathF.Round(x), MathF.Round(y), w, h, px, fps, order);

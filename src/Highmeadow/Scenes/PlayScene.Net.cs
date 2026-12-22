@@ -280,7 +280,7 @@ public sealed partial class PlayScene
             _net?.Dispose();
             _g.Net = null;
             _net = null;
-            _g.SwitchTo(new JoinScene(_g, new TitleBackdrop(_g), error: why ?? "The connection closed."));
+            _g.SwitchTo(new JoinScene(_g, new TitleStage(_g), error: why ?? "The connection closed."));
             return;
         }
         StopNet(why != null ? "Friends can't join any more: " + why : null);

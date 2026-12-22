@@ -83,6 +83,6 @@ public sealed partial class PlayScene
     {
         SaveNow();
         StopNet(null);
-        _g.SwitchTo(new JoinScene(_g, new TitleBackdrop(_g), code));
+        _g.SwitchTo(new JoinScene(_g, new TitleStage(_g), code));
     }
 }

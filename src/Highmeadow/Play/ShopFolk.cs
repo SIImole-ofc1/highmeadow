@@ -776,7 +776,7 @@ public sealed class ShopFolk
         VillagerRole.Florist => new[] { "So pretty!", "Ah-choo!", "Which one...", "♥" },
         VillagerRole.Fisher => new[] { "Hmm.", "That's a big one.", "Is it looking at me?", "Smells of the lake." },
         VillagerRole.Butcher => new[] { "Hmm...", "Stew tonight.", "That one. No, that one.", "Yum." },
-        VillagerRole.Seeds => new[] { "Peas or beans?", "Hmm...", "So tiny!", "Will it grow in shade?" },
+        VillagerRole.Seeds => new[] { "Carrots or beets?", "Hmm...", "So red!", "Smells of earth." },
         _ => new[] { "I need one of these.", "What does this do?", "Hmm...", "♪" },
     };
 
@@ -787,7 +787,7 @@ public sealed class ShopFolk
         VillagerRole.Florist => new[] { "The yellow ones!", "A small bunch, please.", "It's for my sister." },
         VillagerRole.Fisher => new[] { "A box of hooks, please.", "What's biting?", "Two trout, please." },
         VillagerRole.Butcher => new[] { "Six sausages, please!", "A bone for the dog?", "Something for a stew." },
-        VillagerRole.Seeds => new[] { "A packet of beans!", "What can I sow now?", "Sunflowers, please." },
+        VillagerRole.Seeds => new[] { "Ten potatoes, please!", "Which one is the sweetest?", "Sunflowers, please." },
         _ => new[] { "Some string, please.", "Have you got soap?", "A candle, please." },
     };
 
@@ -798,7 +798,7 @@ public sealed class ShopFolk
         VillagerRole.Florist => new[] { "Drink up, my dears.", "Smell this one!", "♪", "Mind the thorns." },
         VillagerRole.Fisher => new[] { "Caught this morning!", "They're biting today.", "New hooks in!", "Quiet by the lake." },
         VillagerRole.Butcher => new[] { "Sausages! Fresh sausages!", "Nice cut, this.", "Who's next?", "♪" },
-        VillagerRole.Seeds => new[] { "Grow, little ones.", "Right season for it!", "Free earth on every boot!", "♪" },
+        VillagerRole.Seeds => new[] { "Grow, little ones.", "Picked this morning!", "Free earth on every potato!", "♪" },
         _ => new[] { "It's here somewhere...", "Everything has a price!", "Now where did I put it?", "♪" },
     };
 }

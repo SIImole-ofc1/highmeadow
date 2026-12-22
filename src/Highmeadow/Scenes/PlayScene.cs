@@ -1433,6 +1433,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _sign.Open(PauseTitle, selected, there: selected > 0, (int)_s.Clock.Season, PauseEntries());
         _mode = Mode.Pause;
         _pauseNote = null;
+        // (From here it's one step to the title: its view is painted meanwhile, if it has changed.)
+        if (!_g.IsDevRun) TitleStage.GetReady(_g, IsGuest ? null : _player.Look, IsGuest ? null : _s.Clock.Season);
         if (selected == 0) Sfx("signdown", 0.7f);
     }
 

@@ -90,6 +90,9 @@ public sealed class DevOptions
 
     public bool IsShot => ShotPath != null;
 
+    /// <summary>An option that doesn't exist: the game doesn't start with one, or a slip of the pen would open the player's own worlds.</summary>
+    public string? Unknown { get; private set; }
+
     public static DevOptions Parse(string[] args)
     {
         var o = new DevOptions();
@@ -169,6 +172,7 @@ public sealed class DevOptions
                 case "--gl-setdata": o.GlSetData = true; break;
                 case "--minimap": o.MinimapCorner = int.Parse(Next()); break;
                 case "--sound": sound = true; break;
+                default: if (args[i].StartsWith("--")) o.Unknown ??= args[i]; break;
             }
         }
         if (sound) o.Silent = false; // hear (and time) the sound in a perf or bot run

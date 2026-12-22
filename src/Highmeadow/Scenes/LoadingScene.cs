@@ -76,6 +76,9 @@ public sealed class LoadingScene : IScene, IPictureScene
         return new LoadingScene(g, Nothing(), 1, () => next, (next as PlayScene)?.Setting);
     }
 
+    /// <summary>Something else to have painted meanwhile, once this screen's own picture is up.</summary>
+    public Action? Meanwhile { get; set; }
+
     /// <summary>Everything is ready, and it waits for a key.</summary>
     public bool Waiting => _ready > 0 && _fadeOut < 0;
 
@@ -83,6 +86,7 @@ public sealed class LoadingScene : IScene, IPictureScene
     {
         _t += dt;
         _pic.Update(dt, _g.Input.MouseInView ? _g.Input.Mouse : null);
+        if (Meanwhile != null && (_pic.Ready || _t > 3)) { Meanwhile(); Meanwhile = null; }
         // Do some of the work, but leave time to draw the next frame.
         var sw = Stopwatch.StartNew();
         while (!_finished && sw.ElapsedMilliseconds < 14)
