@@ -22,32 +22,32 @@ public static class Rucksack
     public const int Band = 30, Cloth = 50;
 
     static readonly Color[] Canvas_ = Steps(0x16180F, 0x2C2F1C, 0x474B2B, 0x666A3E, 0x8A8C58, 0xB4B07C);
-    static readonly Color[] Leather = Steps(0x1C0E08, 0x3C1F10, 0x643719, 0x8E5426, 0xB87A3E, 0xE0AE6C);
+    internal static readonly Color[] Leather = Steps(0x1C0E08, 0x3C1F10, 0x643719, 0x8E5426, 0xB87A3E, 0xE0AE6C);
     static readonly Color[] Dark = Steps(0x120806, 0x25130B, 0x3C2012, 0x57311A, 0x7A4A2A, 0xA06C40);
-    static readonly Color[] Brass = Steps(0x3A2208, 0x7E5414, 0xC08C2A, 0xEAC25A, 0xFFF2B4);
-    static readonly Color[] Linen = Steps(0x8A7048, 0xC4A874, 0xDEC898, 0xEADAB4, 0xF4E8CA);
+    internal static readonly Color[] Brass = Steps(0x3A2208, 0x7E5414, 0xC08C2A, 0xEAC25A, 0xFFF2B4);
+    internal static readonly Color[] Linen = Steps(0x8A7048, 0xC4A874, 0xDEC898, 0xEADAB4, 0xF4E8CA);
     static readonly Color[] Inner = Steps(0x1C0C10, 0x3E1820, 0x5E2630, 0x80363E, 0xA85450);
-    static readonly Color[] Rope = Steps(0x4A3014, 0x8A6430, 0xC09A58, 0xE8CC8C);
-    static readonly Color[] Paper = Steps(0x7A5A34, 0xC4A06A, 0xE6CE9A, 0xFAEECB);
+    internal static readonly Color[] Rope = Steps(0x4A3014, 0x8A6430, 0xC09A58, 0xE8CC8C);
+    internal static readonly Color[] Paper = Steps(0x7A5A34, 0xC4A06A, 0xE6CE9A, 0xFAEECB);
     static readonly Color[] Red = Steps(0x3A0E12, 0x6E1C1E, 0xA6342C, 0xCE5A42, 0xEE9272);
     static readonly Color[] Cream = Steps(0x6E5A42, 0xAE9670, 0xDCC8A0, 0xF4E6C6, 0xFFF9E6);
-    static readonly Color Thread = Hex(0xE2C48A), Line = Hex(0x140A06);
+    internal static readonly Color Thread = Hex(0xE2C48A), Line = Hex(0x140A06);
 
-    static Color[] Steps(params uint[] stops)
+    internal static Color[] Steps(params uint[] stops)
     {
         var r = new Ramp(stops);
         return Enumerable.Range(0, 25).Select(i => { var c = r[i / 24f]; return new Color(c.X, c.Y, c.Z); }).ToArray();
     }
 
     static readonly int[] Bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-    static float Dot(int x, int y) => (Bayer[(y & 3) * 4 + (x & 3)] + 0.5f) / 16 - 0.5f;
-    static Color Of(Color[] ramp, float t) => ramp[(int)(Math.Clamp(t, 0, 1) * 24)];
+    internal static float Dot(int x, int y) => (Bayer[(y & 3) * 4 + (x & 3)] + 0.5f) / 16 - 0.5f;
+    internal static Color Of(Color[] ramp, float t) => ramp[(int)(Math.Clamp(t, 0, 1) * 24)];
 
     /// <summary>
     /// Paints a thing given as a height for each of its pixels (NaN where it isn't), lit from the upper left, with a
     /// dark line round it.
     /// </summary>
-    static void Relief(Canvas c, int x0, int y0, int x1, int y1, Func<float, float, float> high, Color[] ramp, float tone, float bump, Func<int, int, float>? grain = null, bool line = true)
+    internal static void Relief(Canvas c, int x0, int y0, int x1, int y1, Func<float, float, float> high, Color[] ramp, float tone, float bump, Func<int, int, float>? grain = null, bool line = true)
     {
         for (int y = Math.Max(0, y0); y < Math.Min(c.H, y1); y++)
             for (int x = Math.Max(0, x0); x < Math.Min(c.W, x1); x++)
@@ -67,7 +67,7 @@ public static class Rucksack
     }
 
     /// <summary>How far inside a rounded box a spot is; NaN outside it.</summary>
-    static float In(float x, float y, float x0, float y0, float x1, float y1, float round)
+    internal static float In(float x, float y, float x0, float y0, float x1, float y1, float round)
     {
         float cx = Math.Clamp(x, x0 + round, x1 - round), cy = Math.Clamp(y, y0 + round, y1 - round);
         float far = MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
@@ -76,13 +76,13 @@ public static class Rucksack
     }
 
     /// <summary>A cushion: high in the middle, falling away over its last few pixels.</summary>
-    static float Pillow(float inside, float soft, float high) =>
+    internal static float Pillow(float inside, float soft, float high) =>
         float.IsNaN(inside) ? float.NaN : high * MathF.Sqrt(Math.Clamp(1 - MathF.Pow(1 - Math.Min(1, (inside + 0.5f) / soft), 2), 0, 1));
 
     static float Weave(int x, int y) => ((x & 1) == (y & 1) ? 0.018f : -0.018f) + ((x + y) % 4 == 0 ? 0.012f : 0);
-    static float Hide(int x, int y, int seed) => (N.F(x / 3.1f, y / 3.1f, seed, 3) - 0.5f) * 0.20f + (N.V(x / 24f, y / 24f, seed + 1) - 0.5f) * 0.14f;
+    internal static float Hide(int x, int y, int seed) => (N.F(x / 3.1f, y / 3.1f, seed, 3) - 0.5f) * 0.20f + (N.V(x / 24f, y / 24f, seed + 1) - 0.5f) * 0.14f;
 
-    static void Stitch(Canvas c, int x0, int y0, int x1, int y1, bool along = true, float a = 0.85f)
+    internal static void Stitch(Canvas c, int x0, int y0, int x1, int y1, bool along = true, float a = 0.85f)
     {
         int n = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0));
         for (int i = 0; i <= n; i++)
@@ -94,7 +94,7 @@ public static class Rucksack
         }
     }
 
-    static void Rivet(Canvas c, int x, int y)
+    internal static void Rivet(Canvas c, int x, int y)
     {
         c.Rect(x - 1, y - 1, 4, 4, Line);
         c.Set(x, y, Of(Brass, 0.95f));
@@ -104,7 +104,7 @@ public static class Rucksack
     }
 
     /// <summary>A leather strap hanging down, with holes in it.</summary>
-    static void Strap(Canvas c, int x, int y0, int y1, int w, bool tip, int seed, float tone = 0.52f)
+    internal static void Strap(Canvas c, int x, int y0, int y1, int w, bool tip, int seed, float tone = 0.52f)
     {
         Relief(c, x, y0, x + w, y1, (px, py) =>
         {
@@ -122,7 +122,7 @@ public static class Rucksack
     }
 
     /// <summary>A brass buckle, this wide and high.</summary>
-    static void Buckle(Canvas c, int x, int y, int w, int h, bool pin = true)
+    internal static void Buckle(Canvas c, int x, int y, int w, int h, bool pin = true)
     {
         Relief(c, x, y, x + w, y + h, (px, py) =>
         {
@@ -620,11 +620,11 @@ public static class Rucksack
     /// <summary>Where the chest's front board begins and ends, and where the linen of the bag below it begins.</summary>
     public const int BoardTop = 108, BoardFoot = 128, ChestCloth = 134;
 
-    static readonly Color[] Oak = Steps(0x1A0D06, 0x3A2010, 0x5E3719, 0x865228, 0xAE753E, 0xD8A866);
-    static readonly Color[] Iron = Steps(0x0C0D12, 0x23262E, 0x40454E, 0x686F78, 0x9CA4A8, 0xD4D8D4);
+    internal static readonly Color[] Oak = Steps(0x1A0D06, 0x3A2010, 0x5E3719, 0x865228, 0xAE753E, 0xD8A866);
+    internal static readonly Color[] Iron = Steps(0x0C0D12, 0x23262E, 0x40454E, 0x686F78, 0x9CA4A8, 0xD4D8D4);
 
     /// <summary>Boards of oak lying across, this many pixels high each.</summary>
-    static void Boards(Canvas c, int x0, int y0, int x1, int y1, Func<float, float, float> inside, float tone, int board, int seed, float curve = 0) =>
+    internal static void Boards(Canvas c, int x0, int y0, int x1, int y1, Func<float, float, float> inside, float tone, int board, int seed, float curve = 0) =>
         Relief(c, x0, y0, x1, y1, (x, y) =>
         {
             float e = inside(x, y);
@@ -634,7 +634,7 @@ public static class Rucksack
         }, Oak, tone, 0.20f, (x, y) => (N.F(x / 30f, y / 1.7f, seed + (y - y0) / board, 3) - 0.5f) * 0.26f + (N.V(x / 60f, (y - y0) / board * 7.7f, seed + 9) - 0.5f) * 0.12f);
 
     /// <summary>An iron band standing up, with nails in it.</summary>
-    static void IronBand(Canvas c, int x, int y0, int y1, int w, int seed)
+    internal static void IronBand(Canvas c, int x, int y0, int y1, int w, int seed)
     {
         Relief(c, x, y0, x + w, y1, (px, py) => px < x || px >= x + w || py < y0 || py >= y1 ? float.NaN : Math.Min(2, Math.Min(px - x, x + w - 1 - px)) * 0.8f, Iron, 0.44f, 0.22f, (px, py) => (N.F(px / 2.4f, py / 2.4f, seed, 3) - 0.5f) * 0.24f);
         for (int y = y0 + 6; y < y1 - 4; y += 14)

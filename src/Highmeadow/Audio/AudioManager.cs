@@ -118,7 +118,7 @@ public sealed class AudioManager
     /// <summary>The window isn't in front and the player asked for quiet then.</summary>
     public bool Unfocused { get; set; }
 
-    static readonly HashSet<string> UiSounds = new() { "menu", "select", "tab", "click", "page", "open", "close", "packopen", "packshut", "chestopen", "chestshut" };
+    static readonly HashSet<string> UiSounds = new() { "menu", "select", "tab", "click", "page", "open", "close", "packopen", "packshut", "chestopen", "chestshut", "signdown", "signup", "signturn", "signtick", "signpick" };
 
     /// <summary>Why sound is off, if it is: shown in the settings.</summary>
     public string? Problem { get; private set; }

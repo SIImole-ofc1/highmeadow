@@ -33,6 +33,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     readonly Hud _hud = new();
     readonly ShopMenu _shop = new();
     readonly ChoiceBox _choice = new();
+    readonly SignMenu _sign = new();
     readonly DialogueBox _dialogue = new();
     readonly MorningPage _summary = new();
     readonly SettingsMenu _settings;
@@ -258,6 +259,19 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._s.Merchant ??= MerchantVisit.Roll(new Random(7), 99, scene._s.OwnedClothes, scene._s.Clock.Season);
                 if (scene.SyncMerchant() is { } m) scene.OpenShop(m); break;
             case "pause": scene.OpenPause(); break;
+            case "pauseat": // back from the settings: it's standing there already
+                scene.OpenPause(6);
+                break;
+            case "pausenews": // with something to spend, and somebody who wrote
+                s.SkillPoints = 3;
+                scene.OpenPause();
+                scene._sign.Open("Menu", 2, there: true, (int)s.Clock.Season, scene.PauseEntries().Select((e, i) => i switch { 1 => e with { Name = "Farmers here", Count = 4 }, 2 => e with { Count = 12, Help = "12 new from your friends." }, _ => e }).ToArray());
+                break;
+            case "pauseleave": // pulled out again
+                scene.OpenPause(6);
+                scene._sign.Leave();
+                scene._mode = Mode.Playing;
+                break;
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
             case "achievements":
                 // A few earned and a few on the way, for a screenshot.
@@ -957,8 +971,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         }
         UpdateCloseUp(dt);
         if (_mode != Mode.Backpack) _backpack.Settle(dt);
+        if (_mode != Mode.Pause) _sign.Settle(dt);
+        if (_signSeason != _s.Clock.Season) PaintSign();
         // The HUD eases away when a big panel opens and eases back once it has gone, instead of snapping.
-        bool hudWanted = !HudHidden && !_backpack.Closing;
+        bool hudWanted = !HudHidden && !_backpack.Closing && !_sign.Closing;
         _hudShow = Math.Clamp(_hudShow + (hudWanted ? dt / 0.3f : -dt / 0.14f), 0, 1);
         _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(dt, _s);
@@ -1041,7 +1057,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 HandleEvents();
                 break;
             case Mode.Pause:
-                UpdatePause();
+                UpdatePause(dt);
                 break;
             case Mode.Controls:
                 if (In.Cancel || In.Confirm || In.InteractPressed || In.LeftPressed || In.RightPressed)
@@ -1305,35 +1321,60 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _mode = Mode.Backpack;
     }
 
-    string[] _pauseItems = Array.Empty<string>();
+    Season? _signSeason;
+
+    /// <summary>Has the pause menu's signpost painted for this season before anybody asks for it.</summary>
+    void PaintSign()
+    {
+        _signSeason = _s.Clock.Season;
+        SignMenu.GetReady((int)_s.Clock.Season, PauseTitle, PauseEntries().Select(e => e.Name).ToArray());
+    }
+
+    string PauseTitle => Together ? "Menu" : "Paused";
+
+    /// <summary>The boards of the signpost that is the pause menu, in the order UpdatePause knows them by.</summary>
+    SignMenu.Entry[] PauseEntries()
+    {
+        int unread = _g.Friends.UnreadAll + _g.Friends.Incoming.Count, got = Achievements.All.Count(a => _s.Achieved.ContainsKey(a.Id));
+        return new SignMenu.Entry[]
+        {
+            new("Resume", Together ? "Back to the farm. The world goes on while you're here." : "Back to the farm.", 0),
+            IsGuest ? new("Farmers here", "Who is on this farm with you.", 1, _farmers.Count + 1)
+                : _net != null ? new("Farmers here", "Who is here, and the code to let more friends in.", 1, ReadyFarmers.Count() + 1)
+                : new("Invite friends", "Open your world to your friends and play together.", 1),
+            new("Friends", unread > 0 ? $"{unread} new from your friends." : "Your friends, and what they've written to you.", 2, unread),
+            IsGuest ? new("Save my farmer", $"Your farmer is kept in {_hostName}'s world.", 3)
+                : new("Save game", CanSave ? "Your world saves each night, and whenever you save here." : "This is a test run: nothing is saved.", 3),
+            new("Achievements", $"{got} of {Achievements.All.Count} so far.", 4),
+            new("Level-up tree", _s.SkillPoints switch { 0 => "What you've learned, and what comes next.", 1 => "You have a point to spend.", _ => $"You have {_s.SkillPoints} points to spend." }, 5, _s.SkillPoints),
+            new("Settings", "Sound, picture, light and weather, game, online, updates.", 6),
+            new("Controls", "Every key, and the gamepad.", 7),
+            IsGuest ? new("To the title", "Leaves this farm. Your farmer is kept here for you.", 8) : new("To the title", CanSave ? "Saves your world first." : "Leaves this test run.", 8),
+            IsGuest ? new("Quit the game", "Leaves this farm. Your farmer is kept here for you.", 9) : new("Quit the game", CanSave ? "Saves your world first. Sleep well!" : "Leaves this test run.", 9),
+        };
+    }
 
     void OpenPause(int selected = 0)
     {
-        string tree = _s.SkillPoints > 0 ? $"Level-up tree ({_s.SkillPoints})" : "Level-up tree";
-        string friends = IsGuest ? $"Farmers here ({_farmers.Count + 1})" : _net != null ? $"Farmers here ({ReadyFarmers.Count() + 1}/{Core.Net.Wire.MaxPlayers})" : "Invite friends";
-        int unread = _g.Friends.UnreadAll + _g.Friends.Incoming.Count;
-        string pals = unread > 0 ? $"Friends ({unread} new)" : "Friends";
-        _pauseItems = IsGuest
-            ? new[] { "Resume", friends, pals, "Save my farmer", "Achievements", tree, "Settings", "Controls", "Leave and go to title", "Leave and quit game" }
-            : new[] { "Resume", friends, pals, "Save game", "Achievements", tree, "Settings", "Controls", "Save and quit to title", "Save and quit game" };
-        _choice.Open(Together ? "Menu (the world keeps going)" : "Paused", selected, _pauseItems);
+        _sign.Open(PauseTitle, selected, there: selected > 0, (int)_s.Clock.Season, PauseEntries());
         _mode = Mode.Pause;
-        if (selected == 0)
-        {
-            Sfx("menu");
-            _pauseNote = null;
-        }
+        _pauseNote = null;
+        if (selected == 0) Sfx("signdown", 0.7f);
     }
 
-    void UpdatePause()
+    void UpdatePause(float dt)
     {
-        int c = _choice.Update(In, Sfx);
+        int was = _sign.Selected, c = _sign.Update(dt, In, (name, volume) => Sfx(name, volume));
+        if (_sign.Selected != was) _pauseNote = null;
         if (c == -1) return;
         if (c == -2 || c == 0)
         {
+            _sign.Leave();
+            Sfx("signup", 0.6f);
             _mode = Mode.Playing;
             return;
         }
+        if (c != 3) _sign.Shut();
         switch (c)
         {
             case 1:
@@ -1813,9 +1854,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 DrawLandBanner(sb);
                 break;
             case Mode.Pause:
-                _choice.Draw(sb, t, 0.5f);
-                string note = _pauseNote ?? (IsGuest ? $"Your farmer is kept in {_hostName}'s world." : CanSave ? "Your world saves each night, and whenever you save here." : "Test run: nothing is saved.");
-                Gfx.Font.DrawOutlined(sb, note, new Vector2(vw / 2 - Gfx.Font.Measure(note) / 2, vh / 2 + 72), Hex(0xFFF3D6), Hex(0x2A1E22));
+                _sign.Draw(sb, t, _pauseNote);
                 break;
             case Mode.Controls:
                 ControlsPanel.Draw(sb);
@@ -1848,6 +1887,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawChat(sb, vw, vh);
         DrawMic(sb, vh, t);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
+        if (_mode != Mode.Pause && _sign.Closing) _sign.Draw(sb, t);
         if (_mode is not (Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
         DrawBossIntro(sb, vw, vh, t);
@@ -1868,7 +1908,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,

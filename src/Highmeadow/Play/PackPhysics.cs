@@ -104,7 +104,7 @@ sealed class PackPhysics
     }
 
     /// <summary>A spring that lets itself be slowed down; it comes to rest for good when it hardly moves any more.</summary>
-    static void Spring(ref float x, ref float v, float to, float stiff, float drag, float still, float h)
+    internal static void Spring(ref float x, ref float v, float to, float stiff, float drag, float still, float h)
     {
         v += (-(x - to) * stiff - v * drag) * h;
         x += v * h;
