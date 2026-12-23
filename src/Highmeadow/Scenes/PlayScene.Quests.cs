@@ -112,8 +112,8 @@ public sealed partial class PlayScene
         var lines = new List<TalkBox.Line>();
         if (a.Step == AskStep.Telling)
         {
-            lines.Add(new TalkBox.Line(a.What.Yes) { Mood = Mood.Happy, About = Subject.Heart });
-            string where = a.What.Goals[0].Kind switch { GoalKind.Bring => "Where would I find that?", GoalKind.See => "Where would I find them?", _ => "How would I do that?" };
+            lines.Add(new TalkBox.Line(a.What.Yes) { Mood = Mood.Happy, About = Subject.Talk });
+            string where = a.What.Goals[0].Kind switch { GoalKind.Bring => "Where would I find that?", GoalKind.See => "Where would I find them?", GoalKind.Find => "Where should I look?", _ => "How would I do that?" };
             lines.Add(a.Hinted ? new TalkBox.Line("Say that again?") { Mood = Mood.Thinking, About = Subject.Ask } : new TalkBox.Line(where) { Mood = Mood.Thinking, About = Subject.Place });
             lines.Add(new TalkBox.Line("Not now.") { Mood = Mood.Shy, Leaves = true });
         }
@@ -238,8 +238,8 @@ public sealed partial class PlayScene
         HandOver(p, q.Goals.Where(g => g.Kind == GoalKind.Bring).Select(g => g.Key == "gold" ? "gold"
             : _s.Inventory.Slots.FirstOrDefault(x => x != null && new Need(g.Key, 1).Matches(x.Def))?.Id ?? "wood"));
         _box.Say(q.Thanks.Split('|').Select(t => Talks.Fill(_s, p.Person, t)).ToArray());
-        p.Villager?.Act(q.Number % 6 == 0 ? Emote.Cheer : Emote.Clap, _player.Pos);
-        Parts.Hearts(p.Face() - new Vector2(0, 6), 5);
+        p.Villager?.Act(q.Big ? Emote.Cheer : Emote.Clap, _player.Pos);
+        Parts.Fondness(p.Face() - new Vector2(0, 6), 5, Bonds.CanLove(p.Person));
         if (_ask is not { } a) return;
         a.Then = () =>
         {
@@ -409,6 +409,10 @@ public sealed partial class PlayScene
 
     void LookAtQuests()
     {
+        LookAtMarks();
+        // Whoever's turn it is now says so.
+        if (Quests.Deal(_s) is { Count: > 0 } called && _mode is Mode.Playing or Mode.Chat && _g.Dev.Menu == null)
+            _hud.Notice($"{string.Join(" and ", called.Select(v => v.Name))} {(called.Count == 1 ? "has" : "have")} something to ask you.", 5f);
         _signs.Clear();
         foreach (var v in Quests.Givers(_s))
         {
@@ -465,20 +469,26 @@ public sealed partial class PlayScene
         foreach (var slip in _slips)
         {
             var title = f.Wrap(slip.What.Title, tw);
-            var rows = new List<(int Goal, List<string> Text, string Count)>();
+            var rows = new List<(int Goal, List<string> Text, string Count, string? Way)>();
             if (!slip.Ready)
                 for (int i = 0; i < slip.What.Goals.Length; i++)
                 {
                     var g = slip.What.Goals[i];
                     bool met = slip.Have[i] >= g.Count;
                     if (met && (low || slip.What.Goals.Length > 4) && slip.Pulse[i] <= 0) continue;
+                    if (!met && !Quests.Open(_s, slip.Run, slip.What, i))
+                    {
+                        // What comes after it isn't told yet.
+                        rows.Add((-1, new List<string> { "And then...?" }, "", null));
+                        break;
+                    }
                     string count = met ? "" : QuestPaper.Count(g, slip.Have[i]);
-                    rows.Add((i, f.Wrap(g.Text, tw - 10 - (count.Length > 0 ? f.Measure(count) + 5 : 0)), count));
+                    rows.Add((i, f.Wrap(g.Text, tw - 10 - (count.Length > 0 ? f.Measure(count) + 5 : 0)), count, met ? null : WayTo(slip, i)));
                 }
             // (Only the first few of a long one.)
             int most = low ? 2 : 5, more = rows.Count - most;
             if (more > 0) rows.RemoveRange(most, more);
-            int h = 7 + title.Count * 10 + (slip.Ready ? 12 : rows.Sum(r => r.Text.Count * 9 + (r.Count.Length > 0 ? 4 : 2))) + (more > 0 ? 9 : 0);
+            int h = 7 + title.Count * 10 + (slip.Ready ? 12 : rows.Sum(r => r.Text.Count * 9 + (r.Way != null ? 9 : 0) + (r.Count.Length > 0 ? 4 : 2))) + (more > 0 ? 9 : 0);
             h = Math.Max(h, 23);
             if (y + h > foot && y > top) break;
             float k = 1 - MathF.Pow(1 - slip.In, 3), a = k * (slip.Still < 5 ? 1 : 0.86f);
@@ -500,8 +510,14 @@ public sealed partial class PlayScene
                 sb.Draw(mark, new Vector2(tx - 1, ty - (MathF.Sin(t * 5) > 0.5f ? 1 : 0)), Color.White * a);
                 f.Draw(sb, $"Go back to {slip.Who.Name}", new Vector2(tx + 11, ty + 1), Hex(0xBFE8A0) * a);
             }
-            foreach (var (i, text, count) in rows)
+            foreach (var (i, text, count, way) in rows)
             {
+                if (i < 0)
+                {
+                    f.Draw(sb, text[0], new Vector2(tx + 9, ty), Hex(0xB9A88A) * a);
+                    ty += 11;
+                    continue;
+                }
                 var g = slip.What.Goals[i];
                 bool met = slip.Have[i] >= g.Count;
                 float pulse = slip.Pulse[i];
@@ -524,6 +540,9 @@ public sealed partial class PlayScene
                     ty += 4;
                 }
                 else ty += text.Count * 9 + 2;
+                if (way == null) continue;
+                f.Draw(sb, way, new Vector2(tx + 9, ty - 2), Hex(0xE8C27A) * a);
+                ty += 9;
             }
             if (more > 0) f.Draw(sb, $"and {more} more", new Vector2(tx + 9, ty), Hex(0xC9B48C) * a);
             y += (int)MathF.Round((h + 3) * Math.Clamp(k * 1.5f, 0, 1));
@@ -531,10 +550,17 @@ public sealed partial class PlayScene
         if (y > top) _questBox = new Rectangle(vw - 4 - w, top, w, y - top);
     }
 
+    /// <summary>Which way something hidden lies, from where the farmer is.</summary>
+    string? WayTo(Slip slip, int goal)
+    {
+        if (slip.What.Goals[goal].Kind != GoalKind.Find) return null;
+        return Quests.SpotOf(slip.Run, goal) is { } at ? Quests.Bearing(_outX, at.X) : "further than you've been";
+    }
+
     // ───────────────────────── For screenshots ─────────────────────────
 
     /// <summary>
-    /// "quest:KEY:N" talks to somebody (one of the nine) who's about to ask for the Nth of their thirty; ":ask" has it told,
+    /// "quest:KEY:N" talks to somebody (one of the nine) who's about to ask for the Nth of their fifty; ":ask" has it told,
     /// ":hint" says where to look, ":yes" takes it on, ":run" comes back halfway, ":ready" with everything, ":thanks" hands
     /// it over and ":pay" shows the pay. "quest:KEY:N:errand" goes to see whoever it sends the farmer to. "questlist" is
     /// the list at the right with three on the way, "questsigns" the signs over heads, "quests:KEY" the page in the backpack.
@@ -551,9 +577,9 @@ public sealed partial class PlayScene
             foreach (var v in Quests.Givers(_s).ToList())
             {
                 foreach (var done in Quests.Of(v.Folk).Take(2 + i * 3)) v.Bond.QuestsDone.Add(done.Id);
-                if (i++ >= 3 || Quests.Offer(_s, v) is not { } q) continue;
+                if (i++ >= 2 || Quests.Wants(_s, v) is not { } q) continue;
                 Quests.Accept(_s, v, q, _ev);
-                for (int g = 0; g < q.Goals.Length; g++) DevDo(v, q, g, i == 2 ? 1 : 0.4f);
+                for (int g = 0; g < q.Goals.Length; g++) DevDo(v, q, g, i == 1 ? 1 : 0.4f);
             }
             if (words[0] == "questsigns")
                 foreach (var a in _villagerActors.Where(a => a.Data.Folk != null).Take(6).Select((a, at) => (a, at)))
@@ -570,7 +596,12 @@ public sealed partial class PlayScene
                 picked.Bond.QuestsDone.Clear();
                 picked.Bond.QuestsDone.AddRange(Quests.Of(key).Take(n - 1).Select(q => q.Id));
                 picked.Bond.Quest = null;
-                if (more != "offer" && Quests.Offer(_s, picked) is { } next)
+                if (more == "offer")
+                {
+                    foreach (var v in Quests.Givers(_s)) v.Bond.Quest = null;
+                    Quests.GiveTurn(_s, picked);
+                }
+                else if (Quests.Wants(_s, picked) is { } next)
                 {
                     Quests.Accept(_s, picked, next, _ev);
                     for (int g = 0; g < next.Goals.Length; g++) DevDo(picked, next, g, more == "ready" ? 1 : 0.5f);
@@ -578,12 +609,14 @@ public sealed partial class PlayScene
             }
             OpenBackpack(Backpack.Tab.Quests, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
             _backpack.DevQuests(_s, key);
+            if (words.Length > 4 && int.TryParse(words[3], out int open)) _backpack.DevRead(_s, key, open, int.TryParse(words[4], out int down) ? down : 0);
             return;
         }
         if (_s.Somebody(key) is not { } who) return;
         who.Bond.QuestsDone.AddRange(Quests.Of(key).Take(n - 1).Select(q => q.Id));
         if (_s.Clock.Season is var now && !Quests.Of(key)[n - 1].Fits(now)) while (!Quests.Of(key)[n - 1].Fits(_s.Clock.Season)) _s.Clock.NextDay();
         var quest = Quests.Of(key)[n - 1];
+        Quests.GiveTurn(_s, who);
         if (more is "run" or "ready" or "thanks" or "pay" or "errand")
         {
             Quests.Accept(_s, who, quest, _ev);

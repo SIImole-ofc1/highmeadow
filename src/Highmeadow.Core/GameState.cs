@@ -168,6 +168,10 @@ public sealed partial class GameState
 
     /// <summary>Quests that have come a step further (or been put back) and not been shown yet: whose, which, and which of its goals.</summary>
     public Queue<(Villager Who, Quest What, int Goal)> QuestSteps { get; } = new();
+    /// <summary>What has been found for quests and not been shown yet.</summary>
+    public Queue<QuestFind> QuestFinds { get; } = new();
+    /// <summary>What came of something that happened by the way: the scene shows it with the next lot.</summary>
+    public List<GameEvent> LateEvents { get; } = new();
 
     // ───────────────────────── Friendships ─────────────────────────
 
@@ -234,7 +238,7 @@ public sealed partial class GameState
             if (Look.Worn(slot) is { Length: > 0 } c) OwnedClothes.Add(c);
         Bump("accessories");
 
-        foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "fishing_rod", "wooden_sword" })
+        foreach (var id in new[] { "hoe", "watering_can", "axe", "pickaxe", "scythe", "wooden_sword" })
             Inventory.Add(rules.HandyStart && id == "hoe" ? "copper_hoe" : id, 1);
         var (seeds, count) = WorldRules.StarterSeeds(rules.StartSeason);
         Inventory.Add(seeds, count);
@@ -307,8 +311,9 @@ public sealed partial class GameState
     void GrowValley(bool east)
     {
         var sites = WorldGen.Extend(Outdoors, Seed, east);
-        Villagers.AddRange(VillagerDb.ForNewVillages(sites, Seed, Villagers));
-        ShopGrowth.Follow(this);
+        var newcomers = VillagerDb.ForNewVillages(sites, Seed, Villagers);
+        Villagers.AddRange(newcomers);
+        ShopGrowth.Settle(this, newcomers);
     }
 
     public ItemDef? SelectedItem => Inventory.SelectedStack?.Def;
@@ -409,9 +414,8 @@ public sealed partial class GameState
 
         switch (tool.Tool)
         {
-            case ToolType.Hoe when tool.Enchant == Enchant.Square: TillSquare(x, y, ev); break;
             case ToolType.WateringCan when tool.Enchant == Enchant.Rain: RainOn(x, y, 1, ev, fromCan: true); break;
-            case ToolType.Hoe: UseHoe(tool.Tier, x, y, ev); break;
+            case ToolType.Hoe: UseHoe(tool, x, y, ev); break;
             case ToolType.WateringCan: UseWateringCan(tool.Tier, x, y, ev); break;
             case ToolType.Axe: UseAxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow); break;
             case ToolType.Pickaxe when tool.Enchant == Enchant.Ring: BreakRound(tool.Tier, x, y, ev); break;
@@ -422,15 +426,6 @@ public sealed partial class GameState
     }
 
     // ───────────────────────── Witchcraft ─────────────────────────
-
-    /// <summary>The Moonsilver Hoe: the patch aimed at, then the eight round it.</summary>
-    void TillSquare(int x, int y, List<GameEvent> ev)
-    {
-        if (!TillOne(x, y, true, ev) && !(World.InBounds(x, y) && World.GroundAt(x, y) == Ground.Tilled)) return;
-        for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
-                if (dx != 0 || dy != 0) TillOne(x + dx, y + dy, false, ev);
-    }
 
     /// <summary>
     /// Waters every dry patch within reach of (x, y) for nothing: the Rain Can (reach 1, the square of
@@ -568,29 +563,27 @@ public sealed partial class GameState
     /// <summary>One step the way the farmer faces: down, up, left or right.</summary>
     (int X, int Y) Ahead => Facing switch { 0 => (0, 1), 1 => (0, -1), 2 => (-1, 0), _ => (1, 0) };
 
-    /// <summary>Tills the patch aimed at; better hoes go on along the row the way the farmer faces.</summary>
-    void UseHoe(int tier, int x, int y, List<GameEvent> ev)
-    {
-        var (dx, dy) = Ahead;
-        for (int i = 0; i <= tier; i++)
-            if (!TillOne(x + dx * i, y + dy * i, i == 0, ev)) return;
-    }
+    /// <summary>What one stroke with a hoe costs: a better one is lighter work, and the Moonsilver Hoe is none at all.</summary>
+    public static float HoeEnergy(ItemDef hoe) => hoe.Enchant == Enchant.Dew ? 0 : ToolEnergy * (1 - 0.15f * Math.Clamp(hoe.Tier, 0, 5));
 
-    bool TillOne(int x, int y, bool first, List<GameEvent> ev)
+    /// <summary>How much quicker than a plain one a hoe is swung.</summary>
+    public static float HoeSpeed(ItemDef hoe) => 1 + 0.15f * Math.Clamp(hoe.Tier, 0, 5);
+
+    /// <summary>One stroke, one patch, whatever the hoe is made of: the one aimed at. (Better hoes are quicker and lighter, never wider.)</summary>
+    void UseHoe(ItemDef hoe, int x, int y, List<GameEvent> ev)
     {
-        if (!World.InBounds(x, y)) return false;
+        if (!World.InBounds(x, y)) return;
         var g = World.GroundAt(x, y);
-        if (World.IsInterior || !World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return false;
+        if (World.IsInterior || !World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return;
         if (!World.Layout.Owns(x, y))
         {
-            if (first) ev.Add(new(Fx.Fail, x, y, "This isn't your land. A village elder can sell you a plot."));
-            return false;
+            ev.Add(new(Fx.Fail, x, y, "This isn't your land. A village elder can sell you a plot."));
+            return;
         }
         World.SetGround(x, y, Ground.Tilled);
-        if (Weather == Weather.Rain) World.Watered[World.Idx(x, y)] = true;
-        Spend(first ? ToolEnergy : ToolEnergy / 2);
+        if (Weather == Weather.Rain || hoe.Enchant == Enchant.Dew) World.Watered[World.Idx(x, y)] = true;
+        Spend(HoeEnergy(hoe));
         ev.Add(new(Fx.Till, x, y));
-        return true;
     }
 
     void UseWateringCan(int tier, int x, int y, List<GameEvent> ev)
@@ -2129,6 +2122,9 @@ public sealed partial class GameState
 
     /// <summary>The level up to which the shops have grown with the farmer (see <see cref="ShopGrowth.LevelUp"/>). It's the world's: with friends, the one who has come furthest counts.</summary>
     public int ShopLevel { get; set; }
+
+    /// <summary>The highest level anybody has reached who farms here: the shops have still to grow up to it, if <see cref="ShopLevel"/> is behind (they do it one at a time, a day apart).</summary>
+    public int ShopGoal { get; set; }
 
     /// <summary>The perks learned on the level-up tree.</summary>
     public HashSet<string> Perks { get; } = new();

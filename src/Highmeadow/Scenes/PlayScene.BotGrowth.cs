@@ -18,7 +18,7 @@ public sealed partial class PlayScene
         _s.Clock.Minutes = 10 * 60;
         StandAtFightSpot();
         _levelUp.Cut();
-        _s.ShopLevel = 1000;   // (the shops that grow with it have a part of their own: "ranks")
+        _s.ShopLevel = _s.ShopGoal = 1000;   // (the shops that grow with it have a part of their own: "ranks")
         yield return 0.2f;
         void Grow()
         {

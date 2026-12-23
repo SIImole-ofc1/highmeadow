@@ -81,6 +81,8 @@ public enum Op : byte
     Level,
     /// <summary>Host to all: how far the shops have come, as JSON.</summary>
     Standings,
+    /// <summary>Guest to host: I went looking where something was sitting on it: bring these guards (or, with no number, wake the great one asleep there).</summary>
+    Wake,
 }
 
 /// <summary>What the owner can do from the Admin tab of the cheat window.</summary>
@@ -98,7 +100,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 10;
+    public const int Protocol = 11;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

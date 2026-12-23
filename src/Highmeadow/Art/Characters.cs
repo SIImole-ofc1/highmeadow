@@ -8,9 +8,10 @@ namespace Highmeadow.Art;
 public static partial class Sprites
 {
     public static Sprite Bruno = null!;      // 4 frames of 16x24: standing, a blink, and two of a wave
-    public static Sprite Goat = null!;       // 2 frames of 20x16, facing right
+    public static Sprite Goat = null!;       // 2 frames of 20x17, facing right
     public static Sprite Butterflies = null!; // 4 colours x 2 frames of 5x4
     public static Sprite Heart = null!;      // 7x6
+    public static Sprite Clover = null!, CloverSign = null!;   // 7x8, 11x11
 
     static readonly Dictionary<char, Color> BrunoPal = new()
     {
@@ -117,12 +118,13 @@ public static partial class Sprites
         }
         Bruno = Bake(bruno, "bruno");
 
-        var goat = new Canvas(40, 16);
+        // (A row to spare over its horns, for their outline.)
+        var goat = new Canvas(40, 17);
         for (int f = 0; f < 2; f++)
         {
-            var c = new Canvas(20, 16);
-            c.Ascii(GoatTop, GoatPal);
-            c.Ascii(GoatLegs[f], GoatPal, 0, 12);
+            var c = new Canvas(20, 17);
+            c.Ascii(GoatTop, GoatPal, 0, 1);
+            c.Ascii(GoatLegs[f], GoatPal, 0, 13);
             c.Outline(Hex(0x4A3F38));
             goat.Blit(c, f * 20, 0);
         }
@@ -142,5 +144,17 @@ public static partial class Sprites
         heart.Ascii(new[] { ".rr.rr.", "rhrrrrr", "rrrrrrr", ".rrrrr.", "..rrr..", "...r..." },
             new Dictionary<char, Color> { ['r'] = Hex(0xE34B5F), ['h'] = Hex(0xFFB3BE) });
         Heart = Bake(heart, "heart");
+
+        // The lucky kind, for friends: seven wide for what floats up and stands in signs, eleven with a dark edge for the rest.
+        var ink = new Dictionary<char, Color> { ['g'] = Hex(0x5DAE3E), ['h'] = Hex(0xB4E583), ['d'] = Hex(0x2F6B27), ['k'] = Hex(0x23501F), ['G'] = Hex(0x47912F) };
+        var leaf = new Canvas(7, 8);
+        leaf.Ascii(new[] { ".gg.gg.", "ghgdhgg", "gggdggg", ".ddddd.", "ghgdhgg", "gggdggG", ".gG.Gd.", "....d.." }, ink);
+        Clover = Bake(leaf, "clover");
+        var big = new Canvas(11, 11);
+        big.Ascii(new[]
+        {
+            "..kkk.kkk..", ".kghgkghgk.", "kghggkghggk", "kgggGkgggGk", ".kGGkdkGGk.", "..kkdddkk..", ".kghkdkghk.", "kghggkghggk", "kggGGkggGGk", ".kGGk.dGGk.", "..kk...dk..",
+        }, ink);
+        CloverSign = Bake(big, "cloversign");
     }
 }

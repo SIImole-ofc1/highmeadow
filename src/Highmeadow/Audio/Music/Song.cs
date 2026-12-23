@@ -158,7 +158,7 @@ public sealed class Song
             _ => (0.3f, 0.62f, 0.45f),
         };
         // The quiet piano sits a little lower, so its hammers never reach the limiter.
-        Dsp.Master(mix, wet, room, damp, style == Style.Lofi, StableHash(Spec.Name), 0.05f, 1.2f, style == Style.Calm ? 0.14f : 0.17f);
+        Dsp.Master(mix, wet, room, damp, style == Style.Lofi, StableHash(Spec.Name), 0.05f, 1.2f, style == Style.Calm ? 0.14f : 0.17f, Dread.Has(Spec.Name) ? 62 : 32);
         if (timings != null) timings["master"] = clock.Elapsed.TotalMilliseconds;
         var pcm = Dsp.ToPcm(mix);
         Mix.Return(mix);

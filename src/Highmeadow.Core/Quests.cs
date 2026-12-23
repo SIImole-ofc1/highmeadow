@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
-/// <summary>What a quest asks for: something brought, something done, somebody asked, or something to have or be.</summary>
-public enum GoalKind { Bring, Do, See, Have }
+/// <summary>What a quest asks for: something brought, something done, somebody asked, something to have or be, or something hidden to find.</summary>
+public enum GoalKind { Bring, Do, See, Have, Find }
 
 /// <summary>When something done counts.</summary>
 [Flags]
@@ -10,7 +10,7 @@ public enum During { Always = 0, Night = 1, Morning = 2, Rain = 4, Snow = 8, Dar
 /// <summary>
 /// One thing a quest asks for. What it counts goes by its <see cref="Key"/>: an item or a kind of item to bring
 /// ("wood", "#fish", "gold"), a deed (the counters, and the signals of <see cref="GameState.Signal"/>), a person to
-/// see, or something the farmer has or is ("level", "hearts:hanne").
+/// see, something the farmer has or is ("level", "hearts:hanne"), or the kind of land something is hidden in ("Marsh", "castle").
 /// </summary>
 public sealed record Goal(GoalKind Kind, string Key, int Count, string? Words = null)
 {
@@ -25,27 +25,40 @@ public sealed record Goal(GoalKind Kind, string Key, int Count, string? Words = 
     public string Say { get; init; } = "";
     public string[] Answer { get; init; } = Array.Empty<string>();
     public string? Parcel { get; init; }
+    /// <summary>For something hidden: what marks the place, and what's there.</summary>
+    public Hunt? Hunt { get; init; }
+    /// <summary>It only comes when everything above it is done: the next step of a trail.</summary>
+    public bool After { get; init; }
 
     public Goal At(During when) => this with { When = when };
+    public Goal Then() => this with { After = true };
+    /// <summary>Something's lying in wait there.</summary>
+    public Goal Guarded(MonsterKind by, int count, string wakes) => this with { Hunt = Hunt! with { Guards = (by, count), Wakes = wakes } };
+    /// <summary>What's found goes into the farmer's bag.</summary>
+    public Goal Keeps(string item, int count = 1) => this with { Hunt = Hunt! with { Keep = (item, count), Thing = Hunt.Thing ?? item } };
 
     /// <summary>What it says on the list, without the numbers.</summary>
     public string Text => Words ?? Quests.WordsFor(this);
 }
 
 /// <summary>
-/// Something one of the valley's people asks of the farmer. They have thirty each, told in their own words, and each
-/// a little harder than the last: from ten pieces of wood to the hollow king himself.
+/// Something one of the valley's people asks of the farmer. They have fifty each, told in their own words, and each a
+/// little harder than the last: from ten pieces of wood to a trail across half the valley with something asleep at its end.
 /// </summary>
 /// <param name="Ask">How they ask it, a box at a time ('|' between two).</param>
 /// <param name="Hint">What they say to "Where would I find that?".</param>
 /// <param name="Thanks">What they say when it's done.</param>
 public sealed record Quest(string Id, string Title, string Ask, string Hint, string Thanks, params Goal[] Goals)
 {
-    /// <summary>Whose it is, and which of their thirty (1 to 30). Set when the lists are put together.</summary>
+    /// <summary>Whose it is, and which of their fifty (1 to 50). Set when the lists are put together.</summary>
     public string Folk { get; init; } = "";
     public int Number { get; init; }
-    /// <summary>How hard it is, 0 to 4: each is six quests long.</summary>
-    public int Tier => Math.Clamp((Number - 1) / 6, 0, 4);
+    /// <summary>How hard it is, 0 to 4: each is ten quests long.</summary>
+    public int Tier => Math.Clamp((Number - 1) / 10, 0, 4);
+    /// <summary>Every tenth is a big one, with something special for it.</summary>
+    public bool Big => Number % 10 == 0;
+    /// <summary>One of the great ones has to be beaten for it.</summary>
+    public bool Fights => Goals.Any(g => g.Hunt?.Boss != null || g.Key is "boss" or "vault" or "summoned" or Achievements.Kings || g.Key.StartsWith("beast:") && Bestiary.All.Any(b => b.Boss && b.Counter == g.Key));
 
     /// <summary>The only seasons it's asked in (none: any).</summary>
     public Season[] In { get; init; } = Array.Empty<Season>();
@@ -78,6 +91,10 @@ public sealed class QuestRun
     public bool Followed { get; set; } = true;
     /// <summary>The farmer has been told that it's done and only wants handing in.</summary>
     public bool Rung { get; set; }
+    /// <summary>Where what's hidden for it lies.</summary>
+    public List<QuestSpot> Spots { get; set; } = new();
+    /// <summary>How wide the valley was when there was no place in it for what's next.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int Tried { get; set; }
 }
 
 /// <summary>What a quest pays.</summary>
@@ -100,7 +117,7 @@ public sealed record QuestPay(int Gold, int Xp, int Friendship)
 public static partial class Quests
 {
     /// <summary>How many each of the nine has.</summary>
-    public const int Each = 30;
+    public const int Each = 50;
     /// <summary>How many of somebody's quests can be handed in on one day.</summary>
     public const int ADay = 2;
     /// <summary>How many are on the list at the side of the screen at most.</summary>
@@ -117,7 +134,31 @@ public static partial class Quests
     {
         ["tobiah"] = Tobiah(), ["marigold"] = Marigold(), ["hanne"] = Hanne(), ["brannock"] = Brannock(), ["dorran"] = Dorran(),
         ["aldous"] = Aldous(), ["ysolde"] = Ysolde(), ["bruno"] = Bruno(), ["witch"] = BabaYaga(),
-    }.ToDictionary(p => p.Key, p => p.Value.Select((q, i) => q with { Folk = p.Key, Number = i + 1, Id = p.Key + "." + q.Id }).ToArray());
+    }.ToDictionary(p => p.Key, p => Weave(p.Value, More(p.Key)).Select((q, i) => q with { Folk = p.Key, Number = i + 1, Id = p.Key + "." + q.Id }).ToArray());
+
+    /// <summary>The twenty that came later, by whose they are: most of them lead out into the valley.</summary>
+    static Quest[] More(string folk) => folk switch
+    {
+        "tobiah" => MoreTobiah(), "marigold" => MoreMarigold(), "hanne" => MoreHanne(), "brannock" => MoreBrannock(), "dorran" => MoreDorran(),
+        "aldous" => MoreAldous(), "ysolde" => MoreYsolde(), "bruno" => MoreBruno(), _ => MoreBabaYaga(),
+    };
+
+    /// <summary>
+    /// The thirty of old and the twenty new ones, turn about: five times five of the one and four of the other, and at
+    /// the end of each ten the big one that used to be every sixth.
+    /// </summary>
+    static IEnumerable<Quest> Weave(Quest[] old, Quest[] more)
+    {
+        for (int g = 0; g < 5; g++)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                yield return old[g * 6 + i];
+                if (i < 4) yield return more[g * 4 + i];
+            }
+            yield return old[g * 6 + 5];
+        }
+    }
 
     static readonly Dictionary<string, Quest> ById = Lists.Values.SelectMany(l => l).ToDictionary(q => q.Id);
 
@@ -128,21 +169,21 @@ public static partial class Quests
 
     // ───────────────────────── What they pay ─────────────────────────
 
-    static readonly int[] GoldFrom = { 60, 160, 380, 800, 1700 }, GoldStep = { 12, 30, 60, 120, 250 };
+    static readonly int[] GoldFrom = { 60, 160, 380, 800, 1700 }, GoldStep = { 8, 20, 38, 80, 150 };
     static readonly int[] XpFrom = { 15, 35, 70, 130, 220 }, Points = { 2, 3, 3, 4, 4 };
 
-    /// <summary>What a quest pays. Every sixth is a big one: a skill point, something to wear, a whole level, and at last what nobody else has.</summary>
+    /// <summary>What a quest pays. Every tenth is a big one: a skill point, something to wear, a whole level, and at last what nobody else has.</summary>
     public static QuestPay PayFor(Quest q)
     {
-        int t = q.Tier, place = (q.Number - 1) % 6;
-        string? treasure = q.Number switch { 12 => Treasures[q.Folk].Wear, 24 => Treasures[q.Folk].Thing, 30 => Treasures[q.Folk].Legend, _ => null };
-        return new QuestPay(GoldFrom[t] + place * GoldStep[t], XpFrom[t] + place * XpFrom[t] / 10, Points[t])
+        int t = q.Tier, place = (q.Number - 1) % 10;
+        string? treasure = q.Number switch { 20 => Treasures[q.Folk].Wear, 40 => Treasures[q.Folk].Thing, 50 => Treasures[q.Folk].Legend, _ => null };
+        return new QuestPay(GoldFrom[t] + place * GoldStep[t], XpFrom[t] + place * XpFrom[t] / 16, Points[t])
         {
             Gift = q.Gift,
-            Point = q.Number == 6,
-            Level = q.Number == 18,
+            Point = q.Number == 10,
+            Level = q.Number == 30,
             Treasure = treasure,
-            Title = q.Number == 30 ? Treasures[q.Folk].Title : null,
+            Title = q.Number == Each ? Treasures[q.Folk].Title : null,
         };
     }
 
@@ -187,12 +228,13 @@ public static partial class Quests
     /// <summary>They've had as much done for them as they'd ask in a day.</summary>
     static bool EnoughToday(GameState s, Villager v) => v.Bond.QuestDay == s.Clock.TotalDays && v.Bond.QuestsToday >= ADay;
 
-    /// <summary>The next thing they'd ask for: the first of theirs that isn't done and fits the season. Null while one is running, or when that's enough for one day.</summary>
-    public static Quest? Offer(GameState s, Villager v) => v.Passing || v.Bond.Quest != null || EnoughToday(s, v) ? null : Next(s, v);
+    /// <summary>What they'd ask for if it were their turn (see <see cref="Offer"/>): the first of theirs that isn't done and fits the season. Null while one is running, or when that's enough for one day.</summary>
+    public static Quest? Wants(GameState s, Villager v) => v.Passing || v.Bond.Quest != null || EnoughToday(s, v) ? null : Next(s, v);
 
-    static Quest? Next(GameState s, Villager v)
+    /// <summary>What they'd ask for next, whether or not one is running or it's enough for today.</summary>
+    public static Quest? Next(GameState s, Villager v)
     {
-        // (The last of the thirty is the last: at most a couple can be left out on the way to it.)
+        // (The last of the fifty is the last: at most a couple can be left out on the way to it.)
         var ahead = Of(v.Folk).Where(q => !IsDone(v, q) && q.Fits(s.Clock.Season) && (q.Number < Each || Done(v) > Each - Ahead)).Take(Ahead).ToList();
         int GivenUp(Quest q) => v.Bond.QuestsDropped.GetValueOrDefault(q.Id, int.MinValue / 2);
         return ahead.FirstOrDefault(q => s.Clock.TotalDays - GivenUp(q) >= AskAgain) ?? ahead.MinBy(GivenUp);
@@ -273,7 +315,9 @@ public static partial class Quests
             Id = q.Id, Have = new int[q.Goals.Length], Day = s.Clock.TotalDays,
             Followed = Active(s).Count(a => a.Run.Followed) < FollowedAtOnce,
         };
+        v.Bond.QuestTurn = 0;
         if (q.Hands is { } h) Bonds.Hand(s, v, h.Item, h.Count, ev);
+        PlaceHunts(s, q, v.Bond.Quest);
     }
 
     /// <summary>The farmer gives it up. They'll ask again some time, and for something else until then.</summary>
@@ -282,6 +326,7 @@ public static partial class Quests
         if (v.Bond.Quest is not { } run) return;
         v.Bond.QuestsDropped[run.Id] = s.Clock.TotalDays;
         v.Bond.Quest = null;
+        EndTurn(s, v);
     }
 
     /// <summary>
@@ -302,6 +347,7 @@ public static partial class Quests
         b.QuestsDropped.Remove(q.Id);
         if (b.QuestDay != s.Clock.TotalDays) (b.QuestDay, b.QuestsToday) = (s.Clock.TotalDays, 0);
         b.QuestsToday++;
+        EndTurn(s, v);
 
         var pay = PayFor(q);
         // (Bruno's "some seeds": whatever's still worth sowing this season.)
@@ -334,7 +380,7 @@ public static partial class Quests
         if (to.Folk == null) return all;
         foreach (var (who, q, run) in Active(s))
             for (int i = 0; i < q.Goals.Length; i++)
-                if (q.Goals[i] is { Kind: GoalKind.See } g && g.Key == to.Folk && !Met(s, run, q, i)) all.Add((who, q, i));
+                if (q.Goals[i] is { Kind: GoalKind.See } g && g.Key == to.Folk && !Met(s, run, q, i) && Open(s, run, q, i)) all.Add((who, q, i));
         return all;
     }
 
@@ -369,7 +415,7 @@ public static partial class Quests
             for (int i = 0; i < q.Goals.Length && i < run.Have.Length; i++)
             {
                 var g = q.Goals[i];
-                if (g.Kind != GoalKind.Do || g.Key != key || run.Have[i] >= g.Count || !Now(s, g.When)) continue;
+                if (g.Kind != GoalKind.Do || g.Key != key || run.Have[i] >= g.Count || !Now(s, g.When) || !Open(s, run, q, i)) continue;
                 if (g.Different)
                 {
                     string mark = $"{i}:{what}";
@@ -380,6 +426,7 @@ public static partial class Quests
                 s.QuestSteps.Enqueue((v, q, i));
             }
         }
+        Beaten(s, key);
     }
 
     /// <summary>The farmer took a blow: whatever was to be done without a scratch starts again.</summary>
@@ -433,32 +480,35 @@ public static partial class Quests
         ["swim_seconds"] = "Swim (seconds)", ["dives"] = "Dive", ["mimics_opened"] = "Find a mimic", ["sewn"] = "Sew clothes", ["cut"] = "Cut weeds",
         ["drank"] = "Drink potions", ["brewed"] = "Brew potions", ["smelted"] = "Smelt bars", ["song"] = "Play the guitar", ["treasure"] = "Open treasure chests",
         ["bloomed"] = "Make crops shoot up", ["bought_land"] = "Buy land (tiles)", ["lands"] = "See kinds of land", ["roasted"] = "Roast something just right",
-        ["woods"] = "Stand in the woods", [Achievements.Sat] = "Sit down",
+        ["woods"] = "Stand in the woods", [Achievements.Sat] = "Sit down", [Achievements.HiddenFound] = "Find hidden things",
     };
 
     /// <summary>What a goal says on the list, if it brings no words of its own.</summary>
     public static string WordsFor(Goal g)
     {
         string Thing(string id) => ItemDb.Exists(id) ? ItemDb.Get(id).Name : id;
+        string Some(string id) => g.Count > 1 ? Several(Thing(id).ToLowerInvariant()) : Thing(id).ToLowerInvariant();
+        string Set(string id) => g.Count > 1 ? Several(Thing(id).ToLowerInvariant()) : Hearsay.A(ItemDb.Get(id));
         string Person(string folk) => folk == "witch" ? "Baba Yaga" : folk.Length == 0 ? "" : char.ToUpperInvariant(folk[0]) + folk[1..];
         int colon = g.Key.IndexOf(':');
         string of = colon < 0 ? "" : g.Key[(colon + 1)..];
         string text = g.Kind switch
         {
             GoalKind.Bring => g.Key == "gold" ? "Gold" : g.Key[0] == '#' ? KindName(g.Key) : Thing(g.Key),
+            GoalKind.Find => "Find what's hidden there",
             GoalKind.See => g.Parcel != null ? $"Take it to {Person(g.Key)}" : $"Ask {Person(g.Key)}",
             GoalKind.Have => (colon < 0 ? g.Key : g.Key[..colon]) switch
             {
-                "level" => "Reach level", "learned" => "Learn skills", "hearts" => $"Hearts with {Person(of)}", "friends" => $"Friends with {of} hearts",
-                "animals" => "Animals on the farm", "waystones" => "Waystones standing", "clothes" => "Clothes to wear", "growing" => of.Length == 0 ? "Crops growing at once" : $"{Thing(of)} growing at once",
+                "level" => "Reach level", "learned" => "Learn skills", "hearts" => $"Friendship with {Person(of)}", "friends" => $"Friends with {of} clover leaves",
+                "animals" => "Animals on the farm", "waystones" => "Waystones standing", "clothes" => "Clothes to wear", "growing" => of.Length == 0 ? "Crops growing at once" : $"{Several(Thing(of))} growing at once",
                 "stands" => $"Have {Hearsay.A(ItemDb.Get(of))} standing", "beasts" => "Beasts in your book", "quests" => "Quests done", _ => g.Key,
             },
             _ => Deeds.TryGetValue(g.Key, out var deed) ? deed : (colon < 0 ? g.Key : g.Key[..colon]) switch
             {
-                "made" => $"Make {Hearsay.A(ItemDb.Get(of))}", "crop" => $"Harvest {Thing(of).ToLowerInvariant()}", "fish" => $"Catch {Thing(of).ToLowerInvariant()}",
-                "ore" => $"Dig out {Thing(of).ToLowerInvariant()}", "forage" => $"Pick {Thing(of).ToLowerInvariant()}", "placed" => $"Set up {Hearsay.A(ItemDb.Get(of))}",
+                "made" => $"Make {Set(of)}", "crop" => $"Harvest {Some(of)}", "fish" => $"Catch {Thing(of).ToLowerInvariant()}",
+                "ore" => $"Dig out {Some(of)}", "forage" => $"Pick {Some(of)}", "placed" => $"Set up {Set(of)}",
                 "collected" => $"Collect {Thing(of).ToLowerInvariant()}", "ate" => $"Eat {Hearsay.A(ItemDb.Get(of))}", "drank" => $"Drink {Hearsay.A(ItemDb.Get(of))}",
-                "hunted" => $"Hunt {of}", "land" => $"Go to {of}", "beast" => $"Beat {of}", _ => g.Key,
+                "hunted" => $"Hunt {of}", "land" => $"Go to {of}", "beast" => $"Beat {(g.Count > 1 ? Beasts(of) : (of[0] is 'a' or 'e' or 'i' or 'o' or 'u' ? "an " : "a ") + of)}", _ => g.Key,
             },
         };
         string when = g.When switch
@@ -467,6 +517,13 @@ public static partial class Quests
         };
         return text + when + (g.OneDay ? " in one day" : "") + (g.Unhurt ? ", unhurt" : "");
     }
+
+    /// <summary>More than one of something: "torches", "pumpkins". (What isn't counted stays as it is: "wheat", "iron ore".)</summary>
+    static string Several(string name) => name.EndsWith("wheat") || name.EndsWith("ore") || name.EndsWith("coal") || name.EndsWith("fish") || name.EndsWith('s') ? name
+        : name.EndsWith("ch") || name.EndsWith("sh") || name.EndsWith("ato") ? name + "es"
+        : name.EndsWith('y') && !name.EndsWith("ey") && !name.EndsWith("ay") ? name[..^1] + "ies" : name + "s";
+
+    static string Beasts(string kind) => kind switch { "wolf" => "wolves", "weaver" => "web weavers", "skeleton" or "ghost" or "bat" or "slime" or "gnome" or "boar" or "spider" or "mage" => kind + "s", _ => Several(kind) };
 
     // ───────────────────────── Short ways of writing them down ─────────────────────────
 

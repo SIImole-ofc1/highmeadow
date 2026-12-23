@@ -326,7 +326,7 @@ public static partial class Sprites
             var stages = new Sprite[5];
             for (int st = 0; st < 5; st++)
             {
-                var c = new Canvas(16, 32);
+                var c = Canvas.WithRoom(2, () => new Canvas(16, 32));
                 PaintCrop(c, crop.Id, st);
                 if (st > 0) c.Outline(Hex(0x1E3A1A));
                 stages[st] = Bake(c, $"crop_{crop.Id}{st}");
@@ -356,7 +356,7 @@ public static partial class Sprites
         for (int i = 0; i < ids.Count; i++)
             for (int st = 0; st < 5; st++)
             {
-                var c = new Canvas(16, 32);
+                var c = Canvas.WithRoom(2, () => new Canvas(16, 32));
                 PaintCrop(c, ids[i], st);
                 if (st > 0) c.Outline(Hex(0x1E3A1A));
                 all.Blit(c, st * 16, i * 32);

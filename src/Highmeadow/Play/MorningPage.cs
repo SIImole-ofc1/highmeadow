@@ -155,7 +155,7 @@ public sealed class MorningPage
         foreach (var line in r.Friends.Take(3))
             notes.Add((line, line.Contains("birthday") ? Red : Ink, line.Contains("birthday")
                 ? at => GiftTray.DrawCake(sb, (int)at.X - 1, (int)at.Y - 2, time)
-                : at => HeartToast.DrawHeart(sb, at.X + 5, at.Y + 5, 2)));
+                : at => HeartToast.DrawMark(sb, VillagerDb.Folk.Any(p => Bonds.CanLove(p.Key) && line.Contains(p.Name)), at.X + 5, at.Y + 5)));
         if (r.Merchant != null) notes.Add(($"{r.Merchant} is on the road today.", Hex(0x8A5A14), at => sb.Draw(Sprites.Coin, at, Color.White)));
         if (r.Produce > 0) notes.Add(($"{r.Produce} eggs, wool and milk are waiting in the barns.", Ink, null));
         int High(string text, bool sign) => f.Wrap(text, right - x - (sign ? 17 : 0)).Count() * 10;

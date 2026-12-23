@@ -110,6 +110,9 @@ public sealed class Bond
     /// <summary>The day the last one was handed in, and how many there were on it.</summary>
     public int QuestDay { get; set; }
     public int QuestsToday { get; set; }
+    /// <summary>The day it became their turn to ask, and the day their last turn was over, each counted from 1; 0 if it isn't, or never was (see <see cref="Quests.Deal"/>).</summary>
+    public int QuestTurn { get; set; }
+    public int QuestHad { get; set; }
 
     /// <summary>Whether there's anything in it worth keeping.</summary>
     public bool Any => Friendship != 0 || TalkedToday || GivenToday || GiftWeek >= 0 || Known.Count > 0 || Scenes.Count > 0 || Holding.Count > 0 || Told.Count > 0
@@ -125,6 +128,10 @@ public static partial class Bonds
     public const int GiftsAWeek = 2, WeekDays = 7;
     /// <summary>Points at most in a day from doing what somebody cares about.</summary>
     public const int DeedsADay = 3;
+
+    /// <summary>Whether the farmer can fall in love with them: their friendship is counted in hearts. Everybody else's is counted in clover leaves.</summary>
+    public static bool CanLove(Villager v) => Of(v) is { Love: true };
+    public static bool CanLove(string folk) => All.Any(n => n.Key == folk && n.Love);
 
     static readonly string[] CommonStages = { "Stranger", "Familiar face", "Friend", "Good friend", "Close friend", "Best friend" };
 

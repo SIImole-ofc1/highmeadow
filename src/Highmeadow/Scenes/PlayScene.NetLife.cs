@@ -100,7 +100,7 @@ public sealed partial class PlayScene
         {
             _netMonstersT = 0;
             // The bosses of the ruins stay with whoever went down there; the ones called up in the valley are everyone's.
-            var list = _monsters.Where(m => (!Monsters.IsBoss(m.Kind) || Summons.IsSummoned(m.Kind)) && !m.Gone).ToList();
+            var list = _monsters.Where(m => (!Monsters.IsBoss(m.Kind) || m.Summoned) && !m.Gone).ToList();
             foreach (var m in list)
                 if (m.NetId == 0) m.NetId = ++_monsterIds;
             net.Broadcast(Wire.Message(Op.Monsters, w =>
@@ -116,7 +116,7 @@ public sealed partial class PlayScene
                     w.Write((short)Math.Max(0, m.Hp));
                     w.Write((short)m.MaxHp);
                     w.Write(m.Seed);
-                    w.Write((byte)((m.Champion ? 1 : 0) | (m.Leaving ? 2 : 0) | (m.Summoned ? 4 : 0)));
+                    w.Write((byte)((m.Champion ? 1 : 0) | (m.Leaving ? 2 : 0) | (m.Summoned ? 4 : 0) | (m.Lair ? 8 : 0)));
                 }
             }));
         }
@@ -212,6 +212,7 @@ public sealed partial class PlayScene
                 m.NetId = id;
                 m.Champion = (flags & 1) != 0;
                 m.Summoned = (flags & 4) != 0;
+                m.Lair = (flags & 8) != 0;
                 _monsters.Add(m);
             }
             if (m.Dead) continue;

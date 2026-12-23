@@ -201,7 +201,7 @@ public static partial class Sprites
         c.HLine(3, 12, 10, Hex(0xB23A32));
         c.HLine(3, 12, 12, Hex(0x4E7FC4));
         for (int y = 8; y < 15; y++)
-            for (int x = 3 + y % 2; x < 13; x += 2) c.Set(x, y, c.Px[y * 16 + x].Mul(0.92f));
+            for (int x = 3 + y % 2; x < 13; x += 2) c.Set(x, y, c.Get(x, y).Mul(0.92f));
         // The shuttle, moved along a little in the second frame.
         int sx = frame == 0 ? 5 : 9;
         c.Rect(sx, 7, 3, 1, WoodDark);

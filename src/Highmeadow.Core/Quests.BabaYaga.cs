@@ -15,7 +15,7 @@ public static partial class Quests
             "{sad}My frog's got a cold. {calm}The one who goes to the baker's for me. He can only say 'Hanne', and he says it through his nose, and she gives him onions.|{happy}So you go! You've got pockets! Give her the list, and don't read it. {wink}It reads back.",
             "{calm}The baker in your village. The one who smells of morning. {thinking}And look her in the eye. She haggles with her eyebrows.",
             "{thinking}Eleven. And the empty one. {surprised}There's BUTTER in it. {cross}I said nothing! {shy}...He always liked butter. {cross}What are you looking at? Go and catch something!",
-            Take("hanne", "fiber", "Take Baba Yaga's list to Hanne", "I've got Baba Yaga's list here.", "{laugh}Is the frog poorly? Oh, the poor little man! {thinking}'Eleven buns. One with nothing in it, for the cat who left.'", "{shy}She always orders that one. {calm}I put a bit of butter in. Don't tell her."))
+            Take("hanne", "fiber", "Take Baba Yaga's list to Hanne", "I've got Baba Yaga's list here.", "{laugh}Is the frog poorly? Oh, the poor little thing! {thinking}'Eleven buns. One with nothing in it, for the cat who left.'", "{shy}She always orders that one. {calm}I put a bit of butter in. It looked so empty."))
             .Gives("sweet_bun", 4).Say("I won't read it."),
         new Quest("dark", "You've Never Been Introduced",
             "{calm}You're afraid of the dark. {happy}Don't puff yourself up, everybody is, it's very sensible. {thinking}But you've never been introduced.|{calm}Go for a walk in it. Six hundred steps, after the sun's gone. And say good evening. It's only the day with its coat on.",

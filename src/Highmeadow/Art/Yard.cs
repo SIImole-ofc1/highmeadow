@@ -31,8 +31,8 @@ public static partial class Sprites
         RoadFlags = new Sprite[4][];
         for (int s = 0; s < 4; s++)
         {
-            RoadCobble[s] = new[] { Bake(MakeCobbles(s, 0), $"road_cobble{s}0"), Bake(MakeCobbles(s, 1), $"road_cobble{s}1") };
-            RoadFlags[s] = new[] { Bake(MakeFlags(s, 0), $"road_flags{s}0"), Bake(MakeFlags(s, 1), $"road_flags{s}1") };
+            RoadCobble[s] = new[] { Whole(() => MakeCobbles(s, 0), $"road_cobble{s}0", 0), Whole(() => MakeCobbles(s, 1), $"road_cobble{s}1", 0) };
+            RoadFlags[s] = new[] { Whole(() => MakeFlags(s, 0), $"road_flags{s}0", 0), Whole(() => MakeFlags(s, 1), $"road_flags{s}1", 0) };
         }
     }
 

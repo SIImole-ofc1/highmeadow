@@ -673,7 +673,7 @@ public sealed partial class WorldRenderer
 
     /// <summary>
     /// A path tile: the trodden dirt of farm tracks, and along the valley road cobbles through the villages,
-    /// flagstones over the high ground, churned mud in the marsh and cart ruts everywhere else.
+    /// flagstones over the high ground, churned mud in the marsh and plain trodden earth everywhere else.
     /// </summary>
     static (Sprite Tex, Color Tint) Surface(RoadLook look, int season, int v) => look switch
     {
@@ -738,17 +738,6 @@ public sealed partial class WorldRenderer
                 int sy = side > 0 ? 16 - reach : 0;
                 sb.Draw(otex, new Rectangle((int)pos.X + x, (int)pos.Y + sy, 2, reach), new Rectangle(x, sy, 2, reach), otint);
             }
-        }
-        if (look is RoadLook.Track or RoadLook.Cobble or RoadLook.Flags) return;
-        // Two cart ruts worn along the road, broken here and there.
-        bool top = ty == w.Layout.RoadAt(tx);
-        var rut = season == 3 ? new Color(150, 156, 170) * 0.7f : look == RoadLook.Mud ? new Color(70, 50, 34) * 0.8f : new Color(110, 82, 54) * 0.75f;
-        int ry = top ? 11 : 4;
-        for (int x = 0; x < 16; x += 4)
-        {
-            if (Noise.Hash(tx * 4 + x / 4, ty, 961) < 0.18f) continue;
-            sb.Fill(pos.X + x, pos.Y + ry, 4, 1, rut);
-            if (Noise.Hash(tx * 4 + x / 4, ty, 962) < 0.4f) sb.Fill(pos.X + x, pos.Y + ry + (top ? 1 : -1), 4, 1, rut * 0.45f);
         }
     }
 
@@ -1630,11 +1619,12 @@ public sealed partial class WorldRenderer
         if (MathF.Abs(sway) < 0.5f || Mirroring) { sb.Draw(tex, at, color); return; }
         // Swaying in the wind: the crown moves most, the trunk not at all, a band of rows at a time.
         int h = tex.Height;
-        for (int y = 0; y < h; y += 2)
+        var all = tex.Reach;
+        for (int y = all.Y; y < all.Bottom; y += 2)
         {
             float k = Math.Max(0, 1 - (y + 1f) / (h * 0.8f));
             float off = MathF.Round(sway * k * k);
-            sb.Draw(tex, new Vector2(at.X + off, at.Y + y), new Rectangle(0, y, tex.Width, Math.Min(2, h - y)), color);
+            sb.Draw(tex, new Vector2(at.X + all.X + off, at.Y + y), new Rectangle(all.X, y, all.Width, Math.Min(2, all.Bottom - y)), color);
         }
     }
 

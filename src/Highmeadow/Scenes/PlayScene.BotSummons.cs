@@ -81,7 +81,7 @@ public sealed partial class PlayScene
         if (boss is not Titan first) yield break;
         for (float t = 0; t < 1 && _mode != Mode.BossIntro; t += 0.05f) yield return 0.05f;
         BotCheck(_mode == Mode.BossIntro, "it made its entrance, with its words and the VS card");
-        foreach (var x in WaitForMode(Mode.Playing, 10)) yield return x;
+        foreach (var x in BotWatchShow(first)) yield return x;
         yield return 0.5f;
         BotCheck(_bossBar > 0.3f && AwakeBoss() == first, "its name and health bar showed across the top, out in the valley");
         BotCheck(!first.Leaving && first.Summoned, "it stays out in broad daylight");

@@ -160,17 +160,18 @@ public class WitchcraftTests
     }
 
     [Fact]
-    public void The_moonsilver_hoe_tills_the_square_of_nine()
+    public void The_moonsilver_hoe_leaves_its_patch_watered_and_never_tires()
     {
         var s = GameState.NewGame(7);
         var (x, y) = FindClearSquare(s, 1);
         Hold(s, "moon_hoe");
+        float energy = s.Energy;
 
         s.UseSelected(x, y, new List<GameEvent>());
 
-        for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
-                Assert.Equal(Ground.Tilled, s.World.GroundAt(x + dx, y + dy));
+        Assert.Equal(Ground.Tilled, s.World.GroundAt(x, y));
+        Assert.True(s.World.IsWatered(x, y));
+        Assert.Equal(energy, s.Energy);
     }
 
     [Fact]

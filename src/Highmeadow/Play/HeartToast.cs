@@ -8,8 +8,8 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// A heart won: a strip of parchment comes down from the top of the screen with the friend's face in a little frame,
-/// what the farmer is to them now, the new heart beating in its row, and what the friendship brings from now on.
+/// A heart won, or a clover leaf from those who are friends and nothing else: a strip of parchment comes down from the top of the screen with the friend's face in a little frame,
+/// what the farmer is to them now, the new one beating in its row, and what the friendship brings from now on.
 /// </summary>
 public sealed class HeartToast
 {
@@ -93,8 +93,9 @@ public sealed class HeartToast
         // The ten hearts; the new one springs up out of its place, and beats.
         int hx = box.Right - 11 - RowW, hy = box.Y + 11;
         float pop = Math.Clamp((_t - In - 0.1f) / 0.35f, 0, 1);
-        DrawRow(sb, hx, hy, _hearts - 1);
-        if (pop > 0) DrawHeart(sb, hx + (_hearts - 1) * RowPitch + 3.5f, hy + 3, 2, pop < 1 ? 0.8f + MathF.Sin(pop * MathF.PI) * 1.2f : 0.8f + 0.2f * MathF.Max(0, MathF.Sin(_t * 6)));
+        bool love = Bonds.CanLove(who);
+        DrawRow(sb, hx, hy, _hearts - 1, love);
+        if (pop > 0) DrawMark(sb, love, hx + (_hearts - 1) * RowPitch + 3.5f, hy + 3, pop < 1 ? 0.8f + MathF.Sin(pop * MathF.PI) * 1.2f : 0.8f + 0.2f * MathF.Max(0, MathF.Sin(_t * 6)));
         if (pop is > 0 and < 1)
         {
             // Sparks off it.
@@ -102,12 +103,12 @@ public sealed class HeartToast
             for (int i = 0; i < 6; i++)
             {
                 float a = i * MathF.Tau / 6 + 0.3f, r = 4 + pop * 11;
-                sb.Fill(new Rectangle((int)(at.X + MathF.Cos(a) * r), (int)(at.Y + MathF.Sin(a) * r), 1, 1), Hex(0xE8503C) * (1 - pop));
+                sb.Fill(new Rectangle((int)(at.X + MathF.Cos(a) * r), (int)(at.Y + MathF.Sin(a) * r), 1, 1), (love ? Hex(0xE8503C) : Hex(0x5DAE3E)) * (1 - pop));
             }
         }
 
         string stage = _newStage ? $"You're now: {_stage}" : _stage;
-        f.Draw(sb, stage, new Vector2(x, box.Y + 27), _newStage ? Hex(0xB23A28) : Gfx.TextMid);
+        f.Draw(sb, stage, new Vector2(x, box.Y + 27), _newStage ? love ? Hex(0xB23A28) : Hex(0x3A7A2C) : Gfx.TextMid);
         if (brings.Count > 0)
         {
             Ui.Rule(sb, x, box.Y + 38, box.Right - 11 - x);
@@ -117,19 +118,42 @@ public sealed class HeartToast
 
     public const int RowPitch = 8, RowW = 10 * RowPitch - 1;
 
-    /// <summary>The ten hearts of a friendship in a row, this many of them won.</summary>
-    public static void DrawRow(SpriteBatch sb, int x, int y, int hearts, float a = 1)
+    /// <summary>The ten hearts of a friendship in a row, this many of them won; or ten clover leaves.</summary>
+    public static void DrawRow(SpriteBatch sb, int x, int y, int hearts, bool love, float a = 1)
     {
         for (int i = 0; i < 10; i++)
         {
             bool full = i < hearts;
             int hx = x + i * RowPitch;
             void P(int px, int py, int w, int h, uint c) => sb.Fill(new Rectangle(hx + px, y + py, w, h), Hex(c) * a);
+            if (!love)
+            {
+                // Four leaves round a middle, and a stalk.
+                SmallLeaf(sb, hx, y, full ? 0x4FA334u : 0xD9C698u, full ? 0x23561Cu : 0xBCA47Cu, full ? 0xA9DE78u : 0xE6D7AEu, a);
+                continue;
+            }
             uint line = full ? 0x7A1A16u : 0xB59C74u, fill = full ? 0xD9402Fu : 0xE2D0A4u;
             P(1, 0, 2, 1, line); P(4, 0, 2, 1, line); P(0, 1, 7, 3, line); P(1, 4, 5, 1, line); P(2, 5, 3, 1, line); P(3, 6, 1, 1, line);
             P(1, 1, 2, 3, fill); P(4, 1, 2, 3, fill); P(3, 2, 1, 4, fill); P(2, 4, 3, 1, fill);
             if (full) P(1, 1, 1, 1, 0xFFB09A);
         }
+    }
+
+    /// <summary>A clover leaf seven pixels wide and eight high.</summary>
+    public static void SmallLeaf(SpriteBatch sb, int x, int y, uint leaf, uint vein, uint shine, float a = 1)
+    {
+        void P(int px, int py, int w, int h, uint c) => sb.Fill(new Rectangle(x + px, y + py, w, h), Hex(c) * a);
+        P(1, 0, 2, 3, leaf); P(0, 1, 3, 2, leaf); P(4, 0, 2, 3, leaf); P(4, 1, 3, 2, leaf);
+        P(0, 4, 3, 2, leaf); P(1, 4, 2, 3, leaf); P(4, 4, 3, 2, leaf); P(4, 4, 2, 3, leaf);
+        P(3, 2, 1, 5, vein); P(2, 3, 3, 1, vein); P(4, 7, 1, 1, vein);
+        P(1, 1, 1, 1, shine); P(5, 1, 1, 1, shine);
+    }
+
+    /// <summary>What a friendship is counted in: a heart about nine pixels wide round a middle, or a clover leaf.</summary>
+    public static void DrawMark(SpriteBatch sb, bool love, float cx, float cy, float scale = 1, float alpha = 1)
+    {
+        if (love) DrawHeart(sb, cx, cy, 2, scale, alpha);
+        else sb.Draw(Sprites.CloverSign, new Vector2(MathF.Round(cx), MathF.Round(cy)), null, Color.White * alpha, 0, new Vector2(5.5f, 5.5f), scale, SpriteEffects.None, 0);
     }
 
     /// <summary>A heart nine pixels wide round a middle: empty, half or full.</summary>

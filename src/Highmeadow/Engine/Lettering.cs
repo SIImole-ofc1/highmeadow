@@ -455,6 +455,19 @@ public static class Lettering
     public static void Middle(SpriteBatch sb, string text, float x, float line, int px, Ink ink, float alpha = 1, float written = 1) =>
         Draw(sb, text, new Vector2(x - Measure(text, px) / 2, line), px, ink, alpha, written);
 
+    /// <summary>The text with its line at pos.Y, every letter moved, turned and faded by itself.</summary>
+    public static void Loose(SpriteBatch sb, string text, Vector2 pos, int px, Ink ink, Func<int, (Vector2 Off, float Turn, float Alpha)> how)
+    {
+        var (at, _) = Lay(text, px);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == ' ' || how(i) is not { Alpha: > 0 } h) continue;
+            var (pic, gx, gy) = Letter(text[i], px, ink);
+            var half = new Vector2(pic.Width / 2, pic.Height / 2);
+            sb.Draw(pic, new Vector2(MathF.Round(pos.X + h.Off.X) + at[i] + gx, MathF.Round(pos.Y + h.Off.Y) + gy) + half, null, Color.White * h.Alpha, h.Turn, half, 1, SpriteEffects.None, 0);
+        }
+    }
+
     /// <summary>One letter turned and scaled round its own middle, for letters that fly in. Gives how wide it is.</summary>
     public static void Turned(SpriteBatch sb, char ch, Vector2 middle, int px, Ink ink, Color tint, float turn, float scale)
     {

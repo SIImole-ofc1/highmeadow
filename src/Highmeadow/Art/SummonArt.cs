@@ -22,7 +22,7 @@ public static partial class Sprites
         void Add(MonsterKind kind, int w, int h, int feet, Func<int, Canvas> make)
         {
             TitanMakers[kind] = (make, feet);
-            if (_gd != null) Titans[kind] = new TitanSheet(Strip(w, h, TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant()), w, h, feet);
+            if (_gd != null) Titans[kind] = BigSheet(w, h, feet, kind == MonsterKind.ClockworkKnight ? KnightSalute + 1 : TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant());
         }
         Add(MonsterKind.PumpkinKing, PumpkinW, PumpkinH, 26, MakePumpkinKing);
         Add(MonsterKind.ScarecrowBaron, ScarecrowW, ScarecrowH, 20, MakeScarecrow);
@@ -54,7 +54,7 @@ public static partial class Sprites
         public bool Hurt => F == TitanDie;
         public bool Dying => F == TitanDie + 1;
         public bool Dead => F == TitanDie + 2;
-        public bool Down => F > TitanDie;
+        public bool Down => F is > TitanDie and < TitanFrames;
         /// <summary>Up a pixel on the second standing frame and on every other step.</summary>
         public float Bob => F == 1 ? -1 : Walk && Step % 2 == 1 ? -1 : 0;
         /// <summary>A swing of -1 or 1 with each step (0 standing).</summary>

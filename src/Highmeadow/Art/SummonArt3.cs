@@ -230,6 +230,8 @@ public static partial class Sprites
         else if (s.Strike) { hand = new(cx + 15, cy); tip = new(KnightW - 1, cy - 1); }
         else if (s.Cast) { hand = new(cx + 16, cy - 7); tip = new(cx + 13, cy + 16); }
         else if (s.Sleep) { hand = new(cx + 9, cy + 8); tip = new(cx + 12, g); }
+        else if (f == KnightDraw) { hand = new(cx + 9, cy + 7); tip = new(cx + 13, g - 6); }
+        else if (f == KnightSalute) { hand = new(cx + 13, cy + 1); tip = new(cx + 13, 1); }
         else { hand = new(cx + 11, cy + 8 - s.Swing); tip = new(cx + 19, cy - 14 - s.Swing); }
         Limb(c, fs, new Vector2((fs.X + hand.X) / 2 + 2, (fs.Y + hand.Y) / 2 + 2), hand, BrassM, BrassL, 3);
         if (!s.Cast)

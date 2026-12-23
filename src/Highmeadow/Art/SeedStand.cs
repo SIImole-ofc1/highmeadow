@@ -31,9 +31,9 @@ public static partial class Sprites
         SeedStandShut = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
-            SeedStandBack[s] = Bake(MakeSeedStandBack(), $"seedstand_back{s}");
-            SeedStandFront[s] = Bake(MakeSeedStand(s, shut: false), $"seedstand{s}");
-            SeedStandShut[s] = Bake(MakeSeedStand(s, shut: true), $"seedstand_shut{s}");
+            SeedStandBack[s] = Whole(() => MakeSeedStandBack(), $"seedstand_back{s}");
+            SeedStandFront[s] = Whole(() => MakeSeedStand(s, shut: false), $"seedstand{s}");
+            SeedStandShut[s] = Whole(() => MakeSeedStand(s, shut: true), $"seedstand_shut{s}");
         }
     }
 

@@ -71,6 +71,36 @@ public static class GrowthSounds
             Creak(b, 0.72f, 0.40f, 0.10f, 7413);
             Reverb(b, 0.14f);
         }, 0.62f);
+        // The name of a place: something grows, two strings and a flute; over a village its bells; at the water, drops.
+        d["placegrow"] = Make(1.9f, b =>
+        {
+            Rustle(b, 0, 0.75f, 0.16f, 7510);
+            Strings(b, 0.18f, 1.4f, 0.20f, 62);
+            Strings(b, 0.34f, 1.4f, 0.20f, 69);
+            Strings(b, 0.50f, 1.4f, 0.22f, 74);
+            Flute(b, 0.66f, 0.9f, 78, 0.10f);
+            Reverb(b, 0.24f);
+        }, 0.5f);
+        d["placebell"] = Make(2.6f, b =>
+        {
+            Rustle(b, 0, 0.5f, 0.07f, 7520);
+            foreach (var (at, note, amp) in new[] { (0.10f, 67, 0.20f), (0.42f, 74, 0.17f), (0.74f, 71, 0.15f), (1.06f, 79, 0.10f) }) Bell(b, (int)(at * Rate), Midi(note), 1.7f, amp);
+            Reverb(b, 0.3f);
+        }, 0.5f);
+        d["placewater"] = Make(2.0f, b =>
+        {
+            foreach (var (at, note) in new[] { (0.06f, 86), (0.30f, 81), (0.46f, 90), (0.80f, 85) })
+                Tone(b, at, 0.16f, Midi(note) * 0.72f, Midi(note), 0.16f, Wave.Sine, attack: 0.003f, decay: 19);
+            Strings(b, 0.24f, 1.5f, 0.18f, 62);
+            Strings(b, 0.52f, 1.5f, 0.18f, 71);
+            Flute(b, 0.72f, 0.9f, 74, 0.09f);
+            Reverb(b, 0.32f);
+        }, 0.5f);
+        d["placeblow"] = Make(1.0f, b =>
+        {
+            Band(b, 0, 0.85f, 0.5f, 340, 1900, attack: 0.28f, decay: 4.5f, seed: 7530);
+            Rustle(b, 0.10f, 0.55f, 0.20f, 7531);
+        }, 0.42f);
         d["shopgrew"] = Make(2.2f, b =>
         {
             // The board clicks home, the bell over the shop door swings twice, and a small tune goes up.

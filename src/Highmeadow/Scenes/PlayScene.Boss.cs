@@ -23,10 +23,11 @@ public sealed partial class PlayScene
     float _bossMusic;
 
     /// <summary>
-    /// When the fury ends and the VS card comes in, when FIGHT! lands, and when it's all over. With
-    /// cutscenes on, the fury is longer: the camera closes in on the boss and it says its piece.
+    /// When its entrance ends and the VS card comes in, when FIGHT! lands, and when it's all over. The boss gets up
+    /// and does its show (see <see cref="Monster.StartShow"/>); with cutscenes on there's more of that: the
+    /// camera closes in on it and it says its piece.
     /// </summary>
-    float IntroAngry => _introSpeech ? 3.1f : 1.3f;
+    float IntroAngry => _introSpeech ? 4.4f : 3.3f;
     float IntroFight => IntroAngry + VsCard.Fight;
     float IntroEnd => IntroAngry + VsCard.Over;
     bool _introSpeech;
@@ -65,21 +66,24 @@ public sealed partial class PlayScene
     IEnumerable<Monster> AwakeBosses() =>
         _s.World.IsDungeon ? _monsters.Where(m => !m.Dead && m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 300)
         // Out in the valley, the bosses called up with summoning items.
-        : !_s.World.IsInterior ? _monsters.Where(m => !m.Dead && Summons.IsSummoned(m.Kind) && m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 360)
+        : !_s.World.IsInterior ? _monsters.Where(m => !m.Dead && m.Summoned && m is IBoss { Awake: true } && Vector2.Distance(m.Pos, _player.Pos) < 360)
         : Enumerable.Empty<Monster>();
 
     void CheckBossIntro(Monster m)
     {
         if (m is not IBoss { Awake: true } boss || _mode != Mode.Playing || !_introduced.Add(m)) return;
-        if (_net != null && Summons.IsSummoned(m.Kind))
+        if (_net != null && m.Summoned && !_s.World.IsInterior)
         {
             // With friends the game can't stop for it: its roar and its words, and on with the fight.
             SfxAt(BossRoar(m), m.Pos, 0.8f, 0.03f);
             _hud.Notice($"{boss.Title}: \"{BossLine(m)}\"", 4.5f);
             _shake = Math.Max(_shake, 0.35f);
+            // It does its show all the same before it comes at anybody.
+            m.StartShow();
             return;
         }
-        if (!Settings.Current.BossIntros) return; // straight into the fight
+        m.StartShow(!Settings.Current.BossIntros ? Monster.ShowTime : 99);
+        if (!Settings.Current.BossIntros) return; // no card: the show, and then the fight
         _introBoss = m;
         _introT = 0;
         _introSpeech = Settings.Current.Cutscenes;
@@ -107,12 +111,14 @@ public sealed partial class PlayScene
         _introT += dt;
         if (_introBoss is { } b && _introT < IntroAngry)
         {
-            // Only the boss moves: rising, roaring, shaking the room.
+            // Only the boss moves: it gets up, and does its show. It doesn't fight yet.
             b.Update(dt, _s.World, _player.Pos, _ => false);
             if (b.Say != null) SfxAt(b.Say, b.Pos, 0.9f, 0.05f);
-            _shake = Math.Max(_shake, 0.18f);
-            if (_rng.NextDouble() < 0.25) Parts.Burst(b.Pos - new Vector2(_rng.Next(-14, 15), _rng.Next(0, 20)), Hex(0x8A8478), 2, 40, 30, 1);
+            BossShows(b);
+            if (b.ShowAt <= 0) _shake = Math.Max(_shake, 0.18f);
+            if (b.ShowAt <= 0 && _rng.NextDouble() < 0.25) Parts.Burst(b.Pos - new Vector2(_rng.Next(-14, 15), _rng.Next(0, 20)), Hex(0x8A8478), 2, 40, 30, 1);
         }
+        if (before < IntroAngry && _introT >= IntroAngry) _introBoss?.EndShow();
         if (_introT < IntroAngry + 0.1f) VsCard.Warm();
         // The card's big moments, each with its sound and a jolt.
         bool At(float card) => before < IntroAngry + card && _introT >= IntroAngry + card;
@@ -179,7 +185,8 @@ public sealed partial class PlayScene
         {
             float a = Math.Min(1, k / 0.25f) * (k > IntroAngry ? 1 - (k - IntroAngry) / 0.3f : 1);
             float pulse = 0.6f + 0.4f * MathF.Sin(k * 16);
-            sb.Fill(new Rectangle(0, 0, vw, vh), new Color(140, 0, 0) * (0.22f * a * pulse));
+            // (Only faintly once it's up, so there's something to be seen of its show.)
+            sb.Fill(new Rectangle(0, 0, vw, vh), new Color(140, 0, 0) * ((m.ShowAt > 0 ? 0.07f : 0.2f) * a * pulse));
         }
         // Black bars slide in top and bottom from the start, and make way for the book.
         float bars = Math.Min(EaseOut(k / 0.5f), 1 - EaseOut((k - IntroAngry) / 0.35f));

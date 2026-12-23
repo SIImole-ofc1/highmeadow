@@ -98,6 +98,8 @@ public static class Achievements
     public const string Heard = "heard";
     /// <summary>Quests handed in.</summary>
     public const string QuestsDone = "quests_done";
+    /// <summary>Hidden places found out in the valley.</summary>
+    public const string HiddenFound = "hidden_found";
     /// <summary>Shops gone into, one counter for each kind (the keeper's role on the end), and strokes given to their cats.</summary>
     public const string ShopVisit = "shop:", CatsPetted = "cats_petted";
     public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
@@ -153,10 +155,13 @@ public static class Achievements
         new("small_favour", "A Small Favour", "Do a quest for somebody in your village.", "wheel:0", s => (s.Counter(QuestsDone), 1)),
         new("thirty_good_turns", "Thirty Good Turns", "Do 30 quests.", "bread", s => (s.Counter(QuestsDone), 30)),
         new("talk_of_village", "The Talk of the Village", "Do 100 quests.", "strawberry_cake", s => (s.Counter(QuestsDone), 100)),
-        new("every_last_one", "Every Last One", "Do all 30 of somebody's quests.", "gold_ring", s => (Quests.Givers(s).Select(Quests.Done).DefaultIfEmpty(0).Max(), Quests.Each)),
-        new("pillar_of_valley", "Pillar of the Valley", "Do every quest there is: all 270.", "highmeadow_crown", s => (Quests.DoneInAll(s), Quests.Each * Quests.Folk.Length)),
+        new("nose_to_ground", "Nose to the Ground", "Find 5 hidden places out in the valley.", "bone", s => (s.Counter(HiddenFound), 5)),
+        new("what_the_valley_keeps", "What the Valley Keeps", "Find 60 hidden places out in the valley.", "crystal", s => (s.Counter(HiddenFound), 60)),
+        new("three_hundred_turns", "Three Hundred Good Turns", "Do 300 quests.", "gold_bar", s => (s.Counter(QuestsDone), 300)),
+        new("every_last_one", "Every Last One", "Do all 50 of somebody's quests.", "gold_ring", s => (Quests.Givers(s).Select(Quests.Done).DefaultIfEmpty(0).Max(), Quests.Each)),
+        new("pillar_of_valley", "Pillar of the Valley", "Do every quest there is: all 450.", "highmeadow_crown", s => (Quests.DoneInAll(s), Quests.Each * Quests.Folk.Length)),
         new("neighbourly", "Neighbourly", "Make friends with 5 villagers.", "berry_tart", s => (s.Villagers.Count(v => v.Hearts >= 1), 5)),
-        new("kindred", "Kindred Spirits", "Reach 10 hearts with a villager.", "hot_cocoa",
+        new("kindred", "Kindred Spirits", "Reach the tenth heart or clover leaf with somebody.", "hot_cocoa",
             s => (s.Villagers.Count == 0 ? 0 : s.Villagers.Max(v => v.Hearts), 10)),
 
         // Trade and land
@@ -231,7 +236,7 @@ public static class Achievements
         new("ruin_raider", "Ruin Raider", "Go down into 50 crypts, castles or ruins.", "treasure_chest", s => (s.Counter("dungeon_visits"), 50)),
         new("globetrotter", "Globetrotter", "Travel by waystone 50 times.", "waystone", s => (s.Counter("teleports"), 50)),
         new("social_butterfly", "Social Butterfly", "Chat with villagers 1,000 times.", "honey_cake", s => (s.Counter(Talks), 1000)),
-        new("best_friends", "Friends for Life", "Reach 10 hearts with 5 villagers.", "strawberry_cake", s => (s.Villagers.Count(v => v.Hearts >= 10), 5)),
+        new("best_friends", "Friends for Life", "Reach the tenth heart or clover leaf with 5 villagers.", "strawberry_cake", s => (s.Villagers.Count(v => v.Hearts >= 10), 5)),
         new("five_years", "Five Winters", "Reach your sixth spring.", "winter_root", s => (Math.Min(s.Clock.Year, 6), 6)),
         new("grandmaster", "Grandmaster", "Reach level 50.", "crystal_sword", s => (s.Level, 50)),
         new("master_tailor", "Master Tailor", "Sew 15 pieces of clothing at the loom.", "loom", s => (s.Counter("sewn"), 15)),

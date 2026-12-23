@@ -106,7 +106,7 @@ public static partial class Talks
         T(4, "read_first", Subject.Story, "Which was the first book you ever read?",
             "{calm}A book of tides. We're a hundred miles from any sea. {happy}I read it from end to end, and knew when it was high water at places I'd never heard of. I'd be cleaning my teeth, and I'd think: it's coming in now, at Farwell."),
         T(4, "stars", Subject.Sky, "Do you know the names of the stars?",
-            "{happy}The proper ones, and ours. That's the Ladle. That's the Old Goat. And that bright one, low down, is called Hanne's Lamp. {wink}I named that one. It's not in the books yet. It will be."),
+            "{happy}The proper ones, and ours. That's the Ladle. That's the Old Goat. And that bright one, low down, is called the Baker's Window. It's up before anybody else. {wink}I named that one. It's not in the books yet. It will be."),
         T(4, "forget", Subject.Heart, "Do people mind being written about?",
             "{calm}They say so. And then they come in, on a wet afternoon, and ask if they might just see what it says about their father.",
             "{thinking}What would you like yours to say, one day?").Asks(

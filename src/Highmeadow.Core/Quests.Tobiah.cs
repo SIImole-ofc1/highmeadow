@@ -91,7 +91,7 @@ public static partial class Quests
             Bring("pumpkin", 3)).InSeason(Season.Fall).Gives("pumpkin_pie", 2),
         new Quest("furrows", "Sixty Before Supper",
             "{thinking}My father could turn sixty patches between breakfast and supper. I managed fifty-four, once, and then I lay down in the last one.|{happy}I'd like to see it done. Sixty, in one day. I'll be cheering. From the chair.",
-            "{calm}A better hoe takes two or three patches at a stroke. Dorran's got copper ones on the hook. {happy}And eat something at noon. It's not a race. It's only a day.",
+            "{calm}A better hoe's half the work, and quicker with it. Dorran's got copper ones on the hook. {happy}And eat something at noon. It's not a race. It's only a day.",
             "{surprised}Sixty! {happy}I counted them, I had nothing else on. {calm}He'd have looked at that, my father, and he'd have said, 'Hm.' {laugh}That was his best word!",
             Do("tilled", 60) with { OneDay = true }).Gives("iron_bar", 3),
         new Quest("lunch", "Lunch for the Whole Road",
@@ -107,7 +107,7 @@ public static partial class Quests
 
         // ───────────────────────── A good neighbour ─────────────────────────
         new Quest("neighbours", "Four Chairs",
-            "{thinking}A farm's only half of it. The other half's who comes in when it rains. {calm}Maren had four chairs round our table, and they were never cold.|{happy}Make some friends. Real ones. Four hearts' worth, with four different people. And I count, so you're a quarter done.",
+            "{thinking}A farm's only half of it. The other half's who comes in when it rains. {calm}Maren had four chairs round our table, and they were never cold.|{happy}Make some friends. Real ones. Four leaves' worth, with four different people. And I count, so you're a quarter done.",
             "{calm}Talk to them every day, and listen. And bring them something now and then, something they like and not something you've got too much of. {wink}The people page in your bag remembers what they said.",
             "{happy}I heard laughing last night. Four different ones, and I could tell who each of them was. {shy}I didn't come over. I just opened the window a bit.",
             Be("friends:4", 4)).Gives("strawberry_jam", 3).Say("I'll make some friends."),

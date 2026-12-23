@@ -213,7 +213,7 @@ public sealed partial class PlayScene
                 Notice(m, feet);
                 // Jumping over a monster (or its club) is a fine way to dodge it.
                 if (_player.HurtFlash > 0 || _player.Z >= 7 || _player.Rolling) continue;
-                int damage = m.Strike(feet);
+                int damage = m.Showing ? 0 : m.Strike(feet);
                 if (damage > 0) HurtBy(m, damage);
             }
         }
@@ -617,7 +617,18 @@ public sealed partial class PlayScene
                 break;
         }
         // Beaten by a friend: they get the loot and the credit, this game only sees it go.
-        if (_quietKill) return;
+        if (_quietKill)
+        {
+            // (Whoever was in the fight and is after it for a quest has done what they were asked.)
+            if (Monsters.IsBoss(m.Kind) && Vector2.Distance(m.Pos, _player.Pos) < 420)
+            {
+                _s.Signal(Quests.BeastKey(m.Kind));
+                _s.Signal("boss", 1, m.Kind.ToString());
+                if (Monsters.IsVaultBoss(m.Kind)) _s.Signal("vault", 1, m.Kind.ToString());
+                if (Summons.IsSummoned(m.Kind)) _s.Signal("summoned", 1, m.Kind.ToString());
+            }
+            return;
+        }
         _eventOrigin = m.Pos - new Vector2(0, 6);
         if (_s.Bonus(Boost.Lifesteal) > 0 && _s.Heal((int)_s.Bonus(Boost.Lifesteal)) is > 0 and var healed)
         {
@@ -653,7 +664,9 @@ public sealed partial class PlayScene
         foreach (var m in _monsters)
         {
             if (m.Dead || m.Leaving || m.Shown <= 0) continue;
-            lights.Add(m.Eyes - cam, (m.Champion ? 12 : 7) * m.Shown, (m.Champion ? new Color(255, 70, 50) : m.EyeColor) * m.Shown, (m.Champion ? 0.5f : 0.35f) * dark * m.Shown);
+            // (Showing off, a boss throws its head about: its painted eyes do on their own then.)
+            if (!m.Showing || m.ShowAt <= 0)
+                lights.Add(m.Eyes - cam, (m.Champion ? 12 : 7) * m.Shown, (m.Champion ? new Color(255, 70, 50) : m.EyeColor) * m.Shown, (m.Champion ? 0.5f : 0.35f) * dark * m.Shown);
             AddBossLights(lights, m, cam, t);
             // A golem's chest glows green (orange once it's roused), lighting it up in the dark of its chamber.
             if (m is Golem { Up: true, Iron: false } golem)

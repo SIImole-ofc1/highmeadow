@@ -21,7 +21,7 @@ public sealed partial class PlayScene
         _s.Enter(crypt);
         MonstersFollowWorld();
         var w = _s.World;
-        bool introChecked = false;
+        bool introChecked = false, plainChecked = false;
         foreach (var kind in BotShare(Monsters.VaultBosses.Where(k => k != MonsterKind.Golem)))   // (the golem's met in the crypt already)
         {
             _monsters.Clear();
@@ -35,7 +35,10 @@ public sealed partial class PlayScene
             BotCheck(boss != null && boss.Lurking, $"{("aeiou".Contains(called[0]) ? "an" : "a")} {called} lies asleep in the great chamber");
             if (boss == null) continue;
             _monsters.RemoveAll(m => m != boss);
-            if (introChecked) _introduced.Add(boss);
+            // The first makes its whole entrance; the second does its show with the VS card switched off; the rest get straight to it.
+            bool plain = introChecked && !plainChecked;
+            if (plain) _g.Settings.BossIntros = false;
+            else if (introChecked) _introduced.Add(boss);
             _s.Health = _s.MaxHealth;
             _player.PlaceAt((int)(boss.Pos.X / 16), (int)(boss.Pos.Y / 16) + 4, 1);
             SnapCamera();
@@ -46,7 +49,13 @@ public sealed partial class PlayScene
             {
                 introChecked = true;
                 BotCheck(_mode == Mode.BossIntro, "it made its entrance");
-                foreach (var x in WaitForMode(Mode.Playing, 8)) yield return x;
+                foreach (var x in BotWatchShow(boss)) yield return x;
+            }
+            if (plain)
+            {
+                plainChecked = true;
+                foreach (var x in BotWatchShow(boss)) yield return x;
+                _g.Settings.BossIntros = true;
             }
             yield return 0.5f;
             BotCheck(_bossBar > 0.3f, "its name and health bar showed across the top");

@@ -246,6 +246,7 @@ public sealed partial class PlayScene
         _devVaultBoss = MonsterKind.Golem;   // these two checks meet the stone golem in every great chamber
         foreach (var x in BotCrypt()) yield return x;
         BotLands();
+        foreach (var x in BotPlaces()) yield return x;
         foreach (var x in BotKing()) yield return x;
         _devVaultBoss = null;
     }
@@ -513,6 +514,8 @@ public sealed partial class PlayScene
 
                 // Go fishing at the nearest water: cast, then land a fish straight away.
                 var water = NearestGround(Ground.Water, _player.Tile);
+                BotCheck(_s.Inventory.Count("fishing_rod") == 0, "nobody begins with a fishing rod");
+                _s.Inventory.Add("fishing_rod", 1);
                 if (water is { } wt && BotSelect("fishing_rod"))
                 {
                     _player.PlaceAt(wt.X, wt.Y - 1, 0);
@@ -1014,6 +1017,10 @@ public sealed partial class PlayScene
         _player.PlaceAt(crypt.DoorFront.X, crypt.DoorFront.Y, 1);
         SnapCamera();
         yield return 0.2f;
+        // Its music is made while the farmer is still outside, so it's there as soon as they go in.
+        float made = 0;
+        for (; made < 25 && _g.Audio.Works && !_g.Audio.DreadReady; made += 0.1f) yield return 0.1f;
+        if (_g.Audio.Works) BotCheck(_g.Audio.DreadReady, $"a dark piece was made ready outside the crypt ({made:0.0} s)");
         _botMove = new Vector2(0, -1);
         for (float t = 0; t < 3 && _mode != Mode.Door; t += 0.05f) yield return 0.05f;
         _botMove = null;
@@ -1022,6 +1029,7 @@ public sealed partial class PlayScene
         BotCheck(w.IsDungeon && w.Theme == Dungeons.CryptTheme, $"walked into {(crypt != null ? Dungeons.Name(crypt) : "")}");
         yield return 0.3f;
         BotCheck(_monsters.Count >= w.Lairs.Count / 2 && _monsters.All(m => m.Lurking), $"{_monsters.Count} monsters lie waiting in their lairs");
+        foreach (var x in BotMusic(dark: true, within: 4)) yield return x;
         BotCheck(_player.TorchLit == (_s.Inventory.Torch != null || _s.SelectedItem?.Id == Inventory.TorchId), "the torch from the torch box lights itself down in the dark");
         _ruinNoise = 0;
         int noises = RuinNoisesHeard;
@@ -1145,14 +1153,16 @@ public sealed partial class PlayScene
         if (golem != null)
         {
             bool attacked = false;
-            for (float t = 0; t < 10 && !attacked; t += 0.05f)
+            bool early = false;
+            for (float t = 0; t < 20 && !attacked; t += 0.05f)
             {
                 _s.Health = _s.MaxHealth;
                 attacked = _flying.Any(f => f.Kind is Missile.Quake or Missile.Boulder);
+                early |= attacked && (_mode == Mode.BossIntro || golem.Showing);
                 yield return 0.05f;
             }
             BotCheck(golem.Awake && attacked, $"{golem.Title} rose and attacked ({Vector2.Distance(golem.Pos, _player.Pos):0} px away)");
-            BotCheck(_introduced.Contains(golem), "it made its entrance: the VS card and FIGHT!");
+            BotCheck(_introduced.Contains(golem) && golem.Beats >= 2 && !early, $"it pounded the floor for show ({golem.Beats} beats), and fought only after the VS card and FIGHT!");
             BotCheck(!_monsters.OfType<King>().Any(), "no king in a crypt: kings sit only in castles");
             BotCheck(_bossBar > 0.5f, "its name and health bar showed across the top");
             int beaten = _s.Counter(Achievements.Golems), stone = _s.Inventory.Count("stone");
@@ -1179,6 +1189,42 @@ public sealed partial class PlayScene
         yield return 0.3f;
         BotCheck(!_s.World.IsInterior && _monsters.All(m => !m.Lurking), "came back out, leaving the crypt's monsters down there");
         _s.Health = _s.MaxHealth;
+        foreach (var x in BotMusic(dark: false, within: 25)) yield return x;
+    }
+
+    /// <summary>Waits for the music that belongs where the farmer is: the ruins' own down there, the valley's outside.</summary>
+    IEnumerable<float> BotMusic(bool dark, float within)
+    {
+        if (!_g.Audio.Works) yield break;
+        bool Right() => _g.Audio.NowPlaying is { } song && song.Moods.HasFlag(Highmeadow.Audio.Music.Moods.Dungeon) == dark;
+        float t = 0;
+        for (; t < within && !Right(); t += 0.05f) yield return 0.05f;
+        BotCheck(Right(), $"{(dark ? "the dark music of the ruins" : "the valley's own music")} came in after {t:0.0} s ({_g.Audio.NowPlaying?.Name ?? "silence"})");
+    }
+
+    /// <summary>Coming into a village or another kind of land, its name grows out of the ground, and the wind takes it away again.</summary>
+    IEnumerable<float> BotPlaces()
+    {
+        var w = _s.Outdoors;
+        foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+        var village = w.Layout.Villages.FirstOrDefault(v => !v.Home && v.Houses.Count > 1);
+        int wild = Enumerable.Range(w.MinX + 20, w.Width - w.MinX - 40).FirstOrDefault(x => w.Layout.BiomeAt(x) != Biome.Meadow && !w.Layout.Owns(x, w.Layout.RoadAt(x)) && !w.Layout.Villages.Any(v => Math.Abs(v.X - x) < 40));
+        foreach (int at in new[] { village?.X ?? wild, wild })
+        {
+            for (float t = 0; t < 30 && (_levelUp.Busy || _shopNews.Busy || _heartToast.Busy); t += 0.1f) yield return 0.1f;   // (names wait for those)
+            _player.PlaceAt(at, w.Layout.RoadAt(at), 1);
+            SnapCamera();
+            _monsters.Clear();
+            string? name = CurrentPlace();
+            for (float t = 0; t < 12 && !(_placeTitle.Busy && _placeTitle.Shown == name); t += 0.05f) yield return 0.05f;
+            BotCheck(_placeTitle.Busy && _placeTitle.Shown == name, $"the name of {name} came up out of the ground ({SubtitleFor(name ?? "") ?? "no second line"}; {_mode}, up {_placeTitle.Shown ?? "nothing"}{(_placeTitle.Busy ? ", one waiting" : "")}{(_heartToast.Busy ? ", friends' banner" : "")}{(_levelUp.Busy ? ", new level" : "")}{(_shopNews.Busy ? ", shop news" : "")}{(_enterFade > 0 ? ", coming out" : "")}{(_bossBar > 0.05f ? ", boss" : "")})");
+            yield return 2f;
+            BotPicture("place_" + (at == wild ? "land" : "village"));
+            yield return 0.15f;
+            for (float t = 0; t < 5 && _placeTitle.Busy; t += 0.05f) yield return 0.05f;
+            BotCheck(!_placeTitle.Busy, "and the wind took it away");
+            yield return 6f;   // (a new name isn't shown within a few seconds of the last)
+        }
     }
 
     /// <summary>The newer lands: a marsh, a maple wood or a blossom grove somewhere in the valley, each with its own trees.</summary>
@@ -1215,6 +1261,7 @@ public sealed partial class PlayScene
         _botMove = null;
         foreach (var x in WaitForMode(Mode.Playing)) yield return x;
         var w = _s.World;
+        foreach (var x in BotMusic(dark: true, within: 20)) yield return x;
         var king = _monsters.OfType<King>().FirstOrDefault();
         BotCheck(king != null && king.Lurking, "a king sits slumped on the castle's throne");
         if (king == null) yield break;
@@ -1223,7 +1270,7 @@ public sealed partial class PlayScene
         SnapCamera();
         for (float t = 0; t < 3 && _mode != Mode.BossIntro; t += 0.05f) yield return 0.05f;
         BotCheck(_mode == Mode.BossIntro && king.Awake, $"{king.Title} rose, and his entrance began");
-        foreach (var x in WaitForMode(Mode.Playing, 8)) yield return x;
+        foreach (var x in BotWatchShow(king)) yield return x;
         _s.Health = _s.MaxHealth;
         yield return 1f;
         BotCheck(_bossMusic > 0.5f && _bossBar > 0.5f, $"the fight music came in ({_bossMusic:0.00}) and his health bar showed");

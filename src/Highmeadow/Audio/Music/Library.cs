@@ -14,7 +14,9 @@ public enum Moods
     None = 0,
     Morning = 1, Day = 2, Evening = 4, Night = 8,
     Spring = 16, Summer = 32, Fall = 64, Winter = 128,
-    Rain = 256, Snow = 512, Indoors = 1024, Title = 2048, Dungeon = 4096,
+    Rain = 256, Snow = 512, Indoors = 1024, Title = 2048,
+    /// <summary>Only for the halls under old stone; and if it says so, only for castles, or only for crypts.</summary>
+    Dungeon = 4096, Castle = 8192, Crypt = 16384,
 }
 
 /// <summary>
@@ -59,8 +61,11 @@ public sealed record TrackSpec(
 }
 
 /// <summary>What the game is doing, for choosing music that fits.</summary>
-public sealed record MusicContext(bool Title, float Hour, Season Season, bool Rain, bool Snow, bool Indoors, bool Dungeon = false)
+public sealed record MusicContext(bool Title, float Hour, Season Season, bool Rain, bool Snow, bool Indoors, bool Dungeon = false, bool Crypt = false)
 {
+    /// <summary>A castle's gate or a crypt's steps close by: its music is made ready, so that it's there when the farmer goes in.</summary>
+    public MusicContext? Ahead { get; init; }
+
     public Moods Slot => Title ? Moods.Title
         : Hour >= 5 && Hour < 10 ? Moods.Morning
         : Hour >= 10 && Hour < 17 ? Moods.Day
@@ -149,13 +154,6 @@ public static class Library
         new("Sleepy Sprouts", Lo, "C", Maj, 68, 4, "Imaj7 vi7 IVmaj7 V7sus4 Imaj7 vi7 IVmaj7,V7 Imaj7", "IVmaj7 Imaj7 IVmaj7 Imaj7 ii7 iii7 IVmaj7 V7sus4", "kalimba", "musicbox", "lofipad", "sub", "none", Ni | In),
         new("Barn Cat Nap", Lo, "A", Maj, 80, 4, "Imaj7 IVmaj7 iii7 vi7 ii7 V7 Imaj7 Imaj7", "IVmaj7 V7 iii7 vi7 ii7 iii7 IVmaj7 V7", "lofiguitar", "vibes", "lofikeys", "lofiupright", "boombap", Dy | Su),
 
-        // ── Down in the ruins: soft and slow and a little frightening, for castles and crypts only ──
-        new("Dust in the Crypt", Or, "D", Hm, 52, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "musicbox", "celesta", "strings", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
-        new("The Empty Throne", Or, "C", Min, 56, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "cello", "oboe", "strings", "cello", "none", Moods.Dungeon, "pad:choir"),
-        new("Candles Gutter", Or, "A", Hm, 50, 4, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "celesta", "musicbox", "harp", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
-        new("Bones Below", Or, "E", Min, 48, 4, "i bVI i bVI iv bVI V V", "iv iv i i bVI bVI V V", "oboe", "cello", "strings", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
-        new("Moth Light", Ac, "F", Hm, 58, 3, "i bVII bVI V i bVII bVI V", "iv i bVI V iv i V V", "musicbox", "softpiano", "harp", "upright", "none", Moods.Dungeon, "counter:none"),
-
         // ── Cozy fantasy: warm strings, harp and woodwinds, for days in the fields and walks in the woods ──
         new("Bramble Gate", Or, "G", Maj, 96, 4, "I V vi IV I V IV,V I", "IV I V vi IV I ii V", "flute", "violins", "harp", "cello", "orch", Dy | Sp | Su),
         new("Mossy Footbridge", Ac, "D", Maj, 88, 4, "I iii IV I vi IV ii,V I", "IV V iii vi IV I ii V", "whistle", "harp", "fingerpick", "upright", "frame", Dy | Sp | Fa),
@@ -201,16 +199,6 @@ public static class Library
         new("Thorn and Hollow", Or, "C", Dor, 82, 4, "i IV bVII i i IV bVII i", "bIII IV i bVII bIII IV v v", "oboe", "cello", "pizz", "pizzbass", "none", Ev | Ni),
         new("Restless Spirits", Or, "Ab", Hm, 72, 3, "i iv V i bVI iv V i", "bVI bIII iv i bVI iv V V", "celesta", "violins", "strings", "cello", "none", Ni | Fa, "pad:oochoir"),
         new("Before the Dawn", Or, "D", Min, 70, 4, "i bVI bIII bVII i bVI bVII i", "bVI bVII i i bVI bVII iv iv", "horn", "flute", "strings", "cello", "orch", Ni | Mo, "pad:choir"),
-
-        // ── More for the ruins ──
-        new("Cold Stone Halls", Or, "G", Hm, 55, 4, "i i iv iv bVI bVI V V", "iv iv i i bVI bVI V V", "cello", "celesta", "strings", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
-        new("The Sealed Door", Or, "Bb", Min, 54, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "oboe", "musicbox", "harp", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
-        new("Drip, Drip", Ac, "E", Hm, 52, 4, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "musicbox", "celesta", "harp", "upright", "none", Moods.Dungeon, "counter:none"),
-        new("Kings Long Dead", Or, "C#", Hm, 55, 4, "i bVI i bVI iv bVI V V", "iv iv i i bVI bVI V V", "horn", "cello", "strings", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
-        new("Whispers in the Walls", Or, "F#", Min, 56, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "celesta", "oboe", "strings", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
-        new("Torchlit Stair", Or, "A", Min, 58, 3, "i bVII bVI V i bVII bVI V", "iv i bVI V iv i V V", "violins", "cello", "harp", "cello", "none", Moods.Dungeon, "pad:oochoir"),
-        new("Under the Barrow", Ac, "D", Hm, 55, 4, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "softpiano", "musicbox", "harp", "upright", "none", Moods.Dungeon, "counter:none"),
-        new("The Lich's Lullaby", Or, "Eb", Hm, 46, 3, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "musicbox", "celesta", "strings", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
 
         // ── Dark fantasy: soft and slow, in a great dark hall: string ensembles, choirs, felt piano,
         //    harp and lute, a lonely duduk or alto flute, low drones and deep bells ──
@@ -260,12 +248,27 @@ public static class Library
         new("Wanderer of the Moors", Dk, "E", Phr, 68, 4, "i bII bVII i i bII iv i", "bVI bVII i bII bVI bVII iv i", "duduk", "cello", "lute", "cello", "none", Dy | Ev | Fa, "pad:drone"),
         new("The Last Light", Dk, "A", Min, 66, 4, "i bVI bIII bVII i bVI iv,V i", "iv i bVI bVII iv i bVI V", "violins", "voice", "ensemble", "cello", "orch", Ti | Ev, "pad:choir sparkle:glass"),
 
-        // ── Dark fantasy for the ruins ──
-        new("The Bone Harp", Dk, "G", Hm, 62, 3, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "harp", "glass", "drone", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
-        new("Deep Roots", Dk, "C", Min, 54, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "cello", "voice", "drone", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
-        new("Echoes of the Fallen", Dk, "F#", Hm, 56, 4, "i bVI i bVI iv bVI V V", "iv iv i i bVI bVI V V", "voice", "duduk", "ensemble", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
-        new("The Ossuary Waltz", Dk, "Bb", Min, 60, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "glass", "felt", "harp", "cello", "none", Moods.Dungeon, "pad:oochoir counter:none"),
-        new("Veil of Ash", Dk, "D", Phr, 52, 4, "i bII i bII bVII bII i i", "iv bII i bVII iv bII bVII i", "duduk", "glass", "drone", "cello", "none", Moods.Dungeon, "pad:choir counter:none"),
+        new("The Bone Harp", Dk, "G", Hm, 62, 3, "i iv i V i iv V i", "bVI iv bVI V bVI iv V V", "harp", "glass", "drone", "cello", "none", Ni | Ev, "pad:oochoir counter:none"),
+        new("Deep Roots", Dk, "C", Min, 54, 4, "i i bVI bVI iv iv V V", "bVI bVI iv iv i i V V", "cello", "voice", "drone", "cello", "none", Ni | Wi, "pad:choir counter:none"),
+        new("Echoes of the Fallen", Dk, "F#", Hm, 56, 4, "i bVI i bVI iv bVI V V", "iv iv i i bVI bVI V V", "voice", "duduk", "ensemble", "cello", "none", Ni | Fa, "pad:choir counter:none"),
+        new("The Ossuary Waltz", Dk, "Bb", Min, 60, 3, "i bVI iv V i bVI V i", "iv i bVI V iv i bVI V", "glass", "felt", "harp", "cello", "none", Ni | In, "pad:oochoir counter:none"),
+        new("Veil of Ash", Dk, "D", Phr, 52, 4, "i bII i bII bVII bII i i", "iv bII i bVII iv bII bVII i", "duduk", "glass", "drone", "cello", "none", Ni | Ra, "pad:choir counter:none"),
+
+        // ── For the castles and crypts, and only there: written out by hand to be frightening (see Dread.cs):
+        //    organs, low brass, monks and war drums; bells, whispers, bones, a heartbeat, strings that screech ──
+        new("The Throne Is Not Empty", Dk, "D", Phr, 56, 4, "", "", "organ", "monks", "dread", "pedal", "none", Moods.Dungeon | Moods.Castle),
+        new("March of the Hollow Guard", Dk, "C", Phr, 66, 4, "", "", "brass", "monks", "dread", "basses", "none", Moods.Dungeon | Moods.Castle),
+        new("Vespers for a Dead King", Dk, "F#", Phr, 63, 4, "", "", "monks", "organ", "dread", "pedal", "none", Moods.Dungeon | Moods.Castle),
+        new("Black Banners", Dk, "A", Phr, 74, 4, "", "", "horns", "strings", "dread", "basses", "none", Moods.Dungeon | Moods.Castle),
+        new("The Last Door", Dk, "G", Hm, 62, 4, "", "", "organ", "horns", "dread", "pedal", "none", Moods.Dungeon | Moods.Castle),
+        new("What the Walls Remember", Dk, "C#", Phr, 58, 4, "", "", "whispers", "strings", "dread", "drone", "none", Moods.Dungeon | Moods.Crypt),
+        new("Nine Fathoms Under Stone", Dk, "E", Phr, 60, 4, "", "", "bell", "monks", "dread", "basses", "none", Moods.Dungeon | Moods.Crypt),
+        new("Waltz for Nobody Living", Dk, "G", Hm, 104, 3, "", "", "bones", "ghost", "dread", "pizz", "none", Moods.Dungeon | Moods.Crypt),
+        new("Lullaby Under the Floor", Dk, "A", Min, 80, 3, "", "", "musicbox", "ghost", "dread", "drone", "none", Moods.Dungeon | Moods.Crypt),
+        new("The Widow's Thread", Dk, "B", Phr, 72, 4, "", "", "pizz", "cello", "dread", "drone", "none", Moods.Dungeon | Moods.Crypt),
+        new("Something on the Stairs", Dk, "F", Phr, 64, 4, "", "", "steps", "basses", "dread", "basses", "none", Moods.Dungeon),
+        new("Hunger", Dk, "Eb", Phr, 60, 4, "", "", "brass", "cello", "dread", "drone", "none", Moods.Dungeon),
+        new("Candles, Going Out", Dk, "D", Hm, 64, 4, "", "", "cello", "harp", "dread", "basses", "none", Moods.Dungeon),
 
         // ── Calm piano: slow and quiet, written out note by note (see Calm.cs): a felt piano with the
         //    pedal down, and now and then a warm pad, glass bells, a music box or a soft synth ──
@@ -292,7 +295,7 @@ public static class Library
         var m = t.Moods;
         // Ruin music only in the ruins, and only ruin music there.
         if (m.HasFlag(Moods.Dungeon) != ctx.Dungeon) return 0;
-        if (ctx.Dungeon) return 4;
+        if (ctx.Dungeon) return (m & (Moods.Castle | Moods.Crypt)) == 0 ? 3 : m.HasFlag(ctx.Crypt ? Moods.Crypt : Moods.Castle) ? 4 : 0;
         if (ctx.Title) return m.HasFlag(Moods.Title) ? 8 : 1;
         float s = 1;
         var slot = ctx.Slot;
@@ -318,8 +321,8 @@ public static class Library
     /// <summary>Picks the next track: one that suits the moment, in the styles allowed, and not heard lately.</summary>
     public static TrackSpec Pick(MusicContext ctx, StylePick style, IReadOnlyList<string> recent, Random rng)
     {
-        // The ruins have their own few tunes, whatever style is chosen.
-        var allowed = ctx.Dungeon ? Tracks.Where(t => t.Moods.HasFlag(Moods.Dungeon)).ToList() : Tracks.Where(t => Allowed(t, style) && Score(t, ctx) > 0).ToList();
+        // The ruins have their own music, whatever style is chosen.
+        var allowed = Tracks.Where(t => (ctx.Dungeon || Allowed(t, style)) && Score(t, ctx) > 0).ToList();
         if (allowed.Count == 0) allowed = Tracks.ToList();
         int avoid = Math.Min(recent.Count, Math.Max(0, allowed.Count - 3));
         var skip = recent.Skip(recent.Count - avoid).ToHashSet();

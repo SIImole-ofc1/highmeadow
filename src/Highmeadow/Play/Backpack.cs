@@ -194,6 +194,7 @@ public sealed partial class Backpack
         _cursor = chest != null ? 0 : Inventory.ChestSize;
         _page = 0;
         _listSel = _listScroll = 0; _listScrollF = 0;
+        StopFinding(clear: true);
         _pickGiver = true;
         (_letterT, _letterOf) = (0, -1);
         ChosenBlueprint = null;
@@ -276,10 +277,10 @@ public sealed partial class Backpack
     public ItemStack? Chosen(GameState s) => SlotRef(_cursor, s) is var (slots, i) ? slots[i] : null;
 
     static readonly PadPage BagPad = new(RB: Keys.E, LT: Keys.LeftShift, RT: Keys.Delete, X: PadMap.HalfKey, Y: Keys.F, Back: Keys.Tab),
-        CraftPad = new(RB: Keys.E, LT: Keys.LeftShift, Back: Keys.Tab), BookPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.Home, Back: Keys.Tab);
+        CraftPad = new(RB: Keys.E, LT: Keys.LeftShift, Y: Keys.F, Back: Keys.Tab), FindPad = new() { OnlyTyping = true, BoardLift = 6 }, BookPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.Home, Back: Keys.Tab), QuestPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.F, Back: Keys.Tab);
 
     /// <summary>What a controller's buttons do on the open page.</summary>
-    public PadPage Pad => _tab switch { Tab.Bag => BagPad, Tab.Journey or Tab.People or Tab.Quests => BookPad, _ => CraftPad };
+    public PadPage Pad => _tab switch { Tab.Bag => BagPad, Tab.Quests => QuestPad, Tab.Journey or Tab.People => BookPad, Tab.Craft or Tab.Decor when _find.Typing => FindPad, _ => CraftPad };
 
     /// <summary>A controller goes from slot to slot, and what's lifted goes with it.</summary>
     static bool ByPad => Pads.InUse && !Pads.Pointing;
@@ -372,6 +373,8 @@ public sealed partial class Backpack
             Sfx("swing", 0.45f);
             return true;
         }
+        if (StepBack()) return true;
+        if (_tab is Tab.Craft or Tab.Decor && Find(s, ev, dt)) return true;
         if (In.Cancel || In.BackpackPressed || _tab == Tab.Quests && _sinceOpen > 0.1f && In.Pressed(Keys.L) || (In.RightPressed && !OnPack(In.Mouse)))
         {
             Close(s);
@@ -404,7 +407,7 @@ public sealed partial class Backpack
                 UpdateCats();
                 UpdateCraft(s, ev, CraftList(s));
                 break;
-            case Tab.Decor: UpdateCraft(s, ev, RecipeDb.Decor); break;
+            case Tab.Decor: UpdateCraft(s, ev, DecorList); break;
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
             case Tab.People: UpdatePeople(s, dt); break;
@@ -418,6 +421,8 @@ public sealed partial class Backpack
         if (_tab == t) return;
         _tabDir = t > _tab ? 1 : -1;
         _tabT = 0;
+        // (What's looked for goes along between crafting and decorations.)
+        StopFinding(clear: !(_tab is Tab.Craft or Tab.Decor && t is Tab.Craft or Tab.Decor));
         _tab = t;
         _listSel = _listScroll = 0; _listScrollF = 0;
         _pageScroll = 0; _pageScrollF = 0;
@@ -433,6 +438,7 @@ public sealed partial class Backpack
         Sfx(_chest != null ? "chestshut" : "packshut", 0.65f);
         BeginClose();
         _flights.Clear();
+        StopFinding(clear: false);
         Hud.Fresh.Clear();
     }
 
@@ -927,7 +933,56 @@ public sealed partial class Backpack
     /// <summary>The Craft tab's filter (the dev views set it).</summary>
     public CraftCat Category { get => _cat; set => _cat = value; }
 
-    IReadOnlyList<Recipe> CraftList(GameState s) => RecipeDb.Of(Known(s, RecipeDb.Crafting), _cat);
+    IReadOnlyList<Recipe> CraftList(GameState s) => RecipeDb.Search(RecipeDb.Of(Known(s, RecipeDb.Crafting), _cat), _find.Text);
+    IReadOnlyList<Recipe> DecorList => RecipeDb.Search(RecipeDb.Decor, _find.Text);
+
+    // ───────────────────────── Looking for something ─────────────────────────
+
+    readonly SearchBox _find = new();
+    static Rectangle FindBox => new(Inside.X + 4, Inside.Y + 1, 118, 13);
+
+    /// <summary>What's written in the search box, for the bot; and written into it, for a screenshot.</summary>
+    public string Finding => _find.Text;
+    public void DevFind(string text) => _find.Write(text);
+
+    void StopFinding(bool clear)
+    {
+        if (_find.Typing) _g.Typing = false;
+        if (clear) _find.Clear();
+        else _find.Stop();
+    }
+
+    /// <summary>
+    /// The search box over the list. While something's being written there the letters go in it and turn no pages, and only
+    /// the arrows, the wheel and the mouse still work the list. True as long as that has the say.
+    /// </summary>
+    bool Find(GameState s, List<GameEvent> ev, float dt)
+    {
+        bool was = _find.Typing;
+        if (_find.Update(In, FindBox, dt, (n, v) => Sfx(n, v)))
+        {
+            // The whole book is looked through, not just the page of it that lies open.
+            if (_find.Text.Length == 1) _cat = CraftCat.All;
+            _listSel = _listScroll = 0; _listScrollF = 0;
+        }
+        _g.Typing = _find.Typing;
+        if (!was && !_find.Typing) return false;
+        var list = _tab == Tab.Craft ? CraftList(s) : DecorList;
+        if (was && _find.Typing && list.Count > 0)
+        {
+            int step = (In.Pressed(Keys.Down) ? 1 : 0) - (In.Pressed(Keys.Up) ? 1 : 0);
+            if (step != 0)
+            {
+                _listSel = (_listSel + step + list.Count) % list.Count;
+                if (_listSel < _listScroll) _listScroll = _listSel;
+                if (_listSel >= _listScroll + ListRows) _listScroll = _listSel - ListRows + 1;
+                Sfx("select", 0.4f);
+            }
+            if (In.Wheel != 0) _listScroll = Math.Clamp(_listScroll - In.Wheel, 0, Math.Max(0, list.Count - ListRows));
+        }
+        // (A click beside it is meant for what's there.)
+        return !(In.LeftPressed && !_find.Typing);
+    }
 
     /// <summary>The category chips under the Craft tab's list.</summary>
     static Rectangle CatRect(int i) => new(Inside.X + 4 + i * 18, Inside.Bottom - 22, 17, 18);
@@ -1095,7 +1150,7 @@ public sealed partial class Backpack
                 DrawCraft(sb, s, time, CraftList(s), CatNames[(int)_cat]);
                 DrawCats(sb);
                 break;
-            case Tab.Decor: DrawCraft(sb, s, time, RecipeDb.Decor, "Decorations"); break;
+            case Tab.Decor: DrawCraft(sb, s, time, DecorList, "Decorations"); break;
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;
             case Tab.People: DrawPeople(sb, s, time); break;
@@ -1139,12 +1194,15 @@ public sealed partial class Backpack
             Tab.Bag when Pads.InUse => new[] { ("Click", _held != null ? "put" : "lift"), ("Half", _held != null ? "put one" : "half"), ("Shift", "hold: send"), ("F", "star"), ("Del", "trash"), _chest == null ? ("Q E", "tabs") : ("Esc", "close") },
             Tab.Bag when Pages > 1 && _chest == null => new[] { ("Click", "move"), ("Shift", "send"), ("Del", "trash"), ("PgUp PgDn", "pages"), ("Tab", "close") },
             Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "send"), ("F", "star"), ("Del", "trash"), ("Q E", "tabs"), ("Tab", "close") },
-            Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
-            Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Craft or Tab.Decor when _find.Typing => new[] { ("Type", "what you're looking for"), ("Enter", "done"), ("Esc", "clear") },
+            Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("F", "find"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("F", "find"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Journey => new[] { ("Arrows", "turn pages"), ("Enter", "open"), ("Home", "what's in it"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
-            Tab.Quests => new[] { ("Up Down", "whose"), ("Enter", "follow"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("L", "close") },
+            Tab.Quests when _reading != null => new[] { ("Up Down", "read on"), ("F", "follow"), ("Left", "back"), ("Q E", "tabs"), ("L", "close") },
+            Tab.Quests when _questRow >= 0 => new[] { ("Up Down", "which"), ("Enter", "read it"), ("F", "follow"), ("Left", "back"), ("Q E", "tabs"), ("L", "close") },
+            Tab.Quests => new[] { ("Up Down", "whose"), ("Right", "their quests"), ("F", "follow"), ("Q E", "tabs"), ("L", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
         if (_openT >= 1 && _journal.Lying) Ui.Hints(sb, _journal.HintsAt.X, _journal.HintsAt.Y, hints);
@@ -1347,8 +1405,8 @@ public sealed partial class Backpack
             bool ok = have >= n.Count;
             string icon = n.Item switch { "#fish" => "perch", "#milk" => "milk", "#meat" => "venison", _ => n.Item };
             sb.Draw(Sprites.Icon(icon), new Vector2(x, y - 4), Color.White);
-            f.Draw(sb, n.Name, new Vector2(x + 18, y), Gfx.TextDark);
             string c = $"{Math.Min(have, 999)}/{n.Count}";
+            f.Draw(sb, Short(n.Name, Inside.Right - 13 - f.Measure(c) - (x + 18)), new Vector2(x + 18, y), Gfx.TextDark);
             f.Draw(sb, c, new Vector2(Inside.Right - 10 - f.Measure(c), y), ok ? Hex(0x3F8236) : Hex(0xB5452F));
             y += 16;
         }
@@ -1368,10 +1426,22 @@ public sealed partial class Backpack
     {
         var f = Ui.Font;
         var inside = Inside;
-        f.Draw(sb, title, new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
+        int paren = title.IndexOf(" (", StringComparison.Ordinal);
+        _find.Draw(sb, FindBox, "Find " + (_cat == CraftCat.All || _tab == Tab.Decor ? _tab == Tab.Decor ? "decorations" : "a recipe" : (paren < 0 ? title : title[..paren]).ToLowerInvariant()), In.Mouse);
         if (list.Count == 0)
         {
-            f.Draw(sb, "Nothing here yet.", new Vector2(inside.X + 6, inside.Y + 22), Ui.Muted);
+            sb.Fill(new Rectangle(inside.X + 126, inside.Y + 4, 1, inside.Height - 8), LiningDark);
+            string tell = _find.Text.Length == 0 ? "Nothing here yet." : $"There's nothing called \"{_find.Text}\" here.";
+            // It may be on one of the other pages.
+            if (_find.Text.Length > 0)
+            {
+                int beside = _tab == Tab.Craft ? DecorList.Count : RecipeDb.Search(Known(s, RecipeDb.Crafting), _find.Text).Count;
+                int sorted = _tab == Tab.Craft && _cat != CraftCat.All ? RecipeDb.Search(Known(s, RecipeDb.Crafting), _find.Text).Count : 0;
+                if (sorted > 0) tell += $" But there {(sorted == 1 ? "is one" : $"are {sorted}")} among all the recipes.";
+                else if (beside > 0) tell += $" But there {(beside == 1 ? "is one" : $"are {beside}")} {(_tab == Tab.Craft ? "with the decorations, one page on" : "under crafting, one page back")}.";
+            }
+            var told = f.Wrap(tell, 112);
+            for (int i = 0; i < told.Count; i++) f.Draw(sb, told[i], new Vector2(inside.X + 7, inside.Y + 22 + i * 10), Ui.Muted);
             return;
         }
         // The rows glide as the list scrolls, cut off cleanly at its edges.

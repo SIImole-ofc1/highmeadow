@@ -143,7 +143,7 @@ public sealed class GiftTray
             var def = _things[i];
             float bob = sel ? MathF.Round(MathF.Abs(MathF.Sin(_t * 4)) * 2) : 0;
             sb.Draw(Sprites.Icon(def.Id), new Vector2(r.X + 1, r.Y + 1 - bob), Color.White);
-            if (Known(def) is { } taste) Mark(sb, r.Right - 8, r.Y, taste);
+            if (Known(def) is { } taste) Mark(sb, r.Right - 8, r.Y, taste, Bonds.CanLove(_who));
         }
         Scroller.EndClip(sb);
         int rows = (_things.Count + Cols - 1) / Cols;
@@ -176,12 +176,17 @@ public sealed class GiftTray
         sb.Draw(Sprites.PortraitFrame(2), new Vector2(frame.X, frame.Y), Color.White);
     }
 
-    /// <summary>What somebody thinks of a thing, as a sign seven pixels wide: a heart, a pale heart, a dash or a cross.</summary>
-    public static void Mark(SpriteBatch sb, int x, int y, Taste t)
+    /// <summary>What somebody thinks of a thing, as a sign seven pixels wide: a heart, a pale heart, a dash or a cross. (From a friend and nothing else, clover leaves.)</summary>
+    public static void Mark(SpriteBatch sb, int x, int y, Taste t, bool love)
     {
         void P(int px, int py, int w, int h, uint c) => sb.Fill(new Rectangle(x + px, y + py, w, h), Hex(c));
         switch (t)
         {
+            case Taste.Loves or Taste.Likes when !love:
+                sb.Fill(new Rectangle(x, y, 7, 7), Hex(0xFFF8E4) * 0.7f);
+                if (t == Taste.Loves) HeartToast.SmallLeaf(sb, x, y, 0x3F9428, 0x1C4A16, 0xA9DE78);
+                else HeartToast.SmallLeaf(sb, x, y, 0xA9CF8C, 0x7CA562, 0xD6EFC0);
+                break;
             case Taste.Loves or Taste.Likes:
             {
                 uint line = t == Taste.Loves ? 0x7A1A16u : 0xA8685A, fill = t == Taste.Loves ? 0xE8402Eu : 0xF4B8A0, shine = t == Taste.Loves ? 0xFFB09Au : 0xFFE6D8;

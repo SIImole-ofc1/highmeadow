@@ -84,6 +84,8 @@ public sealed class Composer
     {
         // The calm piano pieces are written out by hand.
         if (t.Style == Style.Calm) return Calm.Write(t);
+        // And so is the music of the castles and crypts.
+        if (Dread.Has(t.Name)) return Dread.Write(t);
         var c = new Composer(t);
         return c.Write();
     }

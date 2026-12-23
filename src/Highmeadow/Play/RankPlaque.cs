@@ -95,7 +95,8 @@ static class RankPlaque
     /// <summary>A groove with sap in it: how far it is to the next rank.</summary>
     public static void Bar(SpriteBatch sb, Rectangle r, float full, float time)
     {
-        sb.Fill(r, Hole);
+        sb.Fill(r, Hex(0xB59C74));
+        sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), Hex(0xE2D0A4));
         int w = (int)MathF.Round((r.Width - 2) * Math.Clamp(full, 0, 1));
         if (w <= 0) return;
         sb.Fill(new Rectangle(r.X + 1, r.Y + 1, w, r.Height - 2), Gold);
@@ -108,11 +109,11 @@ static class RankPlaque
         var f = Ui.Font;
         int rank = ShopGrowth.Rank(v), cx = room.Center.X;
         var name = f.Wrap(ShopGrowth.SignOf(v), room.Width - 8).ToList();
-        int? next = ShopGrowth.LevelFor(s, v);
+        var next = ShopGrowth.When(s, v);
         bool top = next == null;
         var coming = top ? new List<string>() : ShopGrowth.Coming(v).Where(ItemDb.Exists).Take(4).ToList();
         var words = top ? f.Wrap("The finest there is", room.Width - 10).ToList()
-            : f.Wrap($"Grows at your level {next}", room.Width - 10).Concat(coming.Count == 0 ? f.Wrap(ShopGrowth.Promise(v), room.Width - 10) : Array.Empty<string>()).ToList();
+            : f.Wrap(next!, room.Width - 10).Concat(coming.Count == 0 ? f.Wrap(ShopGrowth.Promise(v), room.Width - 10) : Array.Empty<string>()).ToList();
         int h = 7 + name.Count * 10 + 10 + (top ? 0 : 8) + 3 + words.Count * 10 + (coming.Count > 0 ? 21 : 0) + 3;
         var r = new Rectangle(room.X, room.Y + 9, room.Width, Math.Min(h, room.Height - 9));
 

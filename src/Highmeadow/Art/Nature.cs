@@ -45,26 +45,26 @@ public static partial class Sprites
         Bench = new Sprite[4];
         for (int s = 0; s < 4; s++)
         {
-            Pine[s] = Enumerable.Range(0, 3).Select(v => Bake(MakePine(s, v), $"pine{s}{v}")).ToArray();
-            Birch[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeBirch(s, v), $"birch{s}{v}")).ToArray();
-            Rock[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeRock(s, v), $"rock{s}{v}")).ToArray();
-            Boulder[s] = Bake(MakeBoulder(s), $"boulder{s}");
+            Pine[s] = Enumerable.Range(0, 3).Select(v => Whole(() => MakePine(s, v), $"pine{s}{v}")).ToArray();
+            Birch[s] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeBirch(s, v), $"birch{s}{v}")).ToArray();
+            Rock[s] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeRock(s, v), $"rock{s}{v}")).ToArray();
+            Boulder[s] = Whole(() => MakeBoulder(s), $"boulder{s}");
             Weed[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeWeed(s, v), $"weed{s}{v}")).ToArray();
             Flower[s] = Enumerable.Range(0, 8).Select(v => Bake(v < 4 ? MakeFlower(s, v) : MakeFlowerMore(s, v), $"flower{s}{v}")).ToArray();
             Fence[s] = Bake(MakeFence(s), $"fence{s}");
             FenceJoin[s] = Enumerable.Range(0, 16).Select(m => Bake(MakeFence(s, m), $"fence{s}_{m}")).ToArray();
-            Lantern[s] = Bake(MakeLantern(s), $"lantern{s}");
-            Bush[s] = Enumerable.Range(0, BushKinds).Select(v => Bake(MakeBush(s, v), $"bush{s}{v}")).ToArray();
-            Bench[s] = Bake(MakeBench(s), $"bench{s}");
+            Lantern[s] = Whole(() => MakeLantern(s), $"lantern{s}");
+            Bush[s] = Enumerable.Range(0, BushKinds).Select(v => Whole(() => MakeBush(s, v), $"bush{s}{v}")).ToArray();
+            Bench[s] = Whole(() => MakeBench(s), $"bench{s}");
         }
         BirchLook = new Sprite[4][];
         for (int l = 1; l < 4; l++)
-            BirchLook[l] = Enumerable.Range(0, 3).Select(v => Bake(MakeBirch(l == 3 ? 2 : 0, v, (TreeLook)l), $"birchlook{l}{v}")).ToArray();
+            BirchLook[l] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeBirch(l == 3 ? 2 : 0, v, (TreeLook)l), $"birchlook{l}{v}")).ToArray();
         SnowPatch = Enumerable.Range(0, 6).Select(v => Bake(MakeSnowPatch(v), $"snowpatch{v}")).ToArray();
         LeafLitter = Enumerable.Range(0, 4).Select(v => Bake(MakeLeafLitter(v), $"litter{v}")).ToArray();
         SnowFringe = Enumerable.Range(0, 4).Select(d => Bake(MakeSnowFringe(d), $"snowfringe{d}")).ToArray();
         SnowPile = Enumerable.Range(0, 2).Select(v => Bake(MakeSnowPile(v), $"snowpile{v}")).ToArray();
-        Stump = new[] { Bake(MakeStump(false), "stump0"), Bake(MakeStump(true), "stump1") };
+        Stump = new[] { Whole(() => MakeStump(false), "stump0"), Whole(() => MakeStump(true), "stump1") };
         Twig = new[] { Bake(MakeTwig(0), "twig0"), Bake(MakeTwig(1), "twig1") };
         Lilypad = Enumerable.Range(0, 3).Select(v => Bake(MakeLilypad(v), $"lily{v}")).ToArray();
     }
@@ -73,8 +73,8 @@ public static partial class Sprites
     static void SnowCap(Canvas c, int minY = 0, float drip = 0.5f, int seed = 0)
     {
         var top = new List<(int, int)>();
-        for (int y = minY; y < c.H; y++)
-            for (int x = 0; x < c.W; x++)
+        for (int y = minY == 0 ? c.Y0 : minY; y < c.Y1; y++)
+            for (int x = c.X0; x < c.X1; x++)
                 if (c.Has(x, y) && !c.Has(x, y - 1)) top.Add((x, y));
         foreach (var (x, y) in top)
         {
@@ -233,8 +233,8 @@ public static partial class Sprites
     static void Sprinkle(Canvas c, int minY, int maxY, float chance, int seed, bool onOutline, params Color[] colors)
     {
         var outline = c.W > 0 ? c.Get(0, 0) : Color.Transparent;
-        for (int y = minY; y < Math.Min(maxY, c.H); y++)
-            for (int x = 0; x < c.W; x++)
+        for (int y = minY == 0 ? c.Y0 : minY; y < Math.Min(maxY, c.Y1); y++)
+            for (int x = c.X0; x < c.X1; x++)
             {
                 if (!c.Has(x, y)) continue;
                 bool edge = !c.Has(x, y - 1) || !c.Has(x - 1, y) || !c.Has(x + 1, y);

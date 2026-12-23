@@ -204,7 +204,7 @@ public sealed partial class PlayScene
         _s.SkillPoints = Skills.PointsFor(level) + Achievements.GiftFor(level).Points;
         _s.Xp = 55;
         _hud.XpOrbs(12, new Vector2(HighmeadowGame.ViewW / 2, HighmeadowGame.ViewH / 2 - 20));
-        _s.Level = _s.ShopLevel = level;
+        _s.Level = _s.ShopLevel = _s.ShopGoal = level;
         _levelUp.Start(level, _s.SkillPoints);
         if (part.Length > 2 && float.TryParse(part[2], System.Globalization.CultureInfo.InvariantCulture, out float when)) _levelUp.Skip(when);
     }

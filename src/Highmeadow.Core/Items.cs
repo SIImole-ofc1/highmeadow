@@ -125,26 +125,27 @@ public static class ItemDb
         Tool("copper_pickaxe", "Copper Pickaxe", ToolType.Pickaxe, 1, "Strong enough for iron ore.");
         Tool("iron_pickaxe", "Iron Pickaxe", ToolType.Pickaxe, 2, "Cracks gold and crystal.");
         Tool("scythe", "Scythe", ToolType.Scythe, 0, "Cuts weeds, ferns and tall grass. Free to swing.");
-        Tool("fishing_rod", "Fishing Rod", ToolType.FishingRod, 0, "Face the water and cast. Reel in when it bites!");
-        Tool("copper_hoe", "Copper Hoe", ToolType.Hoe, 1, "Tills two patches in a row, the way you face.");
-        Tool("iron_hoe", "Iron Hoe", ToolType.Hoe, 2, "Tills three patches in a row, the way you face.");
+        // (Nobody begins with one: it's made at a workbench, with copper for the hook and the rings, or bought from a fisher.)
+        Add(new ItemDef("fishing_rod", "Fishing Rod", ItemKind.Tool, 12, 480, ToolType.FishingRod, null, 0, "Face the water and cast. Reel in when it bites!"));
+        Tool("copper_hoe", "Copper Hoe", ToolType.Hoe, 1, "Quicker and lighter than the old one. One patch at a stroke.");
+        Tool("iron_hoe", "Iron Hoe", ToolType.Hoe, 2, "Goes in easily and comes out clean. One patch at a stroke.");
         Tool("copper_can", "Copper Watering Can", ToolType.WateringCan, 1, "Waters two patches in a row, the way you face.");
         Tool("iron_can", "Iron Watering Can", ToolType.WateringCan, 2, "Waters three patches in a row, the way you face.");
         Tool("iron_scythe", "Iron Scythe", ToolType.Scythe, 2, "Cuts the patch you aim at and everything round it.");
         Tool("gold_axe", "Gold Axe", ToolType.Axe, 3, "Fells an oak in a couple of swings.");
         Tool("gold_pickaxe", "Gold Pickaxe", ToolType.Pickaxe, 3, "Splits boulders like bread, and digs out rubies, sapphires and diamonds.");
         Tool("copper_scythe", "Copper Scythe", ToolType.Scythe, 1, "A keener edge that never tires.");
-        Tool("gold_hoe", "Gold Hoe", ToolType.Hoe, 3, "Tills four patches in a row, the way you face.");
+        Tool("gold_hoe", "Gold Hoe", ToolType.Hoe, 3, "So light it nearly lifts itself. One patch at a stroke.");
         Tool("gold_can", "Gold Watering Can", ToolType.WateringCan, 3, "Waters four patches in a row, the way you face.");
         Tool("gold_scythe", "Gold Scythe", ToolType.Scythe, 3, "Sweeps the patch you aim at and everything round it.");
         Tool("diamond_axe", "Diamond Axe", ToolType.Axe, 4, "A diamond edge set in steel. Fells an oak in two swings.");
         Tool("diamond_pickaxe", "Diamond Pickaxe", ToolType.Pickaxe, 4, "Bites through anything, even mithril.");
-        Tool("diamond_hoe", "Diamond Hoe", ToolType.Hoe, 4, "Tills five patches in a row, the way you face.");
+        Tool("diamond_hoe", "Diamond Hoe", ToolType.Hoe, 4, "Cuts turf like butter, quick as you like. One patch at a stroke.");
         Tool("diamond_can", "Diamond Watering Can", ToolType.WateringCan, 4, "Waters five patches in a row, the way you face.");
         Tool("diamond_scythe", "Diamond Scythe", ToolType.Scythe, 4, "Cuts a wide swathe: everything within two tiles.");
         Tool("mithril_axe", "Mithril Axe", ToolType.Axe, 5, "Light as a feather and sharper than frost. Trees barely argue.");
         Tool("mithril_pickaxe", "Mithril Pickaxe", ToolType.Pickaxe, 5, "Rings like a bell. Boulders fall apart at a tap.");
-        Tool("mithril_hoe", "Mithril Hoe", ToolType.Hoe, 5, "Tills six patches in a row, the way you face.");
+        Tool("mithril_hoe", "Mithril Hoe", ToolType.Hoe, 5, "Weighs no more than a feather, and never slows down. One patch at a stroke.");
         Tool("mithril_can", "Mithril Watering Can", ToolType.WateringCan, 5, "Waters six patches in a row, the way you face.");
         Tool("mithril_scythe", "Mithril Scythe", ToolType.Scythe, 5, "Cuts everything within two tiles, without a sound.");
 
@@ -437,7 +438,7 @@ public static class ItemDb
     {
         void Enchanted(string id, string name, ToolType tool, int tier, Enchant how, int buy, string desc) =>
             Add(new ItemDef(id, name, ItemKind.Tool, buy / 6, buy, tool, null, 0, desc) { Tier = tier, Enchant = how });
-        Enchanted("moon_hoe", "Moonsilver Hoe", ToolType.Hoe, 3, Enchant.Square, 4200, "Silver as the moon. Tills a whole square of nine patches in one swing.");
+        Enchanted("moon_hoe", "Moonsilver Hoe", ToolType.Hoe, 3, Enchant.Dew, 4200, "Silver as the moon. It never tires you, and what it tills is wet with dew already.");
         Enchanted("rain_can", "Rain Can", ToolType.WateringCan, 3, Enchant.Rain, 4800, "A little storm lives inside. Waters a square of nine patches and never runs dry.");
         Enchanted("thunder_axe", "Thunder Axe", ToolType.Axe, 5, Enchant.OneBlow, 5000, "Crackles when you lift it. Fells any tree, stump or log in one blow.");
         Enchanted("star_pick", "Star Pickaxe", ToolType.Pickaxe, 5, Enchant.OneBlow, 5400, "Forged from a fallen star. Breaks any rock or ore in one blow, and now and then turns up a gem.");

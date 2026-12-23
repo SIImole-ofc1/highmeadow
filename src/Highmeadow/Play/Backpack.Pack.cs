@@ -434,7 +434,7 @@ public sealed partial class Backpack
             }
             var tint = on || over ? Color.White : new Color(0.86f, 0.82f, 0.78f);
             if (TabIcons[t] != "") sb.Draw(Sprites.Icon(TabIcons[t]), new Vector2(r.X + 3, r.Y + 2), tint);
-            else HeartToast.DrawHeart(sb, r.X + 11, r.Y + 10, 2, 1);
+            else HeartToast.DrawMark(sb, love: false, r.X + 11, r.Y + 10);
             if (on) f.Draw(sb, TabNames[t], new Vector2(r.X + 21, r.Y + 7), Gfx.TextDark);
         }
         // The name of the one under the mouse, on a little tag above it.

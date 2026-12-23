@@ -21,7 +21,7 @@ public readonly record struct Launch(Missile Kind, Vector2 From, Vector2 To, int
 /// farmer, staggers and flashes when hit, shows how hurt it is, and fades away at dawn or when
 /// beaten. Each kind decides how it moves and how it attacks.
 /// </summary>
-public abstract class Monster : IActor
+public abstract partial class Monster : IActor
 {
     public readonly MonsterKind Kind;
     public Vector2 Pos;
@@ -107,6 +107,8 @@ public abstract class Monster : IActor
 
     /// <summary>Brought by the owner from the Admin tab: it stays out in daylight until it's beaten.</summary>
     public bool Summoned;
+    /// <summary>It slept out in the valley until somebody went looking there for a quest (see <see cref="Quests"/>).</summary>
+    public bool Lair;
 
     /// <summary>How many blows it has taken.</summary>
     public int Struck { get; private set; }
@@ -177,6 +179,7 @@ public abstract class Monster : IActor
         Throw = null;
         Volley.Clear();
         Call = null;
+        Beat = ShowBeat.None;
         SinceHit += dt;
         if (Held) return;
         Fade = Leaving || Dead ? Math.Max(0, Fade - dt * FadeOutRate) : Math.Min(1, Fade + dt * 1.5f);
@@ -274,6 +277,7 @@ public abstract class Monster : IActor
             Bounce.Kick(-1.2f);
             return false;
         }
+        EndShow();
         Hp = Math.Max(0, Hp - damage);
         Struck++;
         Shove = d * strength / (Weight * Size);
@@ -897,7 +901,8 @@ public sealed class Skeleton : Monster
         int sheet = Type == SkeletonType.Shield && !_shield ? Sprites.SkeletonShieldless : (int)Type;
         Pose((int)_state, _state switch { State.Windup or State.Warn => 1.2f, State.Swing => -2f, _ => 0 });
         DrawShadow(sb, cam, 14);
-        DrawFrame(sb, cam, Sprites.Skeletons[sheet], frame, Sprites.SkeletonW, Sprites.SkeletonH, Sprites.SkeletonFeetX, shake);
+        DrawFrame(sb, cam, Sprites.Skeletons[sheet], frame,
+            Sprites.SkeletonW + 2 * Sprites.SideRoom, Sprites.SkeletonH + Sprites.HeadRoom, Sprites.SkeletonFeetX + Sprites.SideRoom, shake);
     }
 }
 
@@ -908,7 +913,7 @@ public sealed class Skeleton : Monster
 /// through it); further off it tears a boulder out of the floor and throws it. Half beaten, it roars
 /// and gets quicker. A sword hardly moves it and it never flinches, but it's slow to recover from a slam.
 /// </summary>
-public sealed class Golem : Monster, IBoss
+public sealed partial class Golem : Monster, IBoss
 {
     enum State { Asleep, Rising, Walk, Windup, Slam, Recover, Lift, Hurl, Roar, Fury, FurySlam }
     State _state = State.Asleep;
@@ -1028,6 +1033,7 @@ public sealed class Golem : Monster, IBoss
                 break;
 
             case State.Walk:
+                if (OnShow(dt, farmer)) break;
                 FaceLeft = farmer.X < Pos.X;
                 if (!Enraged && Hp * 2 <= MaxHp)
                 {
@@ -1136,6 +1142,7 @@ public sealed class Golem : Monster, IBoss
         if (Fade <= 0) return;
         int frame;
         if (Dead) frame = Sprites.GolemCrumble + Math.Min(2, (int)(_timer / 0.35f));
+        else if (Showing && _state == State.Walk) frame = _fistUp ? Sprites.GolemWindup : Sprites.GolemSlam;
         else frame = _state switch
         {
             State.Asleep => Sprites.GolemSleep,
@@ -1149,7 +1156,7 @@ public sealed class Golem : Monster, IBoss
             _ => _moving ? Sprites.GolemWalk + (int)(_steps / 6) % 4 : (int)(Anim * 3) % 4,
         };
         float shake = !Dead && _state is State.Windup or State.Roar or State.Rising or State.Fury ? MathF.Sin(Anim * 55) * (_state == State.Fury ? 1.2f : 0.7f) : 0;
-        Pose(_state == State.FurySlam ? (int)_state * 10 + _furySlams : (int)_state, _state switch { State.Windup or State.Roar or State.Lift or State.Rising or State.Fury => 1.4f, State.Slam or State.Hurl or State.FurySlam => -2.6f, _ => 0 });
+        if (!Showing || _state != State.Walk) Pose(_state == State.FurySlam ? (int)_state * 10 + _furySlams : (int)_state, _state switch { State.Windup or State.Roar or State.Lift or State.Rising or State.Fury => 1.4f, State.Slam or State.Hurl or State.FurySlam => -2.6f, _ => 0 });
         DrawShadow(sb, cam, 34);
         DrawFrame(sb, cam, Iron ? Sprites.IronGolem : Sprites.Golem, frame, Sprites.GolemW, Sprites.GolemH, Sprites.GolemFeetX, shake);
     }
@@ -1171,7 +1178,7 @@ public interface IBoss
 /// every so often he stands stock still, blazing red, gathering himself, then charges straight at them.
 /// Half beaten, he roars and comes on quicker.
 /// </summary>
-public sealed class King : Monster, IBoss
+public sealed partial class King : Monster, IBoss
 {
     enum State { Throne, Rising, Walk, Windup, Swing, Recover, Brace, Dash, Stagger, Roar }
     State _state = State.Throne;
@@ -1246,6 +1253,7 @@ public sealed class King : Monster, IBoss
                 break;
 
             case State.Walk:
+                if (OnShow(dt, farmer)) break;
                 FaceLeft = farmer.X < Pos.X;
                 if (!Enraged && Hp * 2 <= MaxHp)
                 {
@@ -1365,6 +1373,7 @@ public sealed class King : Monster, IBoss
         if (Fade <= 0) return;
         int frame;
         if (Dead) frame = Sprites.KingFall + (_timer < 0.45f ? 0 : _timer < 0.85f ? 1 : 2);
+        else if (Showing && _state == State.Walk) frame = _showFrame;
         else frame = _state switch
         {
             State.Throne => Sprites.KingThrone,
@@ -1377,8 +1386,22 @@ public sealed class King : Monster, IBoss
             _ => _moving ? Sprites.KingWalk + (int)(_steps / 7) % 4 : (int)(Anim * 2) % 2,
         };
         float shake = !Dead && _state is State.Brace or State.Roar or State.Rising ? MathF.Sin(Anim * 60) * 0.8f : 0;
-        Pose((int)_state, _state switch { State.Windup or State.Roar or State.Brace => 1.4f, State.Swing or State.Dash => -2.2f, State.Stagger => -1.5f, _ => 0 });
+        if (!Showing || _state != State.Walk) Pose((int)_state, _state switch { State.Windup or State.Roar or State.Brace => 1.4f, State.Swing or State.Dash => -2.2f, State.Stagger => -1.5f, _ => 0 });
         DrawShadow(sb, cam, 36);
         DrawFrame(sb, cam, Sprites.King, frame, Sprites.KingW, Sprites.KingH, Sprites.KingFeetX, shake);
+        if (_gleam <= 0) return;
+        // The light runs up the blade and stands on its point like a star.
+        var tip = Pos - cam + new Vector2((FaceLeft ? -1 : 1) * (Sprites.KingBlade.X - Sprites.KingFeetX), Sprites.KingBlade.Y - Sprites.KingH);
+        float run = Math.Clamp((ShowAt - 0.95f) / 0.3f, 0, 1);
+        var star = tip + new Vector2(0, (1 - run) * 24);
+        var light = new Color(255, 244, 210, 0) * _gleam;
+        int arm = (int)MathF.Round(2 + 7 * _gleam * run);
+        for (int d = -arm; d <= arm; d++)
+        {
+            float k = 1 - Math.Abs(d) / (arm + 1f);
+            sb.Fill(new Rectangle((int)star.X + d, (int)star.Y, 1, 1), light * k);
+            sb.Fill(new Rectangle((int)star.X, (int)star.Y + d, 1, 1), light * k);
+        }
+        sb.Fill(new Rectangle((int)star.X - 1, (int)star.Y - 1, 3, 3), light);
     }
 }

@@ -143,6 +143,7 @@ public sealed partial class HighmeadowGame : Game
         // A real start shows a loading screen while the art is painted; test runs paint it all at once.
         bool loadingScreen = !_dev.IsShot && !_dev.Bot && _dev.Perf == 0 && _dev.MapPath == null && _dev.IconPath == null && _dev.InstallerArt == null
             && _dev.SheetPath == null && _dev.Scene == "title";
+        if (_dev.SheetPath != null) Sprites.CutOff = new();
         if (!loadingScreen) Sprites.Build(GraphicsDevice);
         ApplyAudioSettings();
         ApplyMiscSettings();
@@ -172,6 +173,11 @@ public sealed partial class HighmeadowGame : Game
         if (_dev.SheetPath != null)
         {
             SpriteSheetDump.Write(GraphicsDevice, Batch, _dev.SheetPath, _dev.SheetOnly);
+            if (Sprites.CutOff is { } cut)
+            {
+                Console.WriteLine($"{cut.Count} pictures run into their own edge:");
+                foreach (var line in cut) Console.WriteLine("  " + line);
+            }
             Exit();
             return;
         }

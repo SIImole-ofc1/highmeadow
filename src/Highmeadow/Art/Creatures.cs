@@ -107,7 +107,7 @@ public static partial class Sprites
         }
         Horse = Bake(horse, "horse");
 
-        var wagon = MakeWagon();
+        var wagon = Canvas.WithRoom(3, MakeWagon);
         wagon.Outline(Outline);
         Wagon = Bake(wagon, "wagon");
 

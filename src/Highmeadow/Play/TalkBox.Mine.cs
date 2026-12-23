@@ -253,7 +253,7 @@ public sealed partial class TalkBox
         Plaque(sb, r, sel, a);
         int x = r.X + 7, y = r.Y + 4;
         if (line.Leaves) DrawSign(sb, TalkChoice.Close, x + 1, y + 1, sel);
-        else sb.Draw(line.Deed ? Sprites.DeedSign : Sprites.SubjectSign(line.About ?? Subject.Talk), new Vector2(x, y), Color.White * a);
+        else sb.Draw(line.Deed ? Sprites.DeedSign : line.About == Subject.Heart && _who is not { Love: true } ? Sprites.CloverSign : Sprites.SubjectSign(line.About ?? Subject.Talk), new Vector2(x, y), Color.White * a);
         var ink = sel ? Hex(0x3A2010) : line.Old || line.Leaves ? Gfx.TextMid : Gfx.TextDark;
         f.Draw(sb, line.Text, new Vector2(r.X + 23, r.Y + 6), ink * a);
         if (!line.New) return;

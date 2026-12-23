@@ -42,7 +42,7 @@ public static partial class Sprites
     {
         Castle = new Sprite[CastleLooks][];
         for (int look = 0; look < CastleLooks; look++)
-            Castle[look] = Enumerable.Range(0, 4).Select(s => Bake(TallCastle(look, s), $"castle{look}_{s}")).ToArray();
+            Castle[look] = Enumerable.Range(0, 4).Select(s => Whole(() => TallCastle(look, s), $"castle{look}_{s}")).ToArray();
         var gateBack = new Canvas(PortcullisAt.Width, PortcullisAt.Height);
         int gx0 = PortcullisAt.X, gy0 = CastleHeight + PortcullisAt.Y;
         for (int y = 0; y < gateBack.H; y++)

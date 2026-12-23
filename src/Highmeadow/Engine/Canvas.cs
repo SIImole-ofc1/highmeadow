@@ -12,26 +12,61 @@ public sealed class Canvas
     public readonly int W, H;
     public readonly Color[] Px;
 
+    /// <summary>
+    /// Room round the picture for what reaches out over its edges: eaves, a ridge running back, the outline. The picture
+    /// is still W by H, and its corner still 0, 0; but painting goes on from X0 to X1 and Y0 to Y1. Without any (as nearly
+    /// everything is painted) what goes over the edge is cut off there.
+    /// </summary>
+    public readonly int Room;
+    readonly int _row;
+    public int X0 => -Room;
+    public int Y0 => -Room;
+    public int X1 => W + Room;
+    public int Y1 => H + Room;
+
+    [ThreadStatic] static int _room;
+
     public Canvas(int w, int h)
     {
         W = w;
         H = h;
-        Px = new Color[w * h];
+        Room = _room;
+        _row = w + 2 * Room;
+        Px = new Color[_row * (h + 2 * Room)];
     }
 
-    public bool In(int x, int y) => x >= 0 && y >= 0 && x < W && y < H;
-    public Color Get(int x, int y) => In(x, y) ? Px[y * W + x] : Color.Transparent;
-    public bool Has(int x, int y) => In(x, y) && Px[y * W + x].A > 0;
+    /// <summary>Everything painted in here has this much room round it.</summary>
+    public static Canvas WithRoom(int room, Func<Canvas> paint)
+    {
+        int was = _room;
+        _room = room;
+        try { return paint(); }
+        finally { _room = was; }
+    }
+
+    public static void Roomy(int room, Action paint)
+    {
+        int was = _room;
+        _room = room;
+        try { paint(); }
+        finally { _room = was; }
+    }
+
+    int At(int x, int y) => (y + Room) * _row + x + Room;
+
+    public bool In(int x, int y) => x >= -Room && y >= -Room && x < W + Room && y < H + Room;
+    public Color Get(int x, int y) => In(x, y) ? Px[At(x, y)] : Color.Transparent;
+    public bool Has(int x, int y) => In(x, y) && Px[At(x, y)].A > 0;
 
     public void Set(int x, int y, Color c)
     {
-        if (In(x, y)) Px[y * W + x] = c;
+        if (In(x, y)) Px[At(x, y)] = c;
     }
 
     /// <summary>Sets a pixel only where something is already painted.</summary>
     public void Tint(int x, int y, Color c)
     {
-        if (Has(x, y)) Px[y * W + x] = c;
+        if (Has(x, y)) Px[At(x, y)] = c;
     }
 
     public void Rect(int x, int y, int w, int h, Color c)
@@ -119,15 +154,15 @@ public sealed class Canvas
     public void Outline(Color c, bool corners = false)
     {
         var src = (Color[])Px.Clone();
-        bool Solid(int x, int y) => x >= 0 && y >= 0 && x < W && y < H && src[y * W + x].A > 0;
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
+        bool Solid(int x, int y) => In(x, y) && src[At(x, y)].A > 0;
+        for (int y = Y0; y < Y1; y++)
+            for (int x = X0; x < X1; x++)
             {
                 if (Solid(x, y)) continue;
                 bool edge = Solid(x - 1, y) || Solid(x + 1, y) || Solid(x, y - 1) || Solid(x, y + 1);
                 if (!edge && corners)
                     edge = Solid(x - 1, y - 1) || Solid(x + 1, y - 1) || Solid(x - 1, y + 1) || Solid(x + 1, y + 1);
-                if (edge) Px[y * W + x] = c;
+                if (edge) Px[At(x, y)] = c;
             }
     }
 
@@ -150,10 +185,10 @@ public sealed class Canvas
 
     public void Blit(Canvas src, int dx, int dy, bool flipX = false)
     {
-        for (int y = 0; y < src.H; y++)
-            for (int x = 0; x < src.W; x++)
+        for (int y = src.Y0; y < src.Y1; y++)
+            for (int x = src.X0; x < src.X1; x++)
             {
-                var c = src.Px[y * src.W + x];
+                var c = src.Px[src.At(x, y)];
                 if (c.A == 0) continue;
                 Set(flipX ? dx + src.W - 1 - x : dx + x, dy + y, c);
             }
@@ -161,9 +196,9 @@ public sealed class Canvas
 
     public void ForEach(Func<int, int, Color, Color> f)
     {
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-                Px[y * W + x] = f(x, y, Px[y * W + x]);
+        for (int y = Y0; y < Y1; y++)
+            for (int x = X0; x < X1; x++)
+                Px[At(x, y)] = f(x, y, Px[At(x, y)]);
     }
 
     /// <summary>The pixels with alpha premultiplied, as the graphics card wants them.</summary>
@@ -179,7 +214,25 @@ public sealed class Canvas
     }
 
     /// <summary>Packs the picture into the shared atlas.</summary>
-    public Sprite ToTexture(GraphicsDevice gd) => Atlas.Add(gd, Premultiplied(), W, H);
+    public Sprite ToTexture(GraphicsDevice gd)
+    {
+        if (Room == 0) return Atlas.Add(gd, Premultiplied(), W, H);
+        // Only as much of the room round it as has something in it.
+        int l = 0, t = 0, r = 0, b = 0;
+        for (int y = Y0; y < Y1; y++)
+            for (int x = X0; x < X1; x++)
+            {
+                if (Px[At(x, y)].A == 0) continue;
+                (l, r) = (Math.Max(l, -x), Math.Max(r, x - W + 1));
+                (t, b) = (Math.Max(t, -y), Math.Max(b, y - H + 1));
+            }
+        int w = W + l + r, h = H + t + b;
+        var all = Premultiplied();
+        var part = new Color[w * h];
+        for (int y = 0; y < h; y++) Array.Copy(all, At(-l, y - t), part, y * w, w);
+        var whole = Atlas.Add(gd, part, w, h);
+        return l + t + r + b == 0 ? whole : new Sprite(whole.Texture, new Rectangle(whole.Src.X + l, whole.Src.Y + t, W, H), whole.Src);
+    }
 }
 
 public static class Noise

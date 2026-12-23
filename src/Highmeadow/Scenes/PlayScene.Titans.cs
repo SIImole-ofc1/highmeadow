@@ -41,6 +41,7 @@ public sealed partial class PlayScene
         if (m.Call is { } call && !(IsGuest && m.NetId != 0)) CallBrood(m, call.Kind, call.Count);
         if (m is Golem { Iron: true, Furious: true } && _rng.NextDouble() < 0.6)
             Parts.Burst(m.Pos - new Vector2(_rng.Next(-14, 15), 10 + _rng.Next(30)), new Color(255, 140, 50), 1, 30, 50, 1);
+        BossShows(m);
         if (m is not Titan t) return;
         if (t.Roared)
         {
@@ -159,11 +160,10 @@ public sealed partial class PlayScene
         _ => CalledLooks.TryGetValue(m.Kind, out var look) ? look.Hit : null,
     };
 
-    /// <summary>A boss of a great chamber goes down: it stays beaten, and leaves its hoard.</summary>
-    void BossDefeated(Monster m)
+    /// <summary>What flies off one of the great ones: its own colour, and the bright one in it.</summary>
+    static (Color Main, Color Bright) ColoursOf(MonsterKind kind)
     {
-        var mid = m.Center;
-        Color main = m.Kind switch
+        Color main = kind switch
         {
             MonsterKind.IronGolem => Hex(0x7C8694),
             MonsterKind.BroodQueen => Hex(0x332A46),
@@ -173,9 +173,9 @@ public sealed partial class PlayScene
             MonsterKind.SlimeSovereign => Hex(0x5CB84A),
             MonsterKind.WraithLord => Hex(0x3A3352),
             MonsterKind.DireAlpha => Hex(0x62626E),
-            _ => Hex(0x3A2A7C),
+            _ => CalledLooks.TryGetValue(kind, out var look) ? look.Main : Hex(0x3A2A7C),
         };
-        Color bright = m.Kind switch
+        Color bright = kind switch
         {
             MonsterKind.IronGolem => Hex(0xFF9A2E),
             MonsterKind.BroodQueen => Hex(0xE0383E),
@@ -185,8 +185,16 @@ public sealed partial class PlayScene
             MonsterKind.SlimeSovereign => Hex(0xF2C94C),
             MonsterKind.WraithLord => Hex(0xB4F0FF),
             MonsterKind.DireAlpha => Hex(0xFFD040),
-            _ => Hex(0xFF5AE0),
+            _ => CalledLooks.TryGetValue(kind, out var glow) ? glow.Bright : Hex(0xFF5AE0),
         };
+        return (main, bright);
+    }
+
+    /// <summary>A boss of a great chamber goes down: it stays beaten, and leaves its hoard.</summary>
+    void BossDefeated(Monster m)
+    {
+        var mid = m.Center;
+        var (main, bright) = ColoursOf(m.Kind);
         string groan = m.Kind switch
         {
             MonsterKind.IronGolem => "golemdie",
@@ -197,7 +205,7 @@ public sealed partial class PlayScene
             MonsterKind.DireAlpha => "wolfdie",
             _ => "magedie",
         };
-        _s.BossesBeaten.Add(_s.World.BuildingId);
+        if (_s.World.IsDungeon) _s.BossesBeaten.Add(_s.World.BuildingId);
         var title = (m as IBoss)?.Title ?? Monsters.Name(m.Kind);
         BossFalls(m, m.Kind switch
         {

@@ -19,13 +19,14 @@ public sealed class PayCard
     readonly QuestPay _pay;
     readonly string _who;
     readonly int _made;
+    readonly bool _love;
     float _t, _away = -1;
     bool _stamped, _shown;
     int _coins = -1;
 
     public PayCard(Quest q, QuestPay pay, Villager who)
     {
-        (_q, _pay, _who, _made) = (q, pay, who.Name, Quests.Done(who));
+        (_q, _pay, _who, _made, _love) = (q, pay, who.Name, Quests.Done(who), Bonds.CanLove(who));
     }
 
     /// <summary>It has been read and put away.</summary>
@@ -99,7 +100,7 @@ public sealed class PayCard
         // Rays behind it for the big ones, turning slowly.
         if (big || _pay.Level) Rays(sb, r.Center.ToVector2(), 150 + 8 * MathF.Sin(time * 2), time, 0.32f * a);
         QuestPaper.Sheet(sb, r, a);
-        if (a > 0.6f) Ui.Banner(sb, r.Center.X, r.Y - 6, _pay.Title != null ? "The last of the thirty" : "Quest done");
+        if (a > 0.6f) Ui.Banner(sb, r.Center.X, r.Y - 6, _pay.Title != null ? "The last of the fifty" : "Quest done");
 
         int y = r.Y + 16;
         int px = Lettering.Knows(_q.Title) ? Lettering.Fit(_q.Title, w - 40, 18, 11) : 0;
@@ -111,8 +112,8 @@ public sealed class PayCard
         // The pay, counted out.
         float count = Ease((_t - Rise) / Counting);
         var shown = _pay with { Gold = (int)MathF.Round(_pay.Gold * count), Xp = (int)MathF.Round(_pay.Xp * count) };
-        int payW = QuestPaper.Pay(null, _pay, 0, 0);
-        QuestPaper.Pay(sb, shown, r.Center.X - payW / 2, y + 4, a);
+        int payW = QuestPaper.Pay(null, _pay, _love, 0, 0);
+        QuestPaper.Pay(sb, shown, _love, r.Center.X - payW / 2, y + 4, a);
         y += 24;
 
         if (big)

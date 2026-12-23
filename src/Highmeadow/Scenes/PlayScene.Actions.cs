@@ -333,7 +333,8 @@ public sealed partial class PlayScene
     {
         _player.FaceTile(tile);
         // The Swift Can perk: watering swings go twice as quick.
-        float speed = item.Tool == ToolType.WateringCan && _s.Has("swift_can") ? 2 : 1;
+        // (And a better hoe is quicker than a plain one.)
+        float speed = item.Tool == ToolType.WateringCan && _s.Has("swift_can") ? 2 : item.Tool == ToolType.Hoe ? GameState.HoeSpeed(item) : 1;
         _player.StartSwing(item.Id, item.Tool, speed);
         _impact = ImpactDelay / speed;
         _impactTile = tile;
@@ -572,6 +573,7 @@ public sealed partial class PlayScene
             TalkTo(va);
             return true;
         }
+        if (SearchMark()) return true;
         if (!w.IsInterior)
         {
             if (GoatInReach())
@@ -599,7 +601,7 @@ public sealed partial class PlayScene
         switch (result)
         {
             case InteractResult.None:
-                return false;
+                return _found.Next();
             case InteractResult.OpenShop:
                 TalkToBruno();
                 break;
@@ -729,6 +731,9 @@ public sealed partial class PlayScene
             Hud.DrawPrompt(sb, new Vector2(_witch.Pos.X - cam.X, _witch.Pos.Y - cam.Y - 34), t);
         else if (VillagerInReach() is { } va)
             Hud.DrawPrompt(sb, new Vector2(va.Pos.X - cam.X, va.Pos.Y - cam.Y - 34), t);
+        else if (_search != null) { }
+        else if (MarkInReach() is { } hidden)
+            Hud.DrawPrompt(sb, new Vector2(hidden.Foot.X - cam.X, hidden.Foot.Y - cam.Y - 34), t);
         else if (GoatInReach())
             Hud.DrawPrompt(sb, new Vector2(_goat.Pos.X - cam.X, _goat.Pos.Y - cam.Y - 16), t);
         else if (AnimalInReach() is { } a)

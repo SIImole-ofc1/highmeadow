@@ -117,6 +117,8 @@ public static partial class Sprites
 
     /// <summary>How many pixels taller a house becomes: its roof runs this much further back.</summary>
     const int RoofRise = 26;
+    /// <summary>How far a roof may reach out over the walls, and back over the top of the picture, without being cut off.</summary>
+    const int Eaves = 24;
 
     static List<Action<Canvas, int>>? _roofs;
     static List<(int Left, int Width, Color Light, Color Dark, bool Snow, bool Brick)>? _chimneys;
@@ -129,9 +131,9 @@ public static partial class Sprites
         var roofs = _roofs = new List<Action<Canvas, int>>();
         var chimneys = _chimneys = new List<(int, int, Color, Color, bool, bool)>();
         Canvas body;
-        try { body = paint(); }
+        try { body = Canvas.WithRoom(Eaves, paint); }
         finally { _roofs = null; _chimneys = null; }
-        var c = new Canvas(body.W, body.H + rise);
+        var c = Canvas.WithRoom(Eaves, () => new Canvas(body.W, body.H + rise));
         c.Blit(body, 0, rise);
         if (glow) return c;
         _mainRoof = null;
@@ -219,7 +221,7 @@ public static partial class Sprites
         // A little hip at the very top (a jerkinhead), as on the highland houses.
         if (hipTop && _roofs == null)
             for (int y = apex - 1; y < apex + 5; y++)
-                for (int x = 0; x < c.W; x++)
+                for (int x = c.X0; x < c.X1; x++)
                 {
                     float ax = MathF.Abs(x + 0.5f - cx), yf = apex + ax * slope;
                     if (y + 0.5f > yf - 0.5f && y - apex < 5 - ax * 0.9f && ax < 5) c.Set(x, y, Lit(skin(ax, 0, 0, x, y), 0.92f));
@@ -241,8 +243,8 @@ public static partial class Sprites
         }
         _mainRoof ??= (cx, rake, depth, half);
         // The two slopes.
-        for (int y = 0; y < c.H; y++)
-            for (int x = 0; x < c.W; x++)
+        for (int y = c.Y0; y < c.Y1; y++)
+            for (int x = c.X0; x < c.X1; x++)
             {
                 float dx = x + 0.5f - cx, ax = MathF.Abs(dx);
                 if (ax > half) continue;
@@ -260,7 +262,7 @@ public static partial class Sprites
                 c.Set(x, y, Lit(col, k));
             }
         // The bargeboards along the front edge, lit on top, and their shadow on the gable under them.
-        for (int x = 0; x < c.W; x++)
+        for (int x = c.X0; x < c.X1; x++)
         {
             float dx = x + 0.5f - cx, ax = MathF.Abs(dx);
             if (ax > half) continue;
@@ -275,7 +277,7 @@ public static partial class Sprites
         foreach (int side in new[] { -1, 1 })
         {
             int ex = side < 0 ? (int)MathF.Ceiling(cx - half) : (int)MathF.Floor(cx + half - 1);
-            if (ex < 0 || ex >= c.W) continue;
+            if (ex < c.X0 || ex >= c.X1) continue;
             float yf = rake(half - 0.5f);
             for (int y = (int)(yf - depth); y <= (int)yf; y++) if (c.Has(ex, y)) c.Set(ex, y, boardDark);
         }
@@ -358,7 +360,7 @@ public static partial class Sprites
             }
         var wall = counts.Count > 0 ? counts.MaxBy(kv => kv.Value).Key : Hex(0xD8CCB0);
         float slope = (foot - apex) / half;
-        for (int x = 0; x < c.W; x++)
+        for (int x = c.X0; x < c.X1; x++)
         {
             float ax = MathF.Abs(x + 0.5f - cx);
             if (ax > half) continue;

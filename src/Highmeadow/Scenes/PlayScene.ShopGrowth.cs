@@ -18,15 +18,18 @@ public sealed partial class PlayScene
     int? _toldLevel;
 
     /// <summary>Boards for the shops that have grown.</summary>
-    void TellShopNews(IReadOnlyList<Villager> grown, bool others)
+    void TellShopNews(IReadOnlyList<Villager> grown, IReadOnlyList<Villager> far)
     {
         foreach (var v in grown.Take(3)) _shopNews.Add(v);
-        // (More than three at once is a farmer who has been given a lot of levels: the rest in a line.)
+        // (More than three at once: this game has been away from the host's for a while. The rest in a line.)
         if (grown.Count > 3) _hud.Notice($"And there's more: {string.Join(", ", grown.Skip(3).Select(v => v.Name))} got on in the world as well.", 6f);
-        else if (others) _hud.Notice("The whole valley comes on with you: Aldous, Ysolde and the shops in the other villages have come up, too.", 6f);
+        else if (far.Count is 1 or 2) _hud.Notice($"They say {string.Join(" and ", far.Select(v => $"{v.Name}'s shop in {v.Village}"))} has grown.", 6f);
     }
 
-    /// <summary>The farmer has come up a level, however it happened: on every second one, a shop grows.</summary>
+    /// <summary>On the day this tells the shops have been seen to, up to the level beside it.</summary>
+    (int Day, int Goal) _shopsSeenTo = (-1, -1);
+
+    /// <summary>The farmer has come up a level, however it happened: on some of them a shop grows. (Never two on a day: what's left over comes on the days after.)</summary>
     void ShopsTick()
     {
         if (IsGuest)
@@ -38,13 +41,20 @@ public sealed partial class PlayScene
             }));
             _toldLevel = _s.Level;
         }
-        else if (_s.Level > _s.ShopLevel) GrowShops(_s.Level);
+        else
+        {
+            _s.ShopGoal = Math.Max(_s.ShopGoal, _s.Level);
+            var now = (_s.Clock.TotalDays, _s.ShopGoal);
+            if (_s.ShopGoal <= _s.ShopLevel || _shopsSeenTo == now) return;
+            _shopsSeenTo = now;
+            GrowShops();
+        }
     }
 
-    void GrowShops(int level)
+    void GrowShops()
     {
-        var grown = ShopGrowth.LevelUp(_s, level, out bool others);
-        TellShopNews(grown, others);
+        var grown = ShopGrowth.LevelUp(_s, _s.ShopGoal, out var far);
+        TellShopNews(grown, far);
         if (!IsHosting) return;
         string json = StandingsJson();
         _net!.Broadcast(Wire.Message(Op.Standings, w => w.Write(json)));
@@ -100,31 +110,32 @@ public sealed partial class PlayScene
     void HostLevel(BinaryReader r)
     {
         int from = r.ReadInt32(), to = r.ReadInt32();
-        if (to > _s.ShopLevel && to > from) GrowShops(Math.Min(to, _s.ShopLevel + Math.Min(to - Math.Max(0, from), 20)));
+        int goal = Math.Max(_s.ShopGoal, _s.ShopLevel);
+        if (to > goal && to > from) _s.ShopGoal = Math.Min(to, goal + Math.Min(to - Math.Max(0, from), 20));
     }
 
     /// <summary>How far the shops have come, and with which level.</summary>
-    sealed record ShopWord(int Level, Dictionary<string, Standing> Shops);
+    sealed record ShopWord(int Level, Dictionary<string, Standing> Shops, int Goal = 0);
 
-    string StandingsJson() => JsonSerializer.Serialize(new ShopWord(_s.ShopLevel, _s.Everybody.Where(ShopGrowth.Has).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Standing)), SaveSystem.Options);
+    string StandingsJson() => JsonSerializer.Serialize(new ShopWord(_s.ShopLevel, _s.Everybody.Where(ShopGrowth.Has).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Standing), _s.ShopGoal), SaveSystem.Options);
 
     /// <summary>The host's word on how far everybody has come: whatever has grown is told here, too.</summary>
     void TakeStandings(string json)
     {
         if (JsonSerializer.Deserialize<ShopWord>(json, SaveSystem.Options) is not { Shops: { } all } word) return;
         var grown = new List<Villager>();
-        bool others = false;
+        var far = new List<Villager>();
         foreach (var v in _s.Everybody)
         {
             if (!all.TryGetValue(v.BondKey, out var st) || st == null) continue;
             int rank = Math.Clamp(st.Rank, 1, ShopGrowth.MaxRank);
             if (rank > ShopGrowth.Rank(v))
-                if (ShopGrowth.TakesTurns(v)) grown.Add(v);
-                else others = true;
+                (v.Folk != null ? grown : far).Add(v);
             (v.Standing.Rank, v.Standing.GrewOn) = (rank, st.GrewOn);
         }
         _s.ShopLevel = Math.Max(0, word.Level);
-        TellShopNews(grown, others);
+        _s.ShopGoal = Math.Max(_s.ShopLevel, word.Goal);
+        TellShopNews(grown, far);
     }
 
     // ───────────────────────── For screenshots ─────────────────────────

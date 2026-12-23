@@ -54,6 +54,24 @@ public static class QuestSounds
             for (int i = 0; i < 9; i++) Bell(b, (int)((0.95f + i * 0.07f) * Rate), 3100 + i * 7 % 5 * 260, 0.16f, 0.035f);
             Reverb(b, 0.28f);
         });
+        // Something hidden, found: up a little staircase nobody has walked for years, and a door opens at the top.
+        d["questfind"] = Make(2.4f, b =>
+        {
+            int[] steps = { 62, 65, 69, 74, 77, 81 };
+            for (int i = 0; i < steps.Length; i++) Bell(b, (int)((0.05f + i * 0.085f) * Rate), Midi(steps[i]), 0.9f, 0.075f + i * 0.007f);
+            foreach (int n in new[] { 62, 69, 78, 81 }) Tone(b, 0.6f, 1.4f, Midi(n), Midi(n), 0.055f, Wave.Triangle, attack: 0.05f, decay: 1.7f, vibratoHz: 5, vibratoDepth: 2);
+            for (int i = 0; i < 6; i++) Bell(b, (int)((0.66f + i * 0.09f) * Rate), Midi(93 + i * 5 % 9), 0.4f, 0.028f);
+            Reverb(b, 0.36f);
+        });
+        // Somebody else is here: a low string, and the hair on one's neck.
+        d["queststir"] = Make(1.7f, b =>
+        {
+            Tone(b, 0, 1.5f, Midi(38), Midi(37), 0.2f, Wave.Triangle, attack: 0.02f, decay: 1.8f, vibratoHz: 7, vibratoDepth: 5);
+            Tone(b, 0, 1.4f, Midi(44), Midi(43), 0.11f, Wave.Triangle, attack: 0.03f, decay: 2, vibratoHz: 6, vibratoDepth: 6);
+            Band(b, 0, 0.5f, 0.16f, 180, 700, attack: 0.05f, decay: 6, seed: 951);
+            Tone(b, 0.12f, 0.2f, 96, 48, 0.36f, Wave.Triangle, attack: 0.004f, decay: 15);
+            Reverb(b, 0.3f);
+        });
         // The seal goes down into the soft wax.
         d["seal"] = Make(0.5f, b =>
         {

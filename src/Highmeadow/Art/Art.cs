@@ -68,9 +68,25 @@ public static partial class Sprites
 
     static Sprite Bake(Canvas c, string name)
     {
+        if (CutOff != null) LookForCuts(c, name);
         var t = c.ToTexture(_gd);
         Catalog.Add((name, t));
         return t;
+    }
+
+    /// <summary>Paints a picture with room round it, so that nothing that reaches over its edges is cut off there: not an eave, not the top of a tree, and not its outline.</summary>
+    static Sprite Whole(Func<Canvas> paint, string name, int room = 6) => Bake(Canvas.WithRoom(room, paint), name);
+
+    /// <summary>For --sheet: the pictures that end in mid-air, with their paint running straight into the edge of the picture and no outline there.</summary>
+    public static List<string>? CutOff;
+
+    static void LookForCuts(Canvas c, string name)
+    {
+        bool Bare(int x, int y) => c.Get(x, y) is { A: > 200 } p && p.R + p.G + p.B > 190;
+        int left = 0, right = 0, top = 0, bottom = 0;
+        for (int y = c.Y0; y < c.Y1; y++) { if (Bare(c.X0, y)) left++; if (Bare(c.X1 - 1, y)) right++; }
+        for (int x = c.X0; x < c.X1; x++) { if (Bare(x, c.Y0)) top++; if (Bare(x, c.Y1 - 1)) bottom++; }
+        if (left + right + top + bottom > 2) CutOff!.Add($"{name} {c.W}x{c.H}: left {left}, right {right}, top {top}, bottom {bottom}");
     }
 
     public static void Build(GraphicsDevice gd)
@@ -104,7 +120,7 @@ public static partial class Sprites
         BuildVarietyItems(); BuildTreasures(); BuildFineWares(); yield return "sweets";
         BuildHuntItems(); BuildPastimes(); yield return "hunt";
         BuildMagicItems(); BuildSpiderIcons(); BuildSummonIcons(); yield return "magic";
-        BuildPlaceables(); BuildYard(); yield return "furniture";
+        Canvas.Roomy(3, BuildPlaceables); Canvas.Roomy(3, BuildYard); yield return "furniture";
         BuildCrops(); yield return "crops";
         BuildSky(); yield return "sky";
         BuildUi(); PortraitFrame(2); PrepareSigns(); PrepareQuests(); yield return "menus";

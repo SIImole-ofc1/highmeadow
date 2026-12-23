@@ -12,11 +12,34 @@ public sealed class Sprite
 {
     public Texture2D Texture { get; }
     public Rectangle Src { get; }
+    /// <summary>
+    /// The picture with all that reaches out over its edges (a roof's eaves, its outline). It's placed by its size without
+    /// that, and drawn with it whenever the whole of it is drawn.
+    /// </summary>
+    public Rectangle Full { get; }
 
-    public Sprite(Texture2D texture, Rectangle src)
+    public Sprite(Texture2D texture, Rectangle src, Rectangle? full = null)
     {
         Texture = texture;
         Src = src;
+        Full = full ?? src;
+    }
+
+    /// <summary>How far it reaches out to the left (or, turned round, to the right), and up.</summary>
+    internal Vector2 Over(SpriteEffects turned = SpriteEffects.None) => new(
+        (turned & SpriteEffects.FlipHorizontally) != 0 ? Full.Right - Src.Right : Src.X - Full.X,
+        (turned & SpriteEffects.FlipVertically) != 0 ? Full.Bottom - Src.Bottom : Src.Y - Full.Y);
+
+    /// <summary>All of it, in the picture's own coordinates: from a little less than nothing to a little more than its size.</summary>
+    public Rectangle Reach => new(Full.X - Src.X, Full.Y - Src.Y, Full.Width, Full.Height);
+
+    /// <summary>The place all of it takes when the picture itself is drawn into <paramref name="dest"/>.</summary>
+    internal Rectangle Spread(Rectangle dest)
+    {
+        if (Full == Src) return dest;
+        float kx = dest.Width / (float)Src.Width, ky = dest.Height / (float)Src.Height;
+        int x = (int)MathF.Round(dest.X - (Src.X - Full.X) * kx), y = (int)MathF.Round(dest.Y - (Src.Y - Full.Y) * ky);
+        return new Rectangle(x, y, (int)MathF.Round(dest.Right + (Full.Right - Src.Right) * kx) - x, (int)MathF.Round(dest.Bottom + (Full.Bottom - Src.Bottom) * ky) - y);
     }
 
     public int Width => Src.Width;
@@ -107,24 +130,30 @@ public static class Atlas
 public static class SpriteDraw
 {
     public static void Draw(this SpriteBatch sb, Sprite s, Vector2 pos, Color color) =>
-        sb.Draw(s.Texture, pos, s.Src, color);
+        sb.Draw(s.Texture, pos - s.Over(), s.Full, color);
 
     public static void Draw(this SpriteBatch sb, Sprite s, Rectangle dest, Color color) =>
-        sb.Draw(s.Texture, dest, s.Src, color);
+        sb.Draw(s.Texture, s.Spread(dest), s.Full, color);
 
-    public static void Draw(this SpriteBatch sb, Sprite s, Vector2 pos, Rectangle? src, Color color) =>
-        sb.Draw(s.Texture, pos, s.Map(src), color);
+    public static void Draw(this SpriteBatch sb, Sprite s, Vector2 pos, Rectangle? src, Color color)
+    {
+        if (src == null) sb.Draw(s, pos, color);
+        else sb.Draw(s.Texture, pos, s.Map(src), color);
+    }
 
-    public static void Draw(this SpriteBatch sb, Sprite s, Rectangle dest, Rectangle? src, Color color) =>
-        sb.Draw(s.Texture, dest, s.Map(src), color);
+    public static void Draw(this SpriteBatch sb, Sprite s, Rectangle dest, Rectangle? src, Color color)
+    {
+        if (src == null) sb.Draw(s, dest, color);
+        else sb.Draw(s.Texture, dest, s.Map(src), color);
+    }
 
     public static void Draw(this SpriteBatch sb, Sprite s, Vector2 pos, Rectangle? src, Color color,
         float rotation, Vector2 origin, float scale, SpriteEffects effects, float depth) =>
-        sb.Draw(s.Texture, pos, s.Map(src), color, rotation, origin, scale, effects, depth);
+        sb.Draw(s, pos, src, color, rotation, origin, new Vector2(scale), effects, depth);
 
     public static void Draw(this SpriteBatch sb, Sprite s, Vector2 pos, Rectangle? src, Color color,
         float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float depth) =>
-        sb.Draw(s.Texture, pos, s.Map(src), color, rotation, origin, scale, effects, depth);
+        sb.Draw(s.Texture, pos, src == null ? s.Full : s.Map(src), color, rotation, src == null ? origin + s.Over(effects) : origin, scale, effects, depth);
 
     public static void Draw(this SpriteBatch sb, Sprite s, Rectangle dest, Rectangle? src, Color color,
         float rotation, Vector2 origin, SpriteEffects effects, float depth) =>

@@ -345,7 +345,7 @@ public class VillagerActor : IActor
                 return;
             }
             _wait = 2 + (float)_rng.NextDouble() * 6;
-            if (_rng.NextDouble() < 0.25) Emote(_rng.Next(4) switch { 0 => "♪", 1 => "...", 2 => "♥", _ => "!" });
+            if (_rng.NextDouble() < 0.25) Emote(_rng.Next(4) switch { 0 => "♪", 1 => "...", 2 => "♣", _ => "!" });
             return;
         }
         d.Normalize();
@@ -384,7 +384,7 @@ public class VillagerActor : IActor
         Face(farmer);
         _moving = false;
         _wait = Math.Max(_wait, 1.8f);
-        Emote(_rng.Next(3) switch { 0 => "♥", 1 => "♪", _ => "!" });
+        Emote(_rng.Next(3) switch { 0 => Bonds.CanLove(Data) ? "♥" : "♣", 1 => "♪", _ => "!" });
     }
 
     /// <summary>Says a word or two in a bubble over their head.</summary>
@@ -472,7 +472,7 @@ public class VillagerActor : IActor
             var r = new Rectangle((int)at.X - w / 2, (int)at.Y - 10, w, 11);
             sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Hex(0xFFF3D6) * rise);
             sb.Fill(new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2), Hex(0xFFF3D6) * rise);
-            Gfx.Font.Draw(sb, _emote, new Vector2(r.X + 3, r.Y + 2), (_emote == "♥" ? Hex(0xD9502F) : Hex(0x3A2A22)) * rise);
+            Gfx.Font.Draw(sb, _emote, new Vector2(r.X + 3, r.Y + 2), (_emote == "♥" ? Hex(0xD9502F) : _emote == "♣" ? Hex(0x3F8F2E) : Hex(0x3A2A22)) * rise);
         }
     }
 }

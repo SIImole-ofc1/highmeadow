@@ -199,7 +199,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             int rank = Math.Clamp(far[0] - '0', 1, ShopGrowth.MaxRank);
             foreach (var v in s.Everybody.Where(ShopGrowth.Has)) (v.Standing.Rank, v.Standing.GrewOn) = (rank, far.EndsWith(":new") ? s.Clock.TotalDays : -1);
             // (And the farmer is as far as that takes.)
-            s.Level = s.ShopLevel = Math.Max(s.Level, (rank - 1) * ShopGrowth.Turns.Count * ShopGrowth.EveryLevels);
+            s.Level = s.ShopLevel = s.ShopGoal = Math.Max(s.Level, (rank - 1) * ShopGrowth.Turns.Count * ShopGrowth.EveryLevels);
         }
         if (d.Hour is { } hour) s.Clock.Minutes = (int)(hour * 6) * 10;
         if (d.Weather is { } weather)
@@ -362,9 +362,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 }
                 break;
             case "golem": scene.DevGolem(asleep: false); break;
+            case string show when show.StartsWith("bossshow:"): scene.DevShow(show); break;
             case string bm when bm.StartsWith("boss") && bm.Contains(':'): scene.DevBoss(bm); break;
             case string vm when vm.StartsWith("victory:"): scene.DevVictory(vm); break;
             case string cm when cm.StartsWith("called") && cm.Contains(':'): scene.DevCalled(cm); break;
+            case string hm when hm.StartsWith("hunt:"): scene.DevHunt(hm); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
             case "king" or "kingsleep" or "kingswing" or "bossintro" or "bossspeech" or "twobosses": scene.DevKing(d.Menu); break;
             case "roll": scene._player.Roll(Vector2.UnitX); break; // caught mid-tumble
@@ -448,7 +450,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case "songscalm": scene.SongsWin.Open(); scene.SongsWin.DevTab("calm"); scene._mode = Mode.Songs; break;
             case "skills":
                 // A farmer a few levels in, with points to spend.
-                s.Level = s.ShopLevel = 4;
+                s.Level = s.ShopLevel = s.ShopGoal = 4;
                 s.SkillPoints = 2;
                 s.Xp = 55;
                 foreach (var id in new[] { "swift_can", "deep_can", "garden_plans" }) s.Perks.Add(id);
@@ -457,7 +459,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case string lm when lm.Split(':')[0] == "levelup": scene.DevLevelUp(lm); break;
             case string sk when sk.Split(':')[0] == "skills2":
                 // Further along: a level-23 farmer with a good part of the Combat page learned.
-                s.Level = s.ShopLevel = 23;
+                s.Level = s.ShopLevel = s.ShopGoal = 23;
                 s.Xp = 120;
                 s.SkillPoints = 40;
                 foreach (var id in new[] { "keen_blade", "precision", "titan_slayer", "second_breath", "swift_can", "rich_soil", "woodcutter",
@@ -540,7 +542,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._wildFor = scene._s.World;
                 scene._wild.Showcase(scene._s.World, scene._player.Pos, s.Clock.Season);
                 break;
-            case "place": scene._shownPlace = scene._placeName = scene.CurrentPlace(); scene._shownSub = scene.SubtitleFor(scene._shownPlace ?? ""); scene._placeT = 0.8f; break;
+            case string where when where == "place" || where.StartsWith("place:"): scene.DevPlace(where); break;
             case { } hm when hm.StartsWith("houses"): scene.DevHouses(hm.Length > 6 ? hm[6] - '0' : null, hm.EndsWith("b")); break;
             case "bakery" or "smithy": // in front of the nearest bakery (or smithy) mid-morning
             {
@@ -797,6 +799,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 near.Add(Station.Furnace);
                 if (d.Menu == "decortab") s.Inventory.Add("stone", 30);
                 scene.OpenBackpack(d.Menu == "craft" ? Backpack.Tab.Craft : Backpack.Tab.Decor, near);
+                break;
+            case { } find when find.StartsWith("craft:") || find.StartsWith("decortab:"): // the same with something looked for: "craft:iron"
+                near.Add(Station.Workbench);
+                scene.OpenBackpack(find.StartsWith("craft:") ? Backpack.Tab.Craft : Backpack.Tab.Decor, near);
+                scene._backpack.DevFind(find[(find.IndexOf(':') + 1)..]);
                 break;
             case "depthl": // stepped off to one side of the cabin, to see its side wall and the trees' sides
             case "depthr":
@@ -1079,6 +1086,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             if (_view.Renderer.Rustle > 0) Sfx("bushrustle", 0.25f + 0.3f * _view.Renderer.Rustle * _view.Renderer.Jelly);
             Prof.Mark("view");
             UpdateLife(dt, hour);
+            UpdateOnGlass(dt);
             Prof.Mark("life");
             UpdateAmbientFx(dt, sky);
             Prof.Mark("ambient");
@@ -1104,6 +1112,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         UpdateAchievements(real);
         UpdateHeartToast(real);
         UpdateQuests(dt);
+        UpdateHunts(dt, real);
         UpdateAudio(real, sky);
         Prof.Mark("hud+audio");
         _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
@@ -1980,6 +1989,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             Prof.Mark("minimap");
             if (_close <= 0 && _mode is not (Mode.BossIntro or Mode.BossFall or Mode.Building or Mode.Land)) DrawQuestList(sb, vw, vh, t);
             else _questBox = Rectangle.Empty;
+            if (_mode is Mode.Playing or Mode.Chat && _fall == null) _found.Draw(sb, vw, t, _mode == Mode.Playing ? "E" : null);
             if (_close <= 0 && _mode is not (Mode.BossIntro or Mode.BossFall)) DrawMarkers(sb, t);
             _hud.ShowTips = tips;
             if (layered)
@@ -2066,6 +2076,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _levelUp.Draw(sb, t);
         if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _shopNews.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
+        DrawOnGlass(sb, vw, vh);
         DrawBossIntro(sb, vw, vh, t);
         DrawFallOver(sb, vw, vh);
         DrawTalk(sb, vw, vh);
@@ -2111,6 +2122,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawTalkMood(sb, cam);
         DrawFriendSigns(sb, cam, t);
         DrawHanded(sb, cam);
+        DrawSearch(sb, cam);
         if (_mode == Mode.Building)
         {
             DrawOwnedLand(sb, cam, t);

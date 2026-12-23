@@ -9,7 +9,7 @@ public sealed partial class PlayScene
     /// <summary>
     /// The bot tries the witch's craft: checks her stock has more than clothes, buys a cauldron and sets
     /// it down, brews a Swift Draught in it and drinks it (faster, and the bottle shows under the hearts),
-    /// then tills a square of nine with the Moonsilver Hoe and waters it with the Rain Can. It tidies up after.
+    /// then tills nine patches with the Moonsilver Hoe, one at a stroke, and waters them with the Rain Can. It tidies up after.
     /// </summary>
     IEnumerable<float> BotBrews()
     {
@@ -79,18 +79,25 @@ public sealed partial class PlayScene
             $"the Swift Draught speeds the farmer up (x{speed:0.00} -> x{_player.SpeedBoost:0.00}) for {_s.BrewLeft("swift_draught")} min");
         BotCheck(Hud.StackTop > stackTop, "its bottle and the time left show under the hearts");
 
-        // The Moonsilver Hoe tills nine patches at a stroke; the Rain Can waters them all without emptying.
+        // The Moonsilver Hoe tills one patch at a stroke, for nothing, and leaves it wet; the Rain Can waters nine without emptying.
         var mid = new Point(p.X - 1, p.Y);
         _s.Energy = _s.MaxEnergy;
         _s.Inventory.Add("moon_hoe", 1);
         BotSelect("moon_hoe");
+        float fresh = _s.Energy;
         _s.UseSelected(mid.X, mid.Y, _ev);
         yield return 0.2f;
         int tilled = 0, wet = 0;
         for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
                 if (w.GroundAt(mid.X + dx, mid.Y + dy) == Ground.Tilled) tilled++;
-        BotCheck(tilled == 9, $"the Moonsilver Hoe tilled {tilled} of 9 patches in one stroke");
+        BotCheck(tilled == 1 && w.IsWatered(mid.X, mid.Y) && _s.Energy >= fresh - 0.1f, $"the Moonsilver Hoe tilled {tilled} patch in one stroke, wet with dew, for {fresh - _s.Energy:0.0} energy");
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                _s.UseSelected(mid.X + dx, mid.Y + dy, _ev);
+                w.Watered[w.Idx(mid.X + dx, mid.Y + dy)] = false;
+            }
         _s.Inventory.Add("rain_can", 1);
         BotSelect("rain_can");
         int water = _s.Water;

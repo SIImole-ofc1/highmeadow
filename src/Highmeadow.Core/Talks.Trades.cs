@@ -47,7 +47,7 @@ public static partial class Talks
             T(0, "wild", Subject.Trade, "Do you buy things from the woods?",
                 "{happy}Always! Mushrooms, berries, herbs, a nice bit of root. I give more for them than anybody. {thinking}I like things that nobody planted. They've got better stories."),
             T(2, "marigold", Subject.People, "Do you know Marigold?",
-                "{laugh}She writes to me! {thinking}Well. Her geraniums write to me. She signs it for them."),
+                "{happy}Everybody in the trade does! {calm}She sends round a packet of seeds every spring, and there's always a name on it. {laugh}Last year's was called Susan. Susan was a cabbage."),
             T(4, "last", Subject.Heart, "What happens to flowers nobody buys?",
                 "{calm}I walk round in the evening and I put them on doorsteps. {thinking}Always different ones. {shy}There's been talk of a ghost. {happy}I'm rather proud of that."),
         },
@@ -107,7 +107,7 @@ public static partial class Talks
             T(2, "grass", Subject.Farm, "Wouldn't you like a farm of your own?",
                 "{thinking}I've got a pot with a leek in it. {calm}I lie awake over that leek. {surprised}I don't know how you DO it!"),
             T(4, "window", Subject.Heart, "Were you waving at me from the window?",
-                "{shy}You saw! {happy}I do it whenever you go by. You looked up today. {laugh}I dropped my tea."),
+                "{laugh}At you? At the goose behind you! She owes me a hat. {happy}But I'll wave at the two of you from now on."),
         },
     };
 
@@ -200,16 +200,16 @@ public static partial class Talks
             L("{happy}'If it's worth doing, somebody's already doing it. Go and help.' {shy}That was my gran."),
             L("{thinking}'Look where the cow's looking.' {calm}I never knew what he meant by it. {surprised}But it's never been wrong!")),
         V(4, "glad", Subject.Heart, "I'm glad I stopped by.",
-            L("{shy}So am I. {happy}I always sweep, you know, on the days I think you might."),
+            L("{happy}So am I! You're the only one who asks about my turnips. {thinking}Everybody else walks faster."),
             L("{happy}You're the only one who comes here for no reason! {thinking}It's the best reason there is."),
             L("{calm}It's a long way, over here. {happy}I tell people that. 'All that way,' I say.")),
         V(6, "secret", Subject.Secret, "Can you keep a secret?",
-            L("{shy}I've written a poem. {thinking}It's about a cheese. {happy}...It's really about somebody else."),
+            L("{shy}I've written a poem. {thinking}It's about a cheese. {happy}...It's got eleven verses, and the cheese doesn't last past the third."),
             L("{shy}It was me who let the goats into the choir. {laugh}You should have HEARD it!"),
             L("{calm}I'm learning to swim. In the pond, before anybody's up. {shy}I can do four strokes. {happy}It's five to the other side.")),
         V(8, "friend", Subject.Heart, "You look as if you've got something on your mind.",
-            L("{calm}I was only thinking that I used to know what every day would be like. {happy}And now some of them have got you in them."),
-            L("{shy}I put your name on a hook, by my door. {calm}For your coat. {happy}It's been there since the spring. I only thought you might like to know."),
+            L("{calm}I was only thinking that this is a good place, with good neighbours in it. {happy}You're one of those, in case nobody's told you."),
+            L("{happy}I've put up another hook by the door, for friends' coats. {thinking}That makes five. {laugh}I've only got four chairs, so mind you come early!"),
             L("{thinking}If I ever do go off to see the world, will you water my leek? {happy}...Good. Then I don't have to go. It was only the leek that was worrying me.")),
     };
 

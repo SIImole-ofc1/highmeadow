@@ -88,7 +88,9 @@ public static class ItemInfo
                 break;
             }
             case ToolType.Hoe:
-                lines.Add($"Tills {1 + d.Tier} patch{(d.Tier == 0 ? "" : "es")} at a time");
+                lines.Add("Tills one patch at a stroke");
+                if (d.Tier > 0) lines.Add($"Swings {(GameState.HoeSpeed(d) - 1) * 100:0}% quicker than a plain one");
+                lines.Add(d.Enchant == Enchant.Dew ? "Costs no energy, and waters what it tills" : $"Costs {GameState.HoeEnergy(d).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} energy a stroke");
                 break;
             case ToolType.WateringCan:
                 lines.Add($"Waters {1 + d.Tier} patch{(d.Tier == 0 ? "" : "es")} at a time");

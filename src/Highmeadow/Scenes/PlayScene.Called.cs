@@ -70,7 +70,9 @@ public sealed partial class PlayScene
     /// <summary>A summoning under way: where the boss will come up, and how long until it does. A friend's is only for show: the host's game calls it.</summary>
     sealed class Rite
     {
-        public required SummonDef Def;
+        /// <summary>What comes up, and the item that called it (or nothing: it slept there, and somebody woke it).</summary>
+        public required MonsterKind Kind;
+        public SummonDef? Def;
         public Vector2 At;
         public float T;
         public string? By;
@@ -89,7 +91,7 @@ public sealed partial class PlayScene
 
     /// <summary>A called boss of this kind is up in the valley (or on its way up).</summary>
     bool CalledUp(MonsterKind kind) =>
-        ValleyMonsters.Any(m => m.Kind == kind && !m.Dead && !m.Gone) || _rites.Any(r => r.Def.Boss == kind);
+        ValleyMonsters.Any(m => m.Kind == kind && !m.Dead && !m.Gone) || _rites.Any(r => r.Kind == kind);
 
     /// <summary>Lifting a summoning item up: out in the open valley only, and one of each boss at a time.</summary>
     bool UseSummon(ItemDef item, bool pressed)
@@ -127,7 +129,7 @@ public sealed partial class PlayScene
                 w.Write(at.X);
                 w.Write(at.Y);
             }));
-            _rites.Add(new Rite { Def = sd, At = at, Show = true });
+            _rites.Add(new Rite { Kind = sd.Boss, Def = sd, At = at, Show = true });
             SfxAt("summon", at, 0.9f, 0.02f);
         }
         else BeginRite(sd, at, null);
@@ -174,7 +176,7 @@ public sealed partial class PlayScene
             RaiseCalled(sd, at, by);
             return;
         }
-        _rites.Add(new Rite { Def = sd, At = at, By = by });
+        _rites.Add(new Rite { Kind = sd.Boss, Def = sd, At = at, By = by });
         SfxAt("summon", at, 0.9f, 0.02f);
         _shake = Math.Max(_shake, 0.15f);
     }
@@ -186,7 +188,7 @@ public sealed partial class PlayScene
         {
             var r = _rites[i];
             r.T += dt;
-            var look = CalledLooks[r.Def.Boss];
+            var look = ColoursOf(r.Kind);
             bool here = !_s.World.IsInterior;
             if (here)
             {
@@ -202,7 +204,8 @@ public sealed partial class PlayScene
             }
             if (r.T < RiteTime && here) continue;
             _rites.RemoveAt(i);
-            if (!r.Show) RaiseCalled(r.Def, r.At, r.By);
+            if (!r.Show && r.Def == null) RaiseLair(r.Kind, r.At);
+            else if (!r.Show) RaiseCalled(r.Def!, r.At, r.By);
             else if (here)
             {
                 // A friend's own show ends as the host's boss comes up.
@@ -219,11 +222,21 @@ public sealed partial class PlayScene
     /// </summary>
     Monster RaiseCalled(SummonDef sd, Vector2 at, string? by)
     {
+        var t = RaiseTitan(sd.Boss, sd.Name, at);
+        if (_net != null)
+            Announce(by == null ? $"{MyName} lifts the {sd.ItemName}, and {sd.Name}, {sd.Epithet}, rises!"
+                : $"{by} lifts the {sd.ItemName}, and {sd.Name}, {sd.Epithet}, rises!", crown: false, banner: true);
+        return t;
+    }
+
+    /// <summary>One of the great ones comes up out in the valley, called or woken.</summary>
+    Titan RaiseTitan(MonsterKind kind, string name, Vector2 at)
+    {
         var rules = _s.Rules;
         float party = 1 + 0.6f * (IsHosting ? ReadyFarmers.Count(f => f.State.Location == 0) : 0);
-        int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(sd.Boss, _s.Clock.Year) + _rng.Next(2)) * rules.MonsterToughness
+        int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2)) * rules.MonsterToughness
             * Monsters.HealthGrowth(MonsterLevel) * party));
-        var t = new Titan(sd.Boss, at, hp, _rng.Next(), sd.Name)
+        var t = new Titan(kind, at, hp, _rng.Next(), name)
         {
             Summoned = true,
             Pace = rules.MonsterPace * Monsters.PaceGrowth(MonsterLevel),
@@ -233,7 +246,7 @@ public sealed partial class PlayScene
         ValleyMonsters.Add(t);
         if (!_s.World.IsInterior)
         {
-            var look = CalledLooks[sd.Boss];
+            var look = ColoursOf(kind);
             Parts.Burst(at - new Vector2(0, 4), Hex(0x8A7A5E), 18, 80, 60, 2);
             Parts.Burst(at - new Vector2(0, 10), look.Main, 14, 80, 50, 2);
             Parts.Burst(at - new Vector2(0, 14), look.Bright, 12, 70, 30, 1);
@@ -241,9 +254,6 @@ public sealed partial class PlayScene
             _shake = Math.Max(_shake, 0.5f);
             SfxAt("slam", at, 0.7f, 0.05f);
         }
-        if (_net != null)
-            Announce(by == null ? $"{MyName} lifts the {sd.ItemName}, and {sd.Name}, {sd.Epithet}, rises!"
-                : $"{by} lifts the {sd.ItemName}, and {sd.Name}, {sd.Epithet}, rises!", crown: false, banner: true);
         return t;
     }
 
@@ -254,14 +264,14 @@ public sealed partial class PlayScene
         var look = CalledLooks[m.Kind];
         var mid = m.Center;
         var title = (m as IBoss)?.Title ?? sd.Name;
-        BossFalls(m, string.Format(look.Fall, title), $"The {sd.ItemName} can be made again.", look.Main, look.Bright, null, () => FlyApart(m, mid, look.Main, look.Bright));
+        BossFalls(m, string.Format(look.Fall, title), m.Lair ? null : $"The {sd.ItemName} can be made again.", look.Main, look.Bright, null, () => FlyApart(m, mid, look.Main, look.Bright));
         // Its brood loses heart: the ones near it, and the ones it called that would stay out in daylight.
         var brood = (m as Titan)?.BroodKind;
         foreach (var o in ValleyMonsters)
             if (o != m && !o.Dead && !Monsters.IsBoss(o.Kind)
                 && (o.Noticed && Vector2.DistanceSquared(o.Pos, m.Pos) < 300 * 300 || o.Summoned && o.Kind == brood))
                 o.Leaving = true;
-        if (!IsGuest && Summons.Free(_s, sd.Item)) SummonsChanged();
+        if (!IsGuest && !m.Lair && Summons.Free(_s, sd.Item)) SummonsChanged();
     }
 
     /// <summary>

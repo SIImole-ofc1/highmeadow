@@ -105,19 +105,42 @@ public class VarietyTests
 
     // ───────────────────────── Tools ─────────────────────────
 
-    [Fact]
-    public void An_iron_hoe_tills_three_patches_in_a_row_the_way_you_face()
+    [Theory]
+    [InlineData("hoe")]
+    [InlineData("copper_hoe")]
+    [InlineData("iron_hoe")]
+    [InlineData("gold_hoe")]
+    [InlineData("diamond_hoe")]
+    [InlineData("mithril_hoe")]
+    [InlineData("moon_hoe")]
+    public void Every_hoe_tills_exactly_one_patch_at_a_stroke(string hoe)
     {
-        var s = GameState.NewGame(1234);
-        var (x, y) = GrassRow(s);
-        Select(s, "iron_hoe");
-        s.Facing = 3; // right
-        var ev = new List<GameEvent>();
+        for (int facing = 0; facing < 4; facing++)
+        {
+            var s = GameState.NewGame(1234);
+            var (x, y) = GrassRow(s);
+            Select(s, hoe);
+            s.Facing = facing;
+            int before = s.World.Ground.Count(g => g == Ground.Tilled);
 
-        Assert.True(s.UseSelected(x, y, ev));
+            Assert.True(s.UseSelected(x, y, new List<GameEvent>()));
 
-        for (int i = 0; i < 3; i++) Assert.Equal(Ground.Tilled, s.World.GroundAt(x + i, y));
-        Assert.Equal(100 - GameState.ToolEnergy - 2 * (GameState.ToolEnergy / 2), s.Energy, 3);
+            Assert.Equal(Ground.Tilled, s.World.GroundAt(x, y));
+            Assert.Equal(before + 1, s.World.Ground.Count(g => g == Ground.Tilled));
+            Assert.Equal(100 - GameState.HoeEnergy(ItemDb.Get(hoe)), s.Energy, 3);
+        }
+    }
+
+    [Fact]
+    public void A_better_hoe_is_quicker_and_lighter()
+    {
+        var hoes = new[] { "hoe", "copper_hoe", "iron_hoe", "gold_hoe", "diamond_hoe", "mithril_hoe" }.Select(ItemDb.Get).ToList();
+        Assert.Equal(GameState.ToolEnergy, GameState.HoeEnergy(hoes[0]));
+        for (int i = 1; i < hoes.Count; i++)
+        {
+            Assert.True(GameState.HoeEnergy(hoes[i]) < GameState.HoeEnergy(hoes[i - 1]) && GameState.HoeEnergy(hoes[i]) > 0);
+            Assert.True(GameState.HoeSpeed(hoes[i]) > GameState.HoeSpeed(hoes[i - 1]));
+        }
     }
 
     [Fact]

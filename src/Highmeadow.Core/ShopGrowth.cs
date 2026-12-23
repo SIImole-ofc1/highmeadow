@@ -19,18 +19,18 @@ public sealed record Offer(string Id, int Rank, int Price = 0, int ADay = 0);
 
 /// <summary>
 /// The villagers get on in the world, and it's the farmer who brings them on. In a new valley every shop has only a few
-/// things. On every second level the farmer comes up, one shop grows: they take turns, so that all of them are at the
-/// second of the five ranks before one gets to the third. With every rank a shop has more, better, rarer and dearer
-/// goods, pays more, and looks the part; and its keeper has a finer title.
+/// things. Then now and again, when the farmer comes up a level, one of them grows: one here and one there, on some levels
+/// none at all, never two on a day, and nobody knows beforehand whose turn it is. (It follows from the world's seed.) With
+/// every rank a shop has more, better, rarer and dearer goods, pays more, and looks the part; and its keeper has a finer title.
 /// </summary>
 public static class ShopGrowth
 {
     public const int MaxRank = 5;
 
-    /// <summary>A shop grows on every so many levels of the farmer.</summary>
+    /// <summary>How many levels of the farmer there are to a shop that grows, on the whole. Which levels those are is chance.</summary>
     public const int EveryLevels = 2;
 
-    /// <summary>Who takes turns, and in what order. (Bruno first: there's no farm without seeds.)</summary>
+    /// <summary>Who grows with the farmer's levels. (Bruno is always the first: there's no farm without seeds.)</summary>
     public static readonly IReadOnlyList<string> Turns = new[] { "bruno", "dorran", "marigold", "hanne", "brannock", "tobiah", "witch" };
 
     /// <summary>How much more a shop pays with every rank, and how much less it asks on the day it opens again.</summary>
@@ -42,7 +42,7 @@ public static class ShopGrowth
     /// <summary>Whether somebody has a trade to get on in.</summary>
     public static bool Has(Villager v) => !v.Passing && (v.KeepsShop || v.KeepsStand || v.Folk != null);
 
-    /// <summary>Whether somebody has a turn of their own. The elder, Ysolde and the shops of the other villages follow when everybody here has had theirs.</summary>
+    /// <summary>Whether somebody's shop grows with the farmer's levels. The elder, Ysolde and the shops of the other villages get on in their own time.</summary>
     public static bool TakesTurns(Villager v) => v.Folk != null && Turns.Contains(v.Folk);
 
     public static int Rank(Villager v) => Math.Clamp(v.Standing.Rank, 1, MaxRank);
@@ -52,73 +52,123 @@ public static class ShopGrowth
 
     // ───────────────────────── Getting on ─────────────────────────
 
-    /// <summary>Whose turn it is among these ranks: the first of those who have come the least far. -1 if they're all at the top.</summary>
-    static int NextTurn(int[] ranks)
+    /// <summary>Of every four levels from the second on, two bring a shop on; which two is chance (but the second level always does).</summary>
+    const int Stretch = 4, First = 2;
+    static readonly (int, int)[] Pairs = { (0, 2), (0, 3), (1, 2), (1, 3) };
+
+    /// <summary>Whether a shop grows when the farmer comes up to this level, in the world of this seed.</summary>
+    public static bool GrowsAt(int seed, int level)
+    {
+        if (level < First) return false;
+        int n = (level - First) / Stretch, at = (level - First) % Stretch;
+        var (a, b) = Pairs[new Random(Seeds.Mix(seed, n, 4057)).Next(n == 0 ? 2 : Pairs.Length)];
+        return at == a || at == b;
+    }
+
+    /// <summary>
+    /// Which shop it is then, by their ranks: one of those who have come the least far, most likely; or somebody a step
+    /// ahead of them once more. -1 if they're all at the top.
+    /// </summary>
+    static int Next(int seed, int level, int[] ranks)
     {
         int least = ranks.Min();
-        return least >= MaxRank ? -1 : Array.IndexOf(ranks, least);
+        if (least >= MaxRank) return -1;
+        if (ranks.All(r => r == 1)) return 0;
+        int Chance(int rank) => rank >= MaxRank ? 0 : rank == least ? 3 : rank == least + 1 ? 1 : 0;
+        int pick = new Random(Seeds.Mix(seed, level, 5081)).Next(ranks.Sum(Chance));
+        for (int i = 0; ; i++)
+            if ((pick -= Chance(ranks[i])) < 0) return i;
     }
 
     static int[] Ranks(GameState s) => Turns.Select(k => s.Somebody(k) is { } v ? Rank(v) : MaxRank).ToArray();
 
     /// <summary>
-    /// The farmer has come up to this level: one shop grows for each second level that hasn't been counted yet. Returns
-    /// whose; <paramref name="others"/> if everybody has had a turn, so that the rest of the valley has come on as well.
+    /// The farmer has come up to this level: goes through the levels that haven't been counted yet. Returns who has grown at
+    /// home, and in <paramref name="far"/> who has in the other villages. No two of the shops here grow on the same day: with
+    /// several levels at once the rest wait for another day (<see cref="GameState.ShopLevel"/> stays behind until then).
     /// </summary>
-    public static List<Villager> LevelUp(GameState s, int level, out bool others)
+    public static List<Villager> LevelUp(GameState s, int level, out List<Villager> far)
     {
         var grown = new List<Villager>();
+        far = new List<Villager>();
         for (; s.ShopLevel < level; s.ShopLevel++)
         {
-            if ((s.ShopLevel + 1) % EveryLevels != 0) continue;
-            int turn = NextTurn(Ranks(s));
-            if (turn < 0) continue;
+            int next = s.ShopLevel + 1;
+            var ranks = Ranks(s);
+            int turn = GrowsAt(s.Seed, next) ? Next(s.Seed, next, ranks) : -1;
+            if (turn < 0)
+            {
+                OwnTime(s, next, ranks.Average(), grown, far);
+                continue;
+            }
+            if (Turns.Any(k => s.Somebody(k)?.Standing.GrewOn >= s.Clock.TotalDays)) break;
             var v = s.Somebody(Turns[turn])!;
             Up(s, v, Rank(v) + 1);
-            if (!grown.Contains(v)) grown.Add(v);
+            grown.Add(v);
         }
-        others = Follow(s, news: true);
         return grown;
     }
 
     static void Up(GameState s, Villager v, int rank) =>
         (v.Standing.Rank, v.Standing.GrewOn) = (rank, s.Clock.TotalDays + (s.Clock.Minutes >= LateMinutes ? 1 : 0));
 
-    /// <summary>Those who have no turn of their own come as far as the last of those who have. Returns whether any of them did.</summary>
-    public static bool Follow(GameState s, bool news = false)
+    /// <summary>
+    /// On a level that brings no shop here on, somebody without a shop at home may have got on (the elder, Ysolde), or one
+    /// shop in another village: now and again, one in a village at a time, and nobody further than the shops here have come.
+    /// </summary>
+    static void OwnTime(GameState s, int level, double average, List<Villager> grown, List<Villager> far)
     {
-        int rank = Ranks(s).Min();
-        bool any = false;
-        foreach (var v in s.Everybody)
+        int n = 0;
+        foreach (var place in s.Everybody.Where(v => Has(v) && !TakesTurns(v)).GroupBy(v => v.Folk != null ? "" : v.Village))
         {
-            if (TakesTurns(v) || !Has(v) || Rank(v) >= rank) continue;
-            if (news) Up(s, v, rank);
-            else v.Standing.Rank = rank;
-            any = true;
+            var rng = new Random(Seeds.Mix(s.Seed + ++n * 7919, level, 6101));
+            if (rng.NextDouble() > 0.45 || place.Any(v => v.Standing.GrewOn >= s.Clock.TotalDays)) continue;
+            var behind = place.Where(v => Rank(v) < average).ToList();
+            if (behind.Count == 0) continue;
+            int least = behind.Min(Rank);
+            var last = behind.Where(v => Rank(v) == least).ToList();
+            var who = last[rng.Next(last.Count)];
+            Up(s, who, least + 1);
+            (who.Folk != null ? grown : far).Add(who);
         }
-        return any;
     }
 
-    /// <summary>The level of the farmer at which somebody comes up next; null when they can't any further.</summary>
+    /// <summary>Shops in villages the valley has only just grown to: each as far on as it happens to be, but none further than the shops at home.</summary>
+    public static void Settle(GameState s, IEnumerable<Villager> newcomers)
+    {
+        int most = (int)Ranks(s).Average();
+        foreach (var v in newcomers)
+            if (Has(v) && !TakesTurns(v)) v.Standing.Rank = Math.Max(Rank(v), 1 + new Random(Seeds.Mix(s.Seed, v.Id, 6113)).Next(most));
+    }
+
+    /// <summary>
+    /// The level of the farmer at which somebody's shop grows next: one the farmer has reached already if it's only waiting for
+    /// another day. Null when it can't grow any further, and for those who get on in their own time.
+    /// </summary>
     public static int? LevelFor(GameState s, Villager v)
     {
-        if (Rank(v) >= MaxRank) return null;
+        if (Rank(v) >= MaxRank || !TakesTurns(v)) return null;
         var ranks = Ranks(s);
         for (int level = s.ShopLevel + 1; ; level++)
         {
-            if (level % EveryLevels != 0) continue;
-            int turn = NextTurn(ranks);
+            if (!GrowsAt(s.Seed, level)) continue;
+            int turn = Next(s.Seed, level, ranks);
             if (turn < 0) return null;
             ranks[turn]++;
-            if (Turns[turn] == v.Folk || !TakesTurns(v) && ranks.Min() > Rank(v)) return level;
+            if (Turns[turn] == v.Folk) return level;
         }
     }
 
-    /// <summary>How far the farmer has come on the way to that level, 0 to 1; 1 at the last rank.</summary>
+    /// <summary>When somebody comes on next, in a few words; null at the top.</summary>
+    public static string? When(GameState s, Villager v) => Rank(v) >= MaxRank ? null
+        : LevelFor(s, v) is not { } level ? "Gets on in good time" : level <= Math.Max(s.Level, s.ShopGoal) ? "Grows any day now" : $"Grows at your level {level}";
+
+    /// <summary>How far that is, 0 to 1; 1 at the last rank.</summary>
     public static float ToNext(GameState s, Villager v)
     {
-        if (LevelFor(s, v) is not { } to) return 1;
-        // (From one turn to the next it's as many levels as it takes to go once round.)
+        if (Rank(v) >= MaxRank) return 1;
+        if (LevelFor(s, v) is not { } to) return (float)Math.Clamp(Ranks(s).Average() - Rank(v), 0, 0.95);
+        // (On the whole it's as many levels from one time to the next as it takes to go once round.)
         int from = Math.Max(0, to - EveryLevels * Turns.Count);
         float now = Math.Max(s.ShopLevel, s.Level + Math.Clamp(s.Xp / (float)Skills.XpToNext(s.Level), 0, 1));
         return Math.Clamp((now - from) / (to - from), 0, 1);
@@ -126,19 +176,15 @@ public static class ShopGrowth
 
     /// <summary>
     /// A world has been loaded, whose shops were counted up to this level: null in one from before they grew with the
-    /// farmer. There they've at least what they always had, and as much as the farmer's level is worth.
+    /// farmer. There they've at least what they always had, the second rank; and what the farmer's level is worth beyond
+    /// that comes one shop at a time, a day apart.
     /// </summary>
-    public static void Begin(GameState s, int? counted)
+    public static void Begin(GameState s, int? counted, int goal = 0)
     {
-        s.ShopLevel = Math.Max(0, counted ?? s.Level);
+        s.ShopLevel = Math.Max(0, counted ?? Math.Min(s.Level, First + EveryLevels * Turns.Count - 1));
+        s.ShopGoal = Math.Max(goal, s.ShopLevel);
         if (counted == null)
-        {
-            var ranks = Turns.Select(_ => 1).ToArray();
-            for (int level = EveryLevels; level <= s.Level && NextTurn(ranks) is >= 0 and var turn; level += EveryLevels) ranks[turn]++;
-            foreach (var v in s.Everybody.Where(Has))
-                v.Standing.Rank = Math.Clamp(TakesTurns(v) ? Math.Max(ranks[Array.IndexOf(Turns.ToArray(), v.Folk)], Rank(v)) : Rank(v), 2, MaxRank);
-        }
-        Follow(s);
+            foreach (var v in s.Everybody.Where(Has)) v.Standing.Rank = Math.Clamp(Rank(v), 2, MaxRank);
     }
 
     // ───────────────────────── What they're called ─────────────────────────

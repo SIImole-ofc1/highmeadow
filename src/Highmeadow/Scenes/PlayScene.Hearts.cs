@@ -72,10 +72,10 @@ public sealed partial class PlayScene
         Sfx("unwrap", 0.6f);
         if (got.Taste >= Taste.Likes)
         {
-            Parts.Hearts(p.Face() - new Vector2(0, 6), got.Taste == Taste.Loves || got.Birthday ? 7 : 4);
+            Parts.Fondness(p.Face() - new Vector2(0, 6), got.Taste == Taste.Loves || got.Birthday ? 7 : 4, Bonds.CanLove(p.Person));
             Sfx(got.Taste == Taste.Loves ? "cheer" : "select", 0.4f);
         }
-        p.Villager?.Act(got.Taste switch { Taste.Loves => Emote.Love, Taste.Likes => Emote.Happy, Taste.Fine => Emote.Bow, Taste.Dislikes => Emote.Shrug, _ => Emote.Angry }, _player.Pos);
+        p.Villager?.Act(got.Taste switch { Taste.Loves => Bonds.CanLove(p.Person) ? Emote.Love : Emote.Cheer, Taste.Likes => Emote.Happy, Taste.Fine => Emote.Bow, Taste.Dislikes => Emote.Shrug, _ => Emote.Angry }, _player.Pos);
         _box.Say(got.Line);
         HandleEvents();
     }
@@ -258,7 +258,7 @@ public sealed partial class PlayScene
         string over = $"{c.With.Data.Name}  ·  {Numbers[Math.Clamp(c.Number, 0, 3)]}";
         f.DrawOutlined(sb, over, new Vector2(mid - f.Measure(over) / 2, line - px - 24), Hex(0xF2D49A) * (a * Math.Clamp(c.T * 2, 0, 1)), Hex(0x1A0E10) * (0.85f * a));
         Lettering.Middle(sb, c.Scene.Title, mid, line, px, Lettering.Cream, a, write);
-        // A pen's flourish under it, growing out from a heart in the middle.
+        // A pen's flourish under it, growing out from a heart (or a clover leaf) in the middle.
         int wide = (int)(Math.Min(vw - 80, Lettering.Measure(c.Scene.Title, px) + 30) / 2 * Smooth(write)), y = line + px / 2 + 3;
         var gold = Hex(0xE8B850) * a;
         foreach (int side in new[] { -1, 1 })
@@ -272,8 +272,8 @@ public sealed partial class PlayScene
             if (wide > 30) sb.Fill(new Rectangle(mid + side * (wide - 14) - 1, y - 3, 3, 3), gold);
         }
         float beat = 1 + MathF.Max(0, MathF.Sin(c.T * 5) - 0.7f);
-        var heart = Sprites.Heart;
-        sb.Draw(heart, new Vector2(mid, y + 1), null, Color.White * a, 0, new Vector2(heart.Width / 2f, heart.Height / 2f), beat, SpriteEffects.None, 0);
+        var mark = MarkOf(c.With.Data);
+        sb.Draw(mark, new Vector2(mid, y + 1), null, Color.White * a, 0, new Vector2(mark.Width / 2f, mark.Height / 2f), beat, SpriteEffects.None, 0);
         f.DrawOutlined(sb, c.Scene.When, new Vector2(mid - f.Measure(c.Scene.When) / 2, y + 13), Hex(0xFFF3D6) * (a * late), Hex(0x1A0E10) * (0.85f * a * late));
     }
 
@@ -340,8 +340,8 @@ public sealed partial class PlayScene
     }
 
     /// <summary>
-    /// Over the heads of the home village's people: what there is about quests (see <see cref="QuestBubble"/>), a heart for
-    /// a chapter waiting to be had, a cake on their birthday.
+    /// Over the heads of the home village's people: what there is about quests (see <see cref="QuestBubble"/>), a heart or a
+    /// clover leaf for a chapter waiting to be had, a cake on their birthday.
     /// </summary>
     void DrawFriendSigns(SpriteBatch sb, Vector2 cam, float t)
     {
@@ -368,20 +368,23 @@ public sealed partial class PlayScene
             var quest = SignOf(v);
             if (v == near) at.Y -= 14;
             if (quest == QuestSign.Ready) QuestBubble(sb, at - cam, t, beat, quest);
-            else if (Bonds.Due(v) != null) HeadSign(sb, at - cam, t, beat, cake: false);
-            else if (Bonds.IsBirthday(v, _s.Clock)) HeadSign(sb, at - cam, t, beat, cake: true);
+            else if (Bonds.Due(v) != null) HeadSign(sb, at - cam, t, beat, MarkOf(v));
+            else if (Bonds.IsBirthday(v, _s.Clock)) HeadSign(sb, at - cam, t, beat, null);
             else if (quest != QuestSign.None) QuestBubble(sb, at - cam, t, beat, quest);
         }
     }
 
-    /// <summary>A small paper bubble over somebody's head, with a cake in it or a heart. (<paramref name="feet"/>: where they stand.)</summary>
-    static void HeadSign(SpriteBatch sb, Vector2 feet, float t, int beat, bool cake)
+    /// <summary>What their friendship is counted in.</summary>
+    static Sprite MarkOf(Villager v) => Bonds.CanLove(v) ? Sprites.Heart : Sprites.Clover;
+
+    /// <summary>A small paper bubble over somebody's head, with a cake in it, or a heart or a leaf. (<paramref name="feet"/>: where they stand.)</summary>
+    static void HeadSign(SpriteBatch sb, Vector2 feet, float t, int beat, Sprite? mark)
     {
         float bob = MathF.Round(MathF.Sin(t * 3 + beat));
         int x = (int)MathF.Round(feet.X), y = (int)(MathF.Round(feet.Y) - 45 + bob);
         BubblePaper(sb, x, y);
-        if (cake) GiftTray.DrawCake(sb, x - 5, y + 2, t);
-        else sb.Draw(Sprites.Heart, new Vector2(x + 0.5f, y + 7.5f), null, Color.White, 0, new Vector2(Sprites.Heart.Width / 2f, Sprites.Heart.Height / 2f), 1 + 0.2f * MathF.Max(0, MathF.Sin(t * 5)), SpriteEffects.None, 0);
+        if (mark == null) GiftTray.DrawCake(sb, x - 5, y + 2, t);
+        else sb.Draw(mark, new Vector2(x + 0.5f, y + 7.5f), null, Color.White, 0, new Vector2(mark.Width / 2f, mark.Height / 2f), 1 + 0.2f * MathF.Max(0, MathF.Sin(t * 5)), SpriteEffects.None, 0);
     }
 
     /// <summary>The empty bubble, 17 wide, its point down at whoever it's about.</summary>

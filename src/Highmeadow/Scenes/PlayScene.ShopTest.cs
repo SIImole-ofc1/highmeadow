@@ -75,6 +75,9 @@ public sealed partial class PlayScene
         return n;
     }
 
+    /// <summary>How many times the shops here have grown, all together.</summary>
+    int ShopRanks() => ShopGrowth.Turns.Sum(k => ShopGrowth.Rank(_s.Somebody(k)!) - 1);
+
     IEnumerable<float> HostShopTest()
     {
         Farmhand? friend = null;
@@ -88,8 +91,14 @@ public sealed partial class PlayScene
         ShopTestLevels(2);
         yield return 0.3f;
         ShopTestCheck(_s.ShopLevel == 2 && ShopGrowth.Rank(_s.Somebody("bruno")!) == 2, "at level 2 Bruno's stand has grown");
-        foreach (var x in Until(() => _s.ShopLevel >= 4, 25)) yield return x;
-        ShopTestCheck(_s is { ShopLevel: 4, Level: 2 } && ShopGrowth.Rank(_s.Somebody("dorran")!) == 2, $"{f.Name} came up to level 4, and Dorran's smithy has grown here, too");
+        foreach (var x in Until(() => _s.ShopGoal >= 5, 25)) yield return x;
+        yield return 0.5f;
+        ShopTestCheck(_s is { ShopLevel: < 5, Level: 2 } && ShopRanks() == 1, $"{f.Name} came up to level 5; the next shop waits, for two never grow on one day");
+        // (As if it were tomorrow.)
+        foreach (var v in _s.Everybody) v.Standing.GrewOn = Math.Min(v.Standing.GrewOn, _s.Clock.TotalDays - 1);
+        _shopsSeenTo = (-1, -1);
+        foreach (var x in Until(() => _s.ShopLevel >= 5, 5)) yield return x;
+        ShopTestCheck(_s.ShopLevel == 5 && ShopRanks() == 2, "then one more has grown, for both");
 
         var cabin = _s.Outdoors.Layout.CabinDoorFront;
         var bakery = _s.Outdoors.Buildings.Where(b => _s.ShopKeeperOf(b)?.Role == VillagerRole.Baker).MinBy(b => Math.Abs(b.X - cabin.X))!;
@@ -170,9 +179,9 @@ public sealed partial class PlayScene
         foreach (var x in Until(() => _s.ShopLevel >= 2, 60)) yield return x;
         yield return 0.5f;
         ShopTestCheck(_s is { ShopLevel: 2, Level: 0 } && ShopGrowth.Rank(_s.Somebody("bruno")!) == 2 && _shopNews.Busy, "the host came up to level 2: Bruno's stand has grown here, and its board comes down");
-        ShopTestLevels(4);
-        foreach (var x in Until(() => _s.ShopLevel >= 4, 10)) yield return x;
-        ShopTestCheck(_s.ShopLevel == 4 && ShopGrowth.Rank(_s.Somebody("dorran")!) == 2 && ShopGrowth.Rank(_s.Somebody("marigold")!) == 1, "came up to level 4: that's Dorran's turn, and only his");
+        ShopTestLevels(5);
+        foreach (var x in Until(() => _s.ShopLevel >= 5, 15)) yield return x;
+        ShopTestCheck(_s.ShopLevel == 5 && ShopRanks() == 2, "came up to level 5: one more shop has grown, and only one");
         foreach (var x in Until(() => _farmers.Values.Any(o => o.State.Location != 0), 60)) yield return x;
         var h = _farmers.Values.FirstOrDefault(o => o.State.Location != 0);
         var shop = h == null ? null : _s.Outdoors.BuildingById(h.State.Location);

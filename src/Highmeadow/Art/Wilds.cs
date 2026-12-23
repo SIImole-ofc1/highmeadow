@@ -38,24 +38,24 @@ public static partial class Sprites
         TallFlower = new Sprite[4][];
         for (int s = 0; s < 4; s++)
         {
-            Oak[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeOak(s, v), $"oak{s}{v}")).ToArray();
+            Oak[s] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeOak(s, v), $"oak{s}{v}")).ToArray();
             if (s == 0)
             {
                 OakLook = new Sprite[4][];
                 for (int l = 1; l < 4; l++)
-                    OakLook[l] = Enumerable.Range(0, 3).Select(v => Bake(MakeOak(l == 3 ? 2 : 0, v, (TreeLook)l), $"oaklook{l}{v}")).ToArray();
+                    OakLook[l] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeOak(l == 3 ? 2 : 0, v, (TreeLook)l), $"oaklook{l}{v}")).ToArray();
             }
-            Fern[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeFern(s, v), $"fern{s}{v}")).ToArray();
+            Fern[s] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeFern(s, v), $"fern{s}{v}")).ToArray();
             TallGrass[s] = Enumerable.Range(0, 3)
                 .Select(v => Enumerable.Range(0, 2).Select(f => Bake(MakeTallGrass(s, v, f), $"tallgrass{s}{v}{f}")).ToArray()).ToArray();
-            BerryBush[s] = new[] { Bake(MakeBerryBush(s, false), $"berrybush{s}0"), Bake(MakeBerryBush(s, true), $"berrybush{s}1") };
+            BerryBush[s] = new[] { Whole(() => MakeBerryBush(s, false), $"berrybush{s}0"), Whole(() => MakeBerryBush(s, true), $"berrybush{s}1") };
             Reed[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeReed(s, v), $"reed{s}{v}")).ToArray();
-            TallFlower[s] = Enumerable.Range(0, 4).Select(v => Bake(MakeTallFlower(s, v), $"tallflower{s}{v}")).ToArray();
+            TallFlower[s] = Enumerable.Range(0, 4).Select(v => Whole(() => MakeTallFlower(s, v), $"tallflower{s}{v}")).ToArray();
         }
-        Log = new[] { Bake(MakeLog(0), "log0"), Bake(MakeLog(1), "log1") };
+        Log = new[] { Whole(() => MakeLog(0), "log0"), Whole(() => MakeLog(1), "log1") };
         Mushroom = Enumerable.Range(0, 3).Select(v => Bake(MakeMushroom(v), $"mushroom{v}")).ToArray();
         foreach (var ore in Core.ItemDb.Ores)
-            OreRock[ore] = Enumerable.Range(0, 2).Select(v => Bake(MakeOreRock(ore, v), $"ore_{ore}{v}")).ToArray();
+            OreRock[ore] = Enumerable.Range(0, 2).Select(v => Whole(() => MakeOreRock(ore, v), $"ore_{ore}{v}")).ToArray();
         BuildMoreTrees();
         BuildPuffs();
     }

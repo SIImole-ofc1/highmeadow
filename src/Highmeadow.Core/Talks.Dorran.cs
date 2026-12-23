@@ -62,7 +62,7 @@ public static partial class Talks
         T(0, "sword", Subject.Fight, "What makes a good sword?",
             "{thinking}That it comes home. {calm}That's all. I've made them pretty and I've made them ugly. {happy}The good ones are the ones that come back and want sharpening."),
         T(0, "winter", Subject.Sky, "This must be the warmest place in the village.",
-            "{happy}It is! They all find some reason, about now. 'Oh, Dorran, my spoon's bent.' {laugh}Marigold brought in a spoon she'd bent herself! I could see the thumb marks!").Only(s => s.Clock.Season == Season.Winter),
+            "{happy}It is! They all find some reason, about now. 'Oh, Dorran, my spoon's bent.' {laugh}Aldous brought in a spoon he'd bent himself! I could see the thumb marks! He'd brought a book to read while he waited!").Only(s => s.Clock.Season == Season.Winter),
         T(0, "summer", Subject.Sky, "How do you stand it in here in this heat?",
             "{sleepy}I start before the sun, and I keep a bucket. {happy}First I put the iron in it, and then my head.").Only(s => s.Clock.Season == Season.Summer),
         T(0, "rain", Subject.Farm, "Does the rain get at the iron?",
@@ -78,7 +78,7 @@ public static partial class Talks
             "{thinking}I had a lad once, for a week. He was good! {cross}Then he said, 'What's it for?' I said, 'It's a hinge.' And he said, 'But what's it FOR?'",
             "{laugh}He's a philosopher now, in the city. He sends me his books. I've got them under the short leg of the bench."),
         T(2, "best_thing", Subject.Story, "What's the best thing you ever made?",
-            "{thinking}Do you know, I'd say the bucket hook on Hanne's well? {calm}Nobody's ever noticed it. It's just always there when she reaches for it.",
+            "{thinking}Do you know, I'd say the bucket hook on the village well? {calm}Nobody's ever noticed it. It's just always there when you reach for it.",
             "{happy}What about you? What's the best thing you ever made?").Asks(
             R(3, "My first fence.", "{happy}Was it straight? {laugh}Of course it wasn't! That's why it's the best!"),
             R(3, "A really good stew.", "{surprised}That counts! {happy}Heat, time and something that wasn't anything before. That's smithing, that is, with carrots."),

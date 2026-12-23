@@ -56,13 +56,15 @@ public static class QuestPaper
             var g = q.Goals[i];
             int have = Quests.Have(s, run, q, i);
             bool done = have >= g.Count;
-            string count = Count(g, have);
+            // (What hangs on the things above it isn't told before they're done.)
+            bool shut = !done && !Quests.Open(s, run, q, i);
+            string count = shut ? "" : Count(g, have);
             int cw = count.Length == 0 ? 0 : F.Measure(count) + 6;
-            var rows = F.Wrap(g.Text, w - 12 - cw);
+            var rows = F.Wrap(shut ? "And then...?" : g.Text, w - 12 - cw);
             if (sb != null)
             {
                 Box(sb, x, y, done, a);
-                for (int k = 0; k < rows.Count; k++) F.Draw(sb, rows[k], new Vector2(x + 12, y + k * Row), (done ? Faint : Ink) * a);
+                for (int k = 0; k < rows.Count; k++) F.Draw(sb, rows[k], new Vector2(x + 12, y + k * Row), (done || shut ? Faint : Ink) * a);
                 if (cw > 0) F.Draw(sb, count, new Vector2(x + w - cw + 6, y), (done ? Green : Red) * a);
             }
             y += rows.Count * Row + gap;
@@ -70,8 +72,8 @@ public static class QuestPaper
         return y - top - gap;
     }
 
-    /// <summary>What it pays, in a row: gold, experience, friendship, and what comes along with it. Gives how wide that is.</summary>
-    public static int Pay(SpriteBatch? sb, QuestPay pay, int x, int y, float a = 1)
+    /// <summary>What it pays, in a row: gold, experience, friendship (a heart, or a clover leaf), and what comes along with it. Gives how wide that is.</summary>
+    public static int Pay(SpriteBatch? sb, QuestPay pay, bool love, int x, int y, float a = 1)
     {
         int from = x;
         void Word(string text, Color ink)
@@ -87,7 +89,7 @@ public static class QuestPaper
         x += 11;
         Word($"{pay.Xp}", Ink);
         x += 8;
-        if (sb != null) HeartToast.DrawHeart(sb, x + 4.5f, y + 8, 2, 1, a);
+        if (sb != null) HeartToast.DrawMark(sb, love, x + 4.5f, y + 8, 1, a);
         x += 10;
         if (pay.Gift is { } gift)
         {
@@ -200,7 +202,7 @@ public static class QuestPaper
         y += Goals(sb, s, q, run, x, y, w, k) + Under(q);
         for (int i = 0; i < w; i += 4) sb.Fill(new Rectangle(x + i, y, 2, 1), Hex(0xC9AE7C) * k);
         y += 2;
-        Pay(sb, pay, x, y, k);
+        Pay(sb, pay, Bonds.CanLove(q.Folk), x, y, k);
         if (special is { } what) DrawSpecial(sb, what, x, y + 18, time, k);
         // A pin holds it.
         int px = r.Center.X, py = r.Y - 1;

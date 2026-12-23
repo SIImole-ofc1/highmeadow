@@ -28,9 +28,9 @@ public static partial class Sprites
         Fountain = new Sprite[4][];
         for (int s = 0; s < 4; s++)
         {
-            MarketStand[s] = Bake(MakeMarketStand(s), $"market_stand{s}");
+            MarketStand[s] = Whole(() => MakeMarketStand(s), $"market_stand{s}");
             Fountain[s] = new Sprite[FountainFrames];
-            for (int f = 0; f < FountainFrames; f++) Fountain[s][f] = Bake(MakeVillageFountain(s, f), $"village_fountain{s}{f}");
+            for (int f = 0; f < FountainFrames; f++) Fountain[s][f] = Whole(() => MakeVillageFountain(s, f), $"village_fountain{s}{f}");
         }
     }
 

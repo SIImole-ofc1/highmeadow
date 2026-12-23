@@ -22,15 +22,19 @@ public abstract class Voice
 
     protected abstract void Render(Mix m, Hit h, float gain, ref Rng rng);
 
+    /// <summary>The note played to measure the loudness: how long it is, and from when on it counts (slow ones swell for a while first).</summary>
+    protected virtual (float Seconds, float From) Trial => (0.9f, 0);
+
     float Calibrate()
     {
-        var test = new Mix(1.4f);
+        var (seconds, from) = Trial;
+        var test = new Mix(seconds + 0.5f);
         var r = new Rng(5);
-        Render(test, new Hit(0.02, 0.9, RefPitch, 0.75f, 0, 0), 1, ref r);
+        Render(test, new Hit(0.02, seconds, RefPitch, 0.75f, 0, 0), 1, ref r);
         double sum = 0;
-        int n = (int)(1.0 * Dsp.Rate);
-        for (int i = 0; i < n; i++) sum += test.L[i] * test.L[i] + test.R[i] * test.R[i];
-        float rms = (float)Math.Sqrt(sum / n);
+        int a = (int)(from * Dsp.Rate), b = (int)((seconds + 0.1) * Dsp.Rate);
+        for (int i = a; i < b; i++) sum += test.L[i] * test.L[i] + test.R[i] * test.R[i];
+        float rms = (float)Math.Sqrt(sum / (b - a));
         return rms > 1e-6f ? 0.1f / rms : 1;
     }
 
@@ -316,6 +320,15 @@ public sealed class Mallet : Voice
     public static Mallet MusicBox() => new() { Modes = new[] { (1f, 1f, 1f), (2.0f, 0.22f, 0.55f), (3.01f, 0.1f, 0.4f), (5.93f, 0.12f, 0.2f) }, Decay = 1.9f, Click = 0.05f, Detune = 4, RefPitch = 84 };
     public static Mallet Kalimba() => new() { Modes = new[] { (1f, 1f, 1f), (5.95f, 0.18f, 0.18f), (13.3f, 0.06f, 0.07f) }, Decay = 1.3f, Click = 0.07f, Detune = 3, RefPitch = 72 };
     public static Mallet Bell() => new() { Modes = new[] { (0.5f, 0.35f, 1.3f), (1f, 1f, 1f), (1.19f, 0.3f, 0.7f), (1.5f, 0.25f, 0.6f), (2.0f, 0.2f, 0.5f), (2.74f, 0.12f, 0.35f) }, Decay = 4f, Click = 0.02f, RefPitch = 72 };
+
+    /// <summary>A great church bell: its hum an octave below, and the minor third in it that makes bells sound sad.</summary>
+    public static Mallet Toll() => new() { Modes = new[] { (0.5f, 0.6f, 1.2f), (1f, 1f, 1f), (1.19f, 0.62f, 0.8f), (1.5f, 0.3f, 0.6f), (2.0f, 0.75f, 0.55f), (2.52f, 0.3f, 0.35f), (2.66f, 0.24f, 0.3f), (3.01f, 0.3f, 0.26f), (4.16f, 0.24f, 0.16f), (5.43f, 0.14f, 0.1f) }, Decay = 5f, Click = 0.05f, RefPitch = 50 };
+    /// <summary>Iron on iron.</summary>
+    public static Mallet Anvil() => new() { Modes = new[] { (1f, 1f, 1f), (1.47f, 0.8f, 0.8f), (2.09f, 0.7f, 0.6f), (2.56f, 0.55f, 0.5f), (3.41f, 0.5f, 0.35f), (4.93f, 0.35f, 0.25f), (6.7f, 0.25f, 0.15f) }, Decay = 0.9f, Click = 0.25f, Detune = 12, RefPitch = 74 };
+    /// <summary>A xylophone, dry as old bones.</summary>
+    public static Mallet Bones() => new() { Modes = new[] { (1f, 1f, 1f), (3.01f, 0.5f, 0.4f), (6.1f, 0.22f, 0.2f), (9.8f, 0.1f, 0.1f) }, Decay = 0.42f, Click = 0.35f, Detune = 6, RefPitch = 70 };
+    /// <summary>A music box that has lain in the damp for a hundred years: every tooth of its comb is a little out.</summary>
+    public static Mallet BrokenBox() => new() { Modes = new[] { (1f, 1f, 1f), (1.012f, 0.7f, 0.9f), (2.03f, 0.24f, 0.5f), (3.04f, 0.12f, 0.35f), (5.93f, 0.14f, 0.18f) }, Decay = 2.1f, Click = 0.09f, Detune = 26, RefPitch = 80 };
 
     protected override void Render(Mix m, Hit h, float gain, ref Rng rng)
     {

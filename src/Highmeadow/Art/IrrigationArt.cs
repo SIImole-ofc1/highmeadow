@@ -194,7 +194,7 @@ public static partial class Sprites
         var channels = new Sprite[16];
         for (int mask = 0; mask < 16; mask++)
         {
-            var ch = MakeChannel(mask);
+            var ch = Canvas.WithRoom(0, () => MakeChannel(mask));
             ch.Outline(Outline);
             channels[mask] = Bake(ch, $"placed_pipe{mask}");
         }

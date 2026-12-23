@@ -19,6 +19,8 @@ public sealed class Speaker
     public float Voice { get; init; }
     /// <summary>Hearts out of ten, or null for somebody who doesn't keep count.</summary>
     public Func<int>? Hearts { get; init; }
+    /// <summary>They're counted in hearts; other friendships in clover leaves.</summary>
+    public bool Love { get; init; }
 }
 
 /// <summary>
@@ -368,7 +370,7 @@ public sealed partial class TalkBox
         while (f.Measure(title) > room && title.Contains(' ')) title = title[..title.LastIndexOf(' ')];
         if (title.EndsWith(" of") || title.EndsWith(" from")) title = title[..title.LastIndexOf(' ')];
         f.Draw(sb, title, new Vector2(tx + nameW + 26, box.Y + 9), Gfx.TextMid);
-        if (_who.Hearts is { } hearts) HeartToast.DrawRow(sb, right - HeartToast.RowW, box.Y + 9, hearts());
+        if (_who.Hearts is { } hearts) HeartToast.DrawRow(sb, right - HeartToast.RowW, box.Y + 9, hearts(), _who.Love);
         Ui.Rule(sb, tx, box.Y + 20, right - tx);
         for (int i = 0; i < 3; i++) sb.Fill(new Rectangle(right - (i + 1) / 2 - 1, box.Y + 19 + i, 1 + i % 2 * 2, 1), Hex(0xC9963E));
 

@@ -115,9 +115,9 @@ public sealed partial class Backpack
             // Head and hat, off the top of their sheet.
             sb.Draw(Sprites.FarmerSheet(VillagerDb.LookOf(p)), new Vector2(r.X + 1, r.Y), new Rectangle(0, 0, Sprites.FarmerW, 17), met ? Color.White : Hex(0x5A4A3C));
             f.Draw(sb, Short(p.Name, JourneyListW - 22), new Vector2(r.X + 20, r.Y + 1), met ? Gfx.TextDark : InkFaint);
-            for (int k = 0; k < 10; k++) SmallHeart(sb, r.X + 20 + k * 6, r.Y + 10, k < p.Hearts);
+            for (int k = 0; k < 10; k++) SmallMark(sb, r.X + 20 + k * 6, r.Y + 10, k < p.Hearts, Bonds.CanLove(p));
             if (Bonds.IsBirthday(p, s.Clock)) GiftTray.DrawCake(sb, r.Right - 13, r.Y, time);
-            else if (Bonds.Due(p) != null) HeartToast.DrawHeart(sb, r.Right - 6.5f, r.Y + 5, 2, 1 + 0.25f * MathF.Max(0, MathF.Sin(time * 5)));
+            else if (Bonds.Due(p) != null) HeartToast.DrawMark(sb, Bonds.CanLove(p), r.Right - 6.5f, r.Y + 5, 1 + 0.25f * MathF.Max(0, MathF.Sin(time * 5)));
         }
         Scroller.EndClip(sb, _xf, _within);
         Scroller.Bar(sb, new Rectangle(top.Right + 1, top.Y, 3, JourneyRows * JourneyRowH - 1), _listScrollF, JourneyRows, _people.Count);
@@ -153,14 +153,15 @@ public sealed partial class Backpack
         }
         y -= 9;
         if (called.Count > 1) y -= 1;
-        HeartToast.DrawRow(sb, tx, y + 30, who.Hearts);
+        bool love = Bonds.CanLove(who);
+        HeartToast.DrawRow(sb, tx, y + 30, who.Hearts, love);
         // How far to the next.
         if (who.Friendship < 100)
         {
             sb.Fill(new Rectangle(tx, y + 38, HeartToast.RowW, 1), LiningDark);
-            sb.Fill(new Rectangle(tx, y + 38, HeartToast.RowW * (who.Friendship % 10) / 10, 1), Hex(0xD9604A));
+            sb.Fill(new Rectangle(tx, y + 38, HeartToast.RowW * (who.Friendship % 10) / 10, 1), love ? Hex(0xD9604A) : Hex(0x55A838));
         }
-        f.Draw(sb, Bonds.Stage(who), new Vector2(tx, y + 42), BossRed);
+        f.Draw(sb, Bonds.Stage(who), new Vector2(tx, y + 42), love ? BossRed : CloverInk);
         var (season, day) = Bonds.BirthdayOf(who);
         int days = Bonds.DaysToBirthday(who, s.Clock);
         string when = $"{season} {day}";
@@ -192,7 +193,7 @@ public sealed partial class Backpack
                     {
                         var cell = new Rectangle(at, yy, 16, 16);
                         sb.Draw(Sprites.Icon(item.Id), new Vector2(at, yy), Color.White);
-                        GiftTray.Mark(sb, at + 10, yy, taste);
+                        GiftTray.Mark(sb, at + 10, yy, taste, love);
                         if (cell.Contains(In.Mouse) && text.Contains(In.Mouse)) (_personTip, _personTipAt) = (item.Name, new Point(at + 8, yy));
                         at += 18;
                     }
@@ -200,10 +201,10 @@ public sealed partial class Backpack
                 {
                     if (l.Hearts >= 0)
                     {
-                        // What it takes: a number and a heart.
+                        // What it takes: a number and a heart, or a leaf.
                         string n = l.Hearts.ToString();
-                        f.Draw(sb, n, new Vector2(at + 10 - f.Measure(n), yy), l.Shut ? InkFaint : BossRed);
-                        SmallHeart(sb, at + 12, yy + 1, !l.Shut);
+                        f.Draw(sb, n, new Vector2(at + 10 - f.Measure(n), yy), l.Shut ? InkFaint : love ? BossRed : CloverInk);
+                        SmallMark(sb, at + 12, yy + 1, !l.Shut, love);
                     }
                     if (l.Dot)
                     {
@@ -277,7 +278,7 @@ public sealed partial class Backpack
             {
                 int coming = ShopGrowth.Coming(v).Count(ItemDb.Exists);
                 Body("Next: " + (coming > 0 ? $"{coming} new {(coming == 1 ? "thing" : "things")} to buy." : ShopGrowth.Promise(v).ToLowerInvariant() + "."), InkFaint);
-                if (ShopGrowth.LevelFor(s, v) is { } level) Body(ShopGrowth.TakesTurns(v) ? $"It grows when you reach level {level}." : $"That comes when you reach level {level}.", Ink);
+                if (ShopGrowth.When(s, v) is { } when) Body(when + ".", Ink);
             }
         }
 
@@ -319,9 +320,19 @@ public sealed partial class Backpack
         return page;
     }
 
-    /// <summary>A heart five pixels wide, for lists and lines of writing.</summary>
-    static void SmallHeart(SpriteBatch sb, int x, int y, bool full)
+    static readonly Color CloverInk = Hex(0x3A7A2C);
+
+    /// <summary>A heart five pixels wide, for lists and lines of writing; or a clover leaf.</summary>
+    static void SmallMark(SpriteBatch sb, int x, int y, bool full, bool love)
     {
+        if (!love)
+        {
+            var leaf = full ? Hex(0x4C9C34) : Hex(0xCDB78C);
+            foreach (var (lx, ly) in new[] { (0, 0), (3, 0), (0, 3), (3, 3) }) sb.Fill(new Rectangle(x + lx, y + ly, 2, 2), leaf);
+            sb.Fill(new Rectangle(x + 2, y + 2, 1, 1), full ? Hex(0x2A6322) : leaf);
+            if (full) sb.Fill(new Rectangle(x, y, 1, 1), Hex(0xB4E583));
+            return;
+        }
         var c = full ? Hex(0xD9402F) : Hex(0xCDB78C);
         sb.Fill(new Rectangle(x, y, 2, 1), c);
         sb.Fill(new Rectangle(x + 3, y, 2, 1), c);

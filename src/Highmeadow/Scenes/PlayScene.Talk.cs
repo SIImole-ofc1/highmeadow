@@ -293,7 +293,7 @@ public sealed partial class PlayScene
         PutLines();
         if (h.Points > 0)
         {
-            Parts.Hearts(p.Face() - new Vector2(0, 6), Math.Min(5, h.Points));
+            Parts.Fondness(p.Face() - new Vector2(0, 6), Math.Min(5, h.Points), Bonds.CanLove(p.Person));
             if (h.Points >= 3)
             {
                 Sfx("heartup", 0.25f);
@@ -536,7 +536,7 @@ public sealed partial class PlayScene
             Who = new Speaker
             {
                 Name = v.Name, Title = $"{v.Title} {(v.Passing ? "from" : "of")} {v.Village}", Voice = v.Voice,
-                Face = FaceOf(Portraits.Of(v, a.Look)), Hearts = v.Passing ? null : () => v.Hearts,
+                Face = FaceOf(Portraits.Of(v, a.Look)), Hearts = v.Passing ? null : () => v.Hearts, Love = Bonds.CanLove(v),
             },
             Person = v,
             Face = () => a.Pos - new Vector2(0, 18),

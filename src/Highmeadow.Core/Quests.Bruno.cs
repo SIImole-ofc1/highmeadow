@@ -31,12 +31,12 @@ public static partial class Quests
         new Quest("flask", "It Wants to Have Been Somewhere",
             "{shy}Would you run this over to Hanne? It's my flask. {thinking}I always make the soup, and then I always ask her to put the pepper in. I've got pepper.|{calm}I just like it to have been somewhere first.",
             "{calm}The bakery. She'll know. {happy}She'll say it wants salt. It doesn't. That's part of it.",
-            "{happy}Ah. {thinking}...There's something in it. {surprised}There's always something in it! {happy}I've never found out how she does it. Thirty years! {calm}I don't want to know. Don't tell me.",
-            Take("hanne", "mushroom_soup", "Take Bruno's flask to Hanne", "Bruno would like some pepper in this.", "{laugh}He's got a whole SACK of pepper! {thinking}Give it here. Hm. Salt. {calm}There. And a dumpling, at the bottom. Don't tell him.", "{shy}He always says, 'There was something in it, Hanne.' {happy}And I always say, 'Was there?'"))
+            "{happy}Ah. {thinking}...There's something in it. {surprised}There's always something in it! {happy}It wasn't there when I shut the lid! {laugh}It's a very good flask.",
+            Take("hanne", "mushroom_soup", "Take Bruno's flask to Hanne", "Bruno would like some pepper in this.", "{laugh}He's got a whole SACK of pepper! {thinking}Give it here. Hm. Salt. {calm}There. And a dumpling, at the bottom.", "{happy}Everybody who sends me a flask gets a dumpling. {laugh}I did nineteen on Monday! You could hear them all the way down the road, going 'plop'."))
             .Gives("#seeds", 6).Say("Mind the soup."),
         new Quest("forty", "What a Field Feels Like",
             "{calm}I had a field. It went from the gate to the river, and you couldn't see where one day's work stopped and the next one's began.|{happy}I can't give you a field like that. But I can tell you how it starts. It's forty seeds, and a sore back, and you thinking that you've made a mistake. Put forty in.",
-            "{calm}Twice as deep as the seed's thick. A pat. And then you walk away. {happy}A better hoe does more patches at a stroke. Your back'll write it a letter.",
+            "{calm}Twice as deep as the seed's thick. A pat. And then you walk away. {happy}A better hoe's quicker, and it weighs less. Your back'll write it a letter.",
             "{happy}Forty! And how's the back? {laugh}There! THAT'S it! That's what a field feels like!|{calm}Something's come up in you as well, I can see it from here. {thinking}I'd give that a bit of water.",
             Do(Achievements.Planted, 40)),
 
@@ -48,7 +48,7 @@ public static partial class Quests
             Do(Achievements.Watered, 40).At(During.Morning)).Gives("sprinkler", 2),
         new Quest("who_moved_in", "Who's Moved In?",
             "{happy}There's a whole village down there, under the water! {thinking}I know, because mine is. {calm}I always want to know who's moved in.|{happy}Catch three different sorts of fish. And have a look at their faces. The perch has got a face like my uncle.",
-            "{calm}Perch are always about. Carp and trout from the spring to the fall. The pike's from the summer on, and the big whiskery one only when it rains. {happy}And you want something on the hook! Bread's best.",
+            "{calm}Perch are always about. Carp and trout from the spring to the fall. The pike's from the summer on, and the big whiskery one only when it rains. {happy}No rod? Make one! Wood, a bit of fiber and two copper bars, at a workbench. And you want something on the hook! Bread's best.",
             "{thinking}So that's who's living there now. {calm}...They've got good neighbours, then. {shy}I'm glad that it isn't empty.",
             Kinds_("fished", 3, "Catch different kinds of fish")).Gives("bread", 6),
         new Quest("step", "A Step in the Right Direction",

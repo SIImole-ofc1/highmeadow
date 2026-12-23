@@ -6,6 +6,36 @@ namespace Highmeadow.Core.Tests;
 public class FishingBaitTests
 {
     [Fact]
+    public void Nobody_begins_with_a_rod_and_the_help_says_how_to_come_by_one()
+    {
+        var s = GameState.NewGame(1);
+        Assert.DoesNotContain(s.Inventory.Slots, st => st != null && ItemDb.Get(st.Id).Tool == ToolType.FishingRod);
+        var q = Quests.All.First(x => x.Goals.Any(g => g.Key == "fished"));
+        int goal = Array.FindIndex(q.Goals, g => g.Key == "fished");
+        Assert.Contains(Quests.HelpFor(s, q, null, goal), line => line.Contains("You've no rod yet"));
+        Assert.True(s.Inventory.Add("fishing_rod", 1) == 0);
+        Assert.DoesNotContain(Quests.HelpFor(s, q, null, goal), line => line.Contains("You've no rod yet"));
+    }
+
+    [Theory]
+    [InlineData("fishing", "fishing_rod")]
+    [InlineData("ROD", "fishing_rod")]
+    [InlineData("torches", "torch")]
+    public void Searching_the_recipes_finds_what_was_meant(string words, string id)
+    {
+        Assert.Contains(RecipeDb.Search(RecipeDb.Crafting, words), r => r.Output == id);
+        Assert.Equal(id, RecipeDb.Search(RecipeDb.Crafting, words)[0].Output);
+    }
+
+    [Fact]
+    public void Searching_for_nothing_shows_everything_and_nonsense_shows_nothing()
+    {
+        Assert.Equal(RecipeDb.Crafting.Count, RecipeDb.Search(RecipeDb.Crafting, "  ").Count);
+        Assert.Empty(RecipeDb.Search(RecipeDb.Crafting, "zzyzx"));
+        Assert.NotEmpty(RecipeDb.Search(RecipeDb.Decor, "lamp"));
+    }
+
+    [Fact]
     public void Nothing_bites_without_bait()
     {
         var s = GameState.NewGame(1);

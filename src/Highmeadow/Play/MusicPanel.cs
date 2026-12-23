@@ -8,8 +8,8 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// The song list: every song in the game, sorted by style on tabs. Pick one and it plays (wherever
-/// you are, even down in the ruins); pause it, go on to the next in the list, or put it on repeat.
+/// The song list: every song in the game, sorted by style on tabs. Pick one and it plays (down in
+/// the ruins it waits until the farmer is out in the light again); pause it, go on to the next in the list, or put it on repeat.
 /// When a picked song ends without repeat, the valley goes back to choosing music for the moment.
 /// </summary>
 public sealed class MusicPanel
@@ -297,8 +297,9 @@ public sealed class MusicPanel
             }
             f.Draw(sb, Fit(t.Name, 168), new Vector2(r.X + 24, r.Y + 2), text);
             f.Draw(sb, t.StyleName, new Vector2(r.X + 198, r.Y + 2), t.Style == Style.Dark ? Hex(0x6A3A6E) : t.Style == Style.Calm ? Hex(0x2F5E7A) : Gfx.TextMid);
-            string right = wanted ? "composing" + new string('.', (int)(time * 3) % 4) : Moodwords(t.Moods);
-            f.Draw(sb, Fit(right, r.Right - 4 - (r.X + 276)), new Vector2(r.X + 276, r.Y + 2), wanted ? Hex(0x2E6B2A) : Ui.Muted);
+            bool waits = t == a.Waiting;
+            string right = wanted ? "composing" + new string('.', (int)(time * 3) % 4) : waits ? "when you're out" : Moodwords(t.Moods);
+            f.Draw(sb, Fit(right, r.Right - 4 - (r.X + 276)), new Vector2(r.X + 276, r.Y + 2), wanted || waits ? Hex(0x2E6B2A) : Ui.Muted);
         }
         Scroller.EndClip(sb);
         var track = Track;

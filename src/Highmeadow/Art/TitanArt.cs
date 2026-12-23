@@ -15,6 +15,8 @@ namespace Highmeadow.Art;
 public static partial class Sprites
 {
     public const int TitanFrames = 14, TitanWalk = 2, TitanWindup = 6, TitanStrike = 7, TitanCast = 8, TitanSleep = 9, TitanRise = 10, TitanDie = 11;
+    /// <summary>Two more that only the clockwork knight has: its hand on the hilt at its side, and its sword held straight up.</summary>
+    public const int KnightDraw = 14, KnightSalute = 15;
 
     /// <summary>A boss's sheet, the size of each frame, and where its feet are across a frame.</summary>
     public readonly record struct TitanSheet(Sprite Sheet, int W, int H, int FeetX);
@@ -54,7 +56,7 @@ public static partial class Sprites
         void Add(MonsterKind kind, int w, int h, int feet, Func<int, Canvas> make, bool outline = true)
         {
             TitanMakers[kind] = (make, feet);
-            if (_gd != null) Titans[kind] = new TitanSheet(Strip(w, h, TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant(), outline), w, h, feet);
+            if (_gd != null) Titans[kind] = BigSheet(w, h, feet, TitanFrames, make, "titan " + kind.ToString().ToLowerInvariant(), outline);
         }
         Add(MonsterKind.BroodQueen, QueenW, QueenH, 31, f => MakeQueen(f, 0));
         Add(MonsterKind.FrostWidow, QueenW, QueenH, 31, f => MakeQueen(f, 1));

@@ -143,7 +143,7 @@ public static class RecipeDb
         R("boots_fur", 1, Station.Loom, ("wool", 2), ("rabbit_meat", 1)),
         R("cloak_forest", 1, Station.Loom, ("wool", 4), ("fiber", 8)),
 
-        R("fishing_rod", 1, Station.Workbench, ("wood", 10), ("fiber", 10)),
+        R("fishing_rod", 1, Station.Workbench, ("wood", 15), ("fiber", 15), ("copper_bar", 2)),
         R("copper_hoe", 1, Station.Workbench, ("copper_bar", 2), ("wood", 5)),
         R("iron_hoe", 1, Station.Workbench, ("iron_bar", 2), ("wood", 5)),
         R("copper_can", 1, Station.Workbench, ("copper_bar", 3)),
@@ -276,6 +276,41 @@ public static class RecipeDb
 
     /// <summary>Tools, furniture, smelting and cooking: the Craft tab.</summary>
     public static readonly IReadOnlyList<Recipe> Crafting = All.Where(r => r.Def.Place is not { Decor: true }).ToArray();
+
+    /// <summary>
+    /// What's meant by a few letters, the likeliest first: names that begin with them, names with a word that does, names
+    /// that have them somewhere, and then whatever is made out of something called that.
+    /// </summary>
+    public static IReadOnlyList<Recipe> Search(IReadOnlyList<Recipe> list, string text)
+    {
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return list;
+        var found = Look(words);
+        // ("Torches" is a torch, and "fences" a fence.)
+        if (found.Count == 0 && words.Any(w => w.Length > 3 && w.EndsWith('s')))
+        {
+            found = Look(words.Select(w => w.Length > 3 && w.EndsWith('s') ? w[..^1] : w).ToArray());
+            if (found.Count == 0) found = Look(words.Select(w => w.Length > 4 && w.EndsWith("es", StringComparison.OrdinalIgnoreCase) ? w[..^2] : w).ToArray());
+        }
+        return found;
+
+        List<Recipe> Look(string[] of) => list.Select((r, i) => (Recipe: r, At: i, Rank: of.Max(w => RankOf(r, w)))).Where(x => x.Rank < 9)
+            .OrderBy(x => x.Rank).ThenBy(x => x.At).Select(x => x.Recipe).ToList();
+    }
+
+    static int RankOf(Recipe r, string word)
+    {
+        static int In(string name, string word)
+        {
+            int at = name.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+            if (at <= 0) return at == 0 ? 0 : 9;
+            for (; at > 0; at = name.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase))
+                if (name[at - 1] is ' ' or '-') return 1;
+            return 2;
+        }
+        int named = In(r.Def.Name, word);
+        return named < 9 ? named : r.Needs.Any(n => In(n.Name, word) <= 1) ? 3 : 9;
+    }
 
     /// <summary>Walls, floors and ornaments: the Decor tab.</summary>
     public static readonly IReadOnlyList<Recipe> Decor = All.Where(r => r.Def.Place is { Decor: true }).ToArray();

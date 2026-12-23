@@ -71,7 +71,7 @@ public sealed class Input
         Idle = touched ? 0 : Idle + dt;
         lock (_typing)
         {
-            if (active) _typed.AddRange(_typing);
+            if (active || Script != null) _typed.AddRange(_typing);
             _typing.Clear();
         }
     }

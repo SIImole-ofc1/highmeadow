@@ -1458,7 +1458,7 @@ public sealed class Goat : IActor
         sb.Draw(Gfx.Glow, new Rectangle((int)at.X + 3, (int)at.Y + 11, 15, 6), Color.Black * 0.3f);
         Sun.Smudge(sb, new Vector2(at.X + 10, at.Y + 14), 14, 16);
         _bounce.Step(Pos);
-        _bounce.Draw(sb, Sprites.Goat, at + new Vector2(10, 16), new Rectangle(frame * 20, 0, 20, 16), new Vector2(10, 16), Color.White,
+        _bounce.Draw(sb, Sprites.Goat, at + new Vector2(10, 16), new Rectangle(frame * 20, 0, 20, 17), new Vector2(10, 17), Color.White,
             _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
     }
 }

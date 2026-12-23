@@ -861,6 +861,9 @@ public sealed partial class PlayScene
             case Op.Summon when IsHosting:
                 HostSummon(from, r);
                 break;
+            case Op.Wake when IsHosting:
+                HostWake(from, r);
+                break;
             case Op.Level when IsHosting:
                 HostLevel(r);
                 break;

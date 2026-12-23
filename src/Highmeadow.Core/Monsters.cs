@@ -103,7 +103,7 @@ public static class Monsters
         [MonsterKind.SlimeSovereign] = new[] { "King Glob", "Queen Ooze", "His Wobbliness", "Gloopus the Great", "Lord Squelch", "Dame Jellica", "Big Burble", "Emperor Splotch" },
         [MonsterKind.WraithLord] = new[] { "Morvane", "Duke Pallor", "Hollowcrown", "Ysmeer", "Lord Gloam", "Vesperine", "Count Shroud", "Old Grief" },
         [MonsterKind.DireAlpha] = new[] { "Greyfang", "Old Scar", "Ashmane", "Howlmother", "Rend", "Moonjaw", "Blackruff", "Frostpelt" },
-        [MonsterKind.Archmage] = new[] { "Zerathis", "Malvoren", "Ysolde the Grey", "Corvin Ashe", "Nethra", "Orlok the Learned", "Sabeth", "Quillon Vane" },
+        [MonsterKind.Archmage] = new[] { "Zerathis", "Malvoren", "Isaura the Grey", "Corvin Ashe", "Nethra", "Orlok the Learned", "Sabeth", "Quillon Vane" },
     };
 
     /// <summary>The name of the boss in a ruin's great chamber, the same each visit: a golem's own name, or one of its kind's.</summary>

@@ -5,7 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember, Puff, Pebble, Splinter, Note }
+public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember, Puff, Pebble, Splinter, Note, Gob, Splat, Drift, Clover }
 
 public struct Particle
 {
@@ -30,7 +30,7 @@ public sealed class Particles
     /// <summary>Adds one, unless Settings asks for fewer (picked-up items and hearts always show).</summary>
     void Add(Particle p)
     {
-        if (Settings.Current.Particles == 0 && p.Kind is not (PKind.ItemPop or PKind.Heart) && _rng.Next(2) == 0) return;
+        if (Settings.Current.Particles == 0 && p.Kind is not (PKind.ItemPop or PKind.Heart or PKind.Clover) && _rng.Next(2) == 0) return;
         _list.Add(p);
     }
 
@@ -130,6 +130,18 @@ public sealed class Particles
             });
     }
 
+    /// <summary>What goes up from somebody who's pleased with the farmer: hearts, or clover leaves from those who are friends and nothing else.</summary>
+    public void Fondness(Vector2 at, int count, bool love)
+    {
+        if (love) Hearts(at, count);
+        else for (int i = 0; i < count; i++)
+            Add(new Particle
+            {
+                Kind = PKind.Clover, Pos = at + new Vector2(R(-7, 7), R(-2, 2)), Vel = new Vector2(R(-7, 7), R(-22, -14)),
+                Life = R(0.9f, 1.3f), MaxLife = 1.3f, Color = Color.White,
+            });
+    }
+
     /// <summary>A note of music that floats up, swaying.</summary>
     public void Note(Vector2 at, Color color) => Add(new Particle
     {
@@ -206,6 +218,39 @@ public sealed class Particles
         }
     }
 
+    /// <summary>Gobs of something wet flung out all round: they fly in high arcs, go splat where they land, and lie there drying up. They start this high over the spot.</summary>
+    public void Gobs(Vector2 at, Color color, int count, float speed = 80, float lift = 110, float lie = 4, float high = 0)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float a = R(0, MathF.Tau);
+            Add(new Particle
+            {
+                Kind = PKind.Gob, Pos = at + new Vector2(R(-8, 8), R(-3, 3)),
+                Vel = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.6f) * R(speed * 0.35f, speed),
+                Z = high + R(4, 14), VZ = R(lift * 0.5f, lift), Life = 9, MaxLife = 9,
+                Color = Color.Lerp(color, _rng.Next(2) == 0 ? Color.Black : Color.White, R(0, 0.16f)), Size = _rng.Next(4) == 0 ? 3 : 2,
+                Target = new Vector2(R(lie * 0.6f, lie), 0), // how long it lies there
+            });
+        }
+    }
+
+    /// <summary>A ring of dust running outwards along the ground.</summary>
+    public void Ring(Vector2 at, Color tint, int count, float speed)
+    {
+        for (int i = 0; i < count * 3; i++)
+        {
+            float a = R(0, MathF.Tau);
+            var dir = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.5f);
+            float far = R(0.55f, 1.15f);
+            Add(new Particle
+            {
+                Kind = PKind.Drift, Pos = at + dir * R(8, 16), Vel = dir * speed * 1.7f * far, VZ = R(2, 9),
+                Life = R(0.4f, 0.8f), MaxLife = 0.8f, Color = Color.Lerp(tint, Color.White, R(0, 0.25f)), Size = _rng.Next(1, 4),
+            });
+        }
+    }
+
     /// <summary>Crumbs of soil: tiny dark bits that hop out of the ground.</summary>
     public void Crumbs(Vector2 at, Color soil, int count) => Pebbles(at, soil, count, 30, 45);
 
@@ -265,6 +310,23 @@ public sealed class Particles
                         if (p.VZ < -40) { p.VZ = -p.VZ * 0.35f; p.Vel *= 0.6f; }
                         else { p.VZ = 0; p.Vel *= 0.7f; }
                     }
+                    break;
+                case PKind.Gob:
+                    p.Pos += p.Vel * dt;
+                    p.VZ -= 260 * dt;
+                    p.Z += p.VZ * dt;
+                    if (p.Z > 0) break;
+                    p.Z = 0;
+                    p.Kind = PKind.Splat;
+                    p.Life = p.MaxLife = p.Target.X;
+                    break;
+                case PKind.Splat:
+                    break;
+                case PKind.Drift:
+                    // Fast at first, then it hangs and settles.
+                    p.Pos += p.Vel * dt;
+                    p.Vel *= MathF.Pow(0.04f, dt);
+                    p.Z += p.VZ * dt;
                     break;
                 case PKind.Chunk:
                 case PKind.Splash:
@@ -337,6 +399,34 @@ public sealed class Particles
                     if (n == 3) sb.Fill(x + 2, y + 1, 1, 2, Color.Lerp(p.Color, Color.Black, 0.3f) * Math.Min(1, k * 3));
                     break;
                 }
+                case PKind.Gob:
+                {
+                    int x = (int)MathF.Round(at.X), y = (int)MathF.Round(at.Y), n = (int)p.Size;
+                    sb.Fill(x, y, n, n + (p.VZ < -30 ? 1 : 0), p.Color);
+                    sb.Fill(x, y, 1, 1, Color.Lerp(p.Color, Color.White, 0.6f));
+                    break;
+                }
+                case PKind.Drift:
+                {
+                    // A wisp of dust low over the ground: soft, flat, no edge to it.
+                    int n = (int)p.Size, x = (int)MathF.Round(at.X), y = (int)MathF.Round(at.Y);
+                    float a = Math.Min(1, k * 1.6f) * 0.55f;
+                    sb.Fill(x - n, y, n * 2 + 1, 1, p.Color * a);
+                    if (n > 1) sb.Fill(x - n + 1, y - 1, n * 2 - 1, 1, p.Color * (a * 0.7f));
+                    if (n > 2) sb.Fill(x - 1, y - 2, 3, 1, p.Color * (a * 0.45f));
+                    break;
+                }
+                case PKind.Splat:
+                {
+                    // Flat on the ground, with a shine on it; it shrinks from the edges as it dries.
+                    float a = Math.Min(1, k * 2.5f);
+                    int n = (int)p.Size + (k > 0.35f ? 1 : 0), x = (int)MathF.Round(at.X), y = (int)MathF.Round(at.Y);
+                    sb.Fill(x - n + 1, y, n * 2 - 1, 1, Color.Lerp(p.Color, Color.Black, 0.3f) * a);
+                    sb.Fill(x - n, y - 1, n * 2 + 1, 1, p.Color * a);
+                    if (n > 2) sb.Fill(x - n + 1, y - 2, n * 2 - 1, 1, p.Color * a);
+                    sb.Fill(x - 1, y - (n > 2 ? 2 : 1), 1, 1, Color.Lerp(p.Color, Color.White, 0.6f) * a);
+                    break;
+                }
                 case PKind.Splinter:
                 {
                     var c = p.Color * Math.Min(1, k * 3);
@@ -378,6 +468,9 @@ public sealed class Particles
                 }
                 case PKind.Heart:
                     sb.Draw(Sprites.Heart, new Vector2(MathF.Round(at.X - 3), MathF.Round(at.Y - 3)), Color.White * Math.Min(1, k * 2));
+                    break;
+                case PKind.Clover:
+                    sb.Draw(Sprites.Clover, new Vector2(MathF.Round(at.X - 3), MathF.Round(at.Y - 4)), Color.White * Math.Min(1, k * 2));
                     break;
                 case PKind.Smoke:
                     sb.Draw(Gfx.Glow, new Rectangle((int)(at.X - p.Size * 2), (int)(at.Y - p.Size * 2), (int)(p.Size * 4), (int)(p.Size * 4)),

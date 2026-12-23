@@ -4,8 +4,8 @@ namespace Highmeadow.Core;
 public enum Enchant
 {
     None,
-    /// <summary>A hoe that tills the whole square of nine round the patch aimed at.</summary>
-    Square,
+    /// <summary>A hoe that never tires the farmer, and leaves the patch it tills wet with dew: watered for the day.</summary>
+    Dew,
     /// <summary>A can that waters the square of nine and never runs dry.</summary>
     Rain,
     /// <summary>An axe or pickaxe that brings down whatever it hits in one blow.</summary>

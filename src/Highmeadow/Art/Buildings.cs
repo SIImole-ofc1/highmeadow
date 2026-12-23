@@ -26,7 +26,7 @@ public static partial class Sprites
             int season = s;
             Cabin[s] = Bake(Raised(() => MakeCabin(season, glowOnly: false)), $"cabin{s}");
             CabinChimney = _chimney;
-            ShippingBin[s] = Bake(MakeBin(s), $"bin{s}");
+            ShippingBin[s] = Whole(() => MakeBin(s), $"bin{s}");
             Well[s] = Bake(Raised(() => MakeWell(season), rise: 12), $"well{s}");
         }
         CabinGlow = Bake(Raised(() => MakeCabin(0, glowOnly: true), glow: true), "cabinglow");

@@ -775,7 +775,7 @@ public sealed class ShopFolk
     {
         VillagerRole.Baker => new[] { "Mmm...", "Smell that!", "One of each?", "Is that cinnamon?" },
         VillagerRole.Smith => new[] { "Sharp!", "Heavy...", "Hmm.", "Now that's a sword." },
-        VillagerRole.Florist => new[] { "So pretty!", "Ah-choo!", "Which one...", "♥" },
+        VillagerRole.Florist => new[] { "So pretty!", "Ah-choo!", "Which one...", "♪" },
         VillagerRole.Fisher => new[] { "Hmm.", "That's a big one.", "Is it looking at me?", "Smells of the lake." },
         VillagerRole.Butcher => new[] { "Hmm...", "Stew tonight.", "That one. No, that one.", "Yum." },
         VillagerRole.Seeds => new[] { "Carrots or beets?", "Hmm...", "So red!", "Smells of earth." },

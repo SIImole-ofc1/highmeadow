@@ -185,6 +185,7 @@ public sealed partial class PlayScene
         if (_merchant is { Visible: true }) _actors.Add(_merchant);
         if (_witch != null && !_s.World.IsInterior) _actors.Add(_witch);
         AddWildActors();
+        AddMarkActors();
         AddVillagerActors();
     }
 
@@ -194,6 +195,7 @@ public sealed partial class PlayScene
         _sceneDark = Math.Clamp(dark, 0, 1);
         AddTeleportLight(lights, cam);
         AddFallLights(lights, cam);
+        AddMarkLights(lights, cam, dark);
         AddMonsterLights(lights, cam, dark, t);
         AddMagicLights(lights, cam);
         AddHostileLights(lights, cam, t);
@@ -616,7 +618,10 @@ public sealed partial class PlayScene
         bool asleep = _mode is Mode.Summary || _mode == Mode.FadeOut && _fade > 0.9f;
         bool ruins = _s.World.IsDungeon;
         _g.Audio.Echo = ruins;
-        var music = asleep ? null : new MusicContext(false, hour, season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, inside, ruins);
+        var music = asleep ? null : new MusicContext(false, hour, season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, inside, ruins, ruins && _s.World.Theme is Dungeons.CryptTheme)
+        {
+            Ahead = ruins || inside ? null : RuinAhead(hour, season),
+        };
         float duck = _mode switch
         {
             Mode.FadeOut => 1 - _fade,
@@ -624,7 +629,6 @@ public sealed partial class PlayScene
             Mode.Pause or Mode.Controls or Mode.Settings or Mode.Achievements or Mode.Skills => 0.5f,
             _ => 1,
         };
-        if (ruins) duck *= 0.6f;   // soft down there: the quiet matters more than the tune
         if (_dead != null) duck *= _dead.MusicDuck;
         // In a chapter's picture there's only what's heard in the picture.
         bool away = asleep || InChapterPicture;
@@ -643,6 +647,23 @@ public sealed partial class PlayScene
     }
 
     int _tracksSeen;
+
+    /// <summary>What music will be wanted if the farmer goes into the castle or crypt they're close to (within half a minute's walk), if there is one.</summary>
+    MusicContext? RuinAhead(float hour, Season season)
+    {
+        const int Near = 60;
+        Building? ruin = null;
+        float best = Near;
+        foreach (var b in _s.World.Buildings)
+        {
+            if (!Dungeons.IsDungeon(b.Kind)) continue;
+            float d = Math.Abs(b.X + b.W / 2f - _player.Tile.X);
+            if (d >= best) continue;
+            best = d;
+            ruin = b;
+        }
+        return ruin == null ? null : new MusicContext(false, hour, season, false, false, true, true, ruin.Kind == BuildingKind.Crypt);
+    }
 
     float NearPlayer(Vector2 at, float volume)
     {

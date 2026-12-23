@@ -87,7 +87,7 @@ public static class Dsp
     /// Finishes a track: the reverb from the send, tape and vinyl for lo-fi, the fades, then
     /// loudness evened out to the same level as every other track, with a soft limiter on top.
     /// </summary>
-    public static void Master(Mix m, float wet, float room, float damp, bool lofi, int seed, float fadeIn, float fadeOut, float target = 0.17f)
+    public static void Master(Mix m, float wet, float room, float damp, bool lofi, int seed, float fadeIn, float fadeOut, float target = 0.17f, float floor = 32)
     {
         int n = m.Length;
         // Reverb: the send loses its lows (less mud) and comes in a moment late (a sense of space).
@@ -115,8 +115,8 @@ public static class Dsp
         if (lofi) Lofi(m, seed);
 
         // Take out rumble and any offset.
-        var hl = Biquad.HighPass(32, 0.7f);
-        var hr = Biquad.HighPass(32, 0.7f);
+        var hl = Biquad.HighPass(floor, 0.7f);
+        var hr = Biquad.HighPass(floor, 0.7f);
         for (int i = 0; i < n; i++)
         {
             m.L[i] = hl.Process(m.L[i]);

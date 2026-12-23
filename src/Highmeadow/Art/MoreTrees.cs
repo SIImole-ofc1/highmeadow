@@ -46,18 +46,18 @@ public static partial class Sprites
         for (int s = 0; s < 4; s++)
         {
             var p = Pal[s];
-            Maple[s] = Enumerable.Range(0, 3).Select(v => Bake(Recolor(MakeOak(s, v), new()
+            Maple[s] = Enumerable.Range(0, 3).Select(v => Whole(() => Recolor(MakeOak(s, v), new()
             {
                 [p.LeafDark] = MapleLeaves[s][0], [p.Leaf] = MapleLeaves[s][1], [p.LeafLight] = MapleLeaves[s][2],
             }), $"maple{s}{v}")).ToArray();
-            Cherry[s] = Enumerable.Range(0, 3).Select(v => Bake(Recolor(MakeBirch(s, v), new()
+            Cherry[s] = Enumerable.Range(0, 3).Select(v => Whole(() => Recolor(MakeBirch(s, v), new()
             {
                 [p.LeafDark] = CherryLeaves[s][0], [p.Leaf] = CherryLeaves[s][1], [p.LeafLight] = CherryLeaves[s][2],
                 // Dark red-brown bark instead of white.
                 [Hex(0xE8E4DA)] = Hex(0x6E4A42), [Hex(0xF6F3EC)] = Hex(0x8C6458), [Hex(0xBDB6A8)] = Hex(0x4C3230), [Hex(0x3A3530)] = Hex(0x3A2422),
                 [Hex(0x8C7E72)] = Hex(0x6E4A42), [Hex(0x1E3A1A)] = Hex(0x5A2236),
             }), $"cherry{s}{v}")).ToArray();
-            Willow[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeWillow(s, v), $"willow{s}{v}")).ToArray();
+            Willow[s] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeWillow(s, v), $"willow{s}{v}")).ToArray();
         }
     }
 

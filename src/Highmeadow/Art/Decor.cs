@@ -24,16 +24,8 @@ public static partial class Sprites
 
     static void BuildDecor(Action<string, Canvas[]> add)
     {
-        Joined("stone_wall", Masks(m => MakeWall(WallLook.Stone, m)), MakeWall(WallLook.Stone, 0, 4));
-        Joined("brick_wall", Masks(m => MakeWall(WallLook.Brick, m)), MakeWall(WallLook.Brick, 0, 4));
-        Joined("timber_wall", Masks(m => MakeWall(WallLook.Timber, m)), MakeWall(WallLook.Timber, 0, 4));
-        Joined("hedge", Masks(m => MakeWall(WallLook.Hedge, m)).Concat(Masks(m => MakeWall(WallLook.SnowHedge, m))).ToArray(),
-            MakeWall(WallLook.Hedge, 0, 4));
-        Joined("cobble_floor", Masks(m => MakeFloor(FloorLook.Cobble, m)));
-        Joined("brick_floor", Masks(m => MakeFloor(FloorLook.Brick, m)));
-        Joined("plank_floor", Masks(m => MakeFloor(FloorLook.Planks, m)));
-        Joined("moonstone_wall", Masks(m => MakeWall(WallLook.Moonstone, m)), MakeWall(WallLook.Moonstone, 0, 4));
-        Joined("rune_floor", Masks(m => MakeFloor(FloorLook.Runes, m)));
+        // (What joins up with its neighbours ends where they begin.)
+        Canvas.Roomy(0, BuildJoined);
 
         add("stone_pillar", new[] { MakePillar() });
         add("owl_statue", new[] { MakeOwlStatue() });
@@ -45,6 +37,20 @@ public static partial class Sprites
         add("banner", new[] { MakeBanner(0), MakeBanner(1), MakeBanner(2), MakeBanner(1) });
         add("bone_lantern", new[] { MakeBoneLantern(0), MakeBoneLantern(1) });
         add("shadow_lamp", Enumerable.Range(0, 4).Select(MakeShadowLamp).ToArray());
+    }
+
+    static void BuildJoined()
+    {
+        Joined("stone_wall", Masks(m => MakeWall(WallLook.Stone, m)), MakeWall(WallLook.Stone, 0, 4));
+        Joined("brick_wall", Masks(m => MakeWall(WallLook.Brick, m)), MakeWall(WallLook.Brick, 0, 4));
+        Joined("timber_wall", Masks(m => MakeWall(WallLook.Timber, m)), MakeWall(WallLook.Timber, 0, 4));
+        Joined("hedge", Masks(m => MakeWall(WallLook.Hedge, m)).Concat(Masks(m => MakeWall(WallLook.SnowHedge, m))).ToArray(),
+            MakeWall(WallLook.Hedge, 0, 4));
+        Joined("cobble_floor", Masks(m => MakeFloor(FloorLook.Cobble, m)));
+        Joined("brick_floor", Masks(m => MakeFloor(FloorLook.Brick, m)));
+        Joined("plank_floor", Masks(m => MakeFloor(FloorLook.Planks, m)));
+        Joined("moonstone_wall", Masks(m => MakeWall(WallLook.Moonstone, m)), MakeWall(WallLook.Moonstone, 0, 4));
+        Joined("rune_floor", Masks(m => MakeFloor(FloorLook.Runes, m)));
     }
 
     static Canvas[] Masks(Func<int, Canvas> make) => Enumerable.Range(0, 16).Select(make).ToArray();

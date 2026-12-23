@@ -46,14 +46,8 @@ public static partial class Sprites
         for (int i = 0; i < Skeletons.Length; i++)
         {
             var type = i == SkeletonShieldless ? Core.SkeletonType.Shield : (Core.SkeletonType)i;
-            var skel = new Canvas(SkeletonW * SkeletonFrames, SkeletonH);
-            for (int f = 0; f < SkeletonFrames; f++)
-            {
-                var c = MakeSkeleton(f, type, board: i != SkeletonShieldless);
-                c.Outline(Night);
-                skel.Blit(c, f * SkeletonW, 0);
-            }
-            Skeletons[i] = Bake(skel, i == SkeletonShieldless ? "skeleton_shieldless"
+            bool board = i != SkeletonShieldless;
+            Skeletons[i] = RoomyStrip(SkeletonW, SkeletonH, SkeletonFrames, f => MakeSkeleton(f, type, board), i == SkeletonShieldless ? "skeleton_shieldless"
                 : type == Core.SkeletonType.Club ? "skeleton" : "skeleton_" + type.ToString().ToLower());
         }
         Skeleton = Skeletons[0];

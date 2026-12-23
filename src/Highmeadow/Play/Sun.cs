@@ -38,8 +38,10 @@ public static class Sun
     public static void Cast(SpriteBatch sb, Sprite tex, Vector2 at, float foot, float fade = 1, Rectangle? part = null)
     {
         if (Alpha <= 0.01f || WorldRenderer.Mirroring) return;
-        var src = part ?? tex.Bounds;
-        int bottom = (int)MathF.Round(foot - at.Y) - src.Y; // rows of the picture above the ground
+        var src = part ?? tex.Reach;
+        // (What reaches out over the edges of a picture throws its shadow with the rest.)
+        if (part == null) at += new Vector2(src.X, src.Y);
+        int bottom = (int)MathF.Round(foot - at.Y) - (part == null ? 0 : src.Y); // rows of the picture above the ground
         bottom = Math.Min(bottom, src.Height);
         if (bottom <= 2) return;
         var col = Color.Black * (Alpha * fade);

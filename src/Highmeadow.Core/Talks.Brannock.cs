@@ -55,7 +55,7 @@ public static partial class Talks
         T(0, "fall", Subject.Sky, "Is this a good time of year for you?",
             "{happy}Best there is. {calm}Mushrooms. Fat boar. Leaves loud enough to hear Tobiah coming.").Only(s => s.Clock.Season == Season.Fall),
         T(0, "early", Subject.Talk, "You're open early.",
-            "{calm}Been up since three. {thinking}Hanne gets up at four. She thinks she's first. {happy}Don't tell her.").Only(s => s.Clock.Minutes < 10 * 60),
+            "{calm}Been up since three. {thinking}The whole valley's asleep, and there's one owl. {happy}We nod.").Only(s => s.Clock.Minutes < 10 * 60),
         T(0, "veg", Subject.Food, "Do you ever eat vegetables?",
             "{thinking}I've eaten things that ate them. {calm}It comes to the same."),
 

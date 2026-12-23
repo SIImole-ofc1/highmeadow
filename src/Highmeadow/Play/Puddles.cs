@@ -8,7 +8,7 @@ namespace Highmeadow.Play;
 /// <summary>
 /// Rain puddles. The ground has a lie of its own, low here and high there, and as it gets wet the
 /// water stands in its dips: small pools first, that spread and run into one another the longer it
-/// rains, long ones in the ruts of the roads and few in the grass. When the rain stops they shrink back
+/// rains, long ones along the roads and few in the grass. When the rain stops they shrink back
 /// into the deepest dips again, always in the same places. They are real water: the sky of the hour with
 /// its clouds is in them, and whoever and whatever stands behind them, upside down from its own feet;
 /// raindrops and footsteps ring them and break the picture; after dark the lamps and windows shine in

@@ -35,6 +35,31 @@ public static partial class Sprites
         return Bake(sheet, name);
     }
 
+    /// <summary>
+    /// The room a big one's frames get on their sheet, over its head and on either side, so that a crown in mid-hop, a pair of
+    /// horns or a club swung wide isn't cut off at the edge of the frame.
+    /// </summary>
+    public const int HeadRoom = 10, SideRoom = 8;
+
+    /// <summary>A strip of frames with <see cref="HeadRoom"/> and <see cref="SideRoom"/>: each is w + 2 * SideRoom by h + HeadRoom.</summary>
+    static Sprite RoomyStrip(int w, int h, int frames, Func<int, Canvas> make, string name, bool outline = true)
+    {
+        int fw = w + 2 * SideRoom;
+        var sheet = new Canvas(fw * frames, h + HeadRoom);
+        for (int f = 0; f < frames; f++)
+        {
+            var c = Canvas.WithRoom(HeadRoom, () => make(f));
+            if (outline) c.Outline(Night);
+            for (int y = -HeadRoom; y < h; y++)
+                for (int x = -SideRoom; x < w + SideRoom; x++)
+                    if (c.Has(x, y)) sheet.Set(f * fw + SideRoom + x, HeadRoom + y, c.Get(x, y));
+        }
+        return Bake(sheet, name);
+    }
+
+    static TitanSheet BigSheet(int w, int h, int feet, int frames, Func<int, Canvas> make, string name, bool outline = true) =>
+        new(RoomyStrip(w, h, frames, make, name, outline), w + 2 * SideRoom, h + HeadRoom, feet + SideRoom);
+
     /// <summary>A small brown bat: wings up, level, down as it flaps; folded back for the swoop; askew when hit.</summary>
     static Canvas MakeBat(int f)
     {

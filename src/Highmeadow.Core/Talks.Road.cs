@@ -166,7 +166,7 @@ public static partial class Talks
             T(0, "bell", Subject.Story, "What's the heaviest thing you've carried?",
                 "I once carried a church bell over the pass on my back. {laugh}Well, half the pass. Well, to the door of the church."),
             T(0, "buns", Subject.Food, "Why do you come this way?",
-                "{happy}Hanne's buns. That's the only reason I take this road. {shy}Don't tell the other roads."),
+                "{happy}The honey cake, from the bakery by the fountain. {calm}I plan the whole year round it. The mule does, too."),
             T(0, "wheel", Subject.Joke, "Have you had any bad luck on the way?",
                 "Lost a wheel in the river, found a trout in my boot. {happy}I call that even."),
             T(0, "nine", Subject.Talk, "That's a lot in one wagon.",

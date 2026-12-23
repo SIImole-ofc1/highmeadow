@@ -308,7 +308,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
             _ => "Rain now and then, snow in winter.",
         },
         8 => _rules.HandyStart
-            ? "Begin with a copper hoe (it tills two patches in a row), and 30 wood and 30 stone."
+            ? "Begin with a copper hoe (quicker and less tiring), and 30 wood and 30 stone."
             : "Begin with the plain tools, as usual.",
         9 => _rules.GrowingMonsters
             ? "Every level you gain makes the night's monsters tougher, quicker and more numerous, with more archers, shields and brutes."

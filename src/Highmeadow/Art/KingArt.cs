@@ -12,11 +12,13 @@ public static partial class Sprites
 {
     /// <summary>
     /// King frames, facing right: idle 0-1, walk 2-5, the sword raised 6, the swing 7, crouched to charge 8,
-    /// slumped on his throne 9, staggered with the sword in the floor 10, and falling 11-13.
+    /// slumped on his throne 9, staggered with the sword in the floor 10, falling 11-13, pulling his sword out of the floor 14 and holding it up 15.
     /// </summary>
     public static Sprite King = null!;
-    public const int KingW = 72, KingH = 64, KingFeetX = 28, KingFrames = 14;
-    public const int KingWalk = 2, KingWindup = 6, KingSwing = 7, KingCharge = 8, KingThrone = 9, KingStagger = 10, KingFall = 11;
+    public const int KingW = 72, KingH = 64, KingFeetX = 28, KingFrames = 16;
+    public const int KingWalk = 2, KingWindup = 6, KingSwing = 7, KingCharge = 8, KingThrone = 9, KingStagger = 10, KingFall = 11, KingDraw = 14, KingSalute = 15;
+    /// <summary>Where the point of his sword is in the frame where he holds it straight up.</summary>
+    public static readonly Point KingBlade = new(41, 4);
 
     static readonly Color PlateL = Hex(0x9AA2B4), PlateM = Hex(0x646C80), PlateD = Hex(0x3C4252), PlateDeep = Hex(0x262A36);
     static readonly Color CapeL = Hex(0xD24456), CapeM = Hex(0xA02636), CapeD = Hex(0x661424);
@@ -114,6 +116,29 @@ public static partial class Sprites
                 p.FrontLeg = 35;
                 p.Seated = true;
                 p.Bowed = true;
+                break;
+            case KingDraw:
+                // Both hands on the hilt, leaning back, and the blade coming up out of the stones.
+                p.Body = new(24, 41);
+                p.Head = new(27, 26);
+                p.Hand = new(38, 37);
+                p.BackHand = new(35, 40);
+                p.Sword = 1.5f;
+                p.BackLeg = 17;
+                p.FrontLeg = 34;
+                p.Bend = 2;
+                p.Cape = 1;
+                break;
+            case KingSalute:
+                // Drawn up to his full height, the sword held straight up before his face.
+                p.Body = new(27, 39);
+                p.Head = new(30, 23);
+                p.Hand = new(41, 32);
+                p.BackHand = new(17, 46);
+                p.Sword = -MathHelper.PiOver2;
+                p.BackLeg = 20;
+                p.FrontLeg = 34;
+                p.Cape = -3;
                 break;
             case KingStagger:
             case KingFall:

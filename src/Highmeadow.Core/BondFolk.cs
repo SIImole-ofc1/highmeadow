@@ -185,7 +185,7 @@ public static partial class Bonds
             Hates = new[] { "cigarette", "charred_meat", "bone", "spider_eye" },
             Thanks = new[]
             {
-                "{surprised}Oh! It's... {cross}no. No, I'm sorry. Gerald's already hiding.",
+                "{surprised}Oh! It's... {cross}no. No, I'm sorry. The seedlings are already hiding.",
                 "{shy}{Item}. How... sturdy. I'll put it behind the watering cans, where it's safe. And out of sight.",
                 "{happy}Aren't you kind! I'll give it a name and a shelf.",
                 "{happy}Ooh, {item}! Look at the colour of it! Look, everyone! {shy}There's nobody here. I was telling the seedlings.",
@@ -193,15 +193,15 @@ public static partial class Bonds
             },
             Again = "{laugh}Another {item}! I'll introduce it to its cousin.",
             OnBirthday = "{surprised}You didn't! {laugh}You did! {happy}I'm going to press the ribbon and keep it. I don't care if there isn't a ribbon, I'll find one!",
-            Birthday = "{happy}Guess what day it is! No, guess! {laugh}It's my birthday! I've had cake for breakfast, and so have the geraniums.",
+            Birthday = "{happy}Guess what day it is! No, guess! {laugh}It's my birthday! I've had cake for breakfast! With a candle in it, and a radish!",
             News = "{happy}I saw your cart go by! All that, out of my little packets! {shy}I may have waved at a radish.",
             Later = new[]
             {
-                (2, "{happy}I kept the good carrots back for you. Don't tell the others. {thinking}The other carrots, I mean."),
+                (2, "{happy}I kept the good carrots back for you. {laugh}They've been asking all morning when you're coming."),
                 (2, "{thinking}Do you ever feel a plant looking at you? {shy}No. Me neither."),
                 (4, "{calm}Grandmother had one rule: never plant angry. {wink}She broke it once, and we had nettles for ten years."),
                 (4, "{cross}Hanne says rye is a bread. {laugh}I said, then plant a loaf and see! She's not spoken to me since Tuesday. She'll be round at noon with cake."),
-                (6, "{shy}I practise conversations with the scarecrow, you know. You're much easier. You answer."),
+                (6, "{shy}I used to practise talking on the scarecrow, you know. {happy}You're much easier. You answer."),
                 (6, "{thinking}When the shop's quiet I look at the map on the wall. {calm}All those roads. I've walked about an inch of it."),
                 (8, "{happy}I dreamed we had a garden so big that we needed a boat. You were bailing out the lettuces."),
                 (8, "{calm}You know the best part of the day? {happy}When the bell goes, and it's you."),
@@ -227,10 +227,10 @@ public static partial class Bonds
             Scenes = new[]
             {
                 new HeartScene("marigold3", 3, "The packet with no name", "A rainy day in the garden shop", "Rain on the shop window",
-                    "{happy}It's going to rain, I can feel it in the bulbs. Come by the shop, will you? {wink}There's somebody I'd like you to meet.",
+                    "{happy}It's going to rain, I can feel it in the bulbs. Come by the shop, will you? {happy}There's a seed packet I want to show you.",
                     new[]
                     {
-                        "{happy}Perfect weather! Nobody comes out for carrots in the rain, so I can introduce you properly. These are next year's. This is Gerald. That's Philippa. Those are the twins.",
+                        "{happy}Perfect weather! Nobody comes out for carrots in the rain, so I can introduce you properly. These are next year's. This is Dumpling. That's Philippa. Those are the twins.",
                         "{thinking}And this one hasn't got a name. Grandmother left it in the bottom drawer with no label on. And she labelled everything. She labelled the labels.",
                         "{shy}I've had it nine years, and I've never planted it. If it comes to nothing, then it's nothing, isn't it? {calm}As long as it's in the packet, it could be anything.",
                     },
@@ -278,7 +278,7 @@ public static partial class Bonds
                     {
                         new Reply("Lantern bell.", 8, "{happy}Lantern bell. Oh, that's good. It even hangs its head a bit, the way you do when you're tired."),
                         new Reply("Marigold's courage.", 10, "{shy}You can't call it... {happy}Oh, go on, then. Write it down before I get sensible."),
-                        new Reply("Gerald the Second.", 8, "{laugh}Gerald the Second! He'll be unbearable about it! {happy}Yes. Yes!"),
+                        new Reply("Dumpling the Second.", 8, "{laugh}Dumpling the Second! She'll be unbearable about it! {happy}Yes. Yes!"),
                     },
                     new[]
                     {
@@ -459,7 +459,7 @@ public static partial class Bonds
                         "{cross}You're late. The sun's been up nearly a minute.",
                         "{calm}Sit. Line in. Don't talk. The fish don't like talk. {thinking}...That's why I come.",
                         "{calm}...",
-                        "{thinking}Two years I've been coming to this pier, and I've never caught one. Not one. {shy}Don't tell Hanne. I tell her they were small, and I put them back.",
+                        "{thinking}Two years I've been coming to this pier, and I've never caught one. Not one. {shy}If anybody asks, I say they were small, and I put them back.",
                     },
                     new[]
                     {

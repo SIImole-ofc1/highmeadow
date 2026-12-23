@@ -8,16 +8,18 @@ namespace Highmeadow.Audio;
 /// Plays sound effects, the ambient loops, and the music. Music comes as whole tracks, picked
 /// from the <see cref="Library"/> to suit the hour, season and weather, and composed in the
 /// background while the previous one plays. Each track ends on its own, the valley is quiet for
-/// ten seconds, and then a new one begins. If the machine has no audio device the game simply
-/// runs silently.
+/// ten seconds, and then a new one begins. In a castle or a crypt there's only the dark music made
+/// for them (<see cref="Dread"/>): it's made ready while the farmer is still walking up to the
+/// door, everything else fades as they go in, and it hardly ever stops. If the machine has no
+/// audio device the game simply runs silently.
 /// </summary>
 public sealed class AudioManager
 {
     /// <summary>Seconds of quiet between two tracks.</summary>
     public const float GapSeconds = 10f;
 
-    /// <summary>Underground the quiet is most of it: long stretches of nothing between the tunes.</summary>
-    public const float DungeonGap = 40f;
+    /// <summary>Under old stone there's only a breath between two pieces.</summary>
+    public const float DungeonGap = 2.5f;
 
     readonly Dictionary<string, SoundEffect> _sfx = new();
     readonly Dictionary<string, float[]> _raw = new();
@@ -29,7 +31,7 @@ public sealed class AudioManager
     /// <summary>Sounds that are the game talking to the player, not things happening in the halls: never echoed.</summary>
     static readonly HashSet<string> Dry = new()
     {
-        "menu", "select", "page", "blip", "coin", "xp", "levelup", "levelup5", "slicefall", "slicecatch", "slicespin", "sliceup", "shopgrew", "brand", "sprout", "perkgrow", "leafturn", "achieve", "fail", "craft", "nomana", "sleep", "morning",
+        "menu", "select", "page", "blip", "coin", "xp", "levelup", "levelup5", "slicefall", "slicecatch", "slicespin", "sliceup", "shopgrew", "brand", "sprout", "perkgrow", "leafturn", "placegrow", "placebell", "placewater", "placeblow", "achieve", "fail", "craft", "nomana", "sleep", "morning",
         "wear", "ship", "build", "arrive", "teleport", "heartbreak", "heartmend", "rip", "stitch", "needle", "deathsting", "vhs", "heartbeat", "pickup", "place", "remove", "vs", "fight", "bookopen", "quill", "bookburn", "heartup", "chapter", "unwrap",
         "lastblow", "bosscrack", "bossgather", "bossburst", "victory1", "victory2", "victory3", "letterfall", "bookmend", "papercut", "ribbon", "bookshut",
     };
@@ -83,6 +85,11 @@ public sealed class AudioManager
     public float TrackLength { get; private set; }
 
     Task<byte[]>? _wanted;
+    // The dark piece kept ready for the castle or crypt the farmer is close to, or in.
+    Task<(TrackSpec Spec, byte[] Pcm)>? _summoning;
+    (TrackSpec Spec, byte[] Pcm)? _dread;
+    // A song the player picked, waiting for them to come out into the light again.
+    (TrackSpec Spec, byte[] Pcm)? _above;
     // Whether the song waiting to play, and the one playing, were picked by the player (they play
     // wherever you are, and come round again when Repeat is on).
     bool _readyChosen, _trackChosen;
@@ -103,6 +110,16 @@ public sealed class AudioManager
         if (Paused) _trackInst.Pause();
         else _trackInst.Resume();
     }
+
+    /// <summary>In a castle or a crypt, where only their own music plays: a song picked from the list waits until the farmer is out again.</summary>
+    public bool Below { get; private set; }
+
+    /// <summary>The song waiting for that, if any.</summary>
+    public TrackSpec? Waiting => _above?.Spec;
+
+    /// <summary>For the self-play: whether there's anything to play sound on, and whether a dark piece lies ready for the ruin close by.</summary>
+    public bool Works => _ok;
+    public bool DreadReady => _dread != null;
 
     /// <summary>Goes up by one each time a track begins, so the game can show its name.</summary>
     public int TracksStarted { get; private set; }
@@ -323,12 +340,66 @@ public sealed class AudioManager
         _composing = Task.Run(() => (spec, Composer.Compose(spec).Render()));
     }
 
+    /// <summary>
+    /// The music of the castles and crypts: a piece is made as soon as one is close by, and the next while one plays.
+    /// Going in, whatever was playing makes way for it, a song the player picked too; that one waits, and comes back when they do.
+    /// </summary>
+    void UpdateDread(MusicContext? ctx)
+    {
+        if (_summoning is { IsCompleted: true } done)
+        {
+            if (done.IsCompletedSuccessfully) _dread = done.Result;
+            else Log("Couldn't compose a track: " + done.Exception?.GetBaseException());
+            _summoning = null;
+        }
+        if (ctx == null) return;
+        var below = ctx.Dungeon ? ctx : ctx.Ahead;
+        if (_dread is { } kept && below != null && Library.Score(kept.Spec, below) <= 0) _dread = null;
+        if (below != null && _dread == null && _summoning == null)
+        {
+            var spec = Library.Pick(below, Style, _recent, _rng);
+            _summoning = Task.Run(() => (spec, Composer.Compose(spec).Render()));
+        }
+
+        if (ctx.Dungeon && !Below)
+        {
+            Below = true;
+            _silence = Math.Min(_silence, 0.6f);
+            if (_ready != null && _readyChosen && !_readySpec!.Moods.HasFlag(Moods.Dungeon)) _above = (_readySpec, _ready);
+            else if (_trackInst != null && _trackChosen && _trackPcm != null && !_trackSpec!.Moods.HasFlag(Moods.Dungeon)) _above = (_trackSpec, _trackPcm);
+            _ready = null;
+            _readySpec = null;
+            _readyChosen = false;
+        }
+        else if (!ctx.Dungeon && Below)
+        {
+            Below = false;
+            _silence = Math.Min(_silence, 3);
+            if (_above is { } song)
+            {
+                (_readySpec, _ready) = song;
+                _readyChosen = true;
+                _above = null;
+            }
+        }
+        if (Below && _ready == null && _dread is { } dark)
+        {
+            (_readySpec, _ready) = dark;
+            _dread = null;
+        }
+        // Out from under the stone, or into the other kind of ruin, a piece of the wrong place fades quickly.
+        if (_trackInst != null && _trackSpec != null && (Below ? Library.Score(_trackSpec, ctx) <= 0 && !(_trackChosen && _trackSpec.Moods.HasFlag(Moods.Dungeon))
+                : _trackSpec.Moods.HasFlag(Moods.Dungeon) && !_trackChosen)) _skipping = true;
+    }
+
     void UpdateMusic(float dt, MusicContext? ctx, float duck)
     {
+        UpdateDread(ctx);
         // A song picked from the list takes the place of whatever was going to play next, and the one playing now fades out for it.
         if (_wanted is { IsCompleted: true } want)
         {
-            if (want.IsCompletedSuccessfully && Wanted != null)
+            if (want.IsCompletedSuccessfully && Wanted != null && Below && !Wanted.Moods.HasFlag(Moods.Dungeon)) _above = (Wanted, want.Result);
+            else if (want.IsCompletedSuccessfully && Wanted != null)
             {
                 _ready = want.Result;
                 _readySpec = Wanted;
@@ -343,7 +414,7 @@ public sealed class AudioManager
         if (_composing is { IsCompleted: true } done)
         {
             if (!done.IsCompletedSuccessfully) Log("Couldn't compose a track: " + done.Exception?.GetBaseException());
-            else if (!_readyChosen) (_readySpec, _ready) = done.Result;
+            else if (!_readyChosen && !Below) (_readySpec, _ready) = done.Result;
             _composing = null;
         }
         // A track composed for the morning is thrown away if night has fallen (or the style changed) before it played.
@@ -352,10 +423,7 @@ public sealed class AudioManager
             _ready = null;
             _readySpec = null;
         }
-        if (_composing == null && _ready == null && ctx != null) StartComposing(ctx);
-
-        // Going down into the ruins (or coming back up) the music of the other place fades away.
-        if (_trackInst != null && ctx != null && _trackSpec != null && !_trackChosen && ctx.Dungeon != _trackSpec.Moods.HasFlag(Moods.Dungeon)) _skipping = true;
+        if (_composing == null && _ready == null && ctx != null && !Below) StartComposing(ctx);
 
         if (_trackInst != null)
         {
@@ -372,7 +440,7 @@ public sealed class AudioManager
                 _trackInst = null;
                 _track = null;
                 Paused = false;
-                _silence = _readyChosen ? 0.25f : _skipping ? 1f : ctx?.Dungeon == true ? DungeonGap : GapSeconds;
+                _silence = _readyChosen || Below && _skipping ? 0.25f : _skipping ? 1f : Below ? DungeonGap : GapSeconds;
                 _skipping = false;
                 // On repeat, the song comes round again after a breath.
                 if (ended && Repeat && _trackPcm != null && !_readyChosen)

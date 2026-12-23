@@ -160,6 +160,9 @@ public sealed class Minimap
     /// <summary>Other farmers on this map, in multiplayer: shown as blue dots.</summary>
     public readonly List<Vector2> Friends = new();
 
+    /// <summary>Round about where something hidden lies, in tiles, and the colour of whoever asked for it.</summary>
+    public readonly List<(Vector2 At, Color Ink)> Rings = new();
+
     public void Draw(SpriteBatch sb, World w, Vector2 farmer, Vector2 cam, float time)
     {
         if (w.IsInterior || w != _world) return;
@@ -176,6 +179,27 @@ public sealed class Minimap
         int vw = HighmeadowGame.ViewW / World.Tile, vh = HighmeadowGame.ViewH / World.Tile;
         var view = Rectangle.Intersect(new Rectangle(inner.X + vx, inner.Y + vy, vw, vh), inner);
         if (view.Width > 2 && view.Height > 2) sb.Border(view, Color.White * 0.45f);
+
+        foreach (var (at, ink) in Rings)
+        {
+            int rx = inner.X + (int)MathF.Round(at.X) - _x0, ry = Math.Clamp(inner.Y + (int)MathF.Round(at.Y) - _top, inner.Y + 4, inner.Bottom - 5);
+            if (rx < inner.X || rx >= inner.Right)
+            {
+                // Off the map: an arrow at its edge, on the side where it is.
+                bool west = rx < inner.X;
+                int ax = west ? inner.X + 1 + (int)(time * 2) % 2 : inner.Right - 2 - (int)(time * 2) % 2;
+                for (int i = 0; i < 4; i++) sb.Fill(new Rectangle(ax + (west ? i : -i), ry - i, 1, 2 * i + 1), i == 3 ? Hex(0x2A1E22) : Hex(0xFFE9A0));
+                sb.Fill(new Rectangle(ax + (west ? 1 : -1), ry, 1, 1), ink);
+                continue;
+            }
+            float beat = 6 + MathF.Sin(time * 3) * 0.7f;
+            for (int i = 0; i < 26; i++)
+            {
+                float a = i * MathF.Tau / 26 + time * 0.4f;
+                var p = new Point(rx + (int)MathF.Round(MathF.Cos(a) * beat), ry + (int)MathF.Round(MathF.Sin(a) * beat));
+                if (inner.Contains(p)) sb.Fill(new Rectangle(p.X, p.Y, 1, 1), i % 13 < 9 ? Hex(0xFFE9A0) : ink);
+            }
+        }
 
         foreach (var f in Friends)
         {

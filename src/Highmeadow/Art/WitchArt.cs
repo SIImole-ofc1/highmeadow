@@ -60,8 +60,8 @@ public static partial class Sprites
         }).ToArray();
         WitchHutGlow = Bake(Raised(() => MakeWitchHut(0, true), glow: true, rise: HutRise), "witchhutglow");
         ChickenLeg = new[] { Bake(MakeChickenLeg(false), "chickenleg0"), Bake(MakeChickenLeg(true), "chickenleg1") };
-        Cauldron = Bake(MakeCauldron(), "cauldron");
-        WitchMortar = Bake(MakeMortar(), "witchmortar");
+        Cauldron = Whole(() => MakeCauldron(), "cauldron");
+        WitchMortar = Whole(() => MakeMortar(), "witchmortar");
     }
 
     static Canvas MakeWitchHut(int s, bool glowOnly)

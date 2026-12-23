@@ -17,6 +17,8 @@ public static class HouseStyles
     public static readonly string[] Regions = { "German", "Ukrainian", "Polish", "Dutch", "Nordic", "Alpine", "Mediterranean" };
 
     public static int Count => Mixed + Regions.Length * Variants;
+    /// <summary>What villages are called there.</summary>
+    public static IReadOnlyList<string> NamesOf(int region) => Names[region];
     public static int Of(int region, int variant) => Mixed + region * Variants + variant;
     public static int RegionOf(int style) => style < Mixed ? -1 : (style - Mixed) / Variants;
     public static int VariantOf(int style) => style < Mixed ? 0 : (style - Mixed) % Variants;

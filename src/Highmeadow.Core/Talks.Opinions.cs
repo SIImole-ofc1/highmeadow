@@ -81,7 +81,7 @@ public static partial class Talks
         {
             O("tobiah", "{calm}He waves at everybody. {thinking}It's the first thing I look for, when I come home. If Tobiah's waving, nothing's wrong."),
             O("marigold", "{thinking}No sense of danger whatsoever. She came up behind me and put a wreath on my head. {surprised}Do you know how long it's been since anybody came up behind me? {shy}I wore it till supper."),
-            O("hanne", "{happy}Give me six of her rolls from last week, and a sling, and I'd hold a bridge for you. {wink}Don't tell her I said last week."),
+            O("hanne", "{happy}Give me six of her rolls from last week, and a sling, and I'd hold a bridge for you. {laugh}The fresh ones are for eating."),
             O("brannock", "{calm}Somebody taught that man to hunt, and somebody else taught him to be gentle about it. {thinking}You don't often get both in one coat."),
             O("dorran", "{calm}I took him my helmet. He put his thumb in the dent, and he looked at me, and he didn't ask. {happy}It's a marvellous watering can."),
             O("aldous", "{calm}He's the bravest of the lot. {thinking}He writes things down the way they were. I've known people who'd walk up to a dragon and couldn't do that."),

@@ -34,7 +34,7 @@ public static partial class Talks
             if (Hearsay.Fancy(s, v, rng) is not { } f) return L("{laugh}You know all of them better than I do by now! {happy}I should be asking you.");
             string they = f.Who.Name;
             return L($"{{thinking}}Ooh, let me think. {{happy}}{they}! Give {they} {Hearsay.A(f.What)}. {{wink}}I once saw {they} get one, and it was like watching a window open.",
-                "{shy}You didn't hear it from me. Well, you did. But say it was the geraniums.");
+                "{calm}It's the same as with plants. You only have to look at what they lean towards.");
         }),
         T(0, "names", Subject.Farm, "Do all your plants have names?",
             "{happy}Of course! {shy}Well, the lettuces share one. There are forty of them, and when I call it they all turn round at once."),
@@ -48,13 +48,13 @@ public static partial class Talks
             "{calm}Grandmother. She could have made a broom grow. {happy}Once, in a drought, she went out into the yard, put her hands on her hips, and looked at the sky.",
             "{surprised}And it rained! {shy}I think it was embarrassed."),
         T(0, "hat", Subject.Story, "Is that really her hat on the scarecrow?",
-            "{happy}It is! I hung it on him to dry, just the once. And no crow came for a week.",
+            "{happy}It is! I hung it up there to dry, just the once. And no crow came for a week.",
             "{calm}So I left it. She always hated sitting about. I think she'd be pleased to be still working."),
-        T(0, "geraniums", Subject.Talk, "What have you told your geraniums about me?",
-            "{shy}Only nice things! I said you've got mud up to your knees, and that you wave at people. {thinking}The red one wants to know if you snore.").Asks(
-            R(2, "Tell it I don't.", "{thinking}I'll tell it. {laugh}It won't believe you. It's a very suspicious geranium."),
-            R(3, "Tell it I do, like a bear.", "{laugh}Oh, it'll be thrilled! It's never met a bear!"),
-            R(2, "How does it know I sleep?", "{surprised}...That's a very good question. {shy}I'll have a word with it.")),
+        T(0, "geraniums", Subject.Talk, "Do you talk to your flowers?",
+            "{happy}All day long! I told them about you. I said you've got mud up to your knees, and that you wave at people. {thinking}The tulips want to know if you snore.").Asks(
+            R(2, "Tell them I don't.", "{thinking}I'll tell them. {laugh}They won't believe it. They can hear you from here, they say."),
+            R(3, "Tell them I do, like a bear.", "{laugh}Oh, they'll be thrilled! They've never met a bear!"),
+            R(2, "How do they know I sleep?", "{surprised}...That's a very good question. {laugh}They shut up at night themselves, I suppose they think everybody does.")),
         T(0, "weeds", Subject.Farm, "What do you do about weeds?",
             "{calm}First I ask them politely. {cross}Then I ask them with a hoe."),
         T(0, "joke", Subject.Joke, "Do you know any gardening jokes?",
@@ -86,7 +86,7 @@ public static partial class Talks
         T(0, "spring", Subject.Farm, "Is spring your favourite?",
             "{happy}Everything's so surprised in spring! Every single year, as if it had never happened before! {shy}Me too.").Only(s => s.Clock.Season == Season.Spring),
         T(0, "fall", Subject.Farm, "Are you sad when it's all over in fall?",
-            "{calm}No. It isn't over. It's all gone downstairs, that's all. {happy}Put your ear to the ground some time. {thinking}Don't let Brannock see you do it, though. He'll think you've died.").Only(s => s.Clock.Season == Season.Fall),
+            "{calm}No. It isn't over. It's all gone downstairs, that's all. {happy}Put your ear to the ground some time. {thinking}Only do it when it's dry. {laugh}I've had a muddy ear since Monday.").Only(s => s.Clock.Season == Season.Fall),
         T(0, "winter", Subject.Farm, "What do you do when nothing grows?",
             "{happy}I read them the seed catalogue. The bulbs like to know who's coming.",
             "{thinking}And I knit. {shy}I've knitted a jumper for a pear tree. It's a very cold corner.").Only(s => s.Clock.Season == Season.Winter),
@@ -102,15 +102,15 @@ public static partial class Talks
             R(3, "The one nobody's found yet.", "{surprised}Oh! {calm}Oh, that's a lovely answer. {thinking}...I'm going to be thinking about that all day.")),
         N(2, "remembered", Subject.Heart, "What are you hiding behind your back?", (_, v, _) => SaidTo(v, "favourite") switch
         {
-            0 => L("{shy}You said sunflowers. So I grew you one. {happy}He's called Bartholomew, he's a bit bossy, and he's yours."),
+            0 => L("{shy}You said sunflowers. So I grew you one. {happy}She's called Henrietta, she's a bit bossy, and she's yours."),
             1 => L("{shy}You said edelweiss. I found one, up behind the mill, all by itself. {calm}I asked it, and it said it didn't mind."),
             _ => L("{shy}You said the one nobody's found yet. I looked! I really did look. {sad}I didn't find it. {happy}But I found this one while I was looking, and nobody'd found THAT."),
         }).Then("favourite", days: 2).Hands("sunflower"),
         T(2, "leftover", Subject.Food, "What happens to what you don't sell?",
             "{happy}Soup on Tuesday. Soup on Wednesday. On Thursday I take soup to Aldous, and he pretends it's a surprise."),
         T(2, "scarecrow_talk", Subject.Secret, "Were you just talking to that scarecrow?",
-            "{surprised}No! {shy}Yes. {calm}I practise on him. What I'm going to say to people. He's very patient.",
-            "{thinking}He never says anything back, though, so I never know how it ends. {happy}You're much better at it."),
+            "{surprised}No! {shy}Yes. {calm}I practise on it. What I'm going to say to customers. It's got a very patient hat.",
+            "{thinking}It never says anything back, though, so I never know how it ends. {happy}You're much better at it."),
         T(2, "moths", Subject.Talk, "What are you afraid of?",
             "{thinking}Moths. No, not moths. {shy}What moths like.",
             "{calm}Late frost. Slugs. People who say 'it's only a plant'. {happy}There! That's all of them. I feel better, how do you feel?"),
@@ -164,8 +164,8 @@ public static partial class Talks
 
         // ───────────────────────── Somebody to tell things to ─────────────────────────
         T(8, "cant_sleep", Subject.Secret, "What do you think about when you can't sleep?",
-            "{shy}What I'd say, if somebody asked me something. {thinking}I've got it nearly right. There's a bit in the middle that still needs work.",
-            "{happy}And then I always fall asleep before they ask."),
+            "{shy}What I'd say, if YOU asked me something. {thinking}I've got it nearly right. There's a bit in the middle that still needs work.",
+            "{happy}And then I always fall asleep before you ask."),
         T(8, "grandmother_book", Subject.Story, "What did she write in her garden book?",
             "{calm}Rainfall. Frosts. 'Beans poor.' 'Beans poor again, spoke to them.' And then, right at the back, in pencil...",
             "{shy}'Marigold has planted a pebble. She has watered it for a week. Did not tell her. It looked well.' {sad}...{happy}I've still got the pebble."),
@@ -173,14 +173,14 @@ public static partial class Talks
             "{surprised}Have I? {thinking}I went to the end of the lane without a lamp on Tuesday. {happy}I stood there and I thought, well, here I am, at the end of the lane!",
             "{calm}It's you, I think. You go off into the dark with a sword and come back wanting carrots. It makes it all look possible."),
         T(8, "present", Subject.Heart, "What have you got there?",
-            "{happy}These are off the best row. I've been telling everybody they were spoken for. {shy}They were. They were spoken for by me, to you.").Hands("strawberry", 5),
+            "{happy}These are off the best row. I put a little sign in front of them. {shy}It's got your name on it. It's been there since the spring.").Hands("strawberry", 5),
 
         // ───────────────────────── A kindred spirit ─────────────────────────
         T(10, "map_now", Subject.Place, "You've drawn something new on the map.",
             "{happy}I have! There's a line on it now. It goes from the garden, up past your house, and all the way to the top of the pass. {calm}It's in red. It says 'been here'.",
             "{shy}I left the rest of the ink out. There's a lot of map left."),
         T(10, "root", Subject.Heart, "Are you happy, Marigold?",
-            "{calm}You know when you turn a pot out, and all the roots have gone round and round and got nowhere? {thinking}I think I was a bit like that. {happy}And then somebody tipped me out and planted me properly.",
+            "{calm}You know when you turn a pot out, and all the roots have gone round and round and got nowhere? {thinking}I think I was a bit like that. {happy}And then you came along, and tipped me out, and planted me properly.",
             "{surprised}Oh! That sounded much nicer in my head! {laugh}It's a compliment!"),
     };
 }

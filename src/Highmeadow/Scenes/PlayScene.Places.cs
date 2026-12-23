@@ -1,5 +1,7 @@
+using Highmeadow.Art;
 using Highmeadow.Core;
 using Highmeadow.Engine;
+using Highmeadow.Play;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using static Highmeadow.Engine.ColorX;
@@ -7,14 +9,13 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// Names for the parts of the valley. Walking into a village, a wood or the highlands shows its
-/// name for a moment, and going through a door shows where it leads while the place loads.
+/// Names for the parts of the valley. Walking into a village, a wood or the highlands makes its name
+/// grow up out of the ground for a moment (see <see cref="PlaceTitle"/>), and going through a door shows where it leads while the place loads.
 /// </summary>
 public sealed partial class PlayScene
 {
     string? _placeName;
     string? _shownPlace;
-    string? _shownSub;   // "A German village", under the name
     float _placeT, _placeCheck;
 
     /// <summary>The name of the place at a tile outdoors: home, a village, or the kind of land.</summary>
@@ -54,6 +55,7 @@ public sealed partial class PlayScene
     void UpdatePlaceName(float dt)
     {
         _placeT += dt;
+        UpdatePlaceTitle(dt);
         _placeCheck -= dt;
         if (_placeCheck > 0 || _mode != Mode.Playing) return;
         _placeCheck = 0.4f;
@@ -74,8 +76,8 @@ public sealed partial class PlayScene
         }
         if (now == _shownPlace && _placeT < 8) return;
         _shownPlace = now;
-        _shownSub = SubtitleFor(now);
         _placeT = 0;
+        _placeTitle.Show(now, SubtitleFor(now), LookOf(now, _player.Tile.X));
     }
 
     /// <summary>For the quests that want somebody to go and look: what land this is, and whose village.</summary>
@@ -91,24 +93,60 @@ public sealed partial class PlayScene
             && layout.Villages.FirstOrDefault(v => v.Home)?.Name != name) _s.Signal("village", 1, name);
     }
 
+    /// <summary>What grows up round the name of a place.</summary>
+    PlaceArt.Look LookOf(string place, int x)
+    {
+        var w = _s.Outdoors;
+        int season = (int)_s.Clock.Season, seed = Seeds.Mix(_s.Seed, x / 60, 77) % 1000;
+        bool night = _s.Clock.IsNight;
+        if (w.Layout.Villages.FirstOrDefault(v => v.Name == place) is { } v)
+            return new(PlaceArt.Land.Village, season, night, v.Region, v.Houses.Count <= 1, v.X & 1023);
+        var land = place == "Home" ? PlaceArt.Land.Home : place == "Your land" ? PlaceArt.Land.Fields : place == WitchHut.Name ? PlaceArt.Land.Hut : w.Layout.BiomeAt(x) switch
+        {
+            Biome.PineForest => PlaceArt.Land.Pines, Biome.BirchGrove => PlaceArt.Land.Birches, Biome.OakWood => PlaceArt.Land.Oaks, Biome.Lakeland => PlaceArt.Land.Lake,
+            Biome.Highlands => PlaceArt.Land.Highlands, Biome.Quarry => PlaceArt.Land.Quarry, Biome.Flowerfield => PlaceArt.Land.Flowers, Biome.Marsh => PlaceArt.Land.Marsh,
+            Biome.MapleWood => PlaceArt.Land.Maples, Biome.BlossomGrove => PlaceArt.Land.Blossom, _ => PlaceArt.Land.Meadow,
+        };
+        return new(land, season, night, Seed: seed);
+    }
+
+    readonly PlaceTitle _placeTitle = new();
+
+    /// <summary>The name of a place: not over a boss's name, and not while the farmer's new level or a friend's banner comes down there.</summary>
+    void UpdatePlaceTitle(float dt)
+    {
+        if (_s.World.IsInterior || _bossBar > 0.05f || _mode is not (Mode.Playing or Mode.Chat)) { if (_placeTitle.Busy) _placeTitle.Drop(); return; }
+        _placeTitle.Update(dt, _heartToast.Busy || _levelUp.Busy || _shopNews.Busy || _enterFade > 0, (n, v) => Sfx(n, v));
+    }
+
     void DrawPlaceName(SpriteBatch sb)
     {
-        if (_shownPlace == null || _placeT > 3.2f || _s.World.IsInterior) return;
-        float a = Math.Min(1, _placeT * 3) * Math.Min(1, (3.2f - _placeT) * 2);
-        var f = Gfx.Font;
-        int w = HighmeadowGame.ViewW;
-        float y = 34 - (1 - Math.Min(1, _placeT * 3)) * 4;
-        int tw = f.Measure(_shownPlace) * 2;
-        sb.Draw(Gfx.Glow, new Rectangle(w / 2 - tw / 2 - 30, (int)y - 10, tw + 60, 34), Color.Black * (0.35f * a));
-        f.DrawCentered(sb, _shownPlace, new Vector2(w / 2f + 1, y + 1), Hex(0x2A1E22) * (0.7f * a), 2);
-        f.DrawCentered(sb, _shownPlace, new Vector2(w / 2f, y), Hex(0xFFF3D6) * a, 2);
-        // A thin flourish under the name.
-        int lw = (int)((tw + 16) * Math.Min(1, _placeT * 2));
-        sb.Fill(w / 2 - lw / 2, y + 17, lw, 1, Hex(0xE8B83E) * (0.8f * a));
-        if (_shownSub != null)
+        if (!_s.World.IsInterior) _placeTitle.Draw(sb, _g.Time);
+    }
+
+    /// <summary>
+    /// For a picture: "place" shows the name of where the farmer stands, "place:LAND[:SECONDS]" one of the kinds of land or
+    /// "village0" to "village6" ("cottage0" for a single house), so far into it.
+    /// </summary>
+    void DevPlace(string menu)
+    {
+        var words = menu.Split(':');
+        float t = words.Length > 2 && float.TryParse(words[2], System.Globalization.CultureInfo.InvariantCulture, out float at) ? at : 2.2f;
+        string kind = words.Length > 1 ? words[1] : "", name = CurrentPlace() ?? "Home";
+        var look = LookOf(name, _player.Tile.X);
+        if (kind.StartsWith("village") || kind.StartsWith("cottage"))
         {
-            f.DrawCentered(sb, _shownSub, new Vector2(w / 2f + 1, y + 21), Hex(0x2A1E22) * (0.7f * a));
-            f.DrawCentered(sb, _shownSub, new Vector2(w / 2f, y + 20), Hex(0xE8DCC0) * a);
+            int region = kind[^1] is >= '0' and <= '6' ? kind[^1] - '0' : 0;
+            name = HouseStyles.NamesOf(region)[2];
+            look = look with { Land = PlaceArt.Land.Village, Region = region, Lone = kind[0] == 'c' };
+            _placeTitle.Show(name, $"{(HouseStyles.Regions[region][0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "An" : "A")} {HouseStyles.Regions[region]} {(look.Lone ? "cottage" : "village")}", look);
         }
+        else
+        {
+            if (Enum.TryParse<PlaceArt.Land>(kind, true, out var land)) (look, name) = (look with { Land = land }, land == PlaceArt.Land.Highlands ? "The highlands" : land.ToString());
+            _placeTitle.Show(name, SubtitleFor(name), look);
+        }
+        _shownPlace = _placeName = CurrentPlace();
+        _placeTitle.DevAt(t);
     }
 }

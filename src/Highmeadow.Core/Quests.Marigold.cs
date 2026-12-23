@@ -38,12 +38,12 @@ public static partial class Quests
             Kinds_(Achievements.Harvested, 3, "Harvest different crops")),
 
         // ───────────────────────── Getting the feel of it ─────────────────────────
-        new Quest("gerald", "Gerald Says Sorry",
-            "{cross}I said something about her sourdough. {shy}I said it looked like something the brook had left behind. {sad}And she went very quiet, and Hanne's never quiet.|{calm}Would you take her this? It's a packet of rye. SEED. {happy}He's called Gerald. He's very good at apologising, he does it with his whole packet.",
+        new Quest("gerald", "Dumpling Says Sorry",
+            "{cross}I said something about her sourdough. {shy}I said it looked like something the brook had left behind. {sad}And she went very quiet, and Hanne's never quiet.|{calm}Would you take her this? It's a packet of rye. SEED. {happy}She's called Dumpling. She's very good at apologising, she does it with her whole packet.",
             "{calm}She's in the bakery until five. {thinking}If she's kneading very hard, wait a moment. If she's humming, go in.",
-            "{surprised}She said THAT? {laugh}She's going to bake him! {happy}No, that's good. That's as good as a hug, from Hanne. {shy}Thank you. I couldn't sleep.",
-            Take("hanne", "wheat_seeds", "Take Gerald to Hanne", "Marigold says sorry. This is Gerald.", "{cross}Is that rye? In a PACKET? {thinking}...What does it say? 'I'm sorry I was rude about Bertha.'", "{shy}Oh, that silly girl. {laugh}Tell her he'll make a lovely loaf! {happy}And tell her lunch is at one, same as ever."))
-            .Gives("sweet_bun", 2).Say("Come on, Gerald."),
+            "{surprised}She said THAT? {laugh}She's going to bake her! {happy}No, that's good. That's as good as a hug, from Hanne. {shy}Thank you. I couldn't sleep.",
+            Take("hanne", "wheat_seeds", "Take Dumpling to Hanne", "Marigold says sorry. This is Dumpling.", "{cross}Is that rye? In a PACKET? {thinking}...What does it say? 'I'm sorry I was rude about Bertha.'", "{shy}Oh, that silly girl. {laugh}Tell her this'll make a lovely loaf! {happy}And tell her lunch is at one, same as ever."))
+            .Gives("sweet_bun", 2).Say("Come on, Dumpling."),
         new Quest("quarter", "Twenty-Five at Once",
             "{happy}Have you ever stood in the middle of a field when everything's coming up at the same time? {calm}It's like standing in a crowd that's all glad to see you.|{happy}I want you to have that. Twenty-five of them, all growing at once! Then go and stand in the middle. That's the important part.",
             "{calm}Five rows of five is easy to water, and easy to walk through. {thinking}Leave yourself a path. I once planted myself into a corner. {laugh}I was there till August!",
@@ -57,7 +57,7 @@ public static partial class Quests
         new Quest("sow_rain", "Sowing in the Rain",
             "{happy}Do you know the best time to sow? In the rain! {surprised}Everybody runs indoors, and it's the only day you don't have to water! It's like the sky's holding the can for you!|Ten seeds, next time it rains. {calm}You'll get wet. That's how you know you're planted.",
             "{thinking}Tobiah's knees know when it's coming. {calm}Have your seeds in your bag and your beds dug before. {happy}And don't wear your good hat.",
-            "{laugh}You're DRIPPING! {happy}Isn't it lovely? Did they say 'ahh'? {calm}Come in, there's a towel. It's got a lettuce in it, but he won't mind.",
+            "{laugh}You're DRIPPING! {happy}Isn't it lovely? Did they say 'ahh'? {calm}Come in, there's a towel. There's a lettuce wrapped in it, but it won't mind.",
             Do(Achievements.Planted, 10).At(During.Rain)).InSeason(Season.Spring, Season.Summer, Season.Fall).Gives("rain_bottle", 1),
         new Quest("pump", "The Pump and the Sprinkler",
             "{calm}I love watering. {shy}But I had the flu once, for a week, and they all sat down and sulked. I've never forgotten their faces.|{happy}So build something that remembers for you! A pump, by the water, and a sprinkler. Then you can have the flu whenever you like!",
@@ -74,7 +74,7 @@ public static partial class Quests
         new Quest("one_day", "All Before Tea",
             "{surprised}The pickers didn't come! There's a whole order for tomorrow, and there's only me, and I've got a blister with a name!|{happy}Could you do thirty in one day? Before tea? {calm}There's a trick to it. You don't look at the row. You look at the one you're picking.",
             "{calm}Plan it so they're all ripe on the same day. Count back from when you want them. {happy}It's the only sort of sum I like, sums with something to eat at the end.",
-            "{happy}Thirty! {thinking}And you're not even out of breath. {laugh}I am, and I only watched! {calm}The blister says thank you. He's called Philip.",
+            "{happy}Thirty! {thinking}And you're not even out of breath. {laugh}I am, and I only watched! {calm}And I've only got the one blister!",
             Do(Achievements.Harvested, 30) with { OneDay = true }).Gives("strawberry_jam", 2),
         new Quest("honey", "The Hum",
             "{calm}Listen. {thinking}...You can't hear it, can you? It's too quiet round here. There ought to be a hum. {happy}A garden without bees is like a party where nobody's come in from the porch.|Three jars of honey! Then I'll know there's a hum somewhere.",
@@ -104,9 +104,9 @@ public static partial class Quests
 
         // ───────────────────────── Something rare ─────────────────────────
         new Quest("kale", "Company for the Kale",
-            "{thinking}Everybody feels sorry for the kale. All alone out there, in the snow. {happy}But I asked him, and he LIKES it! It's quiet, and nobody eats his leaves!|{calm}Grow me eight of him. And then nobody can say winter's empty.",
+            "{thinking}Everybody feels sorry for the kale. All alone out there, in the snow. {happy}But I asked it, and it LIKES it! It's quiet, and there aren't any slugs!|{calm}Grow me eight. And then nobody can say winter's empty.",
             "{calm}Frost kale, Bruno has the seeds. Eight days, and it doesn't care how cold it is. {happy}You still have to water. The snow's only the wrong sort of wet.",
-            "{happy}Eight! And look, he's got little diamonds on! {shy}I've knitted him something. {laugh}He won't wear it. He's got his pride!",
+            "{happy}Eight! And look, they've got little diamonds on! {shy}I'd knitted them a scarf. {laugh}They don't need it. It's us who need it!",
             Bring("frost_kale", 8)).InSeason(Season.Winter).Gives("kale_soup", 3),
         new Quest("warm", "A Warm Bed in January",
             "{surprised}Do you know what I've read? In the catalogue? {happy}If you keep a fire next to them, they don't notice! You can have STRAWBERRIES in the snow! They look out, and they think it's a painting!|Two braziers, and a dozen seeds tucked in beside them. Please. I want to see their faces.",

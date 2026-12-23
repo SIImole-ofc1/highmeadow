@@ -123,6 +123,7 @@ public sealed partial class PlayScene
             // Arriving doesn't announce the place again: the card already said where.
             _shownPlace = _placeName = CurrentPlace();
             _placeT = 99;
+            _placeTitle.Drop();
             Sfx("arrive", 0.8f);
             Parts.Sparkle(StoneRune(new Point(to.X, to.Y)), Sprites.RuneBright, 8);
         }

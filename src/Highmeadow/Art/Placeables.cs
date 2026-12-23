@@ -46,7 +46,7 @@ public static partial class Sprites
         Add(Core.GameState.SatchelId, Enumerable.Range(0, 8).Select(MakeSatchel).ToArray());
         Add("workbench", MakeWorkbench());
         Add("furnace", MakeFurnace(0), MakeFurnace(1));
-        Add("gate", MakeGate(false), MakeGate(true));
+        Canvas.Roomy(0, () => Add("gate", MakeGate(false), MakeGate(true)));
         Add("bed", MakeBed());
         Add("table", MakeTable());
         Add("chair", MakeChair());
@@ -58,7 +58,7 @@ public static partial class Sprites
         Add("wardrobe", MakeWardrobe());
         Add("painting", MakePainting());
         BuildIrrigation((id, frames) => Add(id, frames));
-        BuildBridge();
+        Canvas.Roomy(0, BuildBridge);
         BuildDecor((id, frames) => Add(id, frames));
         BuildWitchcraftPlaceables((id, frames) => Add(id, frames));
         BuildWorkshop((id, frames) => Add(id, frames));
@@ -83,7 +83,7 @@ public static partial class Sprites
     /// <summary>Shrinks a world sprite to fit a 16x16 icon, keeping the pixels crisp.</summary>
     static Canvas IconOf(Canvas src)
     {
-        var icon = new Canvas(16, 16);
+        var icon = Canvas.WithRoom(0, () => new Canvas(16, 16));
         int scale = Math.Max(1, (int)MathF.Ceiling(Math.Max(src.W, src.H) / 16f));
         int w = src.W / scale, h = src.H / scale;
         int ox = (16 - w) / 2, oy = (16 - h) / 2;

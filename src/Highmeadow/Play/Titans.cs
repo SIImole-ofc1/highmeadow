@@ -179,6 +179,7 @@ public sealed partial class Titan : Monster, IBoss
         get
         {
             float hover = _spec.Hover > 0 ? _spec.Hover + MathF.Sin(Anim * 2.2f) * 2 : 0;
+            if (Showing && _state == State.Walk) return hover + _showLift;
             if (_state != State.Leap) return hover;
             float k = 1 - Math.Clamp(_timer / LeapTime, 0, 1);
             return hover + _spec.LeapHeight * 4 * k * (1 - k);
@@ -257,6 +258,7 @@ public sealed partial class Titan : Monster, IBoss
                 break;
 
             case State.Walk:
+                if (OnShow(dt, farmer)) break;
                 FaceLeft = farmer.X < Pos.X;
                 if (!Enraged && Hp * 2 <= MaxHp)
                 {
@@ -601,6 +603,7 @@ public sealed partial class Titan : Monster, IBoss
         bool casty = _move is TitanMove.Volley or TitanMove.Lob or TitanMove.Summon;
         int frame;
         if (Dead) frame = Sprites.TitanDie + Math.Min(2, (int)(_timer / 0.35f));
+        else if (Showing && _state == State.Walk) frame = _showFrame;
         else frame = _state switch
         {
             State.Asleep => Sprites.TitanSleep,
@@ -615,7 +618,7 @@ public sealed partial class Titan : Monster, IBoss
             _ => _moving ? Sprites.TitanWalk + (int)(_steps / 7) % 4 : (int)(Anim * 2) % 2,
         };
         float shake = !Dead && (_state is State.Roar or State.Rising || _state == State.Windup && Warn) ? MathF.Sin(Anim * 55) * 0.7f : 0;
-        Pose((int)_state * 10 + (int)_move, _state switch
+        if (!Showing || _state != State.Walk) Pose((int)_state * 10 + (int)_move, _state switch
         {
             State.Windup => _move is TitanMove.Pounce or TitanMove.Slam ? -1.4f : 1.4f,
             State.Act or State.Dash => -2.2f,
@@ -626,6 +629,7 @@ public sealed partial class Titan : Monster, IBoss
         });
         // The shadow stays on the floor as it leaps or hovers, smaller the higher it goes.
         float lift = Dead ? 0 : Lift;
+        cam -= ShowOff;
         DrawShadow(sb, cam, (int)(_spec.Shadow * Math.Clamp(1 - lift / 90, 0.5f, 1)));
         DrawFrame(sb, cam, look.Sheet, frame, look.W, look.H, look.FeetX, lift + shake);
     }
