@@ -1,3 +1,5 @@
+using Highmeadow.Art;
+using Highmeadow.Core;
 using Highmeadow.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -6,352 +8,500 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// The celebration on reaching a new level: a ribbon drops in with "LEVEL UP!", rockets whistle up
-/// from the bottom of the screen and burst into fireworks, and confetti flutters down. It plays over
-/// the game without stopping it.
+/// A new level: a slice of a tree trunk, with a year ring for every level so far, drops down on a rope, spins like a coin
+/// and shows its new number, burnt in and still glowing. Its rings light up from the pith to the bark, and there the
+/// leaves, flowers or berries of the season sprout all round it; a ribbon runs out across it, and a paper tag tells what
+/// there is to spend and what came with it. Petals (or leaves, or snow) come down, and paper lanterns go up for every
+/// fifth level. It plays over the game without stopping it, and waits while there's a boss about.
 /// </summary>
 public sealed class LevelUpShow
 {
-    struct Spark
+    // When what happens, in seconds from the moment it lets go up there.
+    const float Delay = 0.45f, Caught = 0.24f, SpinEnd = 1.02f, BrandAt = 1.06f, LeavesAt = 1.36f, RibbonAt = 1.46f, TagAt = 1.78f, Leave = 5.9f, End = 6.4f;
+    const float Turns = 2.75f, Thick = 5;
+
+    /// <summary>The pictures of one season (and, the ribbon, for this size of the view), painted ahead.</summary>
+    sealed class Kit
     {
-        public Vector2 P, Last, V;
-        public float Life, Max, Fall;
-        public Color A, B;
+        public readonly int Season, Px;
+        public readonly Print Leaves, Blooms, Ribbon, Lanterns;
+        public const string Words = "Level up!";
+        public static int Size => Math.Clamp((int)(HighmeadowGame.ViewH * 0.062f), 16, 24);
+        public Kit(int season)
+        {
+            Season = season;
+            Leaves = LeavesOf(season);
+            Blooms = BloomsOf(season);
+            int px = Px = Size;
+            Ribbon = new Print(() => VictoryArt.Ribbon(Words, px, px * 2 / 5, silk: VictoryArt.Meadow), ahead: true);
+            Lanterns = new Print(GrowthArt.Lanterns, ahead: true);
+        }
     }
 
-    sealed class Rocket
+    static Kit? _kit;
+    static readonly Print?[] LeafSheets = new Print?[4], BloomSheets = new Print?[4];
+
+    /// <summary>The leaves and the flowers of a season, for everything here that grows.</summary>
+    internal static Print LeavesOf(int season) => LeafSheets[season & 3] ??= new Print(() => GrowthArt.Leaves(season & 3), ahead: true);
+    internal static Print BloomsOf(int season) => BloomSheets[season & 3] ??= new Print(() => GrowthArt.Blooms(season & 3), ahead: true);
+
+    /// <summary>Has what every level needs painted ahead, on another thread.</summary>
+    public static void GetReady()
     {
-        public Vector2 P, V;
-        public float Apex;
-        public int Palette, Style;
+        int season = Math.Max(0, NoticeBoard.Season);
+        if (_kit is { } had && had.Season == season && had.Px == Kit.Size) return;
+        var old = _kit;
+        _kit = new Kit(season);
+        old?.Ribbon.Dispose();
+        old?.Lanterns.Dispose();
     }
 
-    struct Bit
+    /// <summary>The pictures of one slice: with the number it had, and the one it gets.</summary>
+    sealed class Disc : IDisposable
     {
-        public Vector2 P;
-        public float Fall, Phase, Spin;
-        public Color C;
+        public readonly int R, Level;
+        public readonly Print Face, Back, Edge, Brand, Hot, Pulse;
+        public Disc(int level, int season)
+        {
+            Level = level;
+            int r = R = GrowthArt.SliceSize(HighmeadowGame.ViewH, level);
+            Face = new Print(() => GrowthArt.Slice(r, level, season), ahead: true);
+            Back = new Print(() => GrowthArt.Slice(r, level, season, back: true), ahead: true);
+            Edge = new Print(() => GrowthArt.SliceEdge(r), ahead: true);
+            Brand = new Print(() => GrowthArt.Brand(r, level, hot: false), ahead: true);
+            Hot = new Print(() => GrowthArt.Brand(r, level, hot: true), ahead: true);
+            Pulse = new Print(() => GrowthArt.Pulse(r, level), ahead: true);
+        }
+
+        public bool Ready => Face.Done && Back.Done && Edge.Done && Brand.Done && Hot.Done && Pulse.Done;
+        public void Dispose() { foreach (var p in new[] { Face, Back, Edge, Brand, Hot, Pulse }) p.Dispose(); }
     }
 
-    static readonly (Color Core, Color Tip)[] Palettes =
+    struct Petal { public Vector2 P; public float Fall, Phase, Turn; public int Size; public Color C; }
+    struct Lantern { public Vector2 P; public float Up, Phase; public int Kind; }
+    struct Spark { public Vector2 P, V; public float Life, Max; public Color C; }
+
+    static readonly uint[][] Tints =
     {
-        (Hex(0xFF5A5A), Hex(0xFFD6A8)), (Hex(0x5AD2FF), Hex(0xE6FAFF)), (Hex(0xFFE04A), Hex(0xFFF7C8)),
-        (Hex(0x9BF04A), Hex(0xF0FFD4)), (Hex(0xE45AE8), Hex(0xFFD8FF)), (Hex(0xFF9A3A), Hex(0xFFE6B8)),
+        new uint[] { 0xFFE6EE, 0xF8B4CC, 0xFFFDF4, 0xF096B4 }, new uint[] { 0xFFE25A, 0xFFFFF6, 0x8CC84A, 0xF2BE36 },
+        new uint[] { 0xE0702A, 0xF0B43C, 0xB83A1E, 0xFBE080 }, new uint[] { 0xFFFFFF, 0xE2EEF8, 0xC4DAF0, 0xFFFFFF },
     };
 
-    static readonly Color[] ConfettiColors =
+    static readonly string[] Sayings =
     {
-        Hex(0xE8423A), Hex(0xF2C14E), Hex(0x6DBE4A), Hex(0x4B90C2), Hex(0xE45AE8), Hex(0xFFF3D6), Hex(0xFF9A3A),
+        "One more ring in the wood", "Deeper roots", "A good year", "Taller than last week", "Sun and rain did you good", "Still growing",
+        "Stronger wood", "New leaves on the old tree", "The valley noticed", "Rooted here now", "A harder bark", "Up towards the light",
     };
 
+    readonly List<Petal> _petals = new();
+    readonly List<Lantern> _lanterns = new();
     readonly List<Spark> _sparks = new();
-    readonly List<Rocket> _rockets = new();
-    readonly List<Bit> _confetti = new();
-    readonly List<(Vector2 P, float Life, Color C)> _flashes = new();
     readonly Random _rng = new();
-    float _t = End, _nextRocket;
-    int _rocketsLeft, _level, _points;
-    string? _gift;
-
-    const float Delay = 0.45f, Hold = 4.4f, End = 5.2f;
+    Disc? _disc;
+    Print? _oldBrand;
+    int _old, _points, _season, _petalsLeft, _lanternsLeft;
+    float _t = End, _petalWait, _lanternWait;
+    Prize _gift;
+    string _saying = "";
+    bool _again, _standing;
+    (int Level, int Points)? _next;
 
     /// <summary>Plays a sound: set by the scene.</summary>
     public Action<string, float>? Sound { get; set; }
+    /// <summary>The number has been burnt in: what happens round the farmer begins (true for the big levels).</summary>
+    public Action<bool>? Grown { get; set; }
 
-    /// <summary>True while the banner or any of the fireworks are still on the screen.</summary>
-    public bool Busy => _t < End || _sparks.Count > 0 || _rockets.Count > 0 || _confetti.Count > 0 || _flashes.Count > 0;
+    /// <summary>True while any of it is still on the screen.</summary>
+    public bool Busy => _t < End || _petals.Count > 0 || _lanterns.Count > 0;
+    /// <summary>Whether the slice hangs there with its new number.</summary>
+    public bool Shown => _t is > BrandAt and < Leave;
+    public int Level => _disc?.Level ?? 0;
+    static bool Big(int level) => level % 5 == 0;
 
     /// <summary>Starts the show for a level just reached, with this many skill points waiting.</summary>
-    public void Start(int level, int points, string? gift = null)
+    public void Start(int level, int points)
     {
-        bool running = _t > -Delay && _t < Hold - 1;
-        _level = level;
+        // A second level right after the first: the slice takes another spin.
+        if (_t < Leave - 0.2f && _disc != null)
+        {
+            if (_t < Caught) { _points = points; Take(level); }
+            else _next = (level, points);
+            return;
+        }
+        _t = -Delay;
+        _again = _standing = false;
         _points = points;
-        _gift = gift;
-        if (!running) _t = -Delay;   // a second level at once just changes the number on the ribbon
-        _rocketsLeft = Math.Min(_rocketsLeft + 7, 12);
-        _nextRocket = Math.Min(_nextRocket, Delay + 0.1f);
-        int vw = HighmeadowGame.ViewW;
-        for (int i = 0; i < 110; i++)
-            _confetti.Add(new Bit
-            {
-                P = new Vector2(R(0, vw), R(-90, -4)),
-                Fall = R(40, 78),
-                Phase = R(0, 6.3f),
-                Spin = R(5, 11),
-                C = ConfettiColors[_rng.Next(ConfettiColors.Length)],
-            });
+        _old = level - 1;
+        Take(level);
+    }
+
+    void Take(int level)
+    {
+        GetReady();
+        _season = Math.Max(0, NoticeBoard.Season);
+        if (_disc?.Level != level)
+        {
+            _disc?.Dispose();
+            _disc = new Disc(level, _season);
+        }
+        int r = _disc!.R, old = _old;
+        _oldBrand?.Dispose();
+        _oldBrand = old > 0 ? new Print(() => GrowthArt.Brand(r, old, hot: false), ahead: true) : null;
+        _gift = Achievements.GiftFor(level);
+        _saying = Big(level) ? $"{level} rings strong" : Sayings[(level * 7 + level / 12) % Sayings.Length];
+        _petalsLeft = Big(level) ? 64 : 36;
+        _lanternsLeft = level % 10 == 0 ? 22 : Big(level) ? 11 : 0;
+        (_petalWait, _lanternWait) = (0, 0);
     }
 
     /// <summary>Something bigger has begun: it's over at once.</summary>
     public void Cut()
     {
         _t = End;
-        _rocketsLeft = 0;
-        _rockets.Clear();
-        _confetti.Clear();
+        _next = null;
+        _petalsLeft = _lanternsLeft = 0;
+        _petals.Clear();
+        _lanterns.Clear();
+        _sparks.Clear();
     }
 
-    float R(float lo, float hi) => lo + (float)_rng.NextDouble() * (hi - lo);
+    /// <summary>For looks at it: straight to this moment.</summary>
+    public void Skip(float to) { while (_t < to) Update(1 / 60f, false); }
 
-    public void Update(float dt)
+    float R(float lo, float hi) => lo + (float)_rng.NextDouble() * (hi - lo);
+    static float Smooth(float q) { q = Math.Clamp(q, 0, 1); return q * q * (3 - 2 * q); }
+    static float OutBack(float q) { q = Math.Clamp(q, 0, 1) - 1; return 1 + 2.7f * q * q * q + 1.7f * q * q; }
+
+    /// <param name="wait">There's a boss about, or a page is open: it isn't begun yet, and if it has begun, it makes way.</param>
+    public void Update(float dt, bool wait)
     {
         if (!Busy) return;
-        float before = _t;
-        _t += dt;
-        if (before < 0 && _t >= 0) Sound?.Invoke("levelup", 0.85f);
         int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
-
-        _nextRocket -= dt;
-        if (_rocketsLeft > 0 && _nextRocket <= 0 && _t > -0.2f)
+        if (_t < End)
         {
-            _rocketsLeft--;
-            _nextRocket = R(0.22f, 0.5f);
-            float x = R(135, vw - 135);   // between the tips and the clock
-            _rockets.Add(new Rocket
+            if (wait && _t is >= 0 and < Leave)
             {
-                P = new Vector2(x, vh + 4),
-                V = new Vector2(R(-14, 14), -R(235, 270)),
-                Apex = R(28, 110),
-                Palette = _rng.Next(Palettes.Length),
-                Style = _rng.Next(4),
-            });
-            Sound?.Invoke("firework_launch", 0.22f);
+                _t = _t < TagAt ? End : Leave;
+                _petalsLeft = _lanternsLeft = 0;
+                _next = null;
+                Sound?.Invoke("sliceup", 0.35f);
+            }
+            float before = _t;
+            // Not before it has been painted.
+            if (_t + dt < 0 || !wait && _disc is { Ready: true } || _t >= 0) _t += dt;
+            bool At(float when) => before < when && _t >= when;
+            if (At(0) && !_again) Sound?.Invoke("slicefall", 0.6f);
+            if (At(Caught)) Sound?.Invoke(_again ? "slicespin" : "slicecatch", 0.6f);
+            if (At(BrandAt))
+            {
+                Sound?.Invoke("brand", 0.55f);
+                Sound?.Invoke(Big(Level) ? "levelup5" : "levelup", 0.75f);
+                Grown?.Invoke(Big(Level));
+                Embers(26);
+            }
+            if (At(LeavesAt) && !_standing) Sound?.Invoke("sprout", 0.5f);
+            if (At(RibbonAt) && !_standing) Sound?.Invoke("ribbon", 0.4f);
+            if (At(Leave)) Sound?.Invoke("sliceup", 0.45f);
+            if (_next is { } next && _t > TagAt + 1.1f && _t < Leave)
+            {
+                _old = Level;
+                _points = next.Points;
+                _next = null;
+                Take(next.Level);
+                _again = _standing = true;
+                _t = Caught - 0.02f;
+            }
+            if (_t >= End) _next = null;
         }
-
-        for (int i = _rockets.Count - 1; i >= 0; i--)
+        if (_t > BrandAt && _t < Leave)
         {
-            var r = _rockets[i];
-            r.V.Y += 95 * dt;
-            r.P += r.V * dt;
-            // A trail of fading embers behind it.
-            if (_rng.NextDouble() < 0.8)
-                _sparks.Add(new Spark { P = r.P, Last = r.P, V = new Vector2(R(-8, 8), R(10, 30)), Life = 0.45f, Max = 0.45f, Fall = 20, A = Hex(0xFFE6A8), B = Hex(0xFF7A3A) });
-            if (r.P.Y <= r.Apex || r.V.Y >= -20)
+            // Petals and lanterns, spread over the first seconds.
+            _petalWait -= dt;
+            while (_petalsLeft > 0 && _petalWait <= 0)
             {
-                Burst(r);
-                _rockets.RemoveAt(i);
+                _petalsLeft--;
+                _petalWait += Big(Level) ? 0.045f : 0.07f;
+                _petals.Add(new Petal { P = new Vector2(R(-10, vw + 50), R(-14, -4)), Fall = R(22, 50) * (_season == 3 ? 0.8f : 1), Phase = R(0, 6.3f), Turn = R(3, 7), Size = 2 + _rng.Next(vh > 330 ? 3 : 2), C = Hex(Tints[_season][_rng.Next(4)]) });
+            }
+            _lanternWait -= dt;
+            while (_lanternsLeft > 0 && _lanternWait <= 0)
+            {
+                _lanternsLeft--;
+                _lanternWait += 0.12f;
+                _lanterns.Add(new Lantern { P = new Vector2(R(10, vw - 10), vh + R(12, 60)), Up = R(26, 46), Phase = R(0, 6.3f), Kind = _rng.Next(GrowthArt.LanternKinds) });
             }
         }
-
-        for (int i = _flashes.Count - 1; i >= 0; i--)
+        for (int i = _petals.Count - 1; i >= 0; i--)
         {
-            var fl = _flashes[i];
-            fl.Life -= dt;
-            if (fl.Life <= 0) _flashes.RemoveAt(i);
-            else _flashes[i] = fl;
+            var p = _petals[i];
+            p.P += new Vector2(MathF.Sin(_t * 1.7f + p.Phase) * 20 - 8, p.Fall) * dt;
+            if (p.P.Y > vh + 6) _petals.RemoveAt(i);
+            else _petals[i] = p;
         }
-
-        float drag = MathF.Exp(-1.7f * dt);
+        for (int i = _lanterns.Count - 1; i >= 0; i--)
+        {
+            var l = _lanterns[i];
+            l.Phase += dt;
+            l.P += new Vector2(MathF.Sin(l.Phase * 0.9f) * 7, -l.Up) * dt;
+            if (l.P.Y < -30) _lanterns.RemoveAt(i);
+            else _lanterns[i] = l;
+        }
         for (int i = _sparks.Count - 1; i >= 0; i--)
         {
             var s = _sparks[i];
-            s.Life -= dt;
-            if (s.Life <= 0)
-            {
-                _sparks.RemoveAt(i);
-                continue;
-            }
-            s.Last = s.P;
-            s.V *= drag;
-            s.V.Y += s.Fall * dt;
+            s.V.Y += 130 * dt;
             s.P += s.V * dt;
-            _sparks[i] = s;
+            s.Life -= dt;
+            if (s.Life <= 0) _sparks.RemoveAt(i);
+            else _sparks[i] = s;
         }
-
-        for (int i = _confetti.Count - 1; i >= 0; i--)
-        {
-            var b = _confetti[i];
-            b.Phase += dt * 2.2f;
-            b.P += new Vector2(MathF.Sin(b.Phase) * 22, b.Fall) * dt;
-            if (b.P.Y > vh + 6)
-            {
-                _confetti.RemoveAt(i);
-                continue;
-            }
-            _confetti[i] = b;
-        }
+        // (Petals still falling when it's over need the clock too.)
+        if (_t >= End) _t += dt;
     }
 
-    void Burst(Rocket r)
+    /// <summary>Sparks off the hot iron, counted from the middle of the slice.</summary>
+    void Embers(int n)
     {
-        Sound?.Invoke("firework", 0.45f);
-        var (core, tip) = Palettes[r.Palette];
-        int n = r.Style switch { 1 => 36, 2 => 48, _ => 56 };
         for (int i = 0; i < n; i++)
         {
-            float a = i / (float)n * MathF.Tau + R(-0.08f, 0.08f);
-            float speed = r.Style switch
-            {
-                1 => 95,                     // a clean ring
-                2 => R(40, 95),              // a drooping golden willow
-                3 => R(25, 120),             // a scattered chrysanthemum
-                _ => R(75, 105),             // a round peony
-            };
-            bool willow = r.Style == 2;
-            float life = willow ? R(1.8f, 2.4f) : R(1.0f, 1.5f);
-            _sparks.Add(new Spark
-            {
-                P = r.P,
-                Last = r.P,
-                V = new Vector2(MathF.Cos(a), MathF.Sin(a)) * speed,
-                Life = life,
-                Max = life,
-                Fall = willow ? 26 : 42,
-                A = willow ? Hex(0xFFD77A) : tip,
-                B = willow ? Hex(0xC8862A) : core,
-            });
+            float a = R(0, MathF.Tau), life = R(0.35f, 0.95f);
+            _sparks.Add(new Spark { P = new Vector2(MathF.Cos(a) * R(2, 14), MathF.Sin(a) * R(2, 9)), V = new Vector2(MathF.Cos(a) * R(20, 85), MathF.Sin(a) * R(20, 60) - R(20, 60)), Life = life, Max = life, C = _rng.Next(3) == 0 ? Hex(0xFFF3B4) : Hex(0xFFA83A) });
         }
-        // A bright flash at the heart of it.
-        _sparks.Add(new Spark { P = r.P, Last = r.P, Life = 0.22f, Max = 0.22f, A = Color.White, B = tip });
-        _flashes.Add((r.P, 0.35f, tip));
     }
+
+    // ───────────────────────── Drawing it ─────────────────────────
+
+    /// <summary>What comes down and goes up, behind everything written on the screen.</summary>
+    public void DrawUnder(SpriteBatch sb)
+    {
+        if (!Busy) return;
+        if (_kit?.Lanterns.Tex is { } sheet)
+            foreach (var l in _lanterns)
+            {
+                int x = (int)MathF.Round(l.P.X), y = (int)MathF.Round(l.P.Y);
+                float flame = 0.85f + 0.15f * MathF.Sin(l.Phase * 9) * MathF.Sin(l.Phase * 5.3f), a = Math.Clamp(l.P.Y / 50, 0, 1);
+                sb.Draw(Gfx.Glow, new Rectangle(x - 20, y - 16, 40, 40), Lit(Hex(0xFFA84A)) * (0.34f * flame * a));
+                sb.Draw(sheet, new Vector2(x, y), new Rectangle(l.Kind * GrowthArt.LanternW, 0, GrowthArt.LanternW, GrowthArt.LanternH), Color.White * a, MathF.Cos(l.Phase * 0.9f) * 0.08f, new Vector2(GrowthArt.LanternW / 2, 9), 1, SpriteEffects.None, 0);
+            }
+        foreach (var p in _petals)
+        {
+            float w = MathF.Sin(_t * p.Turn + p.Phase);
+            int across = Math.Max(1, (int)MathF.Round(MathF.Abs(w) * p.Size)), x = (int)p.P.X, y = (int)p.P.Y;
+            if (_season == 3) across = p.Size - 1;
+            var c = w > 0 || _season == 3 ? p.C : p.C.Mul(0.80f);
+            sb.Fill(new Rectangle(x, y, across, _season == 3 ? across : p.Size), c);
+            if (_season != 3) sb.Fill(new Rectangle(x + across, y - 1, 1, 1), c);
+        }
+    }
+
+    static Color Lit(Color c) => new(c.R, c.G, c.B, (byte)0);
 
     public void Draw(SpriteBatch sb, float time)
     {
-        if (!Busy) return;
-        // The day dims a little so the fireworks show up, even over snow.
-        float dim = _t < 0 ? 0 : _t < 0.4f ? _t / 0.4f : _t > Hold ? Math.Max(0, 1 - (_t - Hold) / (End - Hold)) : 1;
-        if (dim > 0) sb.Fill(new Rectangle(0, 0, HighmeadowGame.ViewW, HighmeadowGame.ViewH), new Color(18, 12, 34) * (0.32f * dim));
+        if (_t is < 0 or >= End || _disc is not { } disc || _kit is not { } kit) return;
+        if (disc.Face.Tex is not { } face || disc.Back.Tex is not { } back || disc.Edge.Tex is not { } edge || disc.Brand.Tex is not { } brand || disc.Hot.Tex is not { } hot || disc.Pulse.Tex is not { } pulse) return;
+        int vw = HighmeadowGame.ViewW, r = disc.R, top = 7 + r / 6;
+        float q = _t - Caught, away = MathF.Max(0, _t - Leave), swing = _again ? 0.35f : 1;
 
-        foreach (var fl in _flashes)
+        // ── Where it hangs: caught by its rope it gives, swings, and turns to and fro on it until it hangs still ──
+        float x = vw / 2, y = top + r;
+        if (q < 0) y -= (y + r + 10) * (1 - (_t / Caught) * (_t / Caught)) * (_again ? 0 : 1);
+        else
         {
-            float k = fl.Life / 0.35f;
-            int rad = (int)(14 + (1 - k) * 26);
-            sb.Draw(Gfx.Glow, new Rectangle((int)fl.P.X - rad, (int)fl.P.Y - rad, rad * 2, rad * 2), fl.C * (0.7f * k));
+            y += 8 * swing * MathF.Exp(-6 * q) * MathF.Sin(19 * q);
+            x += 6 * swing * MathF.Exp(-1.2f * q) * MathF.Sin(3.6f * q) + 0.8f * MathF.Sin(_t * 1.4f);
+        }
+        // (A little down first, then up and away.)
+        y += 5 * MathF.Sin(MathF.Min(1, away / 0.12f) * MathF.PI) - 1500 * MathF.Pow(MathF.Max(0, away - 0.10f), 2);
+        float lean = -(x - vw / 2) / 62f;
+        const float slow = 5;
+        float left = SpinEnd - _t, from = _again ? Caught : 0, all = SpinEnd - from, bend = (Turns * MathF.Tau - slow * all) / (all * all);
+        float turn = left > 0 ? -(slow * MathF.Min(left, all) + bend * MathF.Min(left, all) * MathF.Min(left, all)) : slow / 8 * MathF.Exp(-2.4f * -left) * MathF.Sin(8 * -left);
+        if (away > 0) turn += 60 * away * away;
+        float cos = MathF.Cos(turn), sin = MathF.Sin(turn);
+
+        // ── The rope, and the iron ring it's tied to ──
+        var rope = BoughMenu.Cord();
+        var hook = new Vector2(x, y) + new Vector2(MathF.Sin(lean) * (r + 3), -MathF.Cos(lean) * (r + 3));
+        if (hook.Y > 0)
+        {
+            int len = Math.Min(rope.Height, (int)hook.Y + 10);
+            sb.Draw(rope, new Vector2(MathF.Round(hook.X), MathF.Round(hook.Y)), new Rectangle(0, rope.Height - len, rope.Width, len), Color.White, lean * 0.6f, new Vector2(rope.Width / 2, len), 1, SpriteEffects.None, 0);
+            int hx = (int)MathF.Round(hook.X), hy = (int)MathF.Round(hook.Y);
+            int wide = Math.Max(1, (int)MathF.Round(3 * MathF.Abs(cos)));
+            sb.Fill(new Rectangle(hx - wide, hy - 1, wide * 2 + 1, 6), Hex(0x15171C));
+            sb.Fill(new Rectangle(hx - wide + 1, hy, Math.Max(1, wide * 2 - 1), 4), Hex(0x868E96));
+            if (wide > 2) sb.Fill(new Rectangle(hx - wide + 2, hy + 1, wide * 2 - 3, 2), Hex(0x2A1E16));
         }
 
-        foreach (var b in _confetti)
+        float leaves = _standing ? 9 : _t - LeavesAt;
+        var mid = new Vector2(MathF.Round(x), MathF.Round(y));
+        // The light the iron throws on it all, for a moment.
+        float heat = _t < BrandAt ? 0 : MathF.Exp(-(_t - BrandAt) * 2.1f), flash = _t < BrandAt ? 0 : MathF.Exp(-(_t - BrandAt) * 9);
+        if (flash > 0.02f) sb.Draw(Gfx.Glow, new Rectangle((int)mid.X - r * 2, (int)mid.Y - r * 2, r * 4, r * 4), Lit(Hex(0xFFB04A)) * (0.8f * flash));
+
+        // ── The slice: as thick as a hand, so its bark is seen when it's turned ──
+        var o = new Vector2(face.Width / 2, face.Height / 2);
+        var size = new Vector2(MathF.Max(0.03f, MathF.Abs(cos)), 1);
+        // A ring more than it had: it swells a little as the light gets to the bark.
+        float swell = 1 + 0.07f * MathF.Exp(-MathF.Pow((_t - LeavesAt) / 0.10f, 2));
+        size *= swell;
+        Vector2 Off(float z) => new(z * sin * MathF.Cos(lean), z * sin * MathF.Sin(lean));
+        sb.Draw(edge, mid + new Vector2(3, 5), null, Color.Black * 0.30f, lean, o, size, SpriteEffects.None, 0);
+        bool front = cos > 0;
+        int steps = Math.Max(1, (int)MathF.Ceiling(Thick * MathF.Abs(sin)));
+        for (int i = 0; i <= steps; i++) sb.Draw(edge, mid + Off((front ? 1 : -1) * (Thick * i / steps - Thick / 2)), null, Color.White, lean, o, size, SpriteEffects.None, 0);
+        var at = mid + Off((front ? 1 : -1) * Thick / 2);
+        float lit = 1 - 0.38f * MathF.Abs(sin);
+        var shade = new Color(lit, lit, lit);
+        sb.Draw(front ? face : back, at, null, shade, lean, o, size, SpriteEffects.None, 0);
+        if (front)
         {
-            // Turning over as it falls: the strip narrows and widens, and its back is darker.
-            float turn = MathF.Sin(b.Phase * b.Spin * 0.45f);
-            int w = Math.Max(1, (int)MathF.Round(MathF.Abs(turn) * 4));
-            var c = turn < 0 ? Color.Lerp(b.C, Color.Black, 0.3f) : b.C;
-            sb.Fill(new Rectangle((int)b.P.X, (int)b.P.Y, w, 3), c);
+            // Till its last half turn it's the old number that comes round.
+            bool fresh = turn > -MathF.PI;
+            if (!fresh) { if (_oldBrand?.Tex is { } was) sb.Draw(was, at, null, shade, lean, o, size, SpriteEffects.None, 0); }
+            else if (_t >= BrandAt)
+            {
+                sb.Draw(brand, at, null, shade, lean, o, size, SpriteEffects.None, 0);
+                if (heat > 0.01f) sb.Draw(hot, at, null, Color.White * MathF.Min(1, heat * 1.25f), lean, o, size, SpriteEffects.None, 0);
+                float run = (_t - BrandAt) / (LeavesAt - BrandAt + 0.12f);
+                if (run < 1)
+                {
+                    // The heat runs outwards through the rings.
+                    float k = run * (GrowthArt.PulseSteps - 1);
+                    int w = pulse.Width / GrowthArt.PulseSteps;
+                    for (int i = (int)k; i <= Math.Min((int)k + 1, GrowthArt.PulseSteps - 1); i++)
+                        sb.Draw(pulse, at, new Rectangle(i * w, 0, w, pulse.Height), Lit(Hex(0xFFC45A)) * (0.95f * (1 - MathF.Abs(k - i))), lean, o, size, SpriteEffects.None, 0);
+                }
+            }
+            // A glint as it turns past the light.
+            float glint = MathF.Exp(-MathF.Pow((MathF.IEEERemainder(turn, MathF.Tau) + 0.45f) / 0.16f, 2));
+            if (glint > 0.03f && _t < SpinEnd) sb.Draw(face, at, null, Lit(Color.White) * (0.6f * glint), lean, o, size, SpriteEffects.None, 0);
         }
 
+        if (leaves > 0) Wreath(sb, kit, mid, r, cos, leaves, time);
         foreach (var s in _sparks)
         {
-            float k = s.Life / s.Max;
-            var c = Color.Lerp(s.B, s.A, k);
-            // Sparks twinkle as they die out.
-            if (k < 0.35f && ((int)(time * 30 + s.P.X) & 1) == 0) c *= 0.4f;
-            float a = Math.Min(1, k * 2.2f);
-            if (s.Max > 0.5f && k > 0.4f)
-                sb.Draw(Gfx.Glow, new Rectangle((int)s.P.X - 4, (int)s.P.Y - 4, 9, 9), s.A * (0.4f * a));
-            sb.Fill(new Rectangle((int)s.Last.X, (int)s.Last.Y, 1, 1), c * (0.6f * a));
-            int size = s.Max < 0.25f ? 4 : s.Max > 0.5f && k > 0.5f ? 2 : 1;
-            sb.Fill(new Rectangle((int)s.P.X - size / 2, (int)s.P.Y - size / 2, size, size), c * a);
+            var p = mid + s.P;
+            sb.Fill(new Rectangle((int)p.X, (int)p.Y, s.Life > s.Max * 0.6f ? 2 : 1, 1), s.C * Math.Min(1, s.Life / s.Max * 2));
         }
-        foreach (var r in _rockets)
-        {
-            sb.Draw(Gfx.Glow, new Rectangle((int)r.P.X - 6, (int)r.P.Y - 6, 13, 13), Hex(0xFFE0A0) * 0.85f);
-            sb.Fill(new Rectangle((int)r.P.X - 1, (int)r.P.Y, 2, 3), Color.White);
-        }
-
-        if (_t >= 0 && _t < End) DrawBanner(sb, time);
+        if (_standing || _t > RibbonAt) Banner(sb, kit, vw, (int)(mid.Y + r * 0.50f), mid.X - vw / 2, _standing ? 9 : _t - RibbonAt, _standing ? 9 : _t - TagAt);
     }
 
-    void DrawBanner(SpriteBatch sb, float time)
+    /// <summary>The leaves and flowers round it: they sprout at its foot, on both sides, and meet at the top.</summary>
+    static void Wreath(SpriteBatch sb, Kit kit, Vector2 mid, int r, float cos, float t, float time)
+    {
+        if (kit.Leaves.Tex is not { } leaves || kit.Blooms.Tex is not { } blooms) return;
+        int n = (int)MathF.Round(r * 0.54f);
+        const float gap = 0.030f;
+        (Vector2 At, float Way) Spot(int side, float k, float lean, float outside)
+        {
+            float a = MathF.PI / 2 - side * (0.30f + k / (n - 1f) * (MathF.PI - 0.30f - 0.24f)), c = MathF.Cos(a), s = MathF.Sin(a);
+            // Along the bark, upwards, and more or less away from it.
+            var way = new Vector2(s, -c) * side + new Vector2(c, s) * lean;
+            return (mid + new Vector2(c * cos * (r + outside), s * (r + outside)), MathF.Atan2(way.Y, way.X * cos));
+        }
+        for (int layer = 0; layer < 2; layer++)
+            for (int side = -1; side <= 1; side += 2)
+                for (int k = 0; k < n; k++)
+                {
+                    if ((k % 2 == 0) != (layer == 0)) continue;
+                    float g = (t - k * gap) / 0.18f;
+                    if (g <= 0) continue;
+                    var (at, way) = Spot(side, k, layer == 0 ? 1.15f : k % 4 == 1 ? 0.10f : -0.35f, layer == 0 ? -1 : 1);
+                    // (They stir a little in the wind.)
+                    way += 0.13f * MathF.Sin(time * 2.1f + k * 0.8f + side);
+                    Leaf(sb, leaves, at, way, (k + (side > 0 ? 1 : 0)) % GrowthArt.LeafKinds, g, Color.White);
+                }
+        for (int side = -1; side <= 1; side += 2)
+            for (int i = 0; i < 4; i++)
+            {
+                float k = n * (0.24f + 0.235f * i) + (side > 0 ? 0.6f : 0), g = (t - 0.10f - k * gap) / 0.26f;
+                if (g <= 0) continue;
+                var (at, _) = Spot(side, k, 0, 1.5f);
+                Bloom(sb, blooms, at, (i + (side > 0 ? 1 : 0)) % GrowthArt.BloomKinds, g, Color.White);
+            }
+    }
+
+    /// <summary>One leaf with its foot here, pointing this way; grown: 0 a bud, 1 and more all of it.</summary>
+    internal static void Leaf(SpriteBatch sb, Texture2D sheet, Vector2 foot, float way, int kind, float grown, Color tint)
+    {
+        const int cell = GrowthArt.LeafCell;
+        int step = Math.Clamp((int)(grown * GrowthArt.LeafSteps), 0, GrowthArt.LeafSteps - 1);
+        int turn = ((int)MathF.Round(way / MathF.Tau * GrowthArt.LeafTurns) % GrowthArt.LeafTurns + GrowthArt.LeafTurns) % GrowthArt.LeafTurns;
+        sb.Draw(sheet, new Vector2(MathF.Round(foot.X) - cell / 2, MathF.Round(foot.Y) - cell / 2), new Rectangle((step * GrowthArt.LeafTurns + turn) * cell, kind * cell, cell, cell), tint);
+    }
+
+    internal static void Bloom(SpriteBatch sb, Texture2D sheet, Vector2 mid, int kind, float grown, Color tint)
+    {
+        const int cell = GrowthArt.BloomCell;
+        int step = Math.Clamp((int)(grown * GrowthArt.BloomSteps), 0, GrowthArt.BloomSteps - 1);
+        sb.Draw(sheet, new Vector2(MathF.Round(mid.X) - cell / 2, MathF.Round(mid.Y) - cell / 2), new Rectangle(step * cell, kind * cell, cell, cell), tint);
+    }
+
+    /// <summary>The ribbon across its foot, and the tag that hangs from it.</summary>
+    void Banner(SpriteBatch sb, Kit kit, int vw, int y, float off, float t, float tag)
+    {
+        if (kit.Ribbon.Tex is not { } ribbon) return;
+        int cx = vw / 2 + (int)MathF.Round(off * 0.6f);
+        if (tag > 0) Tag(sb, cx, y + ribbon.Height * 3 / 5, ribbon.Height * 2 / 5, tag);
+        int rw = Math.Min(ribbon.Width, (int)(ribbon.Width * OutBack(t / 0.28f))) / 2 * 2;
+        if (rw < 4) return;
+        var src = new Rectangle((ribbon.Width - rw) / 2, 0, rw, ribbon.Height);
+        sb.Draw(ribbon, new Vector2(cx - rw / 2 + 2, y + 4), src, Color.Black * 0.32f);
+        sb.Draw(ribbon, new Vector2(cx - rw / 2, y), src, Color.White);
+        float shine = (t - 0.45f) / 0.5f;
+        if (shine is >= 0 and < 1) Star(sb, new Vector2(cx + (shine - 0.5f) * ribbon.Width * 0.62f, y + ribbon.Height * 0.32f), 7 * MathF.Sin(MathF.PI * shine));
+    }
+
+    /// <summary>What there is to spend, and what came with the level.</summary>
+    /// <param name="under">So much of its top is hidden behind the ends of the ribbon.</param>
+    void Tag(SpriteBatch sb, int cx, int y, int under, float t)
     {
         var f = Gfx.Font;
-        int cx = HighmeadowGame.ViewW / 2;
-        float drop = _t < 0.7f ? EaseOutBack(_t / 0.7f) : 1;
-        float fade = _t > Hold ? Math.Max(0, 1 - (_t - Hold) / (End - Hold)) : 1;
-        int y = (int)MathF.Round(MathHelper.Lerp(-50, 58, drop) - (1 - fade) * 20);
-
-        // A warm glow behind it, strongest as it lands.
-        float glow = 0.45f + 0.35f * Math.Max(0, 1 - _t * 1.5f);
-        sb.Draw(Gfx.Glow, new Rectangle(cx - 130, y - 34, 260, 96), Hex(0xFFD86A) * (glow * fade));
-
-        // The ribbon, with forked tails.
-        var band = new Rectangle(cx - 92, y, 184, 26);
-        var red = Hex(0xC23A30);
-        var redDark = Hex(0x7E2019);
-        DrawTail(sb, band.X - 22, band.Y + 6, -1, fade);
-        DrawTail(sb, band.Right + 4, band.Y + 6, 1, fade);
-        sb.Fill(new Rectangle(band.X, band.Y + 1, band.Width, band.Height - 2), red * fade);
-        sb.Fill(new Rectangle(band.X + 1, band.Y, band.Width - 2, band.Height), red * fade);
-        sb.Fill(new Rectangle(band.X + 1, band.Y + 1, band.Width - 2, 1), Hex(0xE86A50) * fade);
-        sb.Fill(new Rectangle(band.X + 1, band.Bottom - 2, band.Width - 2, 1), redDark * fade);
-        sb.Fill(new Rectangle(band.X + 3, band.Y + 3, band.Width - 6, 1), Hex(0xF2C14E) * (0.7f * fade));
-        sb.Fill(new Rectangle(band.X + 3, band.Bottom - 4, band.Width - 6, 1), Hex(0xF2C14E) * (0.7f * fade));
-
-        // "LEVEL UP!", each letter bobbing in turn.
-        const string title = "LEVEL UP!";
-        const int scale = 2;
-        int tw = f.Measure(title) * scale;
-        float x = cx - tw / 2f;
-        for (int i = 0; i < title.Length; i++)
+        string points = _points == 1 ? "A skill point to spend" : $"{_points} skill points to spend";
+        string gold = $"{_gift.Gold:N0}g";
+        const int say = 10;
+        int capW = Gfx.KeyCapWidth("K"), leftW = Math.Max(f.Measure(points) + 5 + capW, Lettering.Measure(_saying, say));
+        bool item = _gift.Item != null;
+        int rightW = Math.Max(f.Measure(gold) + Sprites.Coin.Width + 3, item ? 16 + (_gift.Count > 1 ? 14 : 0) : 0);
+        int w = leftW + rightW + 35, h = under + 28;
+        float drop = OutBack(t / 0.30f);
+        int down = (int)((h + 5) * MathF.Max(0, drop));
+        if (down < 4) return;
+        // It slides out from behind the ribbon.
+        var clip = new Rectangle(cx - w / 2 - 6, y, w + 12, down + 60);
+        Scroller.BeginClip(sb, clip);
+        var r = new Rectangle(cx - w / 2, y + down - h, w, h);
+        QuestPaper.Sheet(sb, r);
+        int lx = r.X + 10;
+        Lettering.Draw(sb, _saying, new Vector2(lx + (leftW - Lettering.Measure(_saying, say)) / 2, r.Y + under + 11), say, Lettering.Brown);
+        int px = lx + (leftW - f.Measure(points) - 5 - capW) / 2;
+        f.Draw(sb, points, new Vector2(px, r.Y + under + 16), Hex(0x3F7A2A));
+        sb.KeyCap(new Vector2(px + f.Measure(points) + 5, r.Y + under + 14), "K");
+        // A fold, and beside it the gift.
+        int fold = r.Right - rightW - 16;
+        for (int i = 0; i < h - 8; i += 3) sb.Fill(new Rectangle(fold, r.Y + 5 + i, 1, 2), Hex(0xCDB483));
+        int gx = fold + 8, gy = r.Y + under + (item ? -1 : 8);
+        sb.Draw(Sprites.Coin, new Vector2(gx, gy - 1), Color.White);
+        f.Draw(sb, gold, new Vector2(gx + Sprites.Coin.Width + 3, gy), Hex(0x8A5A14));
+        if (item)
         {
-            string ch = title[i].ToString();
-            float bob = MathF.Round(MathF.Sin(time * 7 - i * 0.7f) * 1.5f);
-            var gold = Color.Lerp(Hex(0xFFE27A), Color.White, 0.5f + 0.5f * MathF.Sin(time * 5 - i * 0.6f));
-            f.DrawOutlined(sb, ch, new Vector2(MathF.Round(x), band.Y + 5 + bob), gold * fade, Hex(0x3A1410) * fade, scale);
-            x += (ch == " " ? 3 : f.Measure(ch) + 1) * scale;
+            sb.Draw(Sprites.Icon(_gift.Item!), new Vector2(gx, gy + 8), Color.White);
+            if (_gift.Count > 1) f.Draw(sb, $"x{_gift.Count}", new Vector2(gx + 18, gy + 13), Hex(0x4A2C1A));
         }
-
-        // A plate under the ribbon: the level, and what to do with the point.
-        float plateIn = Math.Clamp((_t - 0.45f) / 0.35f, 0, 1);
-        if (plateIn <= 0) return;
-        string line1 = $"You reached level {_level}";
-        string line2 = _points > 1 ? $"{_points} skill points to spend" : "A skill point to spend";
-        string? line3 = _gift != null ? "Gift: " + _gift : null;
-        int pw = Math.Max(Math.Max(f.Measure(line1), f.Measure(line2) + 6 + Gfx.KeyCapWidth("K") + 4), line3 != null ? f.Measure(line3) : 0) + 20;
-        var plate = new Rectangle(cx - pw / 2, band.Bottom + 2 - (int)((1 - plateIn) * 8), pw, line3 != null ? 41 : 30);
-        if (plateIn * fade > 0.5f)
-        {
-            sb.Panel(plate);
-            f.DrawCentered(sb, line1, new Vector2(cx, plate.Y + 6), Gfx.TextDark);
-            int lw = f.Measure(line2) + 4 + Gfx.KeyCapWidth("K");
-            int lx = cx - lw / 2;
-            f.Draw(sb, line2, new Vector2(lx, plate.Y + 17), Gfx.TextMid);
-            sb.KeyCap(new Vector2(lx + f.Measure(line2) + 4, plate.Y + 15), "K");
-            if (line3 != null) f.DrawCentered(sb, line3, new Vector2(cx, plate.Y + 28), Hex(0x2E7D32));
-        }
-
-        // Little stars twinkling around the ribbon.
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i / 8f * MathF.Tau + time * 0.6f;
-            float tw2 = 0.5f + 0.5f * MathF.Sin(time * 6 + i * 1.7f);
-            var p = new Vector2(cx + MathF.Cos(a) * 112, y + 13 + MathF.Sin(a) * 30);
-            DrawStar(sb, p, Hex(0xFFF3B0) * (tw2 * fade), tw2 > 0.6f ? 2 : 1);
-        }
+        Scroller.EndClip(sb);
     }
 
-    static void DrawTail(SpriteBatch sb, int x, int y, int dir, float fade)
+    /// <summary>A four-pointed glint.</summary>
+    static void Star(SpriteBatch sb, Vector2 p, float size)
     {
-        // A short band end with a notch cut into it, folded behind the ribbon.
-        var c = Hex(0xA02E26) * fade;
-        for (int row = 0; row < 16; row++)
-        {
-            int notch = 6 - Math.Abs(row - 8) * 6 / 8;   // the V cut into the end
-            int w = 18 - notch;
-            int x0 = dir < 0 ? x + notch : x;
-            sb.Fill(new Rectangle(x0, y + row, w, 1), c);
-        }
-        int fold = dir < 0 ? x + 18 : x - 4;
-        sb.Fill(new Rectangle(fold, y, 4, 16), Hex(0x5E1712) * fade);
-    }
-
-    static void DrawStar(SpriteBatch sb, Vector2 p, Color c, int arm)
-    {
-        int x = (int)p.X, y = (int)p.Y;
-        sb.Fill(new Rectangle(x, y, 1, 1), c);
-        for (int i = 1; i <= arm; i++)
-        {
-            sb.Fill(new Rectangle(x - i, y, 1, 1), c);
-            sb.Fill(new Rectangle(x + i, y, 1, 1), c);
-            sb.Fill(new Rectangle(x, y - i, 1, 1), c);
-            sb.Fill(new Rectangle(x, y + i, 1, 1), c);
-        }
-    }
-
-    static float EaseOutBack(float k)
-    {
-        k = Math.Clamp(k, 0, 1);
-        const float c1 = 1.70158f, c3 = c1 + 1;
-        return 1 + c3 * MathF.Pow(k - 1, 3) + c1 * MathF.Pow(k - 1, 2);
+        int n = (int)MathF.Round(size), x = (int)MathF.Round(p.X), y = (int)MathF.Round(p.Y);
+        if (n < 1) return;
+        sb.Fill(new Rectangle(x - n, y, n * 2 + 1, 1), Color.White * 0.9f);
+        sb.Fill(new Rectangle(x, y - n, 1, n * 2 + 1), Color.White * 0.9f);
+        int m = n / 3;
+        sb.Fill(new Rectangle(x - m, y - 1, m * 2 + 1, 3), Color.White * 0.9f);
+        sb.Fill(new Rectangle(x - 1, y - m, 3, m * 2 + 1), Color.White * 0.9f);
     }
 }

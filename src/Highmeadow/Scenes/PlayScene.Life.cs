@@ -488,7 +488,7 @@ public sealed partial class PlayScene
                     falling.Loot.Add(e);   // it has a ribbon of its own: after this one
                     break;
                 case Fx.LevelUp:
-                    _levelUp.Start(e.Amount, _s.SkillPoints, e.Text);
+                    _levelUp.Start(e.Amount, _s.SkillPoints);
                     _hud.SnapGold(_s.Gold);
                     break;
             }

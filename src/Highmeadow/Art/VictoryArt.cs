@@ -116,23 +116,27 @@ public static class VictoryArt
 
     // ───────────────────────── Silk ─────────────────────────
 
-    /// <summary>How wide a ribbon is before its ends, how high, how far the ends reach out.</summary>
+    /// <summary>Green silk, for what has to do with growing.</summary>
+    internal static readonly Color[] Meadow = Steps(0x0C2414, 0x184A24, 0x2C7034, 0x4A9444, 0x86C266, 0xD2EEA2);
+
     /// <summary>How wide a ribbon is without its folded ends.</summary>
     public static int RibbonMiddle(string text, int px) => RibbonSize(text, px).W;
 
+    /// <summary>How wide a ribbon is before its ends, how high, how far the ends reach out.</summary>
     static (int W, int H, int End) RibbonSize(string text, int px) => (Lettering.Measure(text, px) + px * 2, (int)MathF.Round(px * 1.62f), (int)MathF.Round(px * 1.35f));
 
     /// <summary>
-    /// A broad ribbon of red silk with gold threads, swelling in the middle like an arch, its ends folded back and
+    /// A broad ribbon of silk (red, if nothing else is said) with gold threads, swelling in the middle like an arch, its ends folded back and
     /// notched, and gold letters on it. Its middle is the picture's middle.
     /// </summary>
-    public static Canvas Ribbon(string text, int px, int arch, Ink? letters = null)
+    internal static Canvas Ribbon(string text, int px, int arch, Ink? letters = null, Color[]? silk = null)
     {
+        silk ??= Silk;
         var (w, h, end) = RibbonSize(text, px);
         int tw = Lettering.Measure(text, px), all = w + 2 * end, drop = Math.Max(3, h / 4), edge = Math.Max(2, h / 7), fold = Math.Max(5, end * 2 / 5);
         var c = new Canvas(all, h + drop + 1);
         void Cloth(int x, int y, float tone) =>
-            c.Set(x, y, Of(Silk, tone + (N.V(x / 9f, y / 1.3f, 1441) - 0.5f) * 0.07f + Dot(x, y) * 0.05f));
+            c.Set(x, y, Of(silk, tone + (N.V(x / 9f, y / 1.3f, 1441) - 0.5f) * 0.07f + Dot(x, y) * 0.05f));
         float Wave(float x) => MathF.Sin(x / (px * 0.72f) + 1.2f * MathF.Sin(x / (px * 2f))) * 0.05f;
         foreach (int side in new[] { -1, 1 })
         {
@@ -150,7 +154,7 @@ public static class VictoryArt
                 for (int y = 0; y < drop + 1 - k * (drop + 1) / fold; y++)
                 {
                     int x = side < 0 ? end + k : all - 1 - end - k;
-                    c.Set(x, h - 1 + y, y == 0 || k == 0 ? Line : Of(Silk, 0.09f));
+                    c.Set(x, h - 1 + y, y == 0 || k == 0 ? Line : Of(silk, 0.09f));
                 }
         }
         for (int y = 0; y < h; y++)
@@ -168,7 +172,7 @@ public static class VictoryArt
         var (pic, line) = Lettering.Paint(text, px, ink);
         int ox = all / 2 - tw / 2 - 4 - ink.Round, oy = (int)MathF.Round(h * 0.70f) - line;
         // (A soft dark under the letters, as if they were stitched on.)
-        for (int y = 0; y < pic.H; y++) for (int x = 0; x < pic.W; x++) if (pic.Has(x, y)) c.Tint(ox + x + 1, oy + y + 2, Of(Silk, 0.16f));
+        for (int y = 0; y < pic.H; y++) for (int x = 0; x < pic.W; x++) if (pic.Has(x, y)) c.Tint(ox + x + 1, oy + y + 2, Of(silk, 0.16f));
         c.Blit(pic, ox, oy);
         return Arched(c, arch);
     }

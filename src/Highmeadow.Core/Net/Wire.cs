@@ -207,7 +207,7 @@ public struct PlayerState
     public byte Health, MaxHealth;
     /// <summary>The emote they're acting out (0 none) and a count that ticks up with each new one.</summary>
     public byte Emote, EmoteCount;
-    /// <summary>1: a cigarette between the lips. 2: tipsy. 4: the little moon is up. 8: on the broom. 16: a badger at their heels.</summary>
+    /// <summary>1: a cigarette between the lips. 2: tipsy. 4: the little moon is up. 8: on the broom. 16: a badger at their heels. 32: a new level, just now.</summary>
     public byte Extra;
 
     public readonly void Write(BinaryWriter w)

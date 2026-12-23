@@ -29,29 +29,29 @@ public static class VictorySounds
         Tone(b, at, dur, f / 2, f / 2, amp * 0.45f, attack: 0.016f, decay: 1.3f / dur);
     }
 
-    static void Chord(float[] b, float at, float dur, float amp, params int[] notes)
+    internal static void Chord(float[] b, float at, float dur, float amp, params int[] notes)
     {
         foreach (int n in notes) Horn(b, at, dur, n, amp);
     }
 
-    static void Drum(float[] b, float at, float amp, float to = 44)
+    internal static void Drum(float[] b, float at, float amp, float to = 44)
     {
         Tone(b, at, 0.55f, to * 2.2f, to, amp, attack: 0.001f, decay: 8);
         Noise(b, at, 0.12f, amp * 0.45f, 1100, 200, attack: 0.001f, decay: 28, seed: ++_seed);
     }
 
-    static void Cymbal(float[] b, float at, float amp, float dur) =>
+    internal static void Cymbal(float[] b, float at, float amp, float dur) =>
         Noise(b, at, dur, amp, 9500, 5200, attack: 0.002f, decay: 3.4f / dur, highpass: true, seed: ++_seed);
 
     /// <summary>Voices far off, on "ah".</summary>
-    static void Choir(float[] b, float at, float dur, float amp, params int[] notes)
+    internal static void Choir(float[] b, float at, float dur, float amp, params int[] notes)
     {
         foreach (int n in notes)
             foreach (float off in new[] { 0.996f, 1.005f })
                 Tone(b, at, dur, Midi(n) * off, Midi(n) * off, amp, Wave.Triangle, attack: 0.30f, decay: 0.9f / dur, vibratoHz: 4.8f + off, vibratoDepth: Midi(n) * 0.006f);
     }
 
-    static void Run(float[] b, float at, float step, float amp, params int[] notes)
+    internal static void Run(float[] b, float at, float step, float amp, params int[] notes)
     {
         for (int i = 0; i < notes.Length; i++) Bell(b, (int)((at + i * step) * Rate), Midi(notes[i]), 1.2f, amp);
     }

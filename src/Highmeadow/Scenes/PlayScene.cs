@@ -88,7 +88,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         PlaceGoat();
         _hud.SnapGold(s.Gold);
         _hud.Sound = (n, v) => Sfx(n, v, 0.12f);
-        _levelUp.Sound = (n, v) => Sfx(n, v, 0.1f);
+        _levelUp.Sound = (n, v) => Sfx(n, v, 0.03f);
+        _levelUp.Grown = SpringUp;
         _hud.ShowTips = s.DaysPlayed == 1;
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
@@ -428,20 +429,15 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case "songs": scene.SongsWin.Open(); scene._mode = Mode.Songs; break;
             case "songscalm": scene.SongsWin.Open(); scene.SongsWin.DevTab("calm"); scene._mode = Mode.Songs; break;
             case "skills":
-            case "levelup":
-                // A farmer a few levels in, with points to spend; "levelup" catches the show mid-burst.
+                // A farmer a few levels in, with points to spend.
                 s.Level = 4;
                 s.SkillPoints = 2;
                 s.Xp = 55;
                 foreach (var id in new[] { "swift_can", "deep_can", "garden_plans" }) s.Perks.Add(id);
-                if (d.Menu == "skills") scene.OpenTree(fromPause: false);
-                else
-                {
-                    scene._hud.XpOrbs(12, new Vector2(HighmeadowGame.ViewW / 2, HighmeadowGame.ViewH / 2 - 20));
-                    scene._levelUp.Start(5, s.SkillPoints, Achievements.GiftFor(5).Text);
-                }
+                scene.OpenTree(fromPause: false);
                 break;
-            case "skills2":
+            case string lm when lm.Split(':')[0] == "levelup": scene.DevLevelUp(lm); break;
+            case string sk when sk.Split(':')[0] == "skills2":
                 // Further along: a level-23 farmer with a good part of the Combat page learned.
                 s.Level = 23;
                 s.Xp = 120;
@@ -456,6 +452,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 s.SkillPoints = 3;
                 scene.OpenTree(fromPause: false);
                 scene._tree.Show(Array.IndexOf(Skills.Branches, "Combat"), 1, 3);
+                scene._tree.Dev = sk.Split(':') is [_, var act] ? act : null;
                 break;
             case string sm when sm.StartsWith("shopin:"): scene.DevShop(sm, d.Hour == null); break;
             case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
@@ -1065,7 +1062,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _hudShow = Math.Clamp(_hudShow + (hudWanted ? real / 0.3f : -real / 0.14f), 0, 1);
         _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(real, _s);
-        _levelUp.Update(real);
+        UpdateGrowth(dt);
+        _levelUp.Update(real, wait: _fall != null || AwakeBoss() != null || _mode is not (Mode.Playing or Mode.Chat));
         if (_g.Settings.Minimap) _minimap.Update(dt, _s, _player.Pos);
         UpdateTorch(dt);
         UpdateDrops(dt);
@@ -1898,6 +1896,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         sb.Begin(samplerState: SamplerState.PointClamp);
         DrawHurt(sb, vw, vh, t);
         DrawFallUnder(sb, vw, vh);
+        if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _levelUp.DrawUnder(sb);
         if (_hudShow > 0 && _mode != Mode.Dead)
         {
             // Part-way faded: drawn on a layer of its own, then laid over the picture see-through.
@@ -2010,7 +2009,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawMic(sb, vh, t);
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode != Mode.Pause && _sign.Closing) _sign.Draw(sb, t);
-        if (_mode is not (Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
+        if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
         DrawBossIntro(sb, vw, vh, t);
         DrawFallOver(sb, vw, vh);
@@ -2042,6 +2041,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 DrawGroundLeaves(b, cam);
                 DrawDropsGround(b, cam);
                 DrawSpinBack(b, cam);
+                DrawGrowthGround(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);
                 DrawWebGround(b, cam);
             });
@@ -2064,6 +2064,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active && !_player.Riding) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
+        DrawGrowthAir(sb, cam);
         DrawAnims(sb, cam);
         DrawShreds(sb, cam);
         DrawDropsAir(sb, cam);

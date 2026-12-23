@@ -37,6 +37,8 @@ public sealed partial class PlayScene
         public byte LastSwing;
         public byte LastEmote;
         public float LastEmoteT;
+        /// <summary>They've just got a level.</summary>
+        public bool Grew;
         public string? Said;
         public float SaidT;
         /// <summary>The relay says this farmer is Highmeadow's owner: a gold crown over their name.</summary>
@@ -310,7 +312,7 @@ public sealed partial class PlayScene
         MaxHealth = (byte)Math.Clamp(_s.MaxHealth / 2, 0, 255),
         Emote = (byte)(_player.Posing == Player.Pose.Emote ? _player.Emoting : Emote.None),
         EmoteCount = _player.EmoteCount,
-        Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0) | (_moon.Awake > 0.5f ? 4 : 0) | (_player.Riding ? 8 : 0) | (_badger != null ? 16 : 0)),
+        Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0) | (_moon.Awake > 0.5f ? 4 : 0) | (_player.Riding ? 8 : 0) | (_badger != null ? 16 : 0) | (_grewT > 0 ? GrewBit : 0)),
     };
 
     float _devT;
@@ -978,6 +980,14 @@ public sealed partial class PlayScene
             }
             else if (st.Emote == 0 && a.Posing == Player.Pose.Emote) a.DoEmote(Emote.None);
             a.RideAs((st.Extra & 8) != 0);
+            // They've got a level: the ground answers here too.
+            bool grew = (st.Extra & GrewBit) != 0;
+            if (grew && !f.Grew)
+            {
+                Ring(a, big: false);
+                SfxAt("sprout", a.Pos, 0.4f);
+            }
+            f.Grew = grew;
             a.Smoking = (st.Extra & 1) != 0 ? Math.Max(a.Smoking, 1) : 0;
             a.Tipsy = (st.Extra & 2) != 0 ? Math.Max(a.Tipsy, 20) : 0;
             a.Update(dt, move, (st.Flags & PlayerState.Bits.Running) != 0, _s.World, _ => { });

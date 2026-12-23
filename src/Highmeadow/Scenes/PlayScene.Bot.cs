@@ -234,6 +234,7 @@ public sealed partial class PlayScene
         "ruins" => new[] { BotRuins() },
         "bosses" => new[] { BotBosses() },
         "victories" => new[] { BotVictories() },
+        "growth" => new[] { BotGrowth() },
         "summons" => new[] { BotSummons() },
         _ => Array.Empty<IEnumerable<float>>(),
     };
@@ -626,7 +627,7 @@ public sealed partial class PlayScene
             }
 
             if (days == 1 && only == null)
-                foreach (var x in new[] { "fights", "brews", "ruins", "bosses", "summons", "victories" }.SelectMany(BotPart).SelectMany(part => part)) yield return x;
+                foreach (var x in new[] { "fights", "brews", "ruins", "bosses", "summons", "victories", "growth" }.SelectMany(BotPart).SelectMany(part => part)) yield return x;
 
             Vector2 upAt = default;
             int upHealth = 0;

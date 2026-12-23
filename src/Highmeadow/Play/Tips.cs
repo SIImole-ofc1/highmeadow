@@ -138,6 +138,9 @@ public static class Tips
         // Levels
         "Nearly everything earns XP: felling, mining, harvesting, fishing, crafting and more.",
         "Press K for the level-up tree, and spend skill points on perks.",
+        "The level-up tree grows from the bottom up: what you learn comes into leaf and into flower.",
+        "Two young leaves on the level-up tree mean: here you can learn something now.",
+        "The slice of wood that comes down with a new level has a year ring for every level you've got.",
         "The Wide Can perk waters a wider patch with every pour.",
         // Fishing
         "Face water with the rod and press C to cast. When the bobber dips, press again to strike!",
