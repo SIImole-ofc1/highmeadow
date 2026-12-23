@@ -123,6 +123,8 @@ public static class Tips
         "When the hollow king braces, step aside: his charge can't turn.",
         "A king who charges into a wall is stunned for a moment. Strike then!",
         "Two bosses at once? Each gets its own health bar at the top of the screen.",
+        "When a boss falls, the storybook of its entrance opens once more, for its last page.",
+        "The harder the fight, the bigger the victory. Winning by a hair's breadth counts for more, too.",
         "Opened chests stay opened, but the monsters are back every time you go in.",
         "Walk down out of the entrance to leave a castle or a crypt.",
         // Hearts, energy and sleep

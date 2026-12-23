@@ -20,6 +20,8 @@ sealed class Print : IDisposable
     }
 
     public bool Waiting => _tex == null && _job.IsCompletedSuccessfully;
+    /// <summary>It's painted, whether it has been uploaded yet or not.</summary>
+    public bool Done => _job.IsCompleted;
 
     public Texture2D? Tex
     {

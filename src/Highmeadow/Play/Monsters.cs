@@ -108,6 +108,34 @@ public abstract class Monster : IActor
     /// <summary>Brought by the owner from the Admin tab: it stays out in daylight until it's beaten.</summary>
     public bool Summoned;
 
+    /// <summary>How many blows it has taken.</summary>
+    public int Struck { get; private set; }
+
+    /// <summary>Beaten, but held where it stands for a boss's last moment: it neither falls nor fades by itself.</summary>
+    public bool Held;
+    /// <summary>While it's held: how much it shakes (in pixels), and how brightly the light in it shows through (0 to 1).</summary>
+    public float Tremble, Blaze;
+    public Color BlazeColor = new(255, 236, 190);
+
+    /// <summary>The picture it was last drawn with while held: which part of which sheet, where its feet are in it, which way round.</summary>
+    public (Sprite Sheet, Rectangle Src, Vector2 Origin, bool Flip, Vector2 Feet)? Last { get; private set; }
+
+    /// <summary>A little more of its falling, while it's held.</summary>
+    public void FallOn(float dt)
+    {
+        Flash = Math.Max(0, Flash - dt);
+        HurtTimer = Math.Max(0, HurtTimer - dt);
+        Anim += dt;
+        Dying(dt);
+    }
+
+    /// <summary>Gone from one moment to the next.</summary>
+    public void Vanish()
+    {
+        Held = false;
+        Fade = 0;
+    }
+
     protected Monster(MonsterKind kind, Vector2 pos, int hp, int seed)
     {
         Seed = seed;
@@ -150,6 +178,7 @@ public abstract class Monster : IActor
         Volley.Clear();
         Call = null;
         SinceHit += dt;
+        if (Held) return;
         Fade = Leaving || Dead ? Math.Max(0, Fade - dt * FadeOutRate) : Math.Min(1, Fade + dt * 1.5f);
         HurtTimer = Math.Max(0, HurtTimer - dt);
         Flash = Math.Max(0, Flash - dt);
@@ -246,6 +275,7 @@ public abstract class Monster : IActor
             return false;
         }
         Hp = Math.Max(0, Hp - damage);
+        Struck++;
         Shove = d * strength / (Weight * Size);
         HurtTimer = 0.35f;
         Bounce.Kick(-2.2f);
@@ -327,6 +357,11 @@ public abstract class Monster : IActor
         var at = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - lift * Size - cam.Y));
         var origin = new Vector2(fx, h - 1);
         var src = new Rectangle(frame * w, 0, w, h);
+        if (Held)
+        {
+            Last = (sheet, src, origin, FaceLeft, Pos - new Vector2(0, lift * Size));
+            if (Tremble > 0) at += new Vector2(MathF.Round(MathF.Sin(Anim * 71) * Tremble), MathF.Round(MathF.Sin(Anim * 53) * Tremble * 0.4f));
+        }
         // Squash and stretch: a stretch leaving the ground, a squash landing, breathing at rest.
         Bounce.Step(Pos);
         if (lift > 1.5f && _lastLift <= 1.5f) Bounce.Kick(1.6f);
@@ -342,6 +377,7 @@ public abstract class Monster : IActor
         sb.Draw(sheet, at, src, tint * (Fade * Opacity), 0, origin, scale, effects, 0);
         // Added on top with no alpha, the same picture brightens to white for a moment.
         if (Flash > 0) sb.Draw(sheet, at, src, new Color(255, 255, 255, 0) * (Flash / 0.12f * Fade * Opacity), 0, origin, scale, effects, 0);
+        if (Held && Blaze > 0) sb.Draw(sheet, at, src, new Color(BlazeColor.R, BlazeColor.G, BlazeColor.B, (byte)0) * (Blaze * Fade), 0, origin, scale, effects, 0);
         // A brute's warning: it blazes red, on and off, before it throws.
         if (warnOn) sb.Draw(sheet, at, src, new Color(WarnGlow.R, WarnGlow.G, WarnGlow.B, (byte)0) * (WarnShine * Fade * Opacity), 0, origin, scale, effects, 0);
     }

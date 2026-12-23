@@ -169,7 +169,7 @@ public sealed partial class PlayScene
             {
                 _spawnTimer = (5 + (float)_rng.NextDouble() * 8) / numbers;
                 TrySpawnMonster(w, shy, SpawnAround(), Monsters.Pick(_rng, _s.DaysPlayed, minutes, _s.Rules.NoGraceNights, MonsterLevel,
-                    forest: Monsters.Forest(_s.Outdoors.Layout.BiomeAt(_player.Tile.X))));
+                    forest: Monsters.Forest(_s.Outdoors.Layout.BiomeAt(_player.Tile.X)), wolves: Quests.Wanted(_s, "beast:wolf")));
             }
         }
 
@@ -353,7 +353,7 @@ public sealed partial class PlayScene
     /// </summary>
     void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false, Boost ward = Boost.None)
     {
-        if (Frozen) return;   // nobody is hurt during a cutscene
+        if (Frozen || _spared > 0 || _fall is { Gone: false }) return;   // nobody is hurt during a cutscene, nor by a boss that's beaten
         if (Unhurt) return;
         if (_s.Bonus(Boost.Dodge) > 0 && _rng.NextDouble() < _s.Capped(Boost.Dodge, 0.35f))
         {
@@ -374,7 +374,9 @@ public sealed partial class PlayScene
         if (ShieldInTheWay(from, knock)) return;
         if (_player.Rooted) _player.DoEmote(Emote.None);   // that's the end of the song
         damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel) * warded));
+        int had = _s.Health;
         bool fainted = _s.Hurt(damage);
+        NoteHurt(had - _s.Health);
         _player.HurtFlash = 1.1f;
         _player.Bounce.Kick(-2.4f);
         var away = _player.Pos - from;
@@ -582,27 +584,26 @@ public sealed partial class PlayScene
                 break;
             case MonsterKind.Golem:
                 // It comes apart in a rumble of falling rock and a burst of petals, and stays down for good.
-                Sfx("golemdie", 1f, 0.05f);
-                Parts.Burst(m.Pos - new Vector2(0, 12), Hex(0x9A988C), 24, 90, 60, 2);
-                Parts.Burst(m.Pos - new Vector2(0, 20), Hex(0x6C9C3A), 12, 70, 60, 2);
-                foreach (var petal in new[] { 0xF48FB4, 0xF6D64A, 0xF6F2E8, 0x86AEF0, 0xB58AE8 })
-                    Parts.Burst(m.Pos - new Vector2(0, 26), Hex((uint)petal), 5, 60, 30, 1);
-                Parts.Smoke(m.Pos - new Vector2(0, 8), 2);
-                _shake = Math.Max(_shake, 0.5f);
-                _hitStop = Math.Max(_hitStop, 0.15f);
                 _s.BossesBeaten.Add(_s.World.BuildingId);
-                _hud.Notice($"{((Golem)m).Title} crumbles! Its heart was full of ore and crystal.", 4f);
+                BossFalls(m, $"{((Golem)m).Title} crumbles! Its heart was full of ore and crystal.", null, Hex(0x9A988C), Hex(0xC8F07A), "golemdie", () =>
+                {
+                    Parts.Burst(m.Pos - new Vector2(0, 12), Hex(0x9A988C), 24, 90, 60, 2);
+                    Parts.Burst(m.Pos - new Vector2(0, 20), Hex(0x6C9C3A), 12, 70, 60, 2);
+                    foreach (var petal in new[] { 0xF48FB4, 0xF6D64A, 0xF6F2E8, 0x86AEF0, 0xB58AE8 })
+                        Parts.Burst(m.Pos - new Vector2(0, 26), Hex((uint)petal), 5, 60, 30, 1);
+                    Parts.Smoke(m.Pos - new Vector2(0, 8), 2);
+                });
                 break;
             case MonsterKind.King:
                 // Down he goes in a crash of plate, and the crown rolls off across the floor.
-                Parts.Burst(m.Pos - new Vector2(0, 14), Hex(0x9AA2B4), 20, 90, 60, 2);
-                Parts.Burst(m.Pos - new Vector2(0, 20), Hex(0xA02636), 12, 70, 60, 2);
-                Parts.Sparkle(m.Pos - new Vector2(0, 24), Gfx.Gold, 10);
-                Parts.Smoke(m.Pos - new Vector2(0, 6), 2);
-                _shake = Math.Max(_shake, 0.55f);
-                _hitStop = Math.Max(_hitStop, 0.18f);
                 _s.BossesBeaten.Add(Monsters.KingKey(_s.World.BuildingId));
-                _hud.Notice($"{((King)m).Title} falls, and his crown rolls away across the floor.", 4f);
+                BossFalls(m, $"{((King)m).Title} falls, and his crown rolls away across the floor.", null, Hex(0x9AA2B4), Hex(0xFFD27A), "kingdie", () =>
+                {
+                    Parts.Burst(m.Pos - new Vector2(0, 14), Hex(0x9AA2B4), 20, 90, 60, 2);
+                    Parts.Burst(m.Pos - new Vector2(0, 20), Hex(0xA02636), 12, 70, 60, 2);
+                    Parts.Sparkle(m.Pos - new Vector2(0, 24), Gfx.Gold, 10);
+                    Parts.Smoke(m.Pos - new Vector2(0, 6), 2);
+                });
                 break;
             case var boss when Monsters.IsVaultBoss(boss):
                 BossDefeated(m);
@@ -625,6 +626,7 @@ public sealed partial class PlayScene
             Parts.Sparkle(_player.Pos - new Vector2(0, 14), Hex(0x9BF04A), 3);
         }
         var type = (m as Skeleton)?.Type ?? SkeletonType.Club;
+        int got = _ev.Count;
         _s.MonsterDefeated(m.Kind, _ev, type);
         if (m.Champion)
         {
@@ -635,6 +637,7 @@ public sealed partial class PlayScene
             Parts.Sparkle(mid - new Vector2(0, 6), Gfx.Gold, 8);
             _shake = Math.Max(_shake, 0.2f);
         }
+        HoldLoot(m, got);
     }
 
     /// <summary>Health bars over hurt monsters, drawn in the world after everything else.</summary>

@@ -50,6 +50,33 @@ public sealed partial class PlayScene
         BotCheck(CritterAt(target.Body) == target, "a spell would stop at a rabbit in its path");
         _wild.Clear();
 
+        // There are boar enough to hunt: in the woods most of the time, and now and then out in the open; more for a hunter.
+        int Boars(Func<Biome, bool> land)
+        {
+            // The widest stretch of such land, away from the road; two minutes there, in steps of a tenth of a second.
+            var (at, wide) = (0, 0);
+            for (int x = w.MinX, from = x; x < w.Width; x++)
+                if (!land(w.Layout.BiomeAt(x))) from = x + 1;
+                else if (x - from > wide) (at, wide) = ((x + from) / 2, x - from);
+            int top = Math.Max(w.Horizon + 1, w.Height - 18), with = 0;
+            var view = new Rectangle(at * 16 - 220, top * 16, 440, 270);
+            _wild.Populate(w, view, new Vector2(-9999), _s.Clock, Weather.Sunny, 10);
+            for (int i = 0; i < 1200; i++)
+            {
+                _wild.Update(0.1f, w, view, new Vector2(-9999), false, _s.Clock, Weather.Sunny, 10, (_, _, _) => { });
+                if (_wild.All.Any(c => c.Kind == CritterKind.Boar)) with++;
+            }
+            _wild.Clear();
+            return with / 12;
+        }
+        var asked = _wild.BoarWanted;
+        _wild.BoarWanted = null;
+        int woods = Boars(Wildlife.Woods), open = Boars(b => b is Biome.Meadow or Biome.Flowerfield or Biome.Highlands);
+        _wild.BoarWanted = () => true;
+        int hunted = Boars(b => b is Biome.Meadow or Biome.Flowerfield or Biome.Highlands);
+        _wild.BoarWanted = asked;
+        BotCheck(woods >= 60 && open >= 5 && hunted >= 20, $"boar about: {woods}% of the time in the woods, {open}% out in the open, and {hunted}% there for somebody who's been asked to hunt them");
+
         // A wild boar doesn't run: hit it with the sword and it charges.
         var boar = _wild.Spawn(CritterKind.Boar, w, _player.Pos + new Vector2(16, 0));
         boar.Hp = 40; // tough enough to survive whatever sword perks the bot has learned

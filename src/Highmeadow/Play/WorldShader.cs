@@ -101,6 +101,18 @@ public sealed class WorldShader
     public static Vector4 VigC { get; set; }
 
     /// <summary>
+    /// The world as an ink drawing on old paper, but for a round of colour that spreads from one spot: what a boss's
+    /// last moment looks like. Amount 0 is the world as it is.
+    /// </summary>
+    /// <param name="Center">The spot, as a part of the picture (0 to 1 each way).</param>
+    /// <param name="Radius">How far the colour has run, in heights of the picture.</param>
+    /// <param name="Wave">How strongly its edge glows and bends the picture.</param>
+    /// <param name="Dark">What counts as black and as white in its light there: a ruin's all shadow.</param>
+    public readonly record struct InkLook(float Amount, Vector2 Center, float Radius, float Wave, Color Glow, float Dark, float Light);
+
+    public static InkLook Ink { get; set; }
+
+    /// <summary>
     /// How many times the world's target is scaled up on its way into the view: rooms are drawn
     /// small and then enlarged. Set it around drawing a room.
     /// </summary>
@@ -298,6 +310,13 @@ public sealed class WorldShader
         void main()
         {
             vec2 uv = vTexCoord0.xy;
+            // A blow so hard that the picture bends where it passes.
+            if (InkP.z > 0.0)
+            {
+                vec2 away = (uv - InkC.xy) * vec2(Frame.x, 1.0);
+                float far = length(away), wd = (far - InkP.y) * 13.0;
+                uv -= away / max(far, 0.001) * vec2(1.0 / Frame.x, 1.0) * (InkP.z * 0.026 * exp(-wd * wd));
+            }
             vec2 d = uv - 0.5;
             vec2 da = d * vec2(Frame.x, 1.0);
             float r2 = dot(da, da);
@@ -432,6 +451,40 @@ public sealed class WorldShader
                 c = mix(c, VigC.rgb * 0.85 + 0.13, clamp(vf, 0.0, 0.93));
             }
             c = mix(c, VigC.rgb, clamp(VigP.x * ve, 0.0, 0.97));
+
+            // The world in ink: lines round everything, strokes that follow its light and shade, a pixel of the game wide,
+            // on old paper; and the round where its colours have come back, creeping out unevenly, wet and bright at the edge.
+            if (InkP.x > 0.0)
+            {
+                vec2 size = vec2(InkP.w, floor(InkP.w / Frame.x + 0.5));
+                vec2 px = floor(uv * size);
+                vec2 at = (px + 0.5) / size, sx = vec2(1.0 / size.x, 0.0), sy = vec2(0.0, 1.0 / size.y);
+                vec2 q = (at - InkC.xy) * vec2(Frame.x, 1.0);
+                float dist = length(q);
+                float lone = fbm(q * 9.0 + 3.7);
+                float reach = InkP.y * (0.86 + 0.28 * lone);
+                // Drawn after the picture as it was before the light fell on it, so the darkest hall is a drawing too.
+                float own = dot(texture2D(Flat, at).rgb, {{Luma}});
+                float by = max(max(dot(texture2D(Flat, at + sx).rgb, {{Luma}}), dot(texture2D(Flat, at - sx).rgb, {{Luma}})),
+                    max(dot(texture2D(Flat, at + sy).rgb, {{Luma}}), dot(texture2D(Flat, at - sy).rgb, {{Luma}})));
+                float line = smoothstep(0.08, 0.19, by - own);
+                float tone = smoothstep(0.02, 0.46, own) * 0.66 + smoothstep(InkC.z, InkC.w, dot(c, {{Luma}})) * 0.46;
+                tone = clamp(tone + (fbm(px * 0.045) - 0.5) * 0.22 - 0.36 * smoothstep(0.28, 1.0, dist), 0.0, 1.0);
+                float a = mod(px.x + px.y, 4.0), b = mod(px.x - px.y + 400.0, 4.0), e = mod(px.x + px.y, 2.0);
+                float stroke = 0.0;
+                if (tone < 0.08) stroke = 1.0;
+                else if (tone < 0.20) stroke = (e < 0.5 || b < 0.5) ? 1.0 : 0.25;
+                else if (tone < 0.38) stroke = a < 1.5 ? 0.86 : 0.08;
+                else if (tone < 0.58) stroke = a < 0.5 ? 0.62 : 0.0;
+                stroke = max(stroke, line);
+                vec3 paper = mix(vec3(0.80, 0.66, 0.45), vec3(0.95, 0.87, 0.69), smoothstep(0.25, 0.90, tone)) * (0.96 + 0.08 * hash(floor(px * 0.5)));
+                vec3 drawn = mix(paper, vec3(0.12, 0.06, 0.045), stroke);
+                float wet = step(dist, reach);
+                float rim = smoothstep(0.035, 0.0, abs(dist - reach));
+                vec3 lit = c + InkG.rgb * (rim * InkG.a);
+                drawn = mix(drawn, vec3(0.10, 0.04, 0.03), rim * 0.85);
+                c = mix(c, mix(drawn, lit, wet), InkP.x);
+            }
             gl_FragColor = vec4(c + ({{Noise}} - 0.5) / 255.0, 1.0);
         }
         """;
@@ -446,8 +499,8 @@ public sealed class WorldShader
             _brightFx = GlslEffect.Build(gd, BrightCode, new[] { "Texel", "Bright" }, Array.Empty<string>());
             _downFx = GlslEffect.Build(gd, DownCode, new[] { "Texel" }, Array.Empty<string>());
             _upFx = GlslEffect.Build(gd, UpCode, new[] { "Texel" }, Array.Empty<string>());
-            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra", "FogC", "FogP", "RayP", "World", "Misc", "BeamP", "VigP", "VigC" },
-                new[] { "Bloom", "Avg", "LightMap", "Rays", "Soft" });
+            _finalFx = GlslEffect.Build(gd, FinalCode, new[] { "Look", "Gain", "Lift", "Shade", "High", "Frame", "Extra", "FogC", "FogP", "RayP", "World", "Misc", "BeamP", "VigP", "VigC", "InkP", "InkC", "InkG" },
+                new[] { "Bloom", "Avg", "LightMap", "Rays", "Soft", "Flat" });
             Available = SelfTest(gd);
             if (!Available) Console.WriteLine("Shaders drew the wrong colours here, so the world is drawn without them.");
             else
@@ -718,7 +771,7 @@ public sealed class WorldShader
         var gdv = gd;
         SetFinal(g, _bloom[0]!, _avg[AvgLevels - 1]!, _avg[2]!, _map ?? OneTexel(gdv, ref _noLamps, new Color(255, 255, 255, 0)),
             rays ? _rays! : OneTexel(gdv, ref _black, Color.Black), _mapScale, _cam, _time,
-            _w / (float)_h, (_frame % 997) * 0.37f, Hdr ? 1 : 0);
+            _w / (float)_h, (_frame % 997) * 0.37f, Hdr ? 1 : 0, flat: _scene);
         sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: _finalFx);
         sb.Draw(_lit, Vector2.Zero, Color.White);
         sb.End();
@@ -728,6 +781,7 @@ public sealed class WorldShader
         gd.Textures[3] = null;
         gd.Textures[4] = null;
         gd.Textures[5] = null;
+        gd.Textures[6] = null;
 
         if (_outer.Length > 0) gd.SetRenderTargets(_outer);
         else gd.SetRenderTarget(null);
@@ -745,12 +799,17 @@ public sealed class WorldShader
     }
 
     static void SetFinal(in Grade g, Texture2D bloom, Texture2D avg, Texture2D soft, Texture2D lamps, Texture2D rays, Vector4 mapScale, Vector2 cam, float time,
-        float aspect, float noise, float hdr, bool test = false)
+        float aspect, float noise, float hdr, bool test = false, Texture2D? flat = null)
     {
         var fx = _finalFx!;
         fx.Set("Soft", soft);
         fx.Set("VigP", test ? Vector4.Zero : VigP);
         fx.Set("VigC", test ? Vector4.Zero : VigC);
+        var ink = test ? default : Ink;
+        fx.Set("InkP", new Vector4(ink.Amount, ink.Radius, ink.Wave, flat?.Width ?? HighmeadowGame.ViewW));
+        fx.Set("Flat", flat ?? soft);
+        fx.Set("InkC", new Vector4(ink.Center, ink.Dark, Math.Max(ink.Dark + 0.01f, ink.Light)));
+        fx.Set("InkG", new Vector4(ink.Glow.ToVector3(), Math.Min(1, ink.Wave)));
         fx.Set("Bloom", bloom);
         fx.Set("Avg", avg);
         fx.Set("LightMap", lamps);
@@ -769,6 +828,7 @@ public sealed class WorldShader
         fx.Set("Frame", new Vector4(aspect, noise, g.Fringe, hdr));
         fx.Set("Extra", new Vector4(g.Vibrance, 0.78f, time % 3600f, g.Clouds));
         for (int i = 1; i <= 5; i++) fx.GraphicsDevice.SamplerStates[i] = SamplerState.LinearClamp;
+        fx.GraphicsDevice.SamplerStates[6] = SamplerState.PointClamp;
     }
 
     /// <summary>

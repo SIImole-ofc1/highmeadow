@@ -147,13 +147,13 @@ public sealed partial class PlayScene
         }
     }
 
-    /// <summary>The boss's words, typed out over the bottom bar in red and gold, with a tremor.</summary>
-    void DrawBossSpeech(SpriteBatch sb, Monster m, int vw, int vh, int barH, float k)
+    /// <summary>A boss's words, typed out over the bottom bar in red and gold, with a tremor: at its entrance, and (slowly) at its end.</summary>
+    /// <param name="k">Seconds since the camera went to it; the words begin at 0.5, and are gone <paramref name="until"/>.</param>
+    void BossSays(SpriteBatch sb, Monster m, string line, int vw, int vh, int barH, float k, float until, bool slow = false)
     {
         if (k < 0.5f) return;
-        string line = BossLine(m);
-        int n = Math.Min(line.Length, (int)((k - 0.5f) * 30));
-        float fade = Math.Min(1, (k - 0.5f) / 0.25f) * Math.Min(1, (IntroAngry - k) / 0.2f + 0.2f);
+        int n = Math.Min(line.Length, (int)((k - 0.5f) * (slow ? Math.Max(20, line.Length / Math.Max(0.5f, until - 1.3f)) : 30)));
+        float fade = Math.Min(1, (k - 0.5f) / 0.25f) * Math.Min(1, (until - k) / 0.2f + 0.2f);
         var f = Gfx.Font;
         string name = ((IBoss)m).Title.ToUpperInvariant();
         int w = Math.Min(vw - 24, 420), h = 40;
@@ -188,7 +188,7 @@ public sealed partial class PlayScene
         sb.Fill(new Rectangle(0, vh - barH, vw, barH), Color.Black);
         if (k < IntroAngry)
         {
-            if (_introSpeech) DrawBossSpeech(sb, m, vw, vh, barH, k);
+            if (_introSpeech) BossSays(sb, m, BossLine(m), vw, vh, barH, k, IntroAngry);
             return;
         }
 
@@ -214,7 +214,9 @@ public sealed partial class PlayScene
     float BossMusic(float dt, float duck)
     {
         bool fight = AwakeBoss() != null && _mode != Mode.BossIntro && _dead == null;
-        _bossMusic = Math.Clamp(_bossMusic + (fight ? dt * 1.5f : -dt * 0.4f), 0, 1);
+        // While a boss falls there's nothing to be heard but that, and then the horns.
+        if (_fall is { } f && (f.Show.Of.Holds || f.Show.T < f.Show.BurstAt + 2.2f)) _bossMusic = 1;
+        else _bossMusic = Math.Clamp(_bossMusic + (fight ? dt * 1.5f : -dt * 0.4f), 0, 1);
         if (fight) _g.Audio.Loop("bossfight", Math.Min(1, _g.Audio.MusicVolume * 1.3f) * (duck < 0.9f ? 0.5f : 1));
         return duck * (1 - _bossMusic);
     }

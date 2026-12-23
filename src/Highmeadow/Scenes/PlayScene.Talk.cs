@@ -42,8 +42,8 @@ public sealed partial class PlayScene
     /// <summary>How far the box is up: it slides in after the camera, and away as the camera draws back.</summary>
     float _boxShow;
 
-    /// <summary>The game holds still while somebody says who they are, or for a boss's entrance: monsters, their shots and wild beasts wait, and nothing can hurt the farmer.</summary>
-    bool Frozen => _mode is Mode.Cutscene or Mode.BossIntro or Mode.Heart;
+    /// <summary>The game holds still while somebody says who they are, or for a boss's entrance and its fall: monsters, their shots and wild beasts wait, and nothing can hurt the farmer.</summary>
+    bool Frozen => _mode is Mode.Cutscene or Mode.BossIntro or Mode.BossFall or Mode.Heart;
 
     /// <summary>
     /// Starts talking to somebody. The first time (by key, and if they have an introduction to give) they say who they

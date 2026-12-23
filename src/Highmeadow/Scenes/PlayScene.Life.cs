@@ -99,12 +99,14 @@ public sealed partial class PlayScene
         if (!Frozen)
         {
             UpdateMonsters(dt, minutes, inside);
+            UpdateFights(dt);
             UpdateMagic(dt);
             UpdateHostile(dt);
         }
         UpdateBossBar(dt);
         KeepSummonLocks(dt);
         UpdateAnims(dt);
+        UpdateShreds(dt);
         UpdatePastimes(dt);
         UpdateHeirlooms(dt);
         UpdateMimicAmbush(dt);
@@ -189,7 +191,9 @@ public sealed partial class PlayScene
     /// <summary>The farmer's own light: a warm torch held high, or just enough to see by in the dark.</summary>
     void AddSceneLights(Lights lights, Vector2 cam, float dark, float t)
     {
+        _sceneDark = Math.Clamp(dark, 0, 1);
         AddTeleportLight(lights, cam);
+        AddFallLights(lights, cam);
         AddMonsterLights(lights, cam, dark, t);
         AddMagicLights(lights, cam);
         AddHostileLights(lights, cam, t);
@@ -479,6 +483,9 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Xp:
                     _hud.XpOrbs(e.Amount, ToScreen(at - new Vector2(0, 8)));
+                    break;
+                case Fx.LevelUp when _fall is { } falling:
+                    falling.Loot.Add(e);   // it has a ribbon of its own: after this one
                     break;
                 case Fx.LevelUp:
                     _levelUp.Start(e.Amount, _s.SkillPoints, e.Text);

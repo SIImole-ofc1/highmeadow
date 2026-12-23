@@ -18,12 +18,14 @@ namespace Highmeadow.Play;
 /// Everything is painted on other threads from the moment the boss wakes (<see cref="Prepare"/>), while it's still
 /// speaking, so the card never holds the game up. Where things are on it follows from the time alone.
 /// </summary>
-public static class VsCard
+public static partial class VsCard
 {
     /// <summary>Who meets whom: the boss, the farmer with their best sword, and the friends beside them.</summary>
     public sealed record Meeting(MonsterKind Kind, string Title, string Epithet, Appearance Look, string? Sword, string Name, int Level, Season Season)
     {
         public IReadOnlyList<(Appearance Look, string Name)> Friends { get; init; } = Array.Empty<(Appearance, string)>();
+        /// <summary>How it ended, for the book's last page (none: it's only beginning).</summary>
+        public Ending? End { get; init; }
     }
 
     // Moments on the card, in seconds from its start.
@@ -46,6 +48,8 @@ public static class VsCard
         public readonly Print[] Friends, Letters;
         public readonly Task<Picture> Farm, Lair;
         public readonly Task<byte[]> Burn;
+        /// <summary>What the last page needs besides, if this is the last page.</summary>
+        public readonly Last? End;
         public PicturePane? Left, Right;
         /// <summary>Where the boss's feet are across its cut-out, and how much bigger than life the two are.</summary>
         public int Feet, FarmerK, BossK;
@@ -69,7 +73,8 @@ public static class VsCard
             Book = Do(() => Storybook.Open(p, of.Season));
             Closed = Do(() => Storybook.Closed(p));
             Leaf = Do(() => Storybook.Leaf(p));
-            Seal = Do(() => Storybook.Seal(p.K));
+            var seal = new Lazy<Canvas>(() => Storybook.Seal(p.K));
+            Seal = Do(() => seal.Value);
             Tails = Do(() => Storybook.Tails(p.K));
             Quill = Do(() => Storybook.Quill(p.K));
             Burn = Paint(() => BurnTimes(p));
@@ -96,7 +101,8 @@ public static class VsCard
                 for (int y = 0; y < o.H; y++) for (int x = 0; x < o.W; x++) o.Set(x, y, c.Get(x1 - 1 - x, y0 + y));
                 return o;
             }
-            Boss = Do(() => Cutouts.Of(Turned(still), BossK, rim, 1, 0xFFD8A0));
+            var whole = new Lazy<Canvas>(() => Cutouts.Of(Turned(still), BossK, rim, 1, 0xFFD8A0));
+            Boss = Do(() => whole.Value);
             BossRoar = Do(() => Cutouts.Of(Turned(roar), BossK, rim, 1, 0xFFC890));
 
             // The writing: a big painted first letter, the rest of the name, and a line under it.
@@ -106,11 +112,13 @@ public static class VsCard
             (BoxAtL, BoxAtR) = (Storybook.InitialAt(p, false), Storybook.InitialAt(p, true));
             int box = Storybook.InitialSize(p), room = p.CapL.Width - box - (int)(9 * p.K);
             Canvas Name(string text, Ink ink) => Written(text.Length > 1 ? text[1..] : " ", Lettering.Fit(text.Length > 1 ? text[1..] : text, room, (int)(24 * p.K), 9), ink);
-            Canvas Line(string text) => Written(text, Lettering.Fit(text, room, Math.Max(10, (int)(13 * p.K)), 8), Lettering.Brown);
+            Canvas Line(string text, int less = 0) => Written(text, Lettering.Fit(text, room - less, Math.Max(10, (int)(13 * p.K)), 8), Lettering.Brown);
             NameL = Do(() => known ? Name(of.Name, Lettering.Brown) : new Canvas(1, 1));
             NameR = Do(() => Name(of.Title, Lettering.Blood));
-            LineL = Do(() => Line(Under(of)));
-            LineR = Do(() => Line(of.Epithet));
+            LineL = Do(() => Line(of.End?.Tale ?? Under(of), of.End == null ? 0 : (int)(7 * p.K)));
+            LineR = Do(() => Line(of.End?.When ?? of.Epithet));
+            if (of.End is { } ending)
+                End = new Last(ending, p, Do, () => Cutouts.Of(Bust(look, Mood.Happy), FarmerK, rim), whole, seal, 2.2f + p.K);
 
             int size = Lettering.Fit("FIGHT!", (int)(vw * 0.86f), (int)(vh * 0.27f), 24);
             Letters = "FIGHT!".Select(ch => Do(() => Storybook.Crop(Lettering.Paint(ch.ToString(), size, Lettering.BigGold).Picture))).ToArray();
@@ -124,9 +132,9 @@ public static class VsCard
             var n => $"level {of.Level}, with {n} friends",
         };
 
-        static Canvas Bust(Appearance look)
+        static Canvas Bust(Appearance look, Mood mood = Mood.Cross)
         {
-            var sheet = Sprites.PaintBust(new BustLook("farmer", look, BustScene.Adventurer), Mood.Cross);
+            var sheet = Sprites.PaintBust(new BustLook("farmer", look, BustScene.Adventurer), mood);
             var one = new Canvas(Sprites.BustW, Sprites.BustH);
             for (int y = 0; y < one.H; y++) Array.Copy(sheet.Px, y * sheet.W, one.Px, y * one.W, one.W);
             return one;
@@ -142,7 +150,7 @@ public static class VsCard
             return c;
         }
 
-        public IEnumerable<Print> Prints => new[] { Book, Closed, Leaf, Seal, Tails, Quill, Farmer, Arm, Boss, BossRoar, BoxL, BoxR, NameL, NameR, LineL, LineR }.Concat(Friends).Concat(Letters);
+        public IEnumerable<Print> Prints => new[] { Book, Closed, Leaf, Seal, Tails, Quill, Farmer, Arm, Boss, BossRoar, BoxL, BoxR, NameL, NameR, LineL, LineR }.Concat(Friends).Concat(Letters).Concat(End?.Prints ?? Array.Empty<Print>());
 
         /// <summary>Hangs a picture up as soon as it's painted; false if there was nothing to do.</summary>
         public bool Hang()
@@ -155,6 +163,7 @@ public static class VsCard
         public void Dispose()
         {
             foreach (var p in Prints) p.Dispose();
+            End?.Dispose();
             Left?.Dispose();
             Right?.Dispose();
             Ash?.Dispose();
@@ -215,7 +224,7 @@ public static class VsCard
         if (fight < 0) Pages(sb, s, k);
         else
         {
-            if (s.Page == null) Catch(sb, s, view);
+            if (s.Page == null) Catch(sb, s, view, b => Pages(b, s, Fight - 0.001f));
             Burn(sb, s, fight, dt);
             Letters(sb, s, vw, vh, fight, Over - k);
         }
@@ -383,18 +392,19 @@ public static class VsCard
     static int FarmerX(Rectangle pic, Texture2D body) => pic.X + (int)(pic.Width * 0.385f) - body.Width / 2;
 
     /// <summary>The arm with the sword swings up from behind them, a little too far, and back; a gleam runs along it.</summary>
-    static void SwordArm(SpriteBatch sb, Spread s, Rectangle pic, float k)
+    static void SwordArm(SpriteBatch sb, Spread s, Rectangle pic, float k, (float Turn, int Up)? held = null)
     {
         if (k < SwordUp || s.Arm.Tex is not { } arm || s.Farmer.Tex is not { } body) return;
         float K = s.P.K, q = (k - SwordUp) / Swing, turn = q < 1 ? MathHelper.Lerp(1.9f, -0.16f, OutQuad(q)) : -0.16f * MathF.Exp(-(q - 1) * 2.4f) * MathF.Cos((q - 1) * 3.2f);
+        if (held is { } h) turn = h.Turn;
         if (MathF.Abs(turn) < 0.02f) turn = 0;
         float rim = (arm.Width - (Storybook.ArmW + 2) * s.FarmerK) / 2f;
         Vector2 On(Vector2 v) => (v + Vector2.One) * s.FarmerK + new Vector2(rim);
         var hinge = On(Storybook.Elbow);
-        var at = new Vector2(FarmerX(pic, body) + (int)(body.Width * 0.77f), pic.Bottom - (int)(3 * K) - Breath(k));
+        var at = new Vector2(FarmerX(pic, body) + (int)(body.Width * 0.77f), pic.Bottom - (int)(3 * K) - Breath(k) - (held?.Up ?? 0));
         sb.Draw(arm, at + new Vector2(5, 4) * K, null, Color.Black * 0.32f, turn, hinge, 1, SpriteEffects.None, 0);
         sb.Draw(arm, at, null, Color.White, turn, hinge, 1, SpriteEffects.None, 0);
-        if (s.Of.Sword == null) return;
+        if (s.Of.Sword == null || held != null) return;
         var tip = at + Turned(On(Storybook.SwordTip) - hinge, turn);
         foreach (float from in new[] { Gleam, Gleam + 1.5f })
         {
@@ -432,12 +442,7 @@ public static class VsCard
         if ((roars ? s.BossRoar.Tex : s.Boss.Tex) is not { } t || k < BossIn) return;
         float K = s.P.K;
         bool flies = Flies(s.Of.Kind);
-        int ground = pic.Bottom - (int)(pic.Height * 0.045f) + s.BossK;
-        if (flies) ground -= (int)(pic.Height * 0.05f);
-        int x = pic.X + (int)(pic.Width * 0.52f) - s.Feet;
-        // (The widest ones are as wide as the page: kept in the middle of it, so neither side is lost.)
-        x = Math.Clamp(x, pic.X - (int)(pic.Width * 0.05f), Math.Max(pic.X - (int)(pic.Width * 0.05f), pic.Right + (int)(pic.Width * 0.05f) - t.Width));
-        if (t.Width > pic.Width * 0.96f) x = pic.X + (pic.Width - t.Width) / 2;
+        var (x, ground) = BossAt(s, pic, t);
         float fall = Math.Clamp((k - BossIn) / (BossLand - BossIn), 0, 1), drop = (1 - fall * fall) * (pic.Height + t.Height * 0.4f);
         float q = (k - BossLand) / 0.3f, squash = flies || q is < 0 or > 1 ? 0 : MathF.Cos(q * 9) * (1 - q) * 0.13f;
         int shake = roars ? (int)MathF.Round(MathF.Sin(k * 90) * 1.6f) : 0, breath = !roars && MathF.Sin(k * 2.1f + 1) > 0.3f ? 1 : 0;
@@ -454,6 +459,18 @@ public static class VsCard
                 float side = i % 2 == 0 ? -1 : 1, v = 0.4f + H(i, 5), life = q / 1.8f, r = (4 + 9 * H(i, 6)) * K * (0.6f + life);
                 Puff(sb, new Vector2(pic.X + pic.Width * 0.52f + side * (t.Width * 0.2f + OutQuad(life) * 90 * K * v), pic.Bottom - 6 * K - OutQuad(life) * 24 * K * H(i, 7)), r, Hex(0xE8DCC4), 0.6f * (1 - life));
             }
+    }
+
+    /// <summary>Where the boss's cut-out stands: its left edge, and the ground under it.</summary>
+    static (int X, int Ground) BossAt(Spread s, Rectangle pic, Texture2D t)
+    {
+        int ground = pic.Bottom - (int)(pic.Height * 0.045f) + s.BossK;
+        if (Flies(s.Of.Kind)) ground -= (int)(pic.Height * 0.05f);
+        int x = pic.X + (int)(pic.Width * 0.52f) - s.Feet;
+        // (The widest ones are as wide as the page: kept in the middle of it, so neither side is lost.)
+        x = Math.Clamp(x, pic.X - (int)(pic.Width * 0.05f), Math.Max(pic.X - (int)(pic.Width * 0.05f), pic.Right + (int)(pic.Width * 0.05f) - t.Width));
+        if (t.Width > pic.Width * 0.96f) x = pic.X + (pic.Width - t.Width) / 2;
+        return (x, ground);
     }
 
     static bool Flies(MonsterKind kind) => kind is MonsterKind.StormRoc or MonsterKind.MoonMoth or MonsterKind.HiveEmpress or MonsterKind.WraithLord;
@@ -485,7 +502,7 @@ public static class VsCard
 
     // ───────────────────────── The writing and the seal ─────────────────────────
 
-    static void Captions(SpriteBatch sb, Spread s, Point book, float k)
+    static void Captions(SpriteBatch sb, Spread s, Point book, float k, float? lines = null)
     {
         var p = s.P;
         float q = (k - Names) / 0.16f;
@@ -500,7 +517,7 @@ public static class VsCard
             sb.Draw(box, mid, null, Color.White, 0, new Vector2(box.Width / 2f, box.Height / 2f), grown >= 0.98f && q > 1 ? 1 : grown, SpriteEffects.None, 0);
             // The two lines beside it, as far as the pen has got.
             int x = book.X + at.X + box.Width + (int)(5 * p.K), y = book.Y + at.Y;
-            float w = (k - Names - 0.08f) / Written, first = Math.Clamp(w / 0.55f, 0, 1), second = Math.Clamp((w - 0.55f) / 0.45f, 0, 1);
+            float w = lines ?? (k - Names - 0.08f) / Written, first = lines != null ? 1 : Math.Clamp(w / 0.55f, 0, 1), second = lines != null ? Math.Clamp(w, 0, 1) : Math.Clamp((w - 0.55f) / 0.45f, 0, 1);
             var name = (right ? s.NameR : s.NameL).Tex;
             var line = (right ? s.LineR : s.LineL).Tex;
             if (name == null || line == null) continue;
@@ -514,7 +531,7 @@ public static class VsCard
             else sb.Draw(name, new Vector2(x - 4, nameY - name.Height * 2 / 3), new Rectangle(0, 0, (int)(name.Width * first), name.Height), Color.White);
             sb.Draw(line, new Vector2(x - 4, lineY - line.Height * 2 / 3), new Rectangle(0, 0, (int)(line.Width * second), line.Height), Color.White);
             // The quill that writes them.
-            if (s.Quill.Tex is { } quill && w < 1.5f)
+            if (s.Quill.Tex is { } quill && w < 1.5f && (lines == null || w > 0))
             {
                 var ink = second <= 0 ? new Vector2(x + (name.Width - 8) * first, nameY) : new Vector2(x + (line.Width - 8) * second, lineY);
                 float away = Math.Max(0, w - 1) * 2;
@@ -595,7 +612,7 @@ public static class VsCard
     }
 
     /// <summary>The moment it catches fire: the open book is painted once more, by itself, and its pixels kept to burn.</summary>
-    static void Catch(SpriteBatch sb, Spread s, RenderTarget2D view)
+    static void Catch(SpriteBatch sb, Spread s, RenderTarget2D view, Action<SpriteBatch> paint)
     {
         var gd = sb.GraphicsDevice;
         s.PageAt = Around(s.P);
@@ -604,7 +621,7 @@ public static class VsCard
         gd.SetRenderTarget(layer);
         gd.Clear(Color.Transparent);
         sb.Begin(samplerState: SamplerState.PointClamp);
-        Pages(sb, s, Fight - 0.001f);
+        paint(sb);
         sb.End();
         gd.SetRenderTarget(view);
         sb.Begin(samplerState: SamplerState.PointClamp);
@@ -621,7 +638,7 @@ public static class VsCard
         if (s.Page is not { } page || s.Ash is not { } tex || !s.Burn.IsCompletedSuccessfully) return;
         var map = s.Burn.Result;
         int w = s.PageAt.Width, h = s.PageAt.Height;
-        float now = Math.Clamp(fight / Burning, 0, 1.2f) * 268 - 6;
+        float now = Math.Clamp(fight / Burning, -0.2f, 1.2f) * 268 - 6;
         if (now < 256)
         {
             if (_ash.Length != page.Length) _ash = new Color[page.Length];
@@ -651,7 +668,7 @@ public static class VsCard
                 }
             });
             GlUpload.Set(tex, null, ash);
-            int shake = (int)MathF.Round(MathF.Sin(fight * 70) * 3 * MathF.Max(0, 1 - fight * 3));
+            int shake = fight < 0 ? 0 : (int)MathF.Round(MathF.Sin(fight * 70) * 3 * MathF.Max(0, 1 - fight * 3));
             sb.Draw(tex, new Vector2(s.PageAt.X + shake, s.PageAt.Y), Color.White);
             // Sparks fly up from the edge of the fire.
             var r = Random.Shared;

@@ -32,6 +32,8 @@ public sealed class Critter : IActor
 
     /// <summary>A boar that has been hit: it paws the ground, then charges, again and again.</summary>
     public bool Angry { get; private set; }
+    /// <summary>How long it has been here, in seconds.</summary>
+    public float Age { get; private set; }
     public bool Pawing => Angry && _paw > 0;
     public bool Charging => Angry && _charge > 0;
     /// <summary>Set for one update when a boar loses its temper.</summary>
@@ -170,6 +172,7 @@ public sealed class Critter : IActor
         _fade = _leaving ? _fade - dt * 1.6f : Math.Min(1, _fade + dt * 1.5f);
         if (_leaving && _fade <= 0) Gone = true;
         _anim += dt;
+        Age += dt;
         _farmer = farmer;
         if (Dead) return;
         _flash = Math.Max(0, _flash - dt);
@@ -673,8 +676,10 @@ public sealed class Critter : IActor
 public sealed class Wildlife
 {
     public readonly List<Critter> All = new();
+    /// <summary>Somebody has asked the farmer to hunt boar: there are more of them about then.</summary>
+    public Func<bool>? BoarWanted { get; set; }
     readonly Random _rng = new();
-    float _spawnT;
+    float _spawnT, _boarT;
     int _seed = 1;
 
     float R(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
@@ -688,6 +693,8 @@ public sealed class Wildlife
     {
         All.Clear();
         for (int i = 0; i < 60 && All.Count < Cap(view) * 2 / 3; i++) TrySpawn(w, view, farmer, clock, weather, hour, inView: true);
+        TryBoar(w, view, farmer, clock.Season, hour, inView: true);
+        _boarT = R(4, 12);
     }
 
     public void Update(float dt, World w, Rectangle view, Vector2 farmer, bool running, GameClock clock, Weather weather, float hour, SoundAt sound)
@@ -698,7 +705,15 @@ public sealed class Wildlife
         {
             var c = All[i];
             c.Update(dt, w, farmer, running, sound);
-            if (c.Gone || c.Dead || !keep.Contains((int)c.Pos.X, (int)c.Pos.Y)) All.RemoveAt(i);
+            // (A boar out in the open goes its way after a while, when nobody's looking; in the woods they stay.)
+            bool on = c.Kind == CritterKind.Boar && c.Age > 60 && !c.Angry && !view.Contains((int)c.Pos.X, (int)c.Pos.Y) && !Woods(w.Layout.BiomeAt((int)MathF.Floor(c.Pos.X / World.Tile)));
+            if (c.Gone || c.Dead || on || !keep.Contains((int)c.Pos.X, (int)c.Pos.Y)) All.RemoveAt(i);
+        }
+        _boarT -= dt;
+        if (_boarT <= 0)
+        {
+            _boarT = R(8, 20);
+            TryBoar(w, view, farmer, clock.Season, hour, inView: false);
         }
         _spawnT -= dt;
         if (_spawnT > 0) return;
@@ -748,21 +763,52 @@ public sealed class Wildlife
         return true;
     }
 
+    /// <summary>Somewhere in the view, or just outside an edge of it, so that they walk into sight rather than pop up.</summary>
+    Vector2 Somewhere(Rectangle view, bool inView)
+    {
+        if (inView) return new Vector2(R(view.Left, view.Right), R(view.Top, view.Bottom));
+        const float m = 110;
+        return _rng.Next(3) switch
+        {
+            0 => new Vector2(view.Left - R(16, m), R(view.Top, view.Bottom)),
+            1 => new Vector2(view.Right + R(16, m), R(view.Top, view.Bottom)),
+            _ => new Vector2(R(view.Left, view.Right), _rng.Next(2) == 0 ? view.Top - R(16, m) : view.Bottom + R(16, m)),
+        };
+    }
+
+    /// <summary>
+    /// Wild boar have a turn of their own, however many birds and squirrels there are. In the woods there's nearly always
+    /// one rooting about, or a pair of them; out in the open they turn up now and then.
+    /// </summary>
+    void TryBoar(World w, Rectangle view, Vector2 farmer, Season season, float hour, bool inView)
+    {
+        bool hunt = BoarWanted?.Invoke() ?? false;
+        for (int i = 0; i < 12; i++)
+        {
+            var p = Somewhere(view, inView);
+            int tx = (int)MathF.Floor(p.X / World.Tile), ty = (int)MathF.Floor(p.Y / World.Tile);
+            if (Vector2.Distance(p, farmer) < 100 || !w.InBounds(tx, ty) || w.GroundAt(tx, ty) != Ground.Grass || !w.CanStand(tx, ty, w.LevelAt(tx, ty))
+                || w.BuildingAt(tx, ty) != null || w.ObjectAt(tx, ty).Type != ObjType.None || w.IsNearBuildingOrPath(tx, ty, 3)) continue;
+            var biome = w.Layout.BiomeAt(tx);
+            bool woods = Woods(biome);
+            if (All.Count(c => c.Kind == CritterKind.Boar) >= (woods || hunt ? 3 : 2)) return;
+            float chance = woods ? 0.9f : biome switch { Biome.Quarry => 0.08f, Biome.Marsh => 0.35f, _ => 0.2f };
+            if (hunt) chance *= 2.2f;
+            if (season == Season.Winter) chance *= 0.8f;
+            if (hour >= 20.5f || hour < 5.2f) chance *= 0.5f;
+            if (_rng.NextDouble() > chance) return;
+            var feet = new Vector2(tx * World.Tile + 8, ty * World.Tile + 11);
+            All.Add(new Critter(CritterKind.Boar, w, feet, _seed++, false, inView));
+            if (woods && _rng.Next(3) == 0 && w.CanStand(tx + 1, ty, w.LevelAt(tx, ty))) All.Add(new Critter(CritterKind.Boar, w, feet + new Vector2(17, 4), _seed++, false, inView));
+            return;
+        }
+    }
+
+    public static bool Woods(Biome b) => b is Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood;
+
     void TrySpawn(World w, Rectangle view, Vector2 farmer, GameClock clock, Weather weather, float hour, bool inView)
     {
-        Vector2 p;
-        if (inView) p = new Vector2(R(view.Left, view.Right), R(view.Top, view.Bottom));
-        else
-        {
-            // Just outside an edge of the view, so they walk into sight rather than pop up.
-            const float m = 110;
-            p = _rng.Next(3) switch
-            {
-                0 => new Vector2(view.Left - R(16, m), R(view.Top, view.Bottom)),
-                1 => new Vector2(view.Right + R(16, m), R(view.Top, view.Bottom)),
-                _ => new Vector2(R(view.Left, view.Right), _rng.Next(2) == 0 ? view.Top - R(16, m) : view.Bottom + R(16, m)),
-            };
-        }
+        var p = Somewhere(view, inView);
         if (Vector2.Distance(p, farmer) < 100) return;
         int tx = (int)MathF.Floor(p.X / World.Tile), ty = (int)MathF.Floor(p.Y / World.Tile);
         if (!w.InBounds(tx, ty)) return;
@@ -785,7 +831,7 @@ public sealed class Wildlife
         if (w.ObjectAt(tx, ty).Type != ObjType.None) return;
 
         var biome = w.Layout.BiomeAt(tx);
-        bool forest = biome is Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood;
+        bool forest = Woods(biome);
         bool trees = false;
         for (int y = ty - 3; y <= ty + 3 && !trees; y++)
             for (int x = tx - 3; x <= tx + 3 && !trees; x++)
@@ -800,20 +846,15 @@ public sealed class Wildlife
         float squirrel = trees ? (forest ? 4 : 1.5f) : 0;
         float deer = busy ? 0 : (forest ? 2 : biome is Biome.Meadow or Biome.Highlands ? 0.8f : 0.2f) * (dawnDusk ? 2.2f : 0.5f);
         if (All.Count(c => c.Kind == CritterKind.Deer) >= 2) deer = 0;
-        // Wild boar root about in the deep woods, oak woods most of all.
-        float boar = busy ? 0 : biome == Biome.OakWood ? 1.1f : forest ? 0.6f : 0.08f;
-        if (All.Any(c => c.Kind == CritterKind.Boar)) boar = 0;
 
         if (season == Season.Winter)
         {
             sparrow *= 0.6f;
             squirrel *= 0.4f;
             rabbit *= 0.7f;
-            boar *= 0.6f;
         }
         if (night)
         {
-            boar *= 0.3f;
             sparrow = squirrel = 0;
             rabbit *= 0.35f;
             deer *= 0.4f;
@@ -826,14 +867,13 @@ public sealed class Wildlife
         }
         if (weather == Weather.Snow) sparrow *= 0.5f;
 
-        float total = rabbit + sparrow + squirrel + deer + boar;
+        float total = rabbit + sparrow + squirrel + deer;
         if (total <= 0.05f || _rng.NextDouble() > Math.Min(1, total / 4)) return;
         float pick = R(0, total);
         CritterKind kind = (pick -= rabbit) < 0 ? CritterKind.Rabbit
             : (pick -= sparrow) < 0 ? CritterKind.Sparrow
             : (pick -= squirrel) < 0 ? CritterKind.Squirrel
-            : (pick -= deer) < 0 ? CritterKind.Deer
-            : CritterKind.Boar;
+            : CritterKind.Deer;
 
         bool white = kind == CritterKind.Rabbit && season == Season.Winter;
         All.Add(new Critter(kind, w, feet, _seed++, white, inView));

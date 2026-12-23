@@ -81,6 +81,8 @@ public sealed class Settings
 
     // Game.
     public bool BossIntros { get; set; } = true;
+    /// <summary>A beaten boss gets its last moment: the world in ink, the burst, and for the hard ones the storybook's last page.</summary>
+    public bool BossVictories { get; set; } = true;
     /// <summary>People who matter say who they are the first time you meet them, and bosses make a speech.</summary>
     public bool Cutscenes { get; set; } = true;
     /// <summary>The camera closes in on whoever you're talking to, every time.</summary>

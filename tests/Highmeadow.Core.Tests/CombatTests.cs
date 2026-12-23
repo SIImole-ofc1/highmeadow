@@ -207,6 +207,14 @@ public class CombatTests
         Assert.Contains(MonsterKind.Wolf, later);
         Assert.Contains(MonsterKind.Mage, later);
 
+        // There are wolves about on every night from the third on, and a lot of them for somebody who has to hunt them.
+        double Wolves(int day, bool forest, bool wanted) => Enumerable.Range(0, 4000).Count(_ => Monsters.Pick(rng, day, 23 * 60, forest: forest, wolves: wanted) == MonsterKind.Wolf) / 4000.0;
+        Assert.Equal(0, Wolves(2, false, true));
+        Assert.InRange(Wolves(3, false, false), 0.2, 0.5);
+        Assert.InRange(Wolves(10, false, false), 0.2, 0.35);
+        Assert.InRange(Wolves(10, true, false), 0.15, 0.3);
+        Assert.InRange(Wolves(10, false, true), 0.4, 0.6);
+
         // Skeletons wait until it's properly late.
         var early = Enumerable.Range(0, 400).Select(_ => Monsters.Pick(rng, 10, 21 * 60)).ToHashSet();
         Assert.DoesNotContain(MonsterKind.Skeleton, early);

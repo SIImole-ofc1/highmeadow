@@ -47,7 +47,7 @@ public static class Bestiary
         new("bat", "Bat", MonsterKind.Bat, "The valley at night; castles and crypts.", "From the third night.",
             "It flutters round your head, then folds its wings and swoops. Swing as it comes in; it's frail.",
             "Shadow essence.", "Small, quick and hard to pin down.") { Speed = 4 },
-        new("wolf", "Grey Wolf", MonsterKind.Wolf, "The valley at night, in packs of two or three.", "From the fifth night.",
+        new("wolf", "Grey Wolf", MonsterKind.Wolf, "The valley at night, in packs of two or three, most of all in the woods.", "From the third night.",
             "They circle you. One drops into a crouch with a growl, then springs: jump or roll aside, and hit it as it wheels away.",
             "A bone, sometimes wool.", "Runs with its pack and comes at you from behind.") { Speed = 4 },
         new("ghost", "Crypt Ghost", MonsterKind.Ghost, "The valley late at night, and crypts.", "From the sixth night, late.",

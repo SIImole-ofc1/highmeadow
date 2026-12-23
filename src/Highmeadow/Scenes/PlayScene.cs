@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart }
 
     const float ImpactDelay = 0.13f;
 
@@ -267,6 +267,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         }
 
         if (d.Bot) scene._bot = scene.BotScript();
+        scene._noFalls = d.Bot;
 
         var near = s.StationsNear(scene._player.Tile.X, scene._player.Tile.Y);
         // "achievements3" opens the achievements on their third page, "settings5" the settings at their fifth tab.
@@ -343,6 +344,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case "golem": scene.DevGolem(asleep: false); break;
             case string bm when bm.StartsWith("boss") && bm.Contains(':'): scene.DevBoss(bm); break;
+            case string vm when vm.StartsWith("victory:"): scene.DevVictory(vm); break;
             case string cm when cm.StartsWith("called") && cm.Contains(':'): scene.DevCalled(cm); break;
             case "golemsleep": scene.DevGolem(asleep: true); break;
             case "king" or "kingsleep" or "kingswing" or "bossintro" or "bossspeech" or "twobosses": scene.DevKing(d.Menu); break;
@@ -1020,6 +1022,17 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         UpdateNet(dt);
         UpdateMarkers(dt);
         Prof.Mark("net");
+        if (_devAhead > 0)
+        {
+            // For a look at something later on: all that's before it at once.
+            int frames = (int)(_devAhead * 60);
+            _devAhead = 0;
+            for (int i = 0; i < frames; i++) Update(1 / 60f);
+            _timeLost = 0;
+        }
+        // A boss's fall slows the world down; the screen, the music and the camera go on as ever.
+        float real = dt;
+        dt = UpdateFall(dt);
         float hour = _s.Clock.SmoothHour, sky = _s.Clock.SolarHour; // the clock, and the light
         bool worldRuns = _mode is not (Mode.Pause or Mode.Controls or Mode.Settings or Mode.Summary or Mode.Achievements or Mode.Skills)
             && !(_mode is Mode.Friends or Mode.Songs && !Together);
@@ -1049,17 +1062,17 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_devBack > 0 && (_devBack -= dt) <= 0) OpenPause(6);
         // The HUD eases away when a big panel opens and eases back once it has gone, instead of snapping.
         bool hudWanted = !HudHidden && !_backpack.Closing && !_sign.Closing && !NoticeBoard.Any;
-        _hudShow = Math.Clamp(_hudShow + (hudWanted ? dt / 0.3f : -dt / 0.14f), 0, 1);
+        _hudShow = Math.Clamp(_hudShow + (hudWanted ? real / 0.3f : -real / 0.14f), 0, 1);
         _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
-        _hud.Update(dt, _s);
-        _levelUp.Update(dt);
+        _hud.Update(real, _s);
+        _levelUp.Update(real);
         if (_g.Settings.Minimap) _minimap.Update(dt, _s, _player.Pos);
         UpdateTorch(dt);
         UpdateDrops(dt);
-        UpdateAchievements(dt);
-        UpdateHeartToast(dt);
+        UpdateAchievements(real);
+        UpdateHeartToast(real);
         UpdateQuests(dt);
-        UpdateAudio(dt, sky);
+        UpdateAudio(real, sky);
         Prof.Mark("hud+audio");
         _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
 
@@ -1184,6 +1197,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.BossIntro:
                 UpdateBossIntro(dt);
                 break;
+            case Mode.BossFall:
+                Idle(dt);
+                break;
             case Mode.FadeOut:
                 Idle(dt);
                 _fade = Math.Min(1, _fade + dt / (_passedOut ? 1.8f : 1.2f));
@@ -1202,9 +1218,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         Prof.Mark("mode");
 
         var target = CamTarget();
-        _cam = Vector2.Lerp(_cam, target, 1 - MathF.Exp(-dt * Settings.Current.Camera switch { 0 => 16f, 2 => 3.5f, _ => 7f }));
+        _cam = Vector2.Lerp(_cam, target, 1 - MathF.Exp(-real * Settings.Current.Camera switch { 0 => 16f, 2 => 3.5f, _ => 7f }));
         if (Vector2.DistanceSquared(_cam, target) < 0.01f) _cam = target;
-        _shake = Math.Max(0, _shake - dt);
+        _shake = Math.Max(0, _shake - real);
     }
 
     /// <summary>The farmer stands still (finishing a jump or a swing) while a menu is open.</summary>
@@ -1772,6 +1788,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             Mode.Building => GhostCenter,
             Mode.Land => LandCenter,
             Mode.BossIntro when _introBoss != null => BossFocus(_introBoss),
+            Mode.BossFall when _fall != null => FallFocus(_fall),
             _ => _player.Pos,
         };
 
@@ -1822,7 +1839,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 
     public void Draw(SpriteBatch sb)
     {
-        float t = _g.Time;
+        float t = Math.Max(0, _g.Time - _timeLost);
         int vw = HighmeadowGame.ViewW, vh = HighmeadowGame.ViewH;
         if (_mode == Mode.Summary)
         {
@@ -1846,6 +1863,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         var cam = DrawCam;
         SetCloseUp(cam);
         SetBossZoom(cam);
+        SetFallLook(cam);
         CollectActors();
         int zoom = RoomZoom;
         if (zoom > 1 || !WorldShader.On && WorldShader.CutZoom > 1.001f)
@@ -1879,6 +1897,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 
         sb.Begin(samplerState: SamplerState.PointClamp);
         DrawHurt(sb, vw, vh, t);
+        DrawFallUnder(sb, vw, vh);
         if (_hudShow > 0 && _mode != Mode.Dead)
         {
             // Part-way faded: drawn on a layer of its own, then laid over the picture see-through.
@@ -1906,9 +1925,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             Prof.Mark("hud");
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             Prof.Mark("minimap");
-            if (_close <= 0 && _mode is not (Mode.BossIntro or Mode.Building or Mode.Land)) DrawQuestList(sb, vw, vh, t);
+            if (_close <= 0 && _mode is not (Mode.BossIntro or Mode.BossFall or Mode.Building or Mode.Land)) DrawQuestList(sb, vw, vh, t);
             else _questBox = Rectangle.Empty;
-            if (_close <= 0 && _mode != Mode.BossIntro) DrawMarkers(sb, t);
+            if (_close <= 0 && _mode is not (Mode.BossIntro or Mode.BossFall)) DrawMarkers(sb, t);
             _hud.ShowTips = tips;
             if (layered)
             {
@@ -1919,7 +1938,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 sb.Draw(_hudLayer!, Vector2.Zero, Color.White * a);
             }
         }
-        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart))
+        if ((!_s.World.IsInterior || _s.World.IsDungeon) && _mode is not (Mode.Backpack or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart))
         {
             DrawPopups(sb);
             DrawRoastMeter(sb);
@@ -1994,6 +2013,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_mode is not (Mode.FadeOut or Mode.Dead)) _levelUp.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
         DrawBossIntro(sb, vw, vh, t);
+        DrawFallOver(sb, vw, vh);
         DrawTalk(sb, vw, vh);
         DrawTeleportFlash(sb);
         DrawHeartToast(sb, vh, t);
@@ -2011,7 +2031,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
@@ -2045,6 +2065,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         else if (_mode == Mode.Playing && !_fishing.Active && !_player.Riding) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
         DrawAnims(sb, cam);
+        DrawShreds(sb, cam);
         DrawDropsAir(sb, cam);
         DrawNatureOver(sb, cam);
         DrawFarmerNames(sb, cam);

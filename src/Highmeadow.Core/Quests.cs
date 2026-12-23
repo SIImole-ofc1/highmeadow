@@ -202,6 +202,9 @@ public static partial class Quests
     public static List<(Villager Who, Quest What, QuestRun Run)> Active(GameState s) => Givers(s)
         .Where(v => Running(v) != null).Select(v => (v, Running(v)!, v.Bond.Quest!)).OrderBy(x => x.Item3.Followed ? 0 : 1).ThenBy(x => x.Item3.Day).ToList();
 
+    /// <summary>Somebody has asked for this ("hunted:boar"), and it isn't all done yet. (There's more of it to be found then.)</summary>
+    public static bool Wanted(GameState s, string key) => Active(s).Any(a => Enumerable.Range(0, a.What.Goals.Length).Any(i => a.What.Goals[i].Key == key && !Met(s, a.Run, a.What, i)));
+
     /// <summary>How much of a goal is there: what's in the bag, what's been done, or how things are.</summary>
     public static int Have(GameState s, QuestRun run, Quest q, int i)
     {

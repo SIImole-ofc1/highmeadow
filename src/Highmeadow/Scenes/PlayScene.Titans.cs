@@ -187,7 +187,7 @@ public sealed partial class PlayScene
             MonsterKind.DireAlpha => Hex(0xFFD040),
             _ => Hex(0xFF5AE0),
         };
-        Sfx(m.Kind switch
+        string groan = m.Kind switch
         {
             MonsterKind.IronGolem => "golemdie",
             MonsterKind.BroodQueen or MonsterKind.FrostWidow or MonsterKind.VenomMother => "spiderdie",
@@ -196,16 +196,10 @@ public sealed partial class PlayScene
             MonsterKind.WraithLord => "ghostdie",
             MonsterKind.DireAlpha => "wolfdie",
             _ => "magedie",
-        }, 1f, 0.03f);
-        Parts.Burst(mid, main, 22, 90, 60, 2);
-        Parts.Burst(mid - new Vector2(0, 6), bright, 14, 80, 30, 1);
-        Parts.Sparkle(mid - new Vector2(0, 8), bright, 8);
-        Parts.Smoke(m.Pos - new Vector2(0, 8), 2);
-        _shake = Math.Max(_shake, 0.5f);
-        _hitStop = Math.Max(_hitStop, 0.15f);
+        };
         _s.BossesBeaten.Add(_s.World.BuildingId);
         var title = (m as IBoss)?.Title ?? Monsters.Name(m.Kind);
-        _hud.Notice(m.Kind switch
+        BossFalls(m, m.Kind switch
         {
             MonsterKind.IronGolem => $"{title} falls apart in a clatter of plate, its fire going out.",
             MonsterKind.BroodQueen => $"{title} curls up and is still. Her brood scatters.",
@@ -216,11 +210,19 @@ public sealed partial class PlayScene
             MonsterKind.WraithLord => $"{title} thins away to nothing, leaving only its crown.",
             MonsterKind.DireAlpha => $"{title} falls with a last long howl.",
             _ => $"{title} crumples, and only the robe and the staff are left.",
-        }, 4f);
+        }, null, main, bright, groan, () => FlyApart(m, mid, main, bright));
         // Its brood loses heart and fades back into the dark.
         foreach (var o in _monsters)
             if (o != m && !o.Dead && !Monsters.IsBoss(o.Kind) && Vector2.DistanceSquared(o.Pos, m.Pos) < 300 * 300 && o.Noticed && m is Titan)
                 o.Leaving = true;
+    }
+
+    void FlyApart(Monster m, Vector2 mid, Color main, Color bright)
+    {
+        Parts.Burst(mid, main, 22, 90, 60, 2);
+        Parts.Burst(mid - new Vector2(0, 6), bright, 14, 80, 30, 1);
+        Parts.Sparkle(mid - new Vector2(0, 8), bright, 8);
+        Parts.Smoke(m.Pos - new Vector2(0, 8), 2);
     }
 
     /// <summary>A boss's glow in the dark: an iron golem's furnace, a wraith's cold light, an archmage's crystal.</summary>

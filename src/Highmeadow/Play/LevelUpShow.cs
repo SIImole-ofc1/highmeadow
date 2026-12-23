@@ -83,6 +83,15 @@ public sealed class LevelUpShow
             });
     }
 
+    /// <summary>Something bigger has begun: it's over at once.</summary>
+    public void Cut()
+    {
+        _t = End;
+        _rocketsLeft = 0;
+        _rockets.Clear();
+        _confetti.Clear();
+    }
+
     float R(float lo, float hi) => lo + (float)_rng.NextDouble() * (hi - lo);
 
     public void Update(float dt)

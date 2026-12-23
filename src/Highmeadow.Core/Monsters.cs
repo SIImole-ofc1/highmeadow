@@ -179,7 +179,8 @@ public static class Monsters
     /// skeletons from the fourth, and only late (after ten). A farmer of level 3 or more meets
     /// skeletons whatever the day, from level 6 at any hour, and more of them the higher they go.
     /// </summary>
-    public static MonsterKind Pick(Random rng, int totalDays, int minutes, bool noGrace = false, int level = 0, bool forest = false)
+    /// <param name="wolves">Somebody has asked the farmer to hunt wolves: there are a lot more of them about.</param>
+    public static MonsterKind Pick(Random rng, int totalDays, int minutes, bool noGrace = false, int level = 0, bool forest = false, bool wolves = false)
     {
         // In the woods, spiders: small quick ones from the first night, the big weavers from the third.
         if (forest && rng.NextDouble() < 0.4) return totalDays >= 3 && rng.NextDouble() < 0.25 ? MonsterKind.Weaver : MonsterKind.Spider;
@@ -189,9 +190,9 @@ public static class Monsters
         if (level >= 3) totalDays = Math.Max(totalDays, 4);
         if (level >= 6) late = true;
         int slime = 5, gnome = totalDays >= 2 ? 3 : 0, skeleton = totalDays >= 4 && late ? 2 + Math.Min(4, level / 4) : 0;
-        // Bats from the third night, wolves (in packs) from the fifth; ghosts and mages only properly late,
-        // ghosts from the sixth night and mages from the seventh (or for a farmer of level 5 or more).
-        int bat = totalDays >= 3 ? 2 : 0, wolf = totalDays >= 5 ? 2 : 0;
+        // Bats from the third night, and wolves (in packs, and most of all in the woods); ghosts and mages only
+        // properly late, ghosts from the sixth night and mages from the seventh (or for a farmer of level 5 or more).
+        int bat = totalDays >= 3 ? 2 : 0, wolf = totalDays < 3 ? 0 : wolves ? 12 : forest ? 7 : 5;
         int ghost = totalDays >= 6 && late ? 1 : 0, mage = (totalDays >= 7 || level >= 5) && late ? 1 + Math.Min(2, level / 8) : 0;
         int r = rng.Next(slime + gnome + skeleton + bat + wolf + ghost + mage);
         if ((r -= slime) < 0) return MonsterKind.Slime;

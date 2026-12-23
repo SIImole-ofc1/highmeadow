@@ -53,13 +53,13 @@ public sealed partial class PlayScene
                 CheckAchievements();
             }
         }
-        if (AchievementBannerShows && _achToast.Update(dt)) Sfx("achieve", 0.7f);
+        if (AchievementBannerShows && _achToast.Update(dt, wait: _fall != null)) Sfx("achieve", 0.7f);
     }
 
     /// <summary>Banners wait while a full page, a door or the night's fade is up.</summary>
     bool AchievementBannerShows =>
         _mode is not (Mode.Summary or Mode.FadeOut or Mode.FadeIn or Mode.Door or Mode.Pause or Mode.Controls
-            or Mode.Settings or Mode.Achievements or Mode.Backpack or Mode.Teleport or Mode.Skills or Mode.Heart);
+            or Mode.Settings or Mode.Achievements or Mode.Backpack or Mode.Teleport or Mode.Skills or Mode.Heart or Mode.BossFall);
 
     void DrawAchievementBanner(SpriteBatch sb, float t)
     {

@@ -283,7 +283,7 @@ public sealed partial class HighmeadowGame : Game
     }
 
     /// <summary>A test run's own account: signed in with --login, or a pretend owner with --owner.</summary>
-    /// <summary>For screenshots: whole-number settings given on the command line (never saved).</summary>
+    /// <summary>For screenshots: settings given on the command line, whole numbers or on/off (never saved).</summary>
     static void ApplyDevSettings(Settings s, string pairs)
     {
         foreach (var pair in pairs.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -291,6 +291,7 @@ public sealed partial class HighmeadowGame : Game
             var kv = pair.Split('=');
             var prop = typeof(Settings).GetProperty(kv[0]);
             if (kv.Length == 2 && prop?.PropertyType == typeof(int) && int.TryParse(kv[1], out int v)) prop.SetValue(s, v);
+            else if (kv.Length == 2 && prop?.PropertyType == typeof(bool) && kv[1] is "on" or "off") prop!.SetValue(s, kv[1] == "on");
             else Console.WriteLine($"--set: can't set {pair}");
         }
     }

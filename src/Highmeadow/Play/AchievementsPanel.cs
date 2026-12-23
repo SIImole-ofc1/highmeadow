@@ -213,11 +213,12 @@ public sealed class AchievementToast
     public void AddNote(string title, string text, string icon, string? prize = null) => _queue.Enqueue((title, text, icon, prize));
 
     /// <summary>Moves the banner along. Returns true on the frame a new one appears, for its sound.</summary>
-    public bool Update(float dt)
+    /// <param name="wait">Something bigger is being told just now: no new one until that's over.</param>
+    public bool Update(float dt, bool wait = false)
     {
         if (_now == null)
         {
-            if (_queue.Count == 0) return false;
+            if (wait || _queue.Count == 0) return false;
             _now = _queue.Dequeue();
             _t = 0;
             return true;

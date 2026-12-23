@@ -76,6 +76,7 @@ public sealed partial class PlayScene
             _wildFor = null;
             return;
         }
+        _wild.BoarWanted ??= () => Quests.Wanted(_s, "hunted:boar");
         if (_wildFor != w)
         {
             _wildFor = w;

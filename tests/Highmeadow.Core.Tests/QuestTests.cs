@@ -288,6 +288,23 @@ public class QuestTests
     }
 
     [Fact]
+    public void What_somebody_wants_hunted_is_wanted_until_it_is_done()
+    {
+        var s = Fresh();
+        foreach (var key in new[] { "hunted:boar", "beast:wolf" })
+        {
+            var q = Quests.All.First(q => q.Goals.Any(g => g.Key == key));
+            var v = Who(s, q.Folk);
+            Assert.False(Quests.Wanted(s, key));
+            Quests.Accept(s, v, q, Ev);
+            Assert.True(Quests.Wanted(s, key));
+            for (int i = 0; i < q.Goals.Length; i++) Do(s, v, q, i);
+            Assert.False(Quests.Wanted(s, key));
+            Quests.HandIn(s, v, Ev);
+        }
+    }
+
+    [Fact]
     public void Nothing_is_handed_over_before_everything_is_there()
     {
         var s = Fresh();

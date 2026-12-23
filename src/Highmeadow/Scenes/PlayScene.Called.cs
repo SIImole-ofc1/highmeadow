@@ -253,14 +253,8 @@ public sealed partial class PlayScene
         var sd = Summons.ForBoss(m.Kind)!;
         var look = CalledLooks[m.Kind];
         var mid = m.Center;
-        Parts.Burst(mid, look.Main, 22, 90, 60, 2);
-        Parts.Burst(mid - new Vector2(0, 6), look.Bright, 14, 80, 30, 1);
-        Parts.Sparkle(mid - new Vector2(0, 8), look.Bright, 8);
-        Parts.Smoke(m.Pos - new Vector2(0, 8), 2);
-        _shake = Math.Max(_shake, 0.5f);
-        _hitStop = Math.Max(_hitStop, 0.15f);
         var title = (m as IBoss)?.Title ?? sd.Name;
-        _hud.Notice(string.Format(look.Fall, title) + $" The {sd.ItemName} can be made again.", 5f);
+        BossFalls(m, string.Format(look.Fall, title), $"The {sd.ItemName} can be made again.", look.Main, look.Bright, null, () => FlyApart(m, mid, look.Main, look.Bright));
         // Its brood loses heart: the ones near it, and the ones it called that would stay out in daylight.
         var brood = (m as Titan)?.BroodKind;
         foreach (var o in ValleyMonsters)

@@ -182,6 +182,7 @@ public static class SoundBank
         ShopSounds.Add(d);
         FriendSounds.Add(d);
         HeirloomSounds.Add(d);
+        VictorySounds.Add(d);
         QuestSounds.Add(d);
         return d;
     }
