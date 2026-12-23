@@ -9,8 +9,8 @@ namespace Highmeadow.Art;
 /// <summary>
 /// The farmer (and the travelling merchants), built in layers from an <see cref="Appearance"/>:
 /// body and face, hair, then clothes. Each look is painted once and kept.
-/// A sheet has 8 frames across (stand, step A, step B, then the poses: sitting, two of waving,
-/// crouching and blinking) and 3 directions (down, up, right) down; each frame is 16x28 with the
+/// A sheet has its frames across (stand, step A, step B, then the poses: sitting, two of waving,
+/// crouching, blinking and the rest below) and 3 directions (down, up, right) down; each frame is 16x28 with the
 /// feet at the bottom.
 /// </summary>
 public static partial class Sprites
@@ -24,7 +24,7 @@ public static partial class Sprites
     public const int PoseTorch = 8;
 
     /// <summary>How many rows lower than usual the head sits in a frame: seated, crouched, bowing, or at the bottom of a step.</summary>
-    public static int HeadSink(int frame) => frame switch { PoseSit => 4, PoseCrouch => 3, PoseBow => 2, 1 or 2 or PoseTorch + 1 or PoseTorch + 2 => 1, _ => 0 };
+    public static int HeadSink(int frame) => frame switch { PoseSit => 4, PoseCrouch => 3, PoseBow => 2, 1 or 2 or PoseTorch + 1 or PoseTorch + 2 or PoseMouthA or PoseMouthB => 1, _ => 0 };
 
     /// <summary>Coming down from a jump: knees drawn up under the body.</summary>
     public const int PoseAir = 11;
@@ -37,7 +37,13 @@ public static partial class Sprites
     public const int PoseCheerA = 12, PoseCheerB = 13, PoseClap = 14, PoseClapOpen = 15, PoseHips = 16, PoseMouth = 17,
         PoseBrow = 18, PoseDanceA = 19, PoseDanceB = 20, PoseShrug = 21, PoseBow = 22, PoseFlex = 23, PoseHold = 24;
 
-    public const int FarmerFrames = 25;
+    /// <summary>A hand at the mouth while the feet go on: the two steps, and in the air (to eat, drink or smoke on the run).</summary>
+    public const int PoseMouthA = 25, PoseMouthB = 26, PoseMouthAir = 27;
+
+    /// <summary>Whether a hand is at the mouth in this frame.</summary>
+    public static bool HandAtMouth(int frame) => frame is PoseMouth or PoseMouthA or PoseMouthB or PoseMouthAir;
+
+    public const int FarmerFrames = 28;
 
     /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
     const int Top = 4;
@@ -161,8 +167,8 @@ public static partial class Sprites
         var body = BodyPal(a);
         var skin = body['s'];
         bool sit = frame == PoseSit, crouch = frame == PoseCrouch, wave = frame is PoseWaveA or PoseWaveB;
-        bool torch = frame is >= PoseTorch and < PoseAir, air = frame == PoseAir;
-        int walk = torch ? frame - PoseTorch : frame <= 2 ? frame : 0; // the walking frame the clothes are drawn from
+        bool torch = frame is >= PoseTorch and < PoseAir, air = frame is PoseAir or PoseMouthAir;
+        int walk = torch ? frame - PoseTorch : frame <= 2 ? frame : frame == PoseMouthA ? 1 : frame == PoseMouthB ? 2 : 0; // the walking frame the clothes are drawn from
         bool emote = frame >= PoseCheerA;
         int drop = sit ? 4 : crouch ? 3 : frame == PoseBow ? 2 : 0; // how far the upper body sinks
         int bob = walk == 0 ? 0 : 1;
@@ -257,7 +263,7 @@ public static partial class Sprites
         if (hatRows != null) c.Ascii(hatRows, ClothPal(hat!, skin), 0, head + hatY);
 
         if (wave) RaiseArm(c, dir, frame == PoseWaveB, topPal, skin);
-        if (emote) EmoteArms(c, dir, frame, topPal, skin, Top + 12 + drop);
+        if (emote) EmoteArms(c, dir, HandAtMouth(frame) ? PoseMouth : frame, topPal, skin, Top + 12 + bob + drop);
         if (torch && dir >= 2) HoldOut(c, topPal, skin, bob);
         if (crouch && dir >= 2)
         {

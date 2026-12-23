@@ -11,8 +11,8 @@ namespace Highmeadow.Scenes;
 /// Emotes and pastimes. The emote wheel's sixteen (dance, cheer, a high five with whoever is
 /// close, and the rest); villagers nearby join in or answer. A beer drunk from the mug leaves
 /// the farmer a little tipsy; a cigarette stays between the lips, smoke curling up, with a drag
-/// now and then while standing still; the guitar strums chord after chord until the farmer walks
-/// off; and raw meat on a roasting stick held by a campfire browns, cooks and at last chars.
+/// now and then, on the run too; the guitar strums chord after chord until the farmer puts it
+/// down; and raw meat on a roasting stick held by a campfire browns, cooks and at last chars.
 /// </summary>
 public sealed partial class PlayScene
 {
@@ -209,51 +209,31 @@ public sealed partial class PlayScene
     /// <summary>A beer went down: the mug at the lips, a gulp, an "ahh", and a little sway for a while.</summary>
     void Drank(string item)
     {
-        if (_player.Sitting)
-        {
-            // Without getting up for it.
-            StartEating(item);
-            Sfx("gulp", 0.5f);
-        }
-        else
-        {
-            _player.DoEmote(Emote.Drink);
-            _lastEmoteT = 0;
-        }
+        StartEating(item);
         _player.Tipsy = Math.Min(180, _player.Tipsy + 50);
         _hicT = 8;
     }
 
-    /// <summary>Seconds until the breath of smoke is let out, for a farmer who's sitting down; below zero there's none.</summary>
-    float _seatDrag = -1;
+    /// <summary>How far along the farmer's bite, sip or drag was last frame, for its sounds.</summary>
+    float _lastMouthT;
 
-    /// <summary>A drag on the cigarette: hand to the mouth, or, sitting comfortably, without moving much at all.</summary>
+    /// <summary>A drag on the cigarette: hand to the mouth, or, with the hands full or sitting comfortably, without one.</summary>
     void TakeDrag()
     {
-        if (_player.Sitting)
-        {
-            _seatDrag = 1;
-            _player.SinceDrag = 0;
-            return;
-        }
-        _player.DoEmote(Emote.Puff);
-        _lastEmoteT = 0;
+        _player.ToMouth(Emote.Puff);
+        _lastMouthT = 0;
     }
-
-    /// <summary>Eating, drinking, a drag on a cigarette, a song: the farmer stays where they are until it's done.</summary>
-    bool StandsStill => _eatT >= 0 || _player.Rooted;
 
     float _songHintT;
 
     /// <summary>
-    /// Keeps the farmer in place while they eat, drink, smoke or play. The first three are over by themselves; a song
-    /// goes on until a button says otherwise. Returns true while they stand still.
+    /// Keeps the farmer in place while they play the guitar: a song goes on until a button says otherwise. Eating,
+    /// drinking and smoking keep nobody from running. Returns true while they stand still.
     /// </summary>
     bool HoldStill(float dt, Vector2 move)
     {
         _songHintT = Math.Max(0, _songHintT - dt);
-        if (!StandsStill) return false;
-        if (!(_player.Rooted && _player.Emoting == Emote.Guitar)) return true;
+        if (!_player.Rooted) return false;
         bool stop = In.InteractPressed || In.UsePressed || In.JumpPressed || In.RollPressed || In.LeftPressed && !MouseOnHud;
         if (stop && !_useLocked)
         {
@@ -276,6 +256,17 @@ public sealed partial class PlayScene
         _strumBeat = 0;
     }
 
+    /// <summary>For screenshots: the farmer running one way (0 to 3), eating, drinking or smoking over and over.</summary>
+    void DevOnTheGo(string what, int dir)
+    {
+        _botMove = Player.DirOffset(dir).ToVector2();
+        _devRun = what;
+        _player.Smoking = what == "smoke" ? 60 : 0;
+        _s.Inventory.Selected = Math.Max(0, Array.FindIndex(_s.Inventory.Slots, st => st == null));
+        _s.Clock.Minutes = 11 * 60;
+    }
+
+    string? _devRun;
     bool _devEmoteLoop;
 
     /// <summary>For screenshots: a crowd of farmers, each acting out one of the emotes over and over, and the farmer smoking and strumming.</summary>
@@ -319,10 +310,15 @@ public sealed partial class PlayScene
 
     void UpdatePastimes(float dt)
     {
+        if (_devRun != null && _player.Mouth == Emote.None)
+        {
+            if (_devRun == "smoke") { if (_player.SinceDrag > 1.7f) TakeDrag(); }
+            else StartEating(_devRun switch { "beer" => "beer", "potion" => "swift_draught", _ => "bread" });
+        }
         if (_devEmoteLoop)
         {
             foreach (var f in _farmers.Values)
-                if (f.Actor.Posing != Player.Pose.Emote && f.State.Emote != 0) f.State.EmoteCount++;
+                if (f.Actor.Posing != Player.Pose.Emote && f.Actor.Mouth == Emote.None && f.State.Emote != 0) f.State.EmoteCount++;
             UpdateFarmers(dt);
         }
         // The farmer's own emote sounds.
@@ -330,26 +326,21 @@ public sealed partial class PlayScene
         {
             float t = _player.EmoteT;
             foreach (var (name, vol) in Emotes.SoundsBetween(_player.Emoting, _lastEmoteT, t)) Sfx(name, vol, 0.06f);
-            if (_player.Emoting == Emote.Puff && _lastEmoteT < 1.0f && t >= 1.0f)
-            {
-                _player.SinceDrag = 0;
-                if (_rng.Next(8) == 0) Sfx("cough", 0.4f);
-            }
             if (_player.Emoting == Emote.Guitar) Strum(dt, _player.Pos, 1f);
             _lastEmoteT = t;
         }
-        // A drag now and then while standing about with a cigarette.
-        if (_player.Smoking > 0 && _player.SinceDrag > 7 && (_player.Posing == Player.Pose.None && !_player.Riding || _player.Sitting) && !_player.Moving && !_player.Busy) TakeDrag();
-        if (_seatDrag >= 0)
+        // What's at the mouth: bites with crumbs, gulps, a breath of smoke let out.
+        if (_player.Mouth != Emote.None)
         {
-            _seatDrag -= dt;
-            if (_seatDrag < 0 && _player.Smoking > 0)
-            {
-                _player.SinceDrag = 0;
-                Sfx("exhale", 0.35f, 0.06f);
-            }
-            else _player.SinceDrag = Math.Max(_player.SinceDrag, 2); // (nothing to breathe out yet)
+            float t = _player.MouthT;
+            foreach (var (name, vol) in Emotes.SoundsBetween(_player.Mouth, _lastMouthT, t)) Sfx(name, vol, 0.06f);
+            if (_player.Mouth == Emote.Puff && _lastMouthT < 1.0f && t >= 1.0f && _rng.Next(8) == 0) Sfx("cough", 0.4f);
+            if (_player.Mouth == Emote.Eat && (int)(_lastMouthT / 0.25f) != (int)(t / 0.25f)) Crumbs(_player);
+            _lastMouthT = t;
         }
+        // A drag now and then with a cigarette lit, whatever the feet are doing.
+        if (_player.Smoking > 1 && _player.SinceDrag > 7 && _player.Mouth == Emote.None && !_player.Swimming
+            && _player.Posing is not (Player.Pose.Emote or Player.Pose.Wave or Player.Pose.Lie)) TakeDrag();
         if (_player.Smoking is > 0 and < 0.05f) _hud.Notice("The cigarette's burnt down.", 1.6f);
         // A hiccup or two after a few beers.
         if (_player.Tipsy > 40)
@@ -371,6 +362,13 @@ public sealed partial class PlayScene
                 foreach (var (name, vol) in Emotes.SoundsBetween(f.Actor.Emoting, t0, t1)) SfxAt(name, f.Actor.Pos, vol);
                 f.LastEmoteT = t1;
             }
+            else if (f.Ready && f.Placed && Here(f) && f.Actor.Mouth != Emote.None)
+            {
+                float t0 = f.LastMouthT, t1 = f.Actor.MouthT;
+                foreach (var (name, vol) in Emotes.SoundsBetween(f.Actor.Mouth, t0, t1)) SfxAt(name, f.Actor.Pos, vol * 0.6f);
+                if (f.Actor.Mouth == Emote.Eat && (int)(t0 / 0.25f) != (int)(t1 / 0.25f)) Crumbs(f.Actor);
+                f.LastMouthT = t1;
+            }
         // Villagers' claps and laughs.
         foreach (var v in _villagerActors)
         {
@@ -378,6 +376,9 @@ public sealed partial class PlayScene
             foreach (var (name, vol) in Emotes.SoundsBetween(v.Acting, v.ActT - dt, v.ActT)) SfxAt(name, v.Pos, vol * 0.7f);
         }
     }
+
+    /// <summary>Crumbs from a bite.</summary>
+    void Crumbs(Player who) => Parts.Burst(who.Pos - new Vector2(0, 14 + who.Z), Hex(0xE8C890), 4, 25, 30, 1);
 
     /// <summary>Plays the guitar's strums on the beat: a chord a bar, down and up strokes.</summary>
     void Strum(float dt, Vector2 at, float volume)

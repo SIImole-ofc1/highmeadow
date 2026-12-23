@@ -350,9 +350,9 @@ public sealed partial class PlayScene
                     Parts.Sparkle(at - new Vector2(0, 8), Gfx.Gold, 4);
                     break;
                 case Fx.Eat:
-                    Sfx("eat");
-                    if (e.ItemId == "beer") Drank(e.ItemId);
-                    else if (e.ItemId != null) StartEating(e.ItemId);
+                    if (e.ItemId == null) Sfx("eat");
+                    else if (e.ItemId == "beer") Drank(e.ItemId);
+                    else StartEating(e.ItemId);
                     if (e.Amount > 0) Sfx("heal", 0.5f);
                     if (e.Text != null) _hud.Notice(e.Text, 2.2f);
                     break;

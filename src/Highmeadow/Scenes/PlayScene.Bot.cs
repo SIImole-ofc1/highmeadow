@@ -230,7 +230,7 @@ public sealed partial class PlayScene
         "talks" => new[] { BotTalks() },
         "quests" => new[] { BotQuests() },
         "fights" => new[] { BotNightFight(), BotMagic(), BotFoes(), BotPerks(), BotHunt(), BotDepth(), BotMoves() },
-        "brews" => new[] { BotWitch(), BotBrews(), BotCreative(), BotLooks() },
+        "brews" => new[] { BotWitch(), BotBrews(), BotOnTheGo(), BotCreative(), BotLooks() },
         "ruins" => new[] { BotRuins() },
         "bosses" => new[] { BotBosses() },
         "victories" => new[] { BotVictories() },
@@ -239,6 +239,7 @@ public sealed partial class PlayScene
         "ranks" => new[] { BotRanks() },
         "works" => new[] { BotWorks() },
         "summons" => new[] { BotSummons() },
+        "onthego" => new[] { BotOnTheGo() },   // (by itself; it's part of "brews" too)
         _ => Array.Empty<IEnumerable<float>>(),
     };
 

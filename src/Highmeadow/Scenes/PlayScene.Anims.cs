@@ -71,10 +71,6 @@ public sealed partial class PlayScene
             }
     }
 
-    string? _eating;
-    float _eatT = -1;
-    const float EatTime = 0.8f;
-
     void StartTreeFall(GameEvent e)
     {
         var kind = (ObjType)(e.Amount & 0xFF);
@@ -99,12 +95,16 @@ public sealed partial class PlayScene
         _fallingTrees.Add(new FallingTree { Tex = tex, Foot = foot, Origin = origin, Dir = dir, T = -TreeShudder, Kind = kind, Variant = v });
     }
 
+    /// <summary>Something to eat or to drink goes to the mouth. On the move the farmer just keeps going.</summary>
     void StartEating(string item)
     {
-        _eating = item;
-        _eatT = 0;
-        if (!_player.Sitting) _player.Dir = 0;   // turned to face us, to eat
+        if (!_player.Sitting && !_player.Moving && !_player.InAir) _player.Dir = 0;   // turned to face us, standing about
+        _player.ToMouth(IsDrink(item) ? Emote.Drink : Emote.Eat, item);
+        _lastMouthT = 0;
     }
+
+    /// <summary>What comes in a cup, a mug or a bottle.</summary>
+    static bool IsDrink(string item) => item is "beer" or "hot_cocoa" || Witchcraft.Potion(item) != null || ItemDb.Get(item) is { Mana: > 0, Energy: 0 };
 
     void UpdateAnims(float dt)
     {
@@ -158,16 +158,6 @@ public sealed partial class PlayScene
                 p.Spin *= 0.5f;
             }
         }
-
-        if (_eatT >= 0)
-        {
-            float before = _eatT;
-            _eatT += dt;
-            // A bite every quarter second, and crumbs.
-            if ((int)(before / 0.25f) != (int)(_eatT / 0.25f) && _eatT < EatTime)
-                Parts.Burst(_player.Pos - new Vector2(0, 14), Hex(0xE8C890), 4, 25, 30, 1);
-            if (_eatT >= EatTime) _eatT = -1;
-        }
     }
 
     void DrawAnims(SpriteBatch sb, Vector2 cam)
@@ -204,18 +194,6 @@ public sealed partial class PlayScene
             float lie = f.T - TreeFallTime - TreeBounce;
             float fade = lie < TreeLieTime * 0.5f ? 1 : Math.Max(0, 1 - (lie - TreeLieTime * 0.5f) / (TreeLieTime * 0.5f));
             sb.Draw(f.Tex, new Vector2(MathF.Round(f.Foot.X - cam.X + jitter), MathF.Round(f.Foot.Y - cam.Y)), null, Color.White * fade, angle, f.Origin, 1, SpriteEffects.None, 0);
-        }
-
-        if (_eatT >= 0 && _eating != null && _player.Dir != 1)
-        {
-            // The food held up to the mouth, small, a bite gone from it each time (behind the head when facing away).
-            int bites = Math.Min(3, (int)(_eatT / 0.25f));
-            float bob = MathF.Abs(MathF.Sin(_eatT * 25)) * 1.5f;
-            float side = _player.Dir switch { 2 => -4, 3 => 4, _ => 0 };
-            var at = _player.Pos - cam + new Vector2(side - 5, -17 + bob - _player.Z + _player.FaceDrop);
-            int w = 16 - bites * 4;
-            if (w > 0)
-                sb.Draw(Sprites.Icon(_eating), new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), new Rectangle(0, 0, w, 16), Color.White, 0, Vector2.Zero, 0.625f, SpriteEffects.None, 0);
         }
     }
 }

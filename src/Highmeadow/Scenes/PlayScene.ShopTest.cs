@@ -133,7 +133,11 @@ public sealed partial class PlayScene
         ShopTestCheck(f.Actor.Posing == Player.Pose.Emote && f.Actor.Emoting == Emote.Wave, $"{f.Name} got up and waved");
         yield return 0.4f;
         ShopTestPicture("2_friend_waves");
-        yield return 2;
+        foreach (var x in Until(() => f.Actor.Mouth == Emote.Eat, 8)) yield return x;
+        ShopTestCheck(f.Actor is { Mouth: Emote.Eat, Treat: "bread" }, $"{f.Name} is eating a loaf of bread ({f.Actor.Mouth}, {f.Actor.Treat})");
+        yield return 0.2f;
+        ShopTestPicture("2b_friend_eats");
+        yield return 1;
 
         // Five o'clock.
         _s.Clock.Minutes = VillagerDb.ShopCloses;
@@ -211,7 +215,9 @@ public sealed partial class PlayScene
         _player.StandUp();
         yield return 0.5f;
         WaveHello();
-        yield return 2;
+        yield return 1.8f;
+        StartEating("bread");
+        yield return 1;
 
         // The host's clock says five.
         foreach (var x in Until(() => _mode == Mode.Playing && !_s.World.IsInterior, 30)) yield return x;

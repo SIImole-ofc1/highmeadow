@@ -10,7 +10,7 @@ namespace Highmeadow.Play;
 public enum Emote : byte
 {
     None, Wave, Dance, Cheer, Happy, HighFive, Clap, Laugh, Love, Bow, Salute, Shrug, Think, Cry, Angry, Flex, Doze,
-    Drink, Puff, Guitar,
+    Drink, Puff, Guitar, Eat,
 }
 
 /// <summary>
@@ -37,7 +37,11 @@ public static class Emotes
     static readonly Def[] Pastimes =
     {
         new(Emote.Drink, "Drink", 1.9f), new(Emote.Puff, "Smoke", 1.6f), new(Emote.Guitar, "Play the guitar", 4f, Loops: true),
+        new(Emote.Eat, "Eat", 0.8f),
     };
+
+    /// <summary>A bite, a sip, a drag: one hand is at the mouth, and the feet go wherever they like meanwhile.</summary>
+    public static bool AtMouth(Emote e) => e is Emote.Eat or Emote.Drink or Emote.Puff;
 
     public static Def Get(Emote e) => Wheel.FirstOrDefault(d => d.Id == e) ?? Pastimes.FirstOrDefault(d => d.Id == e) ?? Wheel[0];
 
@@ -68,6 +72,7 @@ public static class Emotes
             Emote.Doze => Sprites.PoseBlink,
             Emote.Drink => t is > 0.25f and < 1.5f ? Sprites.PoseMouth : 0,
             Emote.Puff => t is > 0.15f and < 1.0f ? Sprites.PoseMouth : 0,
+            Emote.Eat => t < 0.74f ? Sprites.PoseMouth : 0,
             Emote.Guitar => Sprites.PoseHold,
             _ => 0,
         };
@@ -118,7 +123,8 @@ public static class Emotes
             case Emote.Flex: if (Crossed(0.5f)) yield return ("sparkle", 0.3f); break;
             case Emote.Think: if (Crossed(2.4f)) yield return ("select", 0.35f); break;
             case Emote.Drink: if (Crossed(0.4f)) yield return ("gulp", 0.5f); if (Crossed(1.55f)) yield return ("ahh", 0.4f); break;
-            case Emote.Puff: if (Crossed(1.05f)) yield return ("exhale", 0.35f); break;
+            case Emote.Puff: if (Crossed(1.0f)) yield return ("exhale", 0.35f); break;
+            case Emote.Eat: if (Crossed(0.01f)) yield return ("eat", 1f); break;
         }
     }
 
@@ -320,12 +326,37 @@ public static class Emotes
     {
         float side = dir == 2 ? -1 : 1;
         var at = atMouth
-            ? head + new Vector2(dir >= 2 ? side * 6 : 3, 9)
+            ? head + new Vector2(dir >= 2 ? side * 6 : dir == 1 ? 9 : 3, 9)   // (from behind it's beside the head)
             : head + new Vector2(dir >= 2 ? side * 5 : 7, 17);
         float tilt = atMouth ? side * (dir == 1 ? 0 : 0.6f) : 0;
         sb.Draw(Sprites.EmoteBits, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)),
             new Rectangle(13 * Sprites.EmoteBitSize, 0, Sprites.EmoteBitSize, Sprites.EmoteBitSize), Color.White, tilt,
             new Vector2(Sprites.EmoteBitSize / 2f), 1, dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+    }
+
+    /// <summary>
+    /// Something out of the bag at the mouth, small. Food goes bite by bite; a bottle or a cup is tipped up
+    /// and stays whole. Nothing shows of it from behind.
+    /// </summary>
+    public static void DrawTreat(SpriteBatch sb, Vector2 head, int dir, float t, string item, bool drink)
+    {
+        if (dir == 1) return;
+        float side = dir switch { 2 => -1, 3 => 1, _ => 0 };
+        const float Small = 0.625f;
+        if (drink)
+        {
+            bool up = FrameOf(Emote.Drink, t) != 0;
+            var at = up ? head + new Vector2(side == 0 ? 3 : side * 6, side == 0 ? 12 : 9) : head + new Vector2(side == 0 ? 7 : side * 5, 17);
+            float tilt = up ? (side == 0 ? 0.5f : -side * 0.7f) : 0;
+            sb.Draw(Sprites.Icon(item), new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), null, Color.White, tilt, new Vector2(8, 8), Small,
+                dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+            return;
+        }
+        int w = 16 - Math.Min(3, (int)(t / 0.25f)) * 4;
+        if (w <= 0) return;
+        float bob = MathF.Abs(MathF.Sin(t * 25)) * 1.5f;
+        var bite = head + new Vector2(side * 4 - 5, (side == 0 ? 6 : 4) + bob);
+        sb.Draw(Sprites.Icon(item), new Vector2(MathF.Round(bite.X), MathF.Round(bite.Y)), new Rectangle(0, 0, w, 16), Color.White, 0, Vector2.Zero, Small, SpriteEffects.None, 0);
     }
 
     /// <summary>The guitar held across the body, the strumming hand bobbing on the strings.</summary>
@@ -346,9 +377,9 @@ public static class Emotes
     }
 
     /// <summary>A lit cigarette at the lips: a glowing tip and a thin curl of smoke rising from it.</summary>
-    public static void DrawCigarette(SpriteBatch sb, Vector2 head, int dir, float t, bool inHand, int seed)
+    public static void DrawCigarette(SpriteBatch sb, Vector2 head, int dir, float t, bool inHand, int seed, Vector2 wind = default)
     {
-        if (dir == 1) { DrawSmoke(sb, head + new Vector2(4, 6), t, seed, 0.6f); return; }
+        if (dir == 1) { DrawSmoke(sb, head + new Vector2(4, 6), t, seed, 0.6f, wind); return; }
         float side = dir == 2 ? -1 : 1;
         Vector2 a, b;
         if (inHand) { a = head + new Vector2(dir >= 2 ? side * 9 : 9, 9); b = a + new Vector2(dir >= 2 ? side * 3 : 3, -1); }
@@ -365,17 +396,17 @@ public static class Emotes
         float glow = 0.6f + 0.4f * MathF.Sin(t * 3.1f + seed);
         sb.Fill(new Rectangle((int)MathF.Round(b.X), (int)MathF.Round(b.Y), 1, 1), Color.Lerp(Hex(0xB3261E), Hex(0xFFB347), glow));
         sb.Draw(Gfx.Glow, new Rectangle((int)b.X - 3, (int)b.Y - 3, 7, 7), Hex(0xFF7A2E) * (0.25f * glow));
-        DrawSmoke(sb, b, t, seed, 1);
+        DrawSmoke(sb, b, t, seed, 1, wind);
     }
 
-    /// <summary>A thin ribbon of smoke curling up from a point and thinning out.</summary>
-    public static void DrawSmoke(SpriteBatch sb, Vector2 from, float t, int seed, float amount)
+    /// <summary>A thin ribbon of smoke curling up from a point and thinning out; the wind of walking draws it out behind.</summary>
+    public static void DrawSmoke(SpriteBatch sb, Vector2 from, float t, int seed, float amount, Vector2 wind = default)
     {
         for (int i = 0; i < 9; i++)
         {
             float age = (t * 0.55f + i / 9f + seed * 0.13f) % 1f;
             float sway = MathF.Sin(age * 7 + t * 1.3f + i) * (1 + age * 4);
-            var p = from + new Vector2(sway + age * 3, -1 - age * 20);
+            var p = from + new Vector2(sway + age * 3, -1 - age * 20) + wind * age;
             float a = (1 - age) * 0.5f * amount * Math.Min(1, age * 8);
             int size = age > 0.55f ? 2 : 1;
             sb.Fill(new Rectangle((int)MathF.Round(p.X), (int)MathF.Round(p.Y), size, size), Hex(0xD8D8DC) * a);
@@ -383,14 +414,14 @@ public static class Emotes
     }
 
     /// <summary>A breath of smoke blown out: a soft cloud drifting off and spreading.</summary>
-    public static void DrawExhale(SpriteBatch sb, Vector2 mouth, int dir, float age)
+    public static void DrawExhale(SpriteBatch sb, Vector2 mouth, int dir, float age, Vector2 wind = default)
     {
         if (age is < 0 or > 1.6f) return;
         float side = dir == 2 ? -1 : 1;
         for (int i = 0; i < 6; i++)
         {
             float k = age + i * 0.05f;
-            var p = mouth + new Vector2((dir >= 2 ? side : (i % 2 == 0 ? -0.4f : 0.4f)) * (4 + k * 14) + MathF.Sin(k * 5 + i) * 2, -k * 10 - i);
+            var p = mouth + new Vector2((dir >= 2 ? side : (i % 2 == 0 ? -0.4f : 0.4f)) * (4 + k * 14) + MathF.Sin(k * 5 + i) * 2, -k * 10 - i) + wind * k;
             float a = Math.Clamp(1 - age / 1.6f, 0, 1) * 0.45f;
             sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 3 - (int)(k * 4), (int)p.Y - 3 - (int)(k * 3), 6 + (int)(k * 8), 6 + (int)(k * 6)), Hex(0xE4E4EA) * a);
         }

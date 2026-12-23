@@ -108,7 +108,7 @@ public sealed partial class PlayScene
         if (_fishing.Active && _fishing.State is FishingGame.Stage.Casting or FishingGame.Stage.Waiting && move.LengthSquared() > 0.3f)
             StopFishing();
         if (_fishing.Active) move = Vector2.Zero;
-        // A bite to eat, a drink, a smoke, a song: the feet stay where they are.
+        // A song on the guitar: the feet stay where they are. (Eating, drinking and smoking go on the run.)
         bool still = HoldStill(dt, move);
         if (still) move = Vector2.Zero;
         bool jump = (In.JumpPressed || _botJump) && !still;
@@ -146,7 +146,7 @@ public sealed partial class PlayScene
         if (spin && TrySpin()) _s.Signal("spun");
         if (Spinning) move = Vector2.Zero;
         _player.JumpHeld = _bot != null || _devHoldJump || In.JumpHeld;
-        _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
+        _player.Update(dt, move, In.RunHeld || _devRun != null, w, OnStep, OnLand);
         if (_player.Skidded)
         {
             // Heels dug in: a spray of dust (or ice chips) thrown back the way they were going.
@@ -321,7 +321,7 @@ public sealed partial class PlayScene
                 }
                 return;
             default:
-                if (!pressed) return;
+                if (!pressed || item.Kind == ItemKind.Food && _player.Chewing) return;
                 _eventOrigin = _player.Pos;
                 _s.UseSelected(_target.X, _target.Y, _ev);
                 _useCooldown = 0.35f;

@@ -683,6 +683,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._g.Settings.VignetteColor = d.Menu == "vignette" ? 2 : 5;
                 if (d.Menu == "vignetteplain") WorldShader.Enabled = false;
                 break;
+            case string go when go.StartsWith("onthego"):   // onthego:eat|beer|potion|smoke[:DIR]: running with something at the mouth
+            {
+                var part = go.Split(':');
+                scene.DevOnTheGo(part.Length > 1 ? part[1] : "eat", part.Length > 2 && int.TryParse(part[2], out int way) ? way : 3);
+                break;
+            }
             case "emotes" or "emotewheel" or "roast":
                 scene.DevEmotes(d.Menu);
                 break;
@@ -832,8 +838,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 var t = scene._player.Tile;
                 scene.StartTreeFall(new GameEvent(Fx.TreeFall, t.X + 2, t.Y - 1, Amount: (int)ObjType.Oak | WorldGen.MapleVariant << 8));
                 scene._fallingTrees[0].T = TreeFallTime * 0.7f;
-                scene.StartEating("bread");
-                scene._eatT = 0.3f;
+                scene._player.ToMouth(Emote.Eat, "bread", 0.3f);
                 scene._player.Dir = 0;
                 scene.Parts.Puff(scene._player.Pos + new Vector2(-30, 0), 4, 6, new Color(235, 228, 212), 0);
                 break;

@@ -36,7 +36,7 @@ public sealed partial class PlayScene
         public bool Placed;
         public byte LastSwing;
         public byte LastEmote;
-        public float LastEmoteT;
+        public float LastEmoteT, LastMouthT;
         /// <summary>They've just got a level.</summary>
         public bool Grew;
         public string? Said;
@@ -305,13 +305,13 @@ public sealed partial class PlayScene
             | (_player.Sitting ? PlayerState.Bits.Sitting : 0)
             | (_player.Posing == Player.Pose.Lie ? PlayerState.Bits.Lying : 0)
             | (_player.HurtFlash > 0 ? PlayerState.Bits.Hurt : 0),
-        Holding = _player.Carrying,
+        Holding = _player.Mouth is Emote.Eat or Emote.Drink ? _player.Treat : _player.Carrying,
         SwingCount = _swingCount,
         SwingItem = _player.SwingItem,
         SwingTool = (byte)_player.SwingTool,
         Health = (byte)Math.Clamp(_s.Health / 2, 0, 255),
         MaxHealth = (byte)Math.Clamp(_s.MaxHealth / 2, 0, 255),
-        Emote = (byte)(_player.Posing == Player.Pose.Emote ? _player.Emoting : Emote.None),
+        Emote = (byte)(_player.Posing == Player.Pose.Emote ? _player.Emoting : _player.Mouth),
         EmoteCount = _player.EmoteCount,
         Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0) | (_moon.Awake > 0.5f ? 4 : 0) | (_player.Riding ? 8 : 0) | (_badger != null ? 16 : 0) | (_grewT > 0 ? GrewBit : 0)),
     };
@@ -991,7 +991,12 @@ public sealed partial class PlayScene
             if (st.EmoteCount != f.LastEmote && st.Emote != 0)
             {
                 f.LastEmote = st.EmoteCount;
-                a.DoEmote((Emote)st.Emote);
+                if (Emotes.AtMouth((Emote)st.Emote))
+                {
+                    a.ToMouth((Emote)st.Emote, st.Holding);
+                    f.LastMouthT = 0;
+                }
+                else a.DoEmote((Emote)st.Emote);
                 f.LastEmoteT = 0;
                 FriendEmoted(a, (Emote)st.Emote);
             }
@@ -1011,7 +1016,7 @@ public sealed partial class PlayScene
             // Whatever the way here looked like, end up where they really are.
             a.Pos = Vector2.Lerp(a.Pos, target, 1 - MathF.Exp(-dt * 8));
             if (move == Vector2.Zero) a.Dir = st.Dir;
-            a.Carrying = st.Holding;
+            a.Carrying = (Emote)st.Emote is Emote.Eat or Emote.Drink ? null : st.Holding;   // (that's at the mouth)
             a.TorchLit = (st.Flags & PlayerState.Bits.TorchLit) != 0;
             a.HurtFlash = (st.Flags & PlayerState.Bits.Hurt) != 0 ? Math.Max(a.HurtFlash, 0.2f) : Math.Max(0, a.HurtFlash - dt);
         }
