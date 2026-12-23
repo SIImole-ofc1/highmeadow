@@ -58,6 +58,12 @@ public sealed partial class PlayScene
         if (_s.World.IsInterior) Console.WriteLine($"shoptest: {ShopTestSide}      the room is {RoomNumber(_s.World):X8}, building {_s.World.BuildingId}");
     }
 
+    /// <summary>The farmer comes up to this level.</summary>
+    void ShopTestLevels(int level)
+    {
+        while (_s.Level < level) _s.GainXp(Skills.XpToNext(_s.Level) - _s.Xp, 0, 0, _ev);
+    }
+
     /// <summary>A number that's the same for two rooms with the same things in the same places.</summary>
     static uint RoomNumber(World room)
     {
@@ -77,6 +83,13 @@ public sealed partial class PlayScene
         if (friend is not { } f) yield break;
         _s.Clock.Minutes = 10 * 60;
         yield return 2;
+
+        // The shops are the same for both, and grow with whoever has come further.
+        ShopTestLevels(2);
+        yield return 0.3f;
+        ShopTestCheck(_s.ShopLevel == 2 && ShopGrowth.Rank(_s.Somebody("bruno")!) == 2, "at level 2 Bruno's stand has grown");
+        foreach (var x in Until(() => _s.ShopLevel >= 4, 25)) yield return x;
+        ShopTestCheck(_s is { ShopLevel: 4, Level: 2 } && ShopGrowth.Rank(_s.Somebody("dorran")!) == 2, $"{f.Name} came up to level 4, and Dorran's smithy has grown here, too");
 
         var cabin = _s.Outdoors.Layout.CabinDoorFront;
         var bakery = _s.Outdoors.Buildings.Where(b => _s.ShopKeeperOf(b)?.Role == VillagerRole.Baker).MinBy(b => Math.Abs(b.X - cabin.X))!;
@@ -154,6 +167,12 @@ public sealed partial class PlayScene
 
     IEnumerable<float> GuestShopTest()
     {
+        foreach (var x in Until(() => _s.ShopLevel >= 2, 60)) yield return x;
+        yield return 0.5f;
+        ShopTestCheck(_s is { ShopLevel: 2, Level: 0 } && ShopGrowth.Rank(_s.Somebody("bruno")!) == 2 && _shopNews.Busy, "the host came up to level 2: Bruno's stand has grown here, and its board comes down");
+        ShopTestLevels(4);
+        foreach (var x in Until(() => _s.ShopLevel >= 4, 10)) yield return x;
+        ShopTestCheck(_s.ShopLevel == 4 && ShopGrowth.Rank(_s.Somebody("dorran")!) == 2 && ShopGrowth.Rank(_s.Somebody("marigold")!) == 1, "came up to level 4: that's Dorran's turn, and only his");
         foreach (var x in Until(() => _farmers.Values.Any(o => o.State.Location != 0), 60)) yield return x;
         var h = _farmers.Values.FirstOrDefault(o => o.State.Location != 0);
         var shop = h == null ? null : _s.Outdoors.BuildingById(h.State.Location);

@@ -240,16 +240,22 @@ public class WitchcraftTests
     [Fact]
     public void Each_witch_sells_a_cauldron_a_tool_potions_and_ornaments_of_her_own()
     {
-        var wares = Enumerable.Range(0, 12).Select(i => Witchcraft.Wares(41, 100 + i * 200)).ToList();
+        var wares = Enumerable.Range(0, 12).Select(i => Witchcraft.Wares(41, 100 + i * 200, rank: 2)).ToList();
         foreach (var list in wares)
         {
-            Assert.Equal(Witchcraft.WaresSize, list.Count);
             Assert.Equal(list.Count, list.Distinct().Count());
             Assert.Contains(Witchcraft.Cauldron, list);
-            Assert.Single(list, Witchcraft.Tools.Contains);
-            Assert.Equal(2, list.Count(id => Witchcraft.Potion(id) != null));
+            Assert.Equal(2, list.Count(Witchcraft.Tools.Contains));
+            Assert.Equal(3, list.Count(id => Witchcraft.Potion(id) != null));
         }
         Assert.True(wares.Select(l => string.Join(",", l.OrderBy(x => x))).Distinct().Count() >= 8);
-        Assert.Equal(wares[2], Witchcraft.Wares(41, 500));
+        Assert.Equal(wares[2], Witchcraft.Wares(41, 500, rank: 2));
+        // At first: the cauldron, a tool and a potion.
+        for (int i = 0; i < 12; i++)
+        {
+            var few = Witchcraft.Wares(41, 100 + i * 200);
+            Assert.Equal(Witchcraft.SmallWares, few.Count);
+            Assert.All(few, id => Assert.Contains(id, wares[i]));
+        }
     }
 }

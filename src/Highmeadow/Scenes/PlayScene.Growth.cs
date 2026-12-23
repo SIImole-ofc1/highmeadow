@@ -9,7 +9,7 @@ namespace Highmeadow.Scenes;
 
 /// <summary>
 /// What a new level does to the ground: flowers (or berries, or what the snow lets grow) spring up in a ring round the
-/// farmer, and leaves whirl up round them. Friends see it round whoever has got a level; they're told by one bit of
+/// farmer, grow, and come along wherever they go until they wither; and leaves whirl up round them. Friends see it round whoever has got a level; they're told by one bit of
 /// their state (<see cref="Core.Net.PlayerState.Extra"/>).
 /// </summary>
 public sealed partial class PlayScene
@@ -17,7 +17,7 @@ public sealed partial class PlayScene
     sealed class FlowerRing
     {
         public required World World;
-        /// <summary>The one it's for: the leaves whirl round them wherever they go meanwhile.</summary>
+        /// <summary>The one it's for: the flowers and the leaves go wherever they go.</summary>
         public required Player Of;
         public Vector2 At;
         public float T;
@@ -25,9 +25,14 @@ public sealed partial class PlayScene
         public int Season;
         /// <summary>From the back to the front: how far round, how far out, which plant, how high, and when it comes up.</summary>
         public required (float Angle, float Far, int Kind, int High, float When)[] Plants;
+        /// <summary>Where each of them is by now, how fast it's going, how far on it is in its hopping, and how much of it is to be seen (not in walls, nor in water).</summary>
+        public required (Vector2 Foot, Vector2 Going, float Hop, float There)[] Now;
+        /// <summary>What springs up where the farmer has been: where, when and which.</summary>
+        public readonly List<(Vector2 At, float T, int Kind)> Trail = new();
+        public Vector2 Last;
     }
 
-    const float RingStands = 5.4f;
+    const float RingStands = 6.4f, TrailStands = 1.5f;
     const byte GrewBit = 32;
     readonly List<FlowerRing> _rings = new();
     /// <summary>For so long the friends are still told of it.</summary>
@@ -44,18 +49,28 @@ public sealed partial class PlayScene
     {
         var rng = new Random();
         int n = big ? 26 : 17;
-        var w = _s.World;
         var plants = new List<(float Angle, float Far, int Kind, int High, float When)>();
         for (int i = 0; i < n; i++)
         {
             float a = (i + 0.5f * (float)rng.NextDouble()) / n * MathF.Tau, far = (big && i % 2 == 1 ? 33 : 23) + 5 * ((float)rng.NextDouble() - 0.5f);
-            // Not in walls, nor in water.
-            var t = TileAt(who.Pos + new Vector2(MathF.Cos(a) * far, MathF.Sin(a) * far * 0.58f));
-            if (who.Riding || who.Swimming || w.IsSolid(t.X, t.Y) || w.GroundAt(t.X, t.Y) == Ground.Water) continue;
             plants.Add((a, far, rng.Next(3), 2 + rng.Next(5), 0.04f + 0.45f * i / n + 0.05f * (float)rng.NextDouble()));
         }
-        _rings.Add(new FlowerRing { World = w, Of = who, At = who.Pos, Big = big, Season = (int)_s.Clock.Season, Plants = plants.OrderBy(p => MathF.Sin(p.Angle)).ToArray() });
+        var ring = plants.OrderBy(p => MathF.Sin(p.Angle)).ToArray();
+        _rings.Add(new FlowerRing
+        {
+            World = _s.World, Of = who, At = who.Pos, Last = who.Pos, Big = big, Season = (int)_s.Clock.Season, Plants = ring,
+            Now = ring.Select(p => (PlaceOf(who, p.Angle, p.Far), Vector2.Zero, (float)rng.NextDouble() * 6, RoomFor(who, PlaceOf(who, p.Angle, p.Far)) ? 1f : 0f)).ToArray(),
+        });
         LevelUpShow.GetReady();
+    }
+
+    static Vector2 PlaceOf(Player who, float angle, float far) => who.Pos + new Vector2(MathF.Cos(angle) * far, MathF.Sin(angle) * far * 0.58f);
+
+    /// <summary>Whether a flower can stand there: not in walls, nor in water.</summary>
+    bool RoomFor(Player who, Vector2 at)
+    {
+        var t = TileAt(at);
+        return !who.Swimming && !_s.World.IsSolid(t.X, t.Y) && _s.World.GroundAt(t.X, t.Y) != Ground.Water;
     }
 
     void UpdateGrowth(float dt)
@@ -63,6 +78,34 @@ public sealed partial class PlayScene
         _grewT = Math.Max(0, _grewT - dt);
         for (int i = _rings.Count - 1; i >= 0; i--)
             if ((_rings[i].T += dt) > RingStands + 1.2f || _rings[i].World != _s.World) _rings.RemoveAt(i);
+            else Follow(_rings[i], dt);
+    }
+
+    /// <summary>The flowers come along: each hurries after its place in the ring, a little behind, hopping as it goes.</summary>
+    void Follow(FlowerRing r, float dt)
+    {
+        if (dt <= 0) return;
+        bool far = Vector2.DistanceSquared(r.Last, r.Of.Pos) > 90 * 90;   // (carried off somewhere: they're simply there, too)
+        for (int i = 0; i < r.Plants.Length; i++)
+        {
+            var p = r.Plants[i];
+            var (foot, _, hop, there) = r.Now[i];
+            var to = PlaceOf(r.Of, p.Angle, p.Far);
+            var next = far ? to : Vector2.Lerp(foot, to, 1 - MathF.Exp(-(7.5f + i * 5 % 4) * dt));
+            var going = far ? Vector2.Zero : (next - foot) / dt;
+            float fast = going.Length();
+            // (It lands before it stands still.)
+            hop = fast > 9 ? hop + dt * (9 + fast * 0.07f) : MathF.Ceiling(hop / MathF.PI) * MathF.PI is var down && down - hop > 0.01f ? Math.Min(down, hop + dt * 11) : hop;
+            there = Math.Clamp(there + (RoomFor(r.Of, next) ? dt : -dt) / 0.16f, 0, 1);
+            r.Now[i] = (next, going, hop, there);
+        }
+        for (int i = r.Trail.Count - 1; i >= 0; i--) if (r.T - r.Trail[i].T > TrailStands) r.Trail.RemoveAt(i);
+        if (Vector2.DistanceSquared(r.Last, r.Of.Pos) < 13 * 13) return;
+        // Small ones stay behind for a moment where the farmer has been.
+        var side = r.Of.Pos - r.Last;
+        side = new Vector2(-side.Y, side.X) / Math.Max(1, side.Length()) * (r.Trail.Count % 2 == 0 ? 5 : -5);
+        if (!far && r.T < RingStands && RoomFor(r.Of, r.Last + side)) r.Trail.Add((r.Last + side, r.T, _rng.Next(3)));
+        r.Last = r.Of.Pos;
     }
 
     /// <summary>On the ground, under everybody: the plants, the ring of light that runs out, and the leaves behind the farmer.</summary>
@@ -84,21 +127,34 @@ public sealed partial class PlayScene
             }
             Whirl(sb, r, cam, back: true);
             if (LevelUpShow.LeavesOf(r.Season).Tex is not { } leaves || LevelUpShow.BloomsOf(r.Season).Tex is not { } blooms) continue;
+            var stem = r.Season switch { 2 => Hex(0x7A4A1E), 3 => Hex(0x1C4E3C), _ => Hex(0x2C6A2C) };
+            foreach (var (where, when, kind) in r.Trail)
+            {
+                float age = r.T - when, up = Math.Min(age / 0.2f, (TrailStands - age) / 0.4f);
+                if (up <= 0) continue;
+                var foot = where - cam;
+                (foot.X, foot.Y) = (MathF.Round(foot.X), MathF.Round(foot.Y));
+                LevelUpShow.Leaf(sb, leaves, foot, -1.9f + kind * 0.4f, kind, Math.Min(1, up) * 0.5f, Color.White);
+                if (up > 0.5f) LevelUpShow.Bloom(sb, blooms, foot - new Vector2(0, 2), kind, Math.Min(1, up) * 0.6f, Color.White);
+            }
             for (int i = 0; i < r.Plants.Length; i++)
             {
                 var p = r.Plants[i];
-                float fade = (r.T - RingStands - p.When) / 0.35f, up = Math.Min((r.T - p.When) / 0.26f, 1 - fade);
+                var (stands, going, hop, there) = r.Now[i];
+                float fade = (r.T - RingStands - p.When) / 0.35f, up = Math.Min(Math.Min((r.T - p.When) / 0.26f, 1 - fade), there);
                 if (up <= 0) continue;
-                var foot = at + new Vector2(MathF.Cos(p.Angle) * p.Far, MathF.Sin(p.Angle) * p.Far * 0.58f);
+                var foot = stands - cam;
                 (foot.X, foot.Y) = (MathF.Round(foot.X), MathF.Round(foot.Y));
-                int high = (int)MathF.Round(p.High * Math.Min(1, up));
                 sb.Fill(foot.X - 3, foot.Y, 7, 1, Color.Black * (0.20f * Math.Min(1, up)));
-                LevelUpShow.Leaf(sb, leaves, foot, -2.45f, p.Kind, up * 0.62f, Color.White);
-                LevelUpShow.Leaf(sb, leaves, foot, -0.70f, (p.Kind + 1) % 3, up * 0.62f, Color.White);
-                sb.Fill(foot.X, foot.Y - high - 1, 1, high + 1, r.Season switch { 2 => Hex(0x7A4A1E), 3 => Hex(0x1C4E3C), _ => Hex(0x2C6A2C) });
-                float open = Math.Min((r.T - p.When - 0.14f) / 0.32f, 1 - fade);
-                // (They nod a little.)
-                if (open > 0) LevelUpShow.Bloom(sb, blooms, foot + new Vector2(MathF.Round(MathF.Sin(r.T * 2.3f + i) * 0.6f), -high - 3), p.Kind, open, Color.White);
+                foot.Y -= MathF.Round(MathF.Abs(MathF.Sin(hop)) * 3.4f);
+                // They grow as long as they're there, lean back when they hurry, and nod when they stand.
+                int high = (int)MathF.Round((p.High + 3 * Math.Clamp((r.T - 0.8f) / 3.5f, 0, 1)) * Math.Min(1, up));
+                float lean = Math.Clamp(-going.X / 26, -4, 4), nod = MathF.Sin(r.T * 2.3f + i) * 0.6f;
+                LevelUpShow.Leaf(sb, leaves, foot, -2.45f + lean * 0.06f, p.Kind, up * 0.62f, Color.White);
+                LevelUpShow.Leaf(sb, leaves, foot, -0.70f + lean * 0.06f, (p.Kind + 1) % 3, up * 0.62f, Color.White);
+                for (int y = 0; y <= high; y++) sb.Fill(foot.X + MathF.Round(lean * y * y / Math.Max(1, high * high)), foot.Y - y - 1, 1, 1, stem);
+                float open = Math.Min(Math.Min((r.T - p.When - 0.14f) / 0.32f, 1 - fade), there);
+                if (open > 0) LevelUpShow.Bloom(sb, blooms, foot + new Vector2(MathF.Round(lean + nod), -high - 3), p.Kind, open, Color.White);
             }
         }
     }
@@ -148,7 +204,7 @@ public sealed partial class PlayScene
         _s.SkillPoints = Skills.PointsFor(level) + Achievements.GiftFor(level).Points;
         _s.Xp = 55;
         _hud.XpOrbs(12, new Vector2(HighmeadowGame.ViewW / 2, HighmeadowGame.ViewH / 2 - 20));
-        _s.Level = level;
+        _s.Level = _s.ShopLevel = level;
         _levelUp.Start(level, _s.SkillPoints);
         if (part.Length > 2 && float.TryParse(part[2], System.Globalization.CultureInfo.InvariantCulture, out float when)) _levelUp.Skip(when);
     }

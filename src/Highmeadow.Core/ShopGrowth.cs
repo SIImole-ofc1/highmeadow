@@ -5,108 +5,140 @@ namespace Highmeadow.Core;
 /// <summary>How hard something is to come by.</summary>
 public enum Rarity { Common, Fine, Rare, Precious, Legendary }
 
-/// <summary>How far somebody has come in what they do. It's the world's: every farmer playing in it helps along.</summary>
+/// <summary>How far somebody has come in what they do. It's the world's: all the farmers playing in it have the same shops.</summary>
 public sealed class Standing
 {
     /// <summary>1 to <see cref="ShopGrowth.MaxRank"/>.</summary>
     public int Rank { get; set; } = 1;
-    public int Points { get; set; }
-    /// <summary>The morning they came up to this rank (<see cref="GameClock.TotalDays"/>): their shop opens again, bigger. -1 if they never have.</summary>
+    /// <summary>The day they open again at this rank (<see cref="GameClock.TotalDays"/>). -1 if they've never come up.</summary>
     public int GrewOn { get; set; } = -1;
-    /// <summary>The day the last deal counted on, and how much has counted that day.</summary>
-    public int Day { get; set; } = -1;
-    public int Today { get; set; }
-    /// <summary>Worlds from before this get something for what was done in them already.</summary>
-    public bool Begun { get; set; }
 }
 
 /// <summary>Something a shop has from a rank on: what it asks for it (0: what it always costs), and how many there are in a day (0: any number).</summary>
 public sealed record Offer(string Id, int Rank, int Price = 0, int ADay = 0);
 
 /// <summary>
-/// The villagers get on in the world. Everybody who has a trade works their way up from the first to the fifth rank, by
-/// the trade the farmers bring, by the quests done for them, and a little by themselves. With every rank their shop has
-/// better, rarer and dearer goods, pays more, and looks the part; and they've a finer title.
+/// The villagers get on in the world, and it's the farmer who brings them on. In a new valley every shop has only a few
+/// things. On every second level the farmer comes up, one shop grows: they take turns, so that all of them are at the
+/// second of the five ranks before one gets to the third. With every rank a shop has more, better, rarer and dearer
+/// goods, pays more, and looks the part; and its keeper has a finer title.
 /// </summary>
 public static class ShopGrowth
 {
     public const int MaxRank = 5;
 
-    /// <summary>The points each rank begins at.</summary>
-    static readonly int[] Needed = { 0, 0, 120, 400, 900, 1700 };
+    /// <summary>A shop grows on every so many levels of the farmer.</summary>
+    public const int EveryLevels = 2;
 
-    /// <summary>Points for every so many gold that change hands, at most so many a day; for a quest; and for every day that goes by.</summary>
-    public const int GoldAPoint = 20, DealsADay = 60, ForQuest = 60, ForPresent = 4, ForStory = 25, ADay = 3;
+    /// <summary>Who takes turns, and in what order. (Bruno first: there's no farm without seeds.)</summary>
+    public static readonly IReadOnlyList<string> Turns = new[] { "bruno", "dorran", "marigold", "hanne", "brannock", "tobiah", "witch" };
 
     /// <summary>How much more a shop pays with every rank, and how much less it asks on the day it opens again.</summary>
     public const float PaysARank = 0.04f, OpeningOff = 0.1f;
 
+    /// <summary>A shop that grows after this opens again the day after: today there's hardly anybody left to see it.</summary>
+    const int LateMinutes = VillagerDb.ShopCloses - 60;
+
     /// <summary>Whether somebody has a trade to get on in.</summary>
     public static bool Has(Villager v) => !v.Passing && (v.KeepsShop || v.KeepsStand || v.Folk != null);
 
+    /// <summary>Whether somebody has a turn of their own. The elder, Ysolde and the shops of the other villages follow when everybody here has had theirs.</summary>
+    public static bool TakesTurns(Villager v) => v.Folk != null && Turns.Contains(v.Folk);
+
     public static int Rank(Villager v) => Math.Clamp(v.Standing.Rank, 1, MaxRank);
 
-    /// <summary>How far it is to the next rank, 0 to 1; 1 at the last.</summary>
-    public static float ToNext(Villager v)
-    {
-        int r = Rank(v);
-        return r >= MaxRank ? 1 : Math.Clamp((v.Standing.Points - Needed[r]) / (float)(Needed[r + 1] - Needed[r]), 0, 1);
-    }
-
-    /// <summary>They've earned the next rank, and it comes in the morning.</summary>
-    public static bool Growing(Villager v) => Rank(v) < MaxRank && v.Standing.Points >= Needed[Rank(v) + 1];
-
-    /// <summary>Their shop opened again this morning, bigger than it was.</summary>
+    /// <summary>Their shop opens again today, bigger than it was.</summary>
     public static bool OpensAgain(Villager v, int day) => v.Standing.GrewOn >= 0 && v.Standing.GrewOn == day;
 
     // ───────────────────────── Getting on ─────────────────────────
 
-    /// <summary>Counts something done for somebody's trade. (Playing together, a friend's game tells the host's: see <see cref="Fx.Trade"/>.)</summary>
-    public static void Add(Villager v, int points, List<GameEvent>? ev)
+    /// <summary>Whose turn it is among these ranks: the first of those who have come the least far. -1 if they're all at the top.</summary>
+    static int NextTurn(int[] ranks)
     {
-        if (points <= 0 || !Has(v)) return;
-        v.Standing.Points = Math.Min(Needed[MaxRank] * 2, v.Standing.Points + points);
-        ev?.Add(new(Fx.Trade, 0, 0, ItemId: v.BondKey, Amount: points));
+        int least = ranks.Min();
+        return least >= MaxRank ? -1 : Array.IndexOf(ranks, least);
     }
 
-    /// <summary>Gold went over the counter, one way or the other. Returns what it counts for.</summary>
-    internal static int Deal(GameState s, Villager v, int gold, List<GameEvent>? ev)
-    {
-        if (gold <= 0 || !Has(v)) return 0;
-        var st = v.Standing;
-        if (st.Day != s.Clock.TotalDays) (st.Day, st.Today) = (s.Clock.TotalDays, 0);
-        int points = Math.Min(DealsADay - st.Today, Math.Max(1, gold / GoldAPoint));
-        st.Today += Math.Max(0, points);
-        Add(v, points, ev);
-        return Math.Max(0, points);
-    }
+    static int[] Ranks(GameState s) => Turns.Select(k => s.Somebody(k) is { } v ? Rank(v) : MaxRank).ToArray();
 
-    /// <summary>Overnight, in the world's own game: the days bring customers, and whoever has earned a rank comes up one. Returns who did.</summary>
-    public static List<Villager> Night(GameState s)
+    /// <summary>
+    /// The farmer has come up to this level: one shop grows for each second level that hasn't been counted yet. Returns
+    /// whose; <paramref name="others"/> if everybody has had a turn, so that the rest of the valley has come on as well.
+    /// </summary>
+    public static List<Villager> LevelUp(GameState s, int level, out bool others)
     {
         var grown = new List<Villager>();
-        foreach (var v in s.Everybody)
+        for (; s.ShopLevel < level; s.ShopLevel++)
         {
-            if (!Has(v)) continue;
-            Add(v, ADay, null);
-            if (!Growing(v)) continue;
-            v.Standing.Rank = Rank(v) + 1;
-            v.Standing.GrewOn = s.Clock.TotalDays;
-            grown.Add(v);
+            if ((s.ShopLevel + 1) % EveryLevels != 0) continue;
+            int turn = NextTurn(Ranks(s));
+            if (turn < 0) continue;
+            var v = s.Somebody(Turns[turn])!;
+            Up(s, v, Rank(v) + 1);
+            if (!grown.Contains(v)) grown.Add(v);
         }
+        others = Follow(s, news: true);
         return grown;
     }
 
-    /// <summary>In a world from before there were ranks, what's been done in it already counts, and so do its days.</summary>
-    public static void Begin(GameState s)
+    static void Up(GameState s, Villager v, int rank) =>
+        (v.Standing.Rank, v.Standing.GrewOn) = (rank, s.Clock.TotalDays + (s.Clock.Minutes >= LateMinutes ? 1 : 0));
+
+    /// <summary>Those who have no turn of their own come as far as the last of those who have. Returns whether any of them did.</summary>
+    public static bool Follow(GameState s, bool news = false)
     {
+        int rank = Ranks(s).Min();
+        bool any = false;
         foreach (var v in s.Everybody)
         {
-            if (v.Standing.Begun) continue;
-            v.Standing.Begun = true;
-            if (!Has(v)) continue;
-            v.Standing.Points += s.Clock.TotalDays * ADay + v.Bond.QuestsDone.Count * ForQuest + v.Bond.Scenes.Count * ForStory + v.Friendship;
+            if (TakesTurns(v) || !Has(v) || Rank(v) >= rank) continue;
+            if (news) Up(s, v, rank);
+            else v.Standing.Rank = rank;
+            any = true;
         }
+        return any;
+    }
+
+    /// <summary>The level of the farmer at which somebody comes up next; null when they can't any further.</summary>
+    public static int? LevelFor(GameState s, Villager v)
+    {
+        if (Rank(v) >= MaxRank) return null;
+        var ranks = Ranks(s);
+        for (int level = s.ShopLevel + 1; ; level++)
+        {
+            if (level % EveryLevels != 0) continue;
+            int turn = NextTurn(ranks);
+            if (turn < 0) return null;
+            ranks[turn]++;
+            if (Turns[turn] == v.Folk || !TakesTurns(v) && ranks.Min() > Rank(v)) return level;
+        }
+    }
+
+    /// <summary>How far the farmer has come on the way to that level, 0 to 1; 1 at the last rank.</summary>
+    public static float ToNext(GameState s, Villager v)
+    {
+        if (LevelFor(s, v) is not { } to) return 1;
+        // (From one turn to the next it's as many levels as it takes to go once round.)
+        int from = Math.Max(0, to - EveryLevels * Turns.Count);
+        float now = Math.Max(s.ShopLevel, s.Level + Math.Clamp(s.Xp / (float)Skills.XpToNext(s.Level), 0, 1));
+        return Math.Clamp((now - from) / (to - from), 0, 1);
+    }
+
+    /// <summary>
+    /// A world has been loaded, whose shops were counted up to this level: null in one from before they grew with the
+    /// farmer. There they've at least what they always had, and as much as the farmer's level is worth.
+    /// </summary>
+    public static void Begin(GameState s, int? counted)
+    {
+        s.ShopLevel = Math.Max(0, counted ?? s.Level);
+        if (counted == null)
+        {
+            var ranks = Turns.Select(_ => 1).ToArray();
+            for (int level = EveryLevels; level <= s.Level && NextTurn(ranks) is >= 0 and var turn; level += EveryLevels) ranks[turn]++;
+            foreach (var v in s.Everybody.Where(Has))
+                v.Standing.Rank = Math.Clamp(TakesTurns(v) ? Math.Max(ranks[Array.IndexOf(Turns.ToArray(), v.Folk)], Rank(v)) : Rank(v), 2, MaxRank);
+        }
+        Follow(s);
     }
 
     // ───────────────────────── What they're called ─────────────────────────
@@ -154,21 +186,21 @@ public static class ShopGrowth
         {
             "aldous" => $"Land costs {MathF.Round(LandARank * up * 100)}% less.",
             "ysolde" => $"Your sword hits {(SwordARank * up).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} harder.",
-            "witch" => "There's more on her shelves than at first.",
-            "bruno" => $"{CropDb.All.Count(c => c.Rank > 0 && c.Rank <= up + 1)} rare {(up < 4 ? "seed" : "seeds")} in his drawer.",
+            "witch" => "There's a lot more on her shelves than at first.",
+            "bruno" => CropDb.All.Count(c => c.Rank > 0 && c.Rank <= up + 1) is > 0 and var rare ? $"{rare} rare {(rare == 1 ? "seed" : "seeds")} in his drawer." : "All the seeds of the season, and sprinklers.",
             _ => $"Pays you {MathF.Round(PaysARank * up * 100)}% more than at first.",
         };
     }
 
-    /// <summary>The news of the morning, in a line.</summary>
+    /// <summary>The news, in a line.</summary>
     public static string News(Villager v) => v.Folk switch
     {
         "aldous" => $"Aldous is {A(v.Title)} now. His land costs less.",
         "ysolde" => $"Ysolde is {A(v.Title)} now. Your sword hits harder for it.",
         "witch" => "Out in the marsh, Baba Yaga has new wares.",
-        "bruno" => "Bruno has built on to his stand. New seeds!",
+        "bruno" => Rank(v) == 2 ? "Bruno has built on to his stand. All the season's seeds!" : "Bruno has built on to his stand. New wares!",
         "tobiah" => "Tobiah's market stand has grown. He pays more now.",
-        _ => $"{v.Name}'s {v.ShopName.ToLowerInvariant()} has grown overnight: a {SignOf(v)}!",
+        _ => $"{v.Name}'s {v.ShopName.ToLowerInvariant()} has grown: it's a {SignOf(v)} now!",
     };
 
     static string A(string what) => (what.StartsWith("Keeper of the") || what.StartsWith("Father") || what.StartsWith("Captain") ? "the " : "aeiouAEIOU".Contains(what[0]) ? "an " : "a ") + what;
@@ -176,16 +208,16 @@ public static class ShopGrowth
     /// <summary>What they say themselves, the day it's happened.</summary>
     public static string Proud(Villager v) => v.Folk switch
     {
-        "tobiah" => "{laugh}Look at it! New boards, new roof, and the city's sending two carts now. That's your doing, neighbour. {happy}I can pay you more for it, too.",
-        "marigold" => "{surprised}Did you see it from outside? {happy}I dug till dark, and there's a whole new bed! And it's all from people like you buying my carrots.",
+        "tobiah" => "{laugh}Look at it! New boards, new roof, and the city's sending two carts now. They've heard how far you've come, neighbour. {happy}I can pay you more for it, too.",
+        "marigold" => "{surprised}Did you see it from outside? {happy}There's a whole new bed! I watched you getting better and better at it over there, and I thought: well, then so can I.",
         "hanne" => "{happy}Come in, come in, look round! A new sign, new shelves, and something in the case I've never dared to bake before. {shy}Everything's a little cheaper today. To celebrate.",
-        "brannock" => "Hm. Bigger, isn't it. {happy}Built the rail myself. Some cuts up there that nobody in the valley's ever sold. {calm}Your doing, in part. I don't forget that.",
-        "dorran" => "{happy}Hear that? New anvil. Rings like a bell. {calm}With an anvil like that a man can make things he only used to dream of. Have a look at the rack.",
+        "brannock" => "Hm. Bigger, isn't it. {happy}Built the rail myself. Some cuts up there I never had before. {calm}You're getting on, so I'd better, too. A farmer like that wants feeding.",
+        "dorran" => "{happy}Hear that? New anvil. Rings like a bell. {calm}You've come a long way with those old tools. Time there was something better for you on the rack. Have a look.",
         "aldous" => "{happy}They've voted me a new title, can you imagine? At my age. {calm}It comes with a better pen. And I may let land go for a little less now.",
         "ysolde" => "{laugh}They want me to teach half the valley now. {calm}Fine. You're still first in line. Watch my feet, not the blade.",
         "bruno" => "{happy}See the new boards? Built them myself, between customers. {wink}And there's a drawer at the back now with seeds you won't find anywhere else.",
         "witch" => "{laugh}Fu-fu-fu! The needle's been busy, little dove. The hut has grown another shelf. {wink}It didn't ask me first.",
-        _ => $"{{happy}}You've come on just the right day! We've opened again this morning, bigger than ever. {{calm}}A {SignOf(v)}, imagine! And everything's a little cheaper today.",
+        _ => $"{{happy}}You've come on just the right day! We've opened again today, bigger than ever. {{calm}}A {SignOf(v)}, imagine! And everything's a little cheaper today.",
     };
 
     // ───────────────────────── What they sell ─────────────────────────
@@ -227,6 +259,27 @@ public static class ShopGrowth
         },
     };
 
+    /// <summary>
+    /// What a shop that has only just begun doesn't have yet, of all the everyday things in its trade: they come with the
+    /// second rank, together with its first finer ones.
+    /// </summary>
+    static readonly Dictionary<VillagerRole, string[]> NotYet = new()
+    {
+        [VillagerRole.Baker] = new[] { "cookies", "flour", "sugar", "beer" },
+        [VillagerRole.Smith] = new[] { "iron_bar", "copper_sword", "copper_hoe", "copper_can", "lamp_post" },
+        [VillagerRole.Butcher] = new[] { "venison", "boar_meat", "roast_meat", "salami" },
+        [VillagerRole.Seeds] = new[] { "pumpkin", "beet", "mint" },
+        [VillagerRole.Florist] = new[] { "rug" },
+        [VillagerRole.Fisher] = new[] { "torch" },
+        [VillagerRole.Trader] = new[] { "bookshelf", "guitar", "floor_lamp", "painting", "crystal" },
+    };
+    static readonly string[] BrunoNotYet = { "sprinkler", "iron_sprinkler", "hot_cocoa" };
+
+    static string[] NotYetAt(Villager v) => v.Folk == "bruno" ? BrunoNotYet : NotYet.GetValueOrDefault(v.Role) ?? Array.Empty<string>();
+
+    /// <summary>Whether somebody's shop has only just begun, and does without this for now.</summary>
+    public static bool Without(Villager v, string id) => Rank(v) == 1 && Array.IndexOf(NotYetAt(v), id) >= 0;
+
     /// <summary>What Bruno has at his stand from each rank on, besides the season's seeds.</summary>
     static readonly Offer[] BrunoHas =
     {
@@ -241,15 +294,16 @@ public static class ShopGrowth
     /// <summary>What their rank has brought them so far.</summary>
     public static IEnumerable<Offer> Now(Villager v) => OffersOf(v).Where(o => o.Rank <= Rank(v));
 
-    /// <summary>The first few things the next rank brings.</summary>
-    public static IEnumerable<Offer> Next(Villager v) => OffersOf(v).Where(o => o.Rank == Rank(v) + 1);
-
-    /// <summary>What there is to look forward to: the things the next rank brings, the finest first.</summary>
-    public static IEnumerable<string> Coming(Villager v)
+    /// <summary>The things a rank brings, the finest first.</summary>
+    public static IEnumerable<string> Brings(Villager v, int rank)
     {
-        var ids = Next(v).OrderByDescending(o => o.Price > 0 ? o.Price : VillagerDb.PriceOf(ItemDb.Get(o.Id))).Select(o => o.Id);
-        return v.Folk == "bruno" ? CropDb.All.Where(c => c.Rank == Rank(v) + 1).Select(c => c.SeedId).Concat(ids) : ids;
+        var ids = OffersOf(v).Where(o => o.Rank == rank).OrderByDescending(o => o.Price > 0 ? o.Price : VillagerDb.PriceOf(ItemDb.Get(o.Id))).Select(o => o.Id);
+        if (v.Folk == "bruno") ids = CropDb.All.Where(c => c.Rank == rank).Select(c => c.SeedId).Concat(ids);
+        return (rank == 2 ? ids.Concat(NotYetAt(v)) : ids).Where(ItemDb.Exists);
     }
+
+    /// <summary>What there is to look forward to: the things the next rank brings.</summary>
+    public static IEnumerable<string> Coming(Villager v) => Brings(v, Rank(v) + 1);
 
     /// <summary>And what else it brings, in two or three words, where that isn't goods.</summary>
     public static string Promise(Villager v) => v.Folk switch
@@ -263,7 +317,7 @@ public static class ShopGrowth
 
     /// <summary>Something came in with the rank they've just got: it's new for a few days.</summary>
     public static bool IsNew(Villager v, string id, int day) => v.Standing.GrewOn >= 0 && day - v.Standing.GrewOn is >= 0 and < 4
-        && (OfferOf(v, id)?.Rank == Rank(v) || v.Folk == "bruno" && ItemDb.Exists(id) && ItemDb.Get(id).CropId is { } c && CropDb.Get(c).Rank == Rank(v));
+        && Brings(v, Rank(v)).Contains(id);
 
     public static Offer? OfferOf(Villager v, string id) => OffersOf(v).FirstOrDefault(o => o.Id == id);
 

@@ -200,7 +200,7 @@ public sealed partial class PlayScene
     {
         FriendsTick();
         VoiceTick(dt);
-        StandingsTick(dt);
+        ShopsTick();
         if (_net == null && _g.Dev.HostCode != null && !_devHosted)
         {
             _devHosted = true;
@@ -861,8 +861,8 @@ public sealed partial class PlayScene
             case Op.Summon when IsHosting:
                 HostSummon(from, r);
                 break;
-            case Op.Trade when IsHosting:
-                HostTrade(r);
+            case Op.Level when IsHosting:
+                HostLevel(r);
                 break;
             case Op.Standings when IsGuest:
                 TakeStandings(r.ReadString());

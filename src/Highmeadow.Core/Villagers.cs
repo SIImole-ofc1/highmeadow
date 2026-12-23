@@ -226,32 +226,39 @@ public static partial class VillagerDb
     };
 
     /// <summary>Today's bakes at a bakery: four of them, different from day to day and from bakery to bakery.</summary>
-    /// <remarks>One more with every rank the baker has come up.</remarks>
+    /// <remarks>One more with every rank the baker has come up; and in a bakery that has only just begun there are only two, the cheapest of them.</remarks>
     public static IEnumerable<string> TodaysBakes(Villager v, Season season, int day)
     {
         var rng = new Random(Seeds.Mix(v.Id, day, 6262));
-        return BakeryBakes.Where(b => b.Only == null || b.Only == season).Select(b => b.Id).OrderBy(_ => rng.Next()).Take(3 + ShopGrowth.Rank(v));
+        int rank = ShopGrowth.Rank(v);
+        var bakes = BakeryBakes.Where(b => b.Only == null || b.Only == season).Select(b => b.Id).OrderBy(_ => rng.Next()).Take(Math.Max(5, 3 + rank));
+        return rank > 1 ? bakes : bakes.OrderBy(id => PriceOf(ItemDb.Get(id))).Take(2);
     }
 
-    /// <summary>What a villager sells. A baker's day's bakes change with <paramref name="day"/>.</summary>
+    /// <summary>
+    /// What a villager sells. A baker's day's bakes change with <paramref name="day"/>. A shop that has only just begun
+    /// has a handful of things (see <see cref="ShopGrowth.Without"/>).
+    /// </summary>
     public static IReadOnlyList<ItemDef> Stock(Villager v, Season season, int day = 0)
     {
+        bool begun = ShopGrowth.Rank(v) > 1;
         IEnumerable<string> ids = v.Role switch
         {
             VillagerRole.Baker => BakeryStaples.Concat(TodaysBakes(v, season, day)),
             VillagerRole.Smith => new[] { "coal", "copper_bar", "iron_bar", "copper_axe", "copper_pickaxe", "copper_hoe", "copper_can", "copper_sword", "lamp_post" },
-            VillagerRole.Florist => CropDb.Usual.Where(c => c.GrowsIn(season)).Select(c => c.SeedId)
+            VillagerRole.Florist => CropDb.Usual.Where(c => c.GrowsIn(season)).OrderBy(c => begun ? 0 : c.SeedPrice).Take(begun ? 99 : 3).Select(c => c.SeedId)
                 .Concat(new[] { "potted_plant", "rug" }),
             VillagerRole.Fisher => new[] { "fishing_rod", "grilled_fish", "trail_mix", "torch" },
+            VillagerRole.Trader when !begun => new[] { "chest", "fence", "gate" },
             VillagerRole.Trader => new[] { "chest", "crystal", "painting", "floor_lamp", "bookshelf", "fence", "gate", "guitar" }
                 // Cigarettes are hard to come by: now and then a trader has a few under the counter.
                 .Concat(new Random(Seeds.Mix(v.Id, day, 7717)).Next(9) == 0 ? new[] { "cigarette" } : Array.Empty<string>()),
             VillagerRole.Butcher => ButcherStock,
-            VillagerRole.Seeds => Garden(season),
+            VillagerRole.Seeds => begun ? Garden(season) : SmallGarden(season),
             _ => Array.Empty<string>(),
         };
         // And what their rank has brought them, the finest first of all.
-        ids = ShopGrowth.Now(v).OrderByDescending(o => o.Rank).Select(o => o.Id).Concat(ids);
+        ids = ShopGrowth.Now(v).OrderByDescending(o => o.Rank).Select(o => o.Id).Concat(ids.Where(id => !ShopGrowth.Without(v, id)));
         return ids.Where(ItemDb.Exists).Distinct().Select(ItemDb.Get).ToList();
     }
 
@@ -291,6 +298,15 @@ public static partial class VillagerDb
             _ => new[] { "winter_root", "hazelnut" },
         })
         .Concat(Cellar).Distinct();
+
+    /// <summary>The four things she has while the garden is still small.</summary>
+    static IEnumerable<string> SmallGarden(Season season) => season switch
+    {
+        Season.Spring => new[] { "radish", "strawberry", "potato", "carrot" },
+        Season.Summer => new[] { "tomato", "blueberry", "potato", "carrot" },
+        Season.Fall => new[] { "wheat", "wild_berries", "potato", "carrot" },
+        _ => new[] { "frost_kale", "hazelnut", "potato", "carrot" },
+    };
 
     /// <summary>
     /// How many of something there are to be had in a day: Marigold sells only what she has picked that morning, more

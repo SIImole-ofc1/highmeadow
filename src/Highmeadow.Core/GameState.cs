@@ -13,8 +13,6 @@ public enum Fx
     Bloom,
     /// <summary>The farmer stops at something a friend gave them (ItemId).</summary>
     Keepsake,
-    /// <summary>Something was done for somebody's trade (ItemId: who, by <see cref="Villager.BondKey"/>; Amount: how much it counts).</summary>
-    Trade,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -310,6 +308,7 @@ public sealed partial class GameState
     {
         var sites = WorldGen.Extend(Outdoors, Seed, east);
         Villagers.AddRange(VillagerDb.ForNewVillages(sites, Seed, Villagers));
+        ShopGrowth.Follow(this);
     }
 
     public ItemDef? SelectedItem => Inventory.SelectedStack?.Def;
@@ -2128,6 +2127,9 @@ public sealed partial class GameState
     /// <summary>Points from levelling up, not yet spent on the level-up tree.</summary>
     public int SkillPoints { get; set; }
 
+    /// <summary>The level up to which the shops have grown with the farmer (see <see cref="ShopGrowth.LevelUp"/>). It's the world's: with friends, the one who has come furthest counts.</summary>
+    public int ShopLevel { get; set; }
+
     /// <summary>The perks learned on the level-up tree.</summary>
     public HashSet<string> Perks { get; } = new();
 
@@ -2467,7 +2469,6 @@ public sealed partial class GameState
         Signal("earned", offer * qty);
         Befriend(v, 1 + (int)Bonus(Boost.Friendship));
         if (v.KeepsStand) Bump(Achievements.Shipped, qty); // selling at the stand counts as shipping
-        ShopGrowth.Deal(this, v, offer * qty, ev);
         ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));
         return true;
     }
@@ -2501,21 +2502,25 @@ public sealed partial class GameState
     /// <summary>In the last week of a season, Bruno has the next one's seeds too.</summary>
     public bool NextSeedsIn => Clock.Day > GameClock.DaysPerSeason - 7;
 
-    /// <summary>What Bruno has at his stand.</summary>
+    /// <summary>What Bruno has at his stand. (While it's still small: two seeds of the season, a scarecrow and something to nibble.)</summary>
     public IReadOnlyList<ItemDef> ShopStock()
     {
         var bruno = Somebody("bruno")!;
         // The rare seeds first, if he's come that far.
+        bool begun = ShopGrowth.Rank(bruno) > 1;
         var list = CropDb.All.Where(c => c.Rank > 0 && c.Rank <= ShopGrowth.Rank(bruno) && c.GrowsIn(Clock.Season)).OrderByDescending(c => c.Rank).Select(c => ItemDb.Get(c.SeedId)).ToList();
-        list.AddRange(CropDb.Usual.Where(c => c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)));
+        list.AddRange(CropDb.Usual.Where(c => c.GrowsIn(Clock.Season)).OrderBy(c => begun ? 0 : c.SeedPrice).Take(begun ? 99 : 2).Select(c => ItemDb.Get(c.SeedId)));
         // In winter, spring seeds for beds kept warm by a fire; and in the last week of a season the next one's, to plan ahead.
-        if (Clock.Season == Season.Winter || NextSeedsIn)
+        if (begun && (Clock.Season == Season.Winter || NextSeedsIn))
             list.AddRange(CropDb.Usual.Where(c => c.GrowsIn(Clock.Season.Next()) && !c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)));
         list.Add(ItemDb.Get("scarecrow"));
-        list.Add(ItemDb.Get("sprinkler"));
-        list.Add(ItemDb.Get("iron_sprinkler"));
+        if (begun)
+        {
+            list.Add(ItemDb.Get("sprinkler"));
+            list.Add(ItemDb.Get("iron_sprinkler"));
+        }
         list.AddRange(ShopGrowth.Now(bruno).Select(o => ItemDb.Get(o.Id)));
-        list.Add(ItemDb.Get("hot_cocoa"));
+        if (begun) list.Add(ItemDb.Get("hot_cocoa"));
         list.Add(ItemDb.Get("trail_mix"));
         if (Outdoors.FindBuilding(BuildingKind.Coop) != null) list.Add(ItemDb.Get("chick"));
         if (Outdoors.FindBuilding(BuildingKind.Barn) != null)
@@ -2563,10 +2568,8 @@ public sealed partial class GameState
             return false;
         }
         qty = Math.Min(qty, left);
-        int gold = Gold;
         if (!Buy(itemId, qty, ev, unitPrice: Cost(VillagerDb.PriceAt(v, def), v))) return false;
         if (left != int.MaxValue) Counters[$"took:v{v.Id}:{itemId}"] = Clock.TotalDays * 100 + TakenToday(v, itemId) + qty;
-        ShopGrowth.Deal(this, v, gold - Gold, ev);
         return true;
     }
 
@@ -2581,15 +2584,6 @@ public sealed partial class GameState
 
     /// <summary>What the shipping bin pays for each gold of an item's price.</summary>
     public float ShipRate => Rules.ShippingPays * (1 + Bonus(Boost.SellPrice));
-
-    /// <summary>Buys something from Bruno or the witch, who sell from a list of their own: it counts for their trade.</summary>
-    public bool BuyAt(Villager keeper, string itemId, int qty, List<GameEvent> ev, int unitPrice)
-    {
-        int gold = Gold;
-        if (!Buy(itemId, qty, ev, unitPrice: unitPrice)) return false;
-        ShopGrowth.Deal(this, keeper, gold - Gold, ev);
-        return true;
-    }
 
     public bool Buy(string itemId, int qty, List<GameEvent> ev, bool merchant = false, int? unitPrice = null)
     {

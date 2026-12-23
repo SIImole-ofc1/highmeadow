@@ -156,8 +156,6 @@ public sealed class MorningPage
             notes.Add((line, line.Contains("birthday") ? Red : Ink, line.Contains("birthday")
                 ? at => GiftTray.DrawCake(sb, (int)at.X - 1, (int)at.Y - 2, time)
                 : at => HeartToast.DrawHeart(sb, at.X + 5, at.Y + 5, 2)));
-        foreach (var v in r.Grown.Take(2))
-            notes.Add((ShopGrowth.News(v), Green, at => sb.Draw(Sprites.Icon(ShopSigns.Mark(v)), new Rectangle((int)at.X - 2, (int)at.Y - 3, 16, 16), Color.White)));
         if (r.Merchant != null) notes.Add(($"{r.Merchant} is on the road today.", Hex(0x8A5A14), at => sb.Draw(Sprites.Coin, at, Color.White)));
         if (r.Produce > 0) notes.Add(($"{r.Produce} eggs, wool and milk are waiting in the barns.", Ink, null));
         int High(string text, bool sign) => f.Wrap(text, right - x - (sign ? 17 : 0)).Count() * 10;

@@ -53,7 +53,7 @@ static class Rare
 
 /// <summary>
 /// The small wooden board that hangs under a keeper's portrait: what the shop is called by now, five stars for the five
-/// ranks, how far it is to the next one, and the shapes of the things it will bring.
+/// ranks, the level of the farmer at which it grows next and how near that is, and the shapes of the things it will bring.
 /// </summary>
 static class RankPlaque
 {
@@ -108,12 +108,12 @@ static class RankPlaque
         var f = Ui.Font;
         int rank = ShopGrowth.Rank(v), cx = room.Center.X;
         var name = f.Wrap(ShopGrowth.SignOf(v), room.Width - 8).ToList();
-        bool top = rank >= ShopGrowth.MaxRank, growing = ShopGrowth.Growing(v);
+        int? next = ShopGrowth.LevelFor(s, v);
+        bool top = next == null;
         var coming = top ? new List<string>() : ShopGrowth.Coming(v).Where(ItemDb.Exists).Take(4).ToList();
         var words = top ? f.Wrap("The finest there is", room.Width - 10).ToList()
-            : growing ? f.Wrap("They're building tonight!", room.Width - 10).ToList()
-            : coming.Count == 0 ? f.Wrap(ShopGrowth.Promise(v), room.Width - 10).ToList() : new List<string> { "Still to come" };
-        int h = 7 + name.Count * 10 + 10 + (top ? 0 : 8) + 3 + words.Count * 10 + (coming.Count > 0 && !growing ? 21 : 0) + 3;
+            : f.Wrap($"Grows at your level {next}", room.Width - 10).Concat(coming.Count == 0 ? f.Wrap(ShopGrowth.Promise(v), room.Width - 10) : Array.Empty<string>()).ToList();
+        int h = 7 + name.Count * 10 + 10 + (top ? 0 : 8) + 3 + words.Count * 10 + (coming.Count > 0 ? 21 : 0) + 3;
         var r = new Rectangle(room.X, room.Y + 9, room.Width, Math.Min(h, room.Height - 9));
 
         // Two short chains from the frame above.
@@ -153,7 +153,7 @@ static class RankPlaque
         ty += 9;
         if (!top)
         {
-            Bar(sb, new Rectangle(r.X + 9, ty, r.Width - 18, 5), growing ? 1 : ShopGrowth.ToNext(v), time);
+            Bar(sb, new Rectangle(r.X + 9, ty, r.Width - 18, 5), ShopGrowth.ToNext(s, v), time);
             ty += 8;
         }
         ty += 2;
@@ -162,7 +162,7 @@ static class RankPlaque
             f.Draw(sb, line, new Vector2(cx - f.Measure(line) / 2, ty), Soft);
             ty += 10;
         }
-        if (coming.Count == 0 || growing) return;
+        if (coming.Count == 0) return;
         // Only their shapes: what they are shows when they're there.
         int w = coming.Count * 19 - 1, sx = cx - w / 2;
         for (int i = 0; i < coming.Count; i++)

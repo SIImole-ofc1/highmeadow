@@ -7,23 +7,47 @@ using Microsoft.Xna.Framework;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// The villagers getting on, in the scene: the board that comes down in the morning, what they say about it, and (playing
-/// together) one standing for everybody: friends tell the host what they've done for a shop, and the host tells all how
-/// far each has come.
+/// The shops growing with the farmer's levels, in the scene: the board that comes down when one has, what the keeper says
+/// about it, and (playing together) the same shops for everybody: friends tell the host when they've come up a level, and
+/// the host tells all how far each shop has come.
 /// </summary>
 public sealed partial class PlayScene
 {
     readonly ShopNews _shopNews = new();
     readonly HashSet<string> _proud = new();
-    bool _standingsChanged;
-    float _standingsIn;
+    int? _toldLevel;
 
-    /// <summary>The farmer is up: boards for whoever has grown overnight, those nearest home first.</summary>
-    void TellShopNews(IReadOnlyList<Villager> grown)
+    /// <summary>Boards for the shops that have grown.</summary>
+    void TellShopNews(IReadOnlyList<Villager> grown, bool others)
     {
-        foreach (var v in grown.Take(3)) _shopNews.Add(v, _s.Clock.TotalDays);
-        // (More than three at once is an old world catching up: the rest in a line.)
+        foreach (var v in grown.Take(3)) _shopNews.Add(v);
+        // (More than three at once is a farmer who has been given a lot of levels: the rest in a line.)
         if (grown.Count > 3) _hud.Notice($"And there's more: {string.Join(", ", grown.Skip(3).Select(v => v.Name))} got on in the world as well.", 6f);
+        else if (others) _hud.Notice("The whole valley comes on with you: Aldous, Ysolde and the shops in the other villages have come up, too.", 6f);
+    }
+
+    /// <summary>The farmer has come up a level, however it happened: on every second one, a shop grows.</summary>
+    void ShopsTick()
+    {
+        if (IsGuest)
+        {
+            if (_toldLevel is { } told && _s.Level > told) _net!.Send(Wire.Message(Op.Level, w =>
+            {
+                w.Write(told);
+                w.Write(_s.Level);
+            }));
+            _toldLevel = _s.Level;
+        }
+        else if (_s.Level > _s.ShopLevel) GrowShops(_s.Level);
+    }
+
+    void GrowShops(int level)
+    {
+        var grown = ShopGrowth.LevelUp(_s, level, out bool others);
+        TellShopNews(grown, others);
+        if (!IsHosting) return;
+        string json = StandingsJson();
+        _net!.Broadcast(Wire.Message(Op.Standings, w => w.Write(json)));
     }
 
     /// <summary>What somebody says first: on the day their shop has grown that's all they can talk about, once.</summary>
@@ -72,51 +96,35 @@ public sealed partial class PlayScene
 
     // ───────────────────────── Playing together ─────────────────────────
 
-    /// <summary>Something was done for somebody's trade in this game.</summary>
-    void TradeCounted(GameEvent e)
+    /// <summary>A friend has come up from one level to another: it counts if nobody has been this far yet, and for no more than they came up.</summary>
+    void HostLevel(BinaryReader r)
     {
-        if (e.ItemId == null) return;
-        if (IsGuest) _net!.Send(Wire.Message(Op.Trade, w =>
-        {
-            w.Write(e.ItemId);
-            w.Write(e.Amount);
-        }));
-        else _standingsChanged = true;
+        int from = r.ReadInt32(), to = r.ReadInt32();
+        if (to > _s.ShopLevel && to > from) GrowShops(Math.Min(to, _s.ShopLevel + Math.Min(to - Math.Max(0, from), 20)));
     }
 
-    /// <summary>A friend did something for somebody: the host counts it.</summary>
-    void HostTrade(BinaryReader r)
-    {
-        string who = r.ReadString();
-        int points = Math.Clamp(r.ReadInt32(), 0, ShopGrowth.ForQuest);
-        if (_s.Everybody.FirstOrDefault(v => v.BondKey == who) is not { } v) return;
-        ShopGrowth.Add(v, points, null);
-        _standingsChanged = true;
-    }
+    /// <summary>How far the shops have come, and with which level.</summary>
+    sealed record ShopWord(int Level, Dictionary<string, Standing> Shops);
 
-    static readonly Dictionary<string, Standing> NoStandings = new();
+    string StandingsJson() => JsonSerializer.Serialize(new ShopWord(_s.ShopLevel, _s.Everybody.Where(ShopGrowth.Has).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Standing)), SaveSystem.Options);
 
-    string StandingsJson() => JsonSerializer.Serialize(_s.Everybody.Where(ShopGrowth.Has).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Standing), SaveSystem.Options);
-
-    /// <summary>The host's word on how far everybody has come (what this farmer has traded today stays their own).</summary>
+    /// <summary>The host's word on how far everybody has come: whatever has grown is told here, too.</summary>
     void TakeStandings(string json)
     {
-        var all = JsonSerializer.Deserialize<Dictionary<string, Standing>>(json, SaveSystem.Options) ?? NoStandings;
+        if (JsonSerializer.Deserialize<ShopWord>(json, SaveSystem.Options) is not { Shops: { } all } word) return;
+        var grown = new List<Villager>();
+        bool others = false;
         foreach (var v in _s.Everybody)
-            if (all.TryGetValue(v.BondKey, out var st) && st != null)
-                (v.Standing.Rank, v.Standing.Points, v.Standing.GrewOn, v.Standing.Begun) = (Math.Clamp(st.Rank, 1, ShopGrowth.MaxRank), Math.Max(0, st.Points), st.GrewOn, true);
-    }
-
-    /// <summary>The host passes on what has changed, now and then.</summary>
-    void StandingsTick(float dt)
-    {
-        if (!IsHosting) return;
-        _standingsIn -= dt;
-        if (!_standingsChanged || _standingsIn > 0) return;
-        _standingsChanged = false;
-        _standingsIn = 2;
-        string json = StandingsJson();
-        _net!.Broadcast(Wire.Message(Op.Standings, w => w.Write(json)));
+        {
+            if (!all.TryGetValue(v.BondKey, out var st) || st == null) continue;
+            int rank = Math.Clamp(st.Rank, 1, ShopGrowth.MaxRank);
+            if (rank > ShopGrowth.Rank(v))
+                if (ShopGrowth.TakesTurns(v)) grown.Add(v);
+                else others = true;
+            (v.Standing.Rank, v.Standing.GrewOn) = (rank, st.GrewOn);
+        }
+        _s.ShopLevel = Math.Max(0, word.Level);
+        TellShopNews(grown, others);
     }
 
     // ───────────────────────── For screenshots ─────────────────────────
@@ -146,7 +154,7 @@ public sealed partial class PlayScene
         if (_s.Everybody.FirstOrDefault(v => v.Folk == who) is not { } v) return;
         if (v.Standing.Rank < 2) v.Standing.Rank = 2;
         v.Standing.GrewOn = _s.Clock.TotalDays;
-        _shopNews.Add(v, _s.Clock.TotalDays);
+        _shopNews.Add(v);
         if (part.Length > 2 && float.TryParse(part[2], System.Globalization.CultureInfo.InvariantCulture, out float when)) _shopNews.Skip(when);
     }
 }

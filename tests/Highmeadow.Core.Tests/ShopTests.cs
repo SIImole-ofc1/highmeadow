@@ -28,7 +28,7 @@ public class ShopTests
     [Fact]
     public void BakesChangeFromDayToDayButStaplesStay()
     {
-        var baker = new Villager { Id = 7, Role = VillagerRole.Baker };
+        var baker = new Villager { Id = 7, Role = VillagerRole.Baker, Standing = new() { Rank = 2 } };
         var days = Enumerable.Range(1, 6).Select(d => string.Join(",", VillagerDb.TodaysBakes(baker, Season.Spring, d))).ToList();
         Assert.True(days.Distinct().Count() > 1);
         for (int d = 1; d <= 6; d++)

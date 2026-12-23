@@ -208,11 +208,19 @@ public class HomeVillageTests
         var s = GameState.NewGame(11);
         var marigold = s.Villagers.Single(v => v.Folk == "marigold");
         Assert.Equal("Garden Shop", marigold.ShopName);
+        // (Even while it's small it's all ripe, and there are potatoes all year round.)
+        foreach (var season in Enum.GetValues<Season>())
+        {
+            var little = VillagerDb.Stock(marigold, season);
+            Assert.All(little, d => Assert.True(d.Kind is ItemKind.Crop or ItemKind.Forage, d.Id));
+            Assert.Contains(little, d => d.Id == "potato");
+        }
+        marigold.Standing.Rank = 2;
         foreach (var season in Enum.GetValues<Season>())
         {
             var stock = VillagerDb.Stock(marigold, season);
             Assert.True(stock.Count >= 7, $"{season}: only {stock.Count}");
-            Assert.All(stock, d => Assert.True(d.Kind is ItemKind.Crop or ItemKind.Forage, d.Id));
+            Assert.All(stock, d => Assert.True(d.Kind is ItemKind.Crop or ItemKind.Forage || d.Id == "honey", d.Id));
             Assert.DoesNotContain(stock, d => d.Id == "tobacco");
             Assert.Contains(stock, d => d.Id == "potato");   // (out of the cellar, all year round)
             foreach (var c in CropDb.Usual.Where(c => c.GrowsIn(season) && c.Id != "tobacco")) Assert.Contains(stock, d => d.Id == c.Id);
@@ -256,6 +264,7 @@ public class HomeVillageTests
     public void Bruno_has_next_seasons_seeds_in_the_last_week()
     {
         var s = GameState.NewGame(13);
+        s.Somebody("bruno")!.Standing.Rank = 2;
         s.Clock.Day = GameClock.DaysPerSeason - 7;
         Assert.DoesNotContain(s.ShopStock(), d => d.Id == "tomato_seeds");
         s.Clock.Day++;

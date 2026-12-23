@@ -169,9 +169,10 @@ public static class Tips
         "You can pick curls, bobs, mohawks and dyed hair for your farmer.",
         "Change clothes from the backpack's clothes tab, or the action wheel.",
         "Sixteen pictures of the valley take turns on the loading screens and in the mornings. How many have you seen?",
-        "Buy and sell in the village and its shops grow: finer goods, better prices, and a new name over the door.",
+        "The shops grow with you: on every second level you reach, one of them gets more and finer goods, and a new name over the door.",
         "Tobiah knows what the city wants that day. It says \"wanted\" beside it, and he pays a good deal more for it.",
-        "On the morning a shop opens again, everything in it is a tenth cheaper.",
+        "On the day a shop opens again, bigger than before, everything in it is a tenth cheaper.",
+        "The board under a shopkeeper's portrait tells at which level their shop grows next.",
         "A small cut stone beside a thing's name tells how rare it is: green, blue, violet, and gold for the rarest of all.",
         "Nobody but Bruno has starmelon seeds, and he only finds them once he has come far enough.",
     };

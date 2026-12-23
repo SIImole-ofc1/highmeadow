@@ -48,7 +48,6 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     readonly Minimap _minimap = new();
     readonly SkillTree _tree = new();
     readonly LevelUpShow _levelUp = new();
-    IReadOnlyList<Villager> _grownTonight = Array.Empty<Villager>();
     bool _treeFromPause;
     float _shake;
     float _fade;          // black over the screen while going to bed and waking up
@@ -196,11 +195,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (d.Season is { } season) s.Clock.Season = season;
         if (d.Day is { } day) s.Clock.Day = Math.Clamp(day, 1, GameClock.DaysPerSeason);
         if (d.Shops is { } far)
-            foreach (var v in s.Everybody.Where(ShopGrowth.Has))
-            {
-                int rank = Math.Clamp(far[0] - '0', 1, ShopGrowth.MaxRank);
-                (v.Standing.Rank, v.Standing.Points, v.Standing.GrewOn) = (rank, rank * rank * 62 + 90, far.EndsWith(":new") ? s.Clock.TotalDays : -1);
-            }
+        {
+            int rank = Math.Clamp(far[0] - '0', 1, ShopGrowth.MaxRank);
+            foreach (var v in s.Everybody.Where(ShopGrowth.Has)) (v.Standing.Rank, v.Standing.GrewOn) = (rank, far.EndsWith(":new") ? s.Clock.TotalDays : -1);
+            // (And the farmer is as far as that takes.)
+            s.Level = s.ShopLevel = Math.Max(s.Level, (rank - 1) * ShopGrowth.Turns.Count * ShopGrowth.EveryLevels);
+        }
         if (d.Hour is { } hour) s.Clock.Minutes = (int)(hour * 6) * 10;
         if (d.Weather is { } weather)
         {
@@ -448,7 +448,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case "songscalm": scene.SongsWin.Open(); scene.SongsWin.DevTab("calm"); scene._mode = Mode.Songs; break;
             case "skills":
                 // A farmer a few levels in, with points to spend.
-                s.Level = 4;
+                s.Level = s.ShopLevel = 4;
                 s.SkillPoints = 2;
                 s.Xp = 55;
                 foreach (var id in new[] { "swift_can", "deep_can", "garden_plans" }) s.Perks.Add(id);
@@ -457,7 +457,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case string lm when lm.Split(':')[0] == "levelup": scene.DevLevelUp(lm); break;
             case string sk when sk.Split(':')[0] == "skills2":
                 // Further along: a level-23 farmer with a good part of the Combat page learned.
-                s.Level = 23;
+                s.Level = s.ShopLevel = 23;
                 s.Xp = 120;
                 s.SkillPoints = 40;
                 foreach (var id in new[] { "keen_blade", "precision", "titan_slayer", "second_breath", "swift_can", "rich_soil", "woodcutter",
@@ -1722,8 +1722,6 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             note = $"Your farmer is kept in {_hostName}'s world.";
         }
         _summary.Show(report, note);
-        _grownTonight = report.Grown;
-        if (report.Traded > 0 && _s.Somebody("tobiah") is { } market) TradeCounted(new(Fx.Trade, 0, 0, ItemId: market.BondKey, Amount: report.Traded));
         _mode = Mode.Summary;
     }
 
@@ -1776,8 +1774,6 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _fade = 1;
         Sfx("morning", 0.8f);
         MorningNotice();
-        TellShopNews(_grownTonight);
-        _grownTonight = Array.Empty<Villager>();
         if (_dozed) _hud.Notice("You nodded off out there. A neighbour found you dozing and walked you home to bed.", 5f);
         _dozed = false;
         SatchelNotice();

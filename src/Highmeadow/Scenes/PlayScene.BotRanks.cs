@@ -6,8 +6,9 @@ using Microsoft.Xna.Framework.Input;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// The bot helps a baker get on: a night's sleep, the paper in the morning, the board that comes down, and then into the
-/// shop for something she never had before; to Tobiah with what the city wants; and a look at the fine things.
+/// The bot comes up level by level in a new world, where the shops have next to nothing: on every second level one of them
+/// grows, and its board comes down. Then into the bakery for something that wasn't there before; to Tobiah with what the
+/// city wants; and a look at the fine things.
 /// </summary>
 public sealed partial class PlayScene
 {
@@ -21,29 +22,55 @@ public sealed partial class PlayScene
         var tobiah = _s.Somebody("tobiah")!;
         var shop = w.BuildingById(hanne.HomeId)!;
         _s.Bump("met:v" + hanne.Id);   // (they know each other)
-        BotCheck(ShopGrowth.Rank(hanne) == 1 && ShopGrowth.SignOf(hanne) == "Bakery", $"{hanne.Name} begins with a {ShopGrowth.SignOf(hanne)}");
+        var turns = ShopGrowth.Turns.Select(k => _s.Somebody(k)!).ToList();
+        int Has(Villager v) => v.Folk == "bruno" ? _s.ShopStock().Count : VillagerDb.Stock(v, _s.Clock.Season, _s.Clock.TotalDays).Count;
+        BotCheck(_s.ShopLevel == _s.Level && turns.All(v => ShopGrowth.Rank(v) == 1), $"at level {_s.Level} all {turns.Count} shops are at the first rank");
+        BotCheck(turns.All(v => Has(v) <= 5), $"and there's little in them: {string.Join(", ", turns.Where(v => Has(v) > 0).Select(v => $"{v.Name} {Has(v)}"))}");
+        BotCheck(ShopGrowth.SignOf(hanne) == "Bakery" && ShopGrowth.LevelFor(_s, hanne) == 8, $"{hanne.Name} begins with a {ShopGrowth.SignOf(hanne)}, and it grows at level {ShopGrowth.LevelFor(_s, hanne)}");
 
-        // Trade enough for the next rank, and sleep on it.
-        ShopGrowth.Add(hanne, 130, _ev);
-        ShopGrowth.Add(tobiah, 130, _ev);
-        HandleEvents();
-        BotCheck(ShopGrowth.Growing(hanne) && ShopGrowth.Rank(hanne) == 1, "she has earned the next rank, and it waits for the night");
-        StartSleep(passedOut: false);
-        foreach (var x in WaitForMode(Mode.Summary, 30)) yield return x;
-        yield return 1.2f;
-        BotPicture("ranks-morning");
-        yield return 0.15f;
-        BotCheck(ShopGrowth.Rank(hanne) == 2 && ShopGrowth.OpensAgain(hanne, _s.Clock.TotalDays), $"overnight it has become a {ShopGrowth.SignOf(hanne)}");
-        StartMorning();
-        foreach (var x in WaitForMode(Mode.Playing, 10)) yield return x;
-        if (_s.World.IsInterior)
+        // Up level by level: a shop on every second one, and never two.
+        _s.Clock.Minutes = 10 * 60;
+        StandAtFightSpot();
+        _levelUp.Cut();
+        _shopNews.Cut();
+        int little = Has(hanne);
+        var order = new List<string>();
+        while (_s.Level < 8)
         {
-            ExitBuilding();
-            foreach (var x in WaitForMode(Mode.Playing, 10)) yield return x;
+            var before = turns.Select(ShopGrowth.Rank).ToList();
+            var foot = TileAt(_player.Pos);
+            _s.GainXp(Skills.XpToNext(_s.Level) - _s.Xp, foot.X, foot.Y, _ev);
+            yield return 0.15f;
+            var up = turns.Where((v, i) => ShopGrowth.Rank(v) != before[i]).ToList();
+            if (up.Count != (_s.Level % 2 == 0 ? 1 : 0)) BotCheck(false, $"at level {_s.Level} {up.Count} shops grew: {string.Join(", ", up.Select(v => v.Name))}");
+            order.AddRange(up.Select(v => $"{v.Name} at {_s.Level}"));
+            if (_s.Level is 8) break;
+            if (_s.Level == 2)
+            {
+                // The first one is watched to the end: the slice of wood, and then the board.
+                bool both = false, slice = false;
+                string? first = null;
+                for (float t = 0; t < 30 && (_shopNews.Busy || _levelUp.Busy); t += 0.1f)
+                {
+                    slice |= _levelUp.Shown;
+                    both |= _levelUp.Shown && _shopNews.Shown != null;
+                    if (first == null && _shopNews.Shown is { } n)
+                    {
+                        first = n;
+                        yield return 0.9f;
+                        BotPicture("ranks-first");
+                    }
+                    yield return 0.1f;
+                }
+                BotCheck(slice && !both && first == "Busy Seed Stand", $"the slice of wood for level 2, and after it a board: {first}");
+            }
+            _levelUp.Cut();
+            _shopNews.Cut();
         }
-        // The boards: hers and Tobiah's, one after the other.
+        BotCheck(order.Count == 4, $"one shop on every second level: {string.Join(", ", order)}");
+        BotCheck(ShopGrowth.Rank(hanne) == 2 && ShopGrowth.OpensAgain(hanne, _s.Clock.TotalDays) && Has(hanne) > little + 4, $"it has become a {ShopGrowth.SignOf(hanne)}, with {Has(hanne)} things instead of {little}");
         var told = new HashSet<string>();
-        for (float t = 0; t < 25 && (_shopNews.Busy || t < 2); t += 0.1f)
+        for (float t = 0; t < 30 && (_shopNews.Busy || t < 2); t += 0.1f)
         {
             if (_shopNews.Shown is { } name && told.Add(name))
             {
@@ -52,7 +79,7 @@ public sealed partial class PlayScene
             }
             yield return 0.1f;
         }
-        BotCheck(told.Contains("Busy Bakery") && told.Count == 2 && !_shopNews.Busy, $"the boards came down and told it: {string.Join(", ", told)}");
+        BotCheck(told.Contains("Busy Bakery") && told.Count == 1 && !_shopNews.Busy, $"the board came down and told it: {string.Join(", ", told)}");
 
         // In at the bakery, on the day it opens again: something new, a tenth cheaper.
         _s.Clock.Minutes = 10 * 60;
@@ -78,13 +105,12 @@ public sealed partial class PlayScene
         yield return 0.6f;
         BotPicture("ranks-shop");
         yield return 0.15f;
-        int gold = _s.Gold, points = hanne.Standing.Points;
+        int gold = _s.Gold;
         // (The newest is at the top.)
         foreach (var x in BotPress(Keys.Enter)) yield return x;
         yield return 0.2f;
         int paid = gold - _s.Gold;
         BotCheck(_s.Inventory.Count("croissant") == 1 && paid > 0 && paid <= 216, $"bought one with a key, for {paid}g instead of 240");
-        BotCheck(hanne.Standing.Points > points, "and that counts for her trade");
         foreach (var x in BotPress(Keys.Escape)) yield return x;
         yield return 0.2f;
         if (_mode == Mode.Villager) EndTalk();
@@ -116,7 +142,8 @@ public sealed partial class PlayScene
         BotPicture("ranks-front");
         yield return 0.15f;
 
-        // What the city wants: Tobiah pays more for it, and Marigold has none.
+        // What the city wants, once Tobiah has had his turn: he pays more for it, and Marigold has none.
+        tobiah.Standing.Rank = 2;
         var wanted = ShopGrowth.Wanted(tobiah, _s.Clock.Season, _s.Clock.TotalDays);
         BotCheck(wanted.Count == 1, $"the city wants {string.Join(", ", wanted)}");
         if (wanted.Count > 0)

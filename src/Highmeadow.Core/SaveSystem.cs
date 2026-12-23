@@ -95,6 +95,8 @@ public sealed class SaveData
     public Dictionary<string, Bond>? Bonds { get; set; }
     /// <summary>How far Bruno and Baba Yaga have come (the others' is with them, in <see cref="Villagers"/>).</summary>
     public Dictionary<string, Standing>? Standings { get; set; }
+    /// <summary>Null in worlds saved before the shops grew with the farmer's levels.</summary>
+    public int? ShopLevel { get; set; }
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
     public int Location { get; set; }
@@ -214,6 +216,7 @@ public static class SaveSystem
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
             Standings = s.Loners.ToDictionary(v => v.BondKey, v => v.Standing),
+            ShopLevel = s.ShopLevel,
             Bonds = s.Everybody.Concat(s.RoadFolk).Where(v => v.Bond.Any).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Bond),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Where(r => !r.IsShop).Select(ToMap).ToList(), // (shops are always as they were)
@@ -413,7 +416,7 @@ public static class SaveSystem
             foreach (var v in s.Everybody.Concat(s.RoadFolk)) v.Bond = d.Bonds.TryGetValue(v.BondKey, out var bond) && bond != null ? bond : new Bond();
         if (d.Standings != null)
             foreach (var v in s.Loners) if (d.Standings.TryGetValue(v.BondKey, out var st) && st != null) v.Standing = st;
-        ShopGrowth.Begin(s);
+        ShopGrowth.Begin(s, d.ShopLevel);
         s.RefreshFriends();
 
         spot = null;

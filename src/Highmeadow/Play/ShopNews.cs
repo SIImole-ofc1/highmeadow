@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// A shop has grown overnight: in the morning its old board comes down on two ropes, turns over on its axle, and on the
+/// A shop has grown with the farmer's new level: its old board comes down on two ropes, turns over on its axle, and on the
 /// other side is the new one, with the shop's new name; bunting flies, and a paper under it says what's new and shows it.
 /// It plays over the game without stopping it, and waits while there's a boss about or a page is open.
 /// </summary>
@@ -21,14 +21,13 @@ public sealed class ShopNews
         public readonly string Name, Mark, Text;
         public readonly List<string> Goods;
         public readonly Print Old, New;
-        public Item(Villager v, int day)
+        public Item(Villager v)
         {
             int rank = ShopGrowth.Rank(v);
             string was = ShopGrowth.SignOf(v, Math.Max(1, rank - 1)), now = Name = ShopGrowth.SignOf(v);
             Mark = ShopSigns.Mark(v);
             Text = ShopGrowth.News(v);
-            Goods = CropDb.All.Where(c => v.Folk == "bruno" && c.Rank == rank).Select(c => c.SeedId)
-                .Concat(ShopGrowth.OffersOf(v).Where(o => o.Rank == rank).OrderByDescending(o => VillagerDb.PriceAt(v, ItemDb.Get(o.Id))).Select(o => o.Id)).Where(ItemDb.Exists).Take(6).ToList();
+            Goods = ShopGrowth.Brings(v, rank).Take(6).ToList();
             Old = new Print(() => ShopSigns.Board(was, Math.Max(1, rank - 1)), ahead: true);
             New = new Print(() => ShopSigns.Board(now, rank), ahead: true);
         }
@@ -55,7 +54,7 @@ public sealed class ShopNews
     /// <summary>The new name on it, once it has turned over (for the test bot).</summary>
     public string? Shown => _now != null && _t is >= Turned and < Leave ? _now.Name : null;
 
-    public void Add(Villager v, int day) => _wait.Enqueue(new Item(v, day));
+    public void Add(Villager v) => _wait.Enqueue(new Item(v));
 
     /// <summary>Something bigger has begun: it's over at once.</summary>
     public void Cut()

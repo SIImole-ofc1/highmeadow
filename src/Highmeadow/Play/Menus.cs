@@ -197,7 +197,7 @@ public sealed class ShopMenu
         if (!selling && ShopGrowth.OpensAgain(v, s.Clock.TotalDays))
         {
             var pride = ShopGrowth.Now(v).Where(o => o.Rank == ShopGrowth.Rank(v)).OrderByDescending(o => o.Price).FirstOrDefault();
-            Say($"{{happy}}We've opened again this morning, and everything's a tenth cheaper today!{(pride != null ? $" {{wink}}And have you seen this? {ItemDb.Get(pride.Id).Name}. There's none better in the valley." : "")}");
+            Say($"{{happy}}We've opened again, bigger than before, and everything's a tenth cheaper today!{(pride != null ? $" {{wink}}And have you seen this? {ItemDb.Get(pride.Id).Name}. There's none better in the valley." : "")}");
             return;
         }
         Say(selling
@@ -239,6 +239,11 @@ public sealed class ShopMenu
         if (merchant != null)
         {
             Say("{happy}Wares from over the passes! Fine clothes, curios and seeds for the coming season. Have a look.");
+            return;
+        }
+        if (s.Somebody("bruno") is { } b && ShopGrowth.Rank(b) == 1)
+        {
+            Say("There's not much on the shelf yet, I know. {happy}But every packet's from my own shed. Get on with that farm of yours, and I'll get on with my stand!");
             return;
         }
         Say(s.Clock.Season switch
@@ -308,7 +313,6 @@ public sealed class ShopMenu
             int gold = s.Gold;
             if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
             else if (_villager != null) s.BuyFrom(_villager, def.Id, qty, ev);
-            else if (Owner(s) is { } keeper) s.BuyAt(keeper, def.Id, qty, ev, Price(s, def));
             else s.Buy(def.Id, qty, ev, merchant: _merchant != null, unitPrice: Price(s, def));
             Mind(def, s, gold);
         }

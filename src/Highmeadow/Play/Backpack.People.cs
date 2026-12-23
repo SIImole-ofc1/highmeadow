@@ -214,7 +214,7 @@ public sealed partial class Backpack
                     {
                         // The stars of their shop, and how far it is to the next.
                         RankPlaque.Stars(sb, at + 25, yy, ShopGrowth.Rank(r), time, paper: true);
-                        if (ShopGrowth.Rank(r) < ShopGrowth.MaxRank) RankPlaque.Bar(sb, new Rectangle(at + 58, yy + 1, 60, 5), ShopGrowth.Growing(r) ? 1 : ShopGrowth.ToNext(r), time);
+                        if (ShopGrowth.Rank(r) < ShopGrowth.MaxRank) RankPlaque.Bar(sb, new Rectangle(at + 58, yy + 1, 60, 5), ShopGrowth.ToNext(s, r), time);
                     }
                     f.Draw(sb, l.Text, new Vector2(at + l.Indent, yy), l.Color);
                 }
@@ -273,12 +273,11 @@ public sealed partial class Backpack
             page.Add(new("", Ink, Rank: v));
             if (ShopGrowth.Does(v) is { } does) Body(does, Ink);
             if (ShopGrowth.Rank(v) >= ShopGrowth.MaxRank) Body("There's nobody better for miles.", InkFaint);
-            else if (ShopGrowth.Growing(v)) Body(v.KeepsShop || v.KeepsStand || v.Folk == "bruno" ? "Building tonight: come and see in the morning!" : "There'll be news in the morning!", Ink);
             else
             {
                 int coming = ShopGrowth.Coming(v).Count(ItemDb.Exists);
                 Body("Next: " + (coming > 0 ? $"{coming} new {(coming == 1 ? "thing" : "things")} to buy." : ShopGrowth.Promise(v).ToLowerInvariant() + "."), InkFaint);
-                Body(v.Folk is "aldous" or "ysolde" ? "Quests and the days that go by bring them on." : "Trade, quests and the days that go by bring them on.", InkFaint);
+                if (ShopGrowth.LevelFor(s, v) is { } level) Body(ShopGrowth.TakesTurns(v) ? $"It grows when you reach level {level}." : $"That comes when you reach level {level}.", Ink);
             }
         }
 

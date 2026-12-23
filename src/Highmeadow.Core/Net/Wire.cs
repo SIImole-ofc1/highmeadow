@@ -77,9 +77,9 @@ public enum Op : byte
     SummonDenied,
     /// <summary>Guest to host: I lifted this summoning item up here: call its boss.</summary>
     Summon,
-    /// <summary>Guest to host: I did something for somebody's trade. Who, and how much it counts.</summary>
-    Trade,
-    /// <summary>Host to all: how far everybody has come in what they do, as JSON.</summary>
+    /// <summary>Guest to host: my farmer has come up from this level to that one (the shops grow with the one who has come furthest).</summary>
+    Level,
+    /// <summary>Host to all: how far the shops have come, as JSON.</summary>
     Standings,
 }
 
@@ -98,7 +98,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 9;
+    public const int Protocol = 10;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

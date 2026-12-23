@@ -17,122 +17,172 @@ public class ShopGrowthTests
 
     static readonly string[] Trades = { "tobiah", "marigold", "hanne", "brannock", "dorran", "aldous", "ysolde", "bruno", "witch" };
 
+    static readonly Season[] Seasons = Enum.GetValues<Season>();
+
     [Fact]
-    public void Everybody_begins_at_the_first_rank_and_trade_brings_them_on()
+    public void In_a_new_world_every_shop_has_only_a_few_things()
     {
         var s = GameState.NewGame(42);
+        Assert.Equal((0, 0), (s.Level, s.ShopLevel));
         foreach (var key in Trades)
         {
-            var v = Who(s, key);
-            Assert.True(ShopGrowth.Has(v), key);
-            Assert.Equal(1, ShopGrowth.Rank(v));
-            Assert.False(ShopGrowth.Growing(v));
+            Assert.True(ShopGrowth.Has(Who(s, key)), key);
+            Assert.Equal(1, ShopGrowth.Rank(Who(s, key)));
         }
-        var hanne = Who(s, "hanne");
-        s.Gold = 100000;
+        foreach (var season in Seasons)
+            foreach (var v in s.Villagers.Where(v => v.KeepsShop))
+                for (int day = 1; day < 9; day++)
+                    Assert.InRange(VillagerDb.Stock(v, season, day).Count, 2, 5);
+        Assert.InRange(s.ShopStock().Count, 3, 5);
+        Assert.Contains(s.ShopStock(), d => d.Kind == ItemKind.Seed);
+        // And at the second rank a good deal more: everything that was there before, too.
+        foreach (var v in s.Villagers.Where(v => v.KeepsShop))
+            foreach (var season in Seasons)
+            {
+                v.Standing.Rank = 1;
+                var little = VillagerDb.Stock(v, season, 3);
+                v.Standing.Rank = 2;
+                var more = VillagerDb.Stock(v, season, 3);
+                Assert.True(more.Count >= little.Count + 4, $"{v.Name}, {season}: {little.Count}, then {more.Count}");
+                Assert.All(little, d => Assert.Contains(d, more));
+            }
+        int few = s.ShopStock().Count;
+        Who(s, "bruno").Standing.Rank = 2;
+        Assert.True(s.ShopStock().Count >= few + 5);
+    }
+
+    [Fact]
+    public void One_shop_grows_on_every_second_level_and_they_take_turns()
+    {
+        var s = GameState.NewGame(42);
         var ev = new List<GameEvent>();
-        int before = hanne.Standing.Points;
-        Assert.True(s.BuyFrom(hanne, "bread", 5, ev));
-        Assert.True(hanne.Standing.Points > before);
-        Assert.Contains(ev, e => e.Kind == Fx.Trade && e.ItemId == hanne.BondKey && e.Amount > 0);
-        // There's only so much to a day's trade.
-        for (int i = 0; i < 60; i++)
+        var order = new List<string>();
+        for (int level = 1; level <= 60; level++)
         {
-            foreach (var st in s.Inventory.Slots.Where(st => st?.Id == "honey_cake").ToList()) s.Inventory.Remove("honey_cake", st!.Count);
-            s.Inventory.Remove("bread", s.Inventory.Count("bread"));
-            s.BuyFrom(hanne, "bread", 20, ev);
+            var before = ShopGrowth.Turns.ToDictionary(k => k, k => ShopGrowth.Rank(Who(s, k)));
+            var says = ShopGrowth.Turns.ToDictionary(k => k, k => ShopGrowth.LevelFor(s, Who(s, k)));
+            s.GainXp(Skills.XpToNext(s.Level) - s.Xp, 0, 0, ev);
+            Assert.Equal(level, s.Level);
+            var grown = ShopGrowth.LevelUp(s, s.Level, out bool others);
+            Assert.Equal(level, s.ShopLevel);
+            // One at most, by one rank, and never on an odd level.
+            Assert.Equal(level % 2 == 0 && level <= 56 ? 1 : 0, grown.Count);
+            foreach (var k in ShopGrowth.Turns)
+            {
+                bool up = grown.Any(v => v.Folk == k);
+                Assert.Equal(before[k] + (up ? 1 : 0), ShopGrowth.Rank(Who(s, k)));
+                Assert.Equal(up, says[k] == level);     // (as it was told)
+                if (up) order.Add(k);
+            }
+            Assert.Equal(level is 14 or 28 or 42 or 56, others);
+            // Nobody is ever more than a rank ahead, and those without a turn keep up with the last.
+            var ranks = ShopGrowth.Turns.Select(k => ShopGrowth.Rank(Who(s, k))).ToList();
+            Assert.InRange(ranks.Max() - ranks.Min(), 0, 1);
+            foreach (var v in s.Everybody.Where(v => ShopGrowth.Has(v) && !ShopGrowth.TakesTurns(v))) Assert.Equal(ranks.Min(), ShopGrowth.Rank(v));
         }
-        Assert.Equal(before + ShopGrowth.DealsADay, hanne.Standing.Points);
-        s.Clock.Day++;
-        s.Inventory.Remove("bread", s.Inventory.Count("bread"));
-        Assert.True(s.BuyFrom(hanne, "bread", 1, ev));
-        Assert.True(hanne.Standing.Points > before + ShopGrowth.DealsADay);
+        Assert.Equal(ShopGrowth.Turns.Concat(ShopGrowth.Turns).Concat(ShopGrowth.Turns).Concat(ShopGrowth.Turns), order);
+        Assert.All(Trades, k => Assert.Equal((ShopGrowth.MaxRank, null, 1f), (ShopGrowth.Rank(Who(s, k)), ShopGrowth.LevelFor(s, Who(s, k)), ShopGrowth.ToNext(s, Who(s, k)))));
+        // The same level never counts twice.
+        Assert.Empty(ShopGrowth.LevelUp(s, 60, out _));
     }
 
     [Fact]
-    public void A_rank_comes_overnight_one_at_a_time()
+    public void Nothing_else_makes_a_shop_grow()
     {
         var s = GameState.NewGame(42);
-        var dorran = Who(s, "dorran");
-        ShopGrowth.Add(dorran, 5000, null);
-        Assert.True(ShopGrowth.Growing(dorran));
-        Assert.Equal(1, ShopGrowth.Rank(dorran));
-        for (int rank = 2; rank <= ShopGrowth.MaxRank; rank++)
-        {
-            var day = DayCycle.EndDay(s, false);
-            Assert.Contains(day.Grown, v => v == dorran);
-            Assert.Equal(rank, ShopGrowth.Rank(dorran));
-            Assert.True(ShopGrowth.OpensAgain(dorran, s.Clock.TotalDays));
-        }
-        Assert.DoesNotContain(DayCycle.EndDay(s, false).Grown, v => v == dorran);
-        Assert.Equal(ShopGrowth.MaxRank, ShopGrowth.Rank(dorran));
-        Assert.False(ShopGrowth.OpensAgain(dorran, s.Clock.TotalDays));
-        Assert.Equal(1, ShopGrowth.ToNext(dorran));
-    }
-
-    [Fact]
-    public void Bruno_the_witch_and_the_crate_count_too()
-    {
-        var s = GameState.NewGame(42);
-        s.Gold = 100000;
+        s.Gold = 1000000;
         var ev = new List<GameEvent>();
-        foreach (var (key, id) in new[] { ("bruno", "scarecrow"), ("witch", "torch") })
+        for (int day = 0; day < 60; day++)
         {
-            int before = Who(s, key).Standing.Points;
-            Assert.True(s.BuyAt(Who(s, key), id, 2, ev, 200));
-            Assert.Equal(before + 400 / ShopGrowth.GoldAPoint, Who(s, key).Standing.Points);
+            s.Inventory.Clear();
+            s.BuyFrom(Who(s, "hanne"), "bread", 20, ev);
+            s.Inventory.Add("pumpkin", 50);
+            s.SellTo(Who(s, "tobiah"), "pumpkin", 50, ev);
+            s.Shipped.Add(new ItemStack("pumpkin", 50));
+            DayCycle.EndDay(s, false);
         }
-        s.Shipped.Add(new ItemStack("pumpkin", 10));
-        int had = Who(s, "tobiah").Standing.Points;
-        var report = DayCycle.EndDay(s, false);
-        Assert.True(report.Earned > 0 && report.Traded > 0);
-        Assert.Equal(had + report.Traded + ShopGrowth.ADay, Who(s, "tobiah").Standing.Points);
+        Assert.All(Trades, k => Assert.Equal(1, ShopGrowth.Rank(Who(s, k))));
     }
 
     [Fact]
-    public void The_days_alone_bring_somebody_on_slowly()
-    {
-        var s = GameState.NewGame(7);
-        int day = 0;
-        for (; day < 200 && ShopGrowth.Rank(Who(s, "brannock")) < 2; day++) ShopGrowth.Night(s);
-        Assert.InRange(day, 30, 50);
-        Assert.All(Trades, k => Assert.Equal(2, ShopGrowth.Rank(Who(s, k))));
-    }
-
-    [Fact]
-    public void What_was_done_in_an_older_world_counts()
+    public void It_opens_again_the_same_day_or_the_next_when_its_late()
     {
         var s = GameState.NewGame(42);
-        s.Clock.Year = 2;
+        s.Clock.Minutes = 10 * 60;
+        int today = s.Clock.TotalDays;
+        var bruno = Assert.Single(ShopGrowth.LevelUp(s, 2, out _));
+        Assert.Equal("bruno", bruno.Folk);
+        Assert.True(ShopGrowth.OpensAgain(bruno, today));
+        Assert.True(ShopGrowth.IsNew(bruno, "sprinkler", today));
+        s.Clock.Minutes = 20 * 60;
+        var dorran = Assert.Single(ShopGrowth.LevelUp(s, 4, out _));
+        Assert.Equal(2, ShopGrowth.Rank(dorran));
+        Assert.False(ShopGrowth.OpensAgain(dorran, today));
+        DayCycle.EndDay(s, false);
+        Assert.True(ShopGrowth.OpensAgain(dorran, s.Clock.TotalDays));
+        Assert.True(ShopGrowth.IsNew(dorran, "iron_axe", s.Clock.TotalDays));
+        Assert.False(ShopGrowth.OpensAgain(bruno, s.Clock.TotalDays));
+    }
+
+    [Fact]
+    public void The_bar_fills_with_the_farmers_levels()
+    {
+        var s = GameState.NewGame(42);
         var hanne = Who(s, "hanne");
-        for (int i = 0; i < 6; i++) hanne.Bond.QuestsDone.Add("hanne" + i);
-        foreach (var v in s.Everybody) v.Standing = new Standing();
+        Assert.Equal(8, ShopGrowth.LevelFor(s, hanne));
+        Assert.Equal(14, ShopGrowth.LevelFor(s, Who(s, "aldous")));
+        float full = ShopGrowth.ToNext(s, hanne);
+        Assert.Equal(0, full);
+        var ev = new List<GameEvent>();
+        while (s.Level < 7)
+        {
+            s.GainXp(20, 0, 0, ev);
+            ShopGrowth.LevelUp(s, s.Level, out _);
+            float now = ShopGrowth.ToNext(s, hanne);
+            Assert.True(now >= full && now < 1, $"{full} to {now} at level {s.Level}");
+            full = now;
+        }
+        Assert.True(full > 0.8f);
+    }
+
+    static GameState SaveAndLoad(GameState s, Action<SaveData>? change = null)
+    {
         var data = JsonSerializer.Deserialize<SaveData>(JsonSerializer.Serialize(SaveSystem.ToData(s), SaveSystem.Options), SaveSystem.Options)!;
-        var back = SaveSystem.FromData(data);
-        var there = Who(back, "hanne");
-        Assert.True(there.Standing.Begun);
-        Assert.True(there.Standing.Points >= 6 * ShopGrowth.ForQuest + s.Clock.TotalDays * ShopGrowth.ADay);
-        Assert.True(there.Standing.Points > Who(back, "dorran").Standing.Points);
-        // Only once.
-        int points = there.Standing.Points;
-        ShopGrowth.Begin(back);
-        Assert.Equal(points, there.Standing.Points);
+        change?.Invoke(data);
+        return SaveSystem.FromData(data);
+    }
+
+    [Theory]
+    [InlineData(0, 2, 2)]
+    [InlineData(4, 2, 2)]
+    [InlineData(20, 3, 2)]
+    [InlineData(83, 5, 5)]
+    public void In_an_older_world_nobody_loses_anything_and_the_level_counts(int level, int bruno, int witch)
+    {
+        var s = GameState.NewGame(42);
+        s.Level = level;
+        Who(s, "hanne").Standing.Rank = 4;      // (she'd come further already, by the old rules)
+        var back = SaveAndLoad(s, d => d.ShopLevel = null);
+        Assert.Equal(level, back.ShopLevel);
+        Assert.Equal((bruno, witch), (ShopGrowth.Rank(Who(back, "bruno")), ShopGrowth.Rank(Who(back, "witch"))));
+        Assert.True(ShopGrowth.Rank(Who(back, "hanne")) >= 4);
+        Assert.All(back.Everybody.Where(ShopGrowth.Has), v => Assert.True(ShopGrowth.Rank(v) >= 2));
+        // Only once: from here on it goes by the levels.
+        var ranks = Trades.Select(k => ShopGrowth.Rank(Who(back, k))).ToList();
+        Assert.Equal(ranks, Trades.Select(k => ShopGrowth.Rank(Who(SaveAndLoad(back), k))));
+        if (level < 56) Assert.Single(ShopGrowth.LevelUp(back, level + 2, out _));
     }
 
     [Fact]
     public void Ranks_are_kept_with_the_world_brunos_and_the_witchs_too()
     {
         var s = GameState.NewGame(42);
-        int n = 1;
-        foreach (var key in Trades) (Who(s, key).Standing.Rank, Who(s, key).Standing.Points, Who(s, key).Standing.GrewOn, Who(s, key).Standing.Begun) = (1 + n % 5, 100 * n++, 3, true);
-        var data = JsonSerializer.Deserialize<SaveData>(JsonSerializer.Serialize(SaveSystem.ToData(s), SaveSystem.Options), SaveSystem.Options)!;
-        var back = SaveSystem.FromData(data);
-        n = 1;
+        ShopGrowth.LevelUp(s, 17, out _);
+        var back = SaveAndLoad(s);
+        Assert.Equal(17, back.ShopLevel);
         foreach (var key in Trades)
-        {
-            var st = Who(back, key).Standing;
-            Assert.Equal((1 + n % 5, 100 * n++, 3), (st.Rank, st.Points, st.GrewOn));
-        }
+            Assert.Equal((ShopGrowth.Rank(Who(s, key)), Who(s, key).Standing.GrewOn), (ShopGrowth.Rank(Who(back, key)), Who(back, key).Standing.GrewOn));
+        Assert.Equal((3, 2), (ShopGrowth.Rank(Who(back, "bruno")), ShopGrowth.Rank(Who(back, "witch"))));
     }
 
     [Fact]
@@ -234,7 +284,7 @@ public class ShopGrowthTests
         var tobiah = Who(s, "tobiah");
         var marigold = Who(s, "marigold");
         Assert.Empty(ShopGrowth.Wanted(tobiah, Season.Summer, 40));
-        tobiah.Standing.Rank = 3;
+        (tobiah.Standing.Rank, marigold.Standing.Rank) = (3, 2);
         s.Clock.Season = Season.Summer;
         int met = 0;
         for (s.Clock.Day = 1; s.Clock.Day <= 28; s.Clock.Day++)

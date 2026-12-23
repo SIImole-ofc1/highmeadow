@@ -492,9 +492,6 @@ public sealed partial class PlayScene
                 case Fx.Xp:
                     _hud.XpOrbs(e.Amount, ToScreen(at - new Vector2(0, 8)));
                     break;
-                case Fx.Trade:
-                    TradeCounted(e);
-                    break;
                 case Fx.LevelUp when _fall is { } falling:
                     falling.Loot.Add(e);   // it has a ribbon of its own: after this one
                     break;

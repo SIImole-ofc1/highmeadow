@@ -149,15 +149,27 @@ public class WitchTests
     [Fact]
     public void Each_witch_sells_her_own_handful_of_magic_things()
     {
-        var stocks = Enumerable.Range(0, 12).Select(i => WitchHut.Stock(41, new Building { X = 100 + i * 200, Kind = BuildingKind.WitchHut })).ToList();
+        var stocks = Enumerable.Range(0, 12).Select(i => WitchHut.Stock(41, new Building { X = 100 + i * 200, Kind = BuildingKind.WitchHut }, rank: 2)).ToList();
         foreach (var st in stocks)
         {
-            Assert.Equal(WitchHut.StockSize + Witchcraft.WaresSize, st.Count);
+            Assert.InRange(st.Count, WitchHut.StockSize + 7, WitchHut.StockSize + 9);
             Assert.Equal(st.Count, st.Distinct().Count());
             Assert.All(st, id => Assert.True(ClothingDb.Get(id) is { Magic: true } || ItemDb.Exists(id)));
         }
         Assert.True(stocks.Select(st => string.Join(",", st.OrderBy(x => x))).Distinct().Count() >= 6, "the witches all sell the same things");
         // The same hut always has the same wares.
-        Assert.Equal(stocks[3], WitchHut.Stock(41, new Building { X = 700, Kind = BuildingKind.WitchHut }));
+        Assert.Equal(stocks[3], WitchHut.Stock(41, new Building { X = 700, Kind = BuildingKind.WitchHut }, rank: 2));
+        // At first there's little of it, the cauldron always; and every rank adds to what there was.
+        var hut = new Building { X = 700, Kind = BuildingKind.WitchHut };
+        var had = WitchHut.Stock(41, hut);
+        Assert.Equal(WitchHut.SmallStock + Witchcraft.SmallWares, had.Count);
+        Assert.Contains(Witchcraft.Cauldron, had);
+        for (int rank = 2; rank <= ShopGrowth.MaxRank; rank++)
+        {
+            var now = WitchHut.Stock(41, hut, rank);
+            Assert.True(now.Count > had.Count);
+            Assert.All(had, id => Assert.Contains(id, now));
+            had = now;
+        }
     }
 }

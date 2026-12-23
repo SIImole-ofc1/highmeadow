@@ -414,7 +414,6 @@ public static partial class Bonds
     {
         if (v.Bond.Scenes.Contains(c.Id)) return false;
         v.Bond.Scenes.Add(c.Id);
-        ShopGrowth.Add(v, ShopGrowth.ForStory, ev);
         s.Bump(Achievements.HeartScenes);
         if (reply >= 0 && reply < c.Replies.Length) s.Befriend(v, c.Replies[reply].Points);
         s.GainXp(20 + c.Hearts * 5, 0, 0, ev);

@@ -27,12 +27,6 @@ public sealed record DayReport(
 
     /// <summary>News of friends this morning: whose birthday it is, and what somebody left on the step.</summary>
     public IReadOnlyList<string> Friends { get; init; } = Array.Empty<string>();
-
-    /// <summary>What the crate's goods counted for in Tobiah's trade (see <see cref="ShopGrowth"/>).</summary>
-    public int Traded { get; init; }
-
-    /// <summary>Who of the home village (and Bruno, and the witch) has come up a rank overnight.</summary>
-    public IReadOnlyList<Villager> Grown { get; init; } = Array.Empty<Villager>();
 }
 
 /// <summary>
@@ -65,7 +59,6 @@ public static class DayCycle
         s.TotalEarned += earned;
         s.Signal("earned", earned);
         s.Shipped.Clear();
-        int traded = s.Somebody("tobiah") is { } market ? ShopGrowth.Deal(s, market, earned, null) : 0;
 
         int lost = 0;
         if (passedOut)
@@ -77,7 +70,6 @@ public static class DayCycle
         // Crops grow if they were watered today; soil dries overnight.
         var rng = new Random(Seeds.Mix(s.Seed, s.Clock.TotalDays, 31));
         int produce = 0;
-        var grown = new List<Villager>();
         bool newSeason;
         if (host != null)
         {
@@ -131,9 +123,6 @@ public static class DayCycle
         s.Merchant = MerchantVisit.Roll(rng, s.DaysSinceMerchant, s.OwnedClothes, s.Clock.Season);
         if (s.Merchant != null) s.DaysSinceMerchant = 0;
 
-        foreach (var v in ShopGrowth.Night(s))
-            if (v.Folk != null) grown.Add(v);
-
         farmer:
         if (stayedUp)
             s.Energy = Math.Max(s.Energy, s.MaxEnergy / 2f);
@@ -155,12 +144,10 @@ public static class DayCycle
         return new DayReport(day, season, year, sales, earned, passedOut, lost, newSeason, s.Weather)
         {
             Produce = produce,
-            Traded = traded,
             Merchant = s.Merchant?.Name,
             Fainted = fainted,
             StayedUp = stayedUp,
             Friends = friends,
-            Grown = grown.Count > 0 || host == null ? grown : s.Everybody.Where(v => v.Folk != null && ShopGrowth.OpensAgain(v, s.Clock.TotalDays)).ToList(),
         };
     }
 

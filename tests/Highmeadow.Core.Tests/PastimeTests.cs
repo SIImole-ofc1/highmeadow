@@ -23,10 +23,10 @@ public class PastimeTests
         Assert.NotNull(CropDb.All.SingleOrDefault(c => c.Id == "tobacco"));
         Assert.True(ItemDb.Get("cigarette").BuyPrice >= 300);
         // A trader has them only now and then; a baker always has beer.
-        var trader = new Villager { Id = 7, Name = "Trader", Role = VillagerRole.Trader };
+        var trader = new Villager { Id = 7, Name = "Trader", Role = VillagerRole.Trader, Standing = new() { Rank = 2 } };
         int days = Enumerable.Range(0, 200).Count(d => VillagerDb.Stock(trader, Season.Summer, d).Any(i => i.Id == "cigarette"));
         Assert.InRange(days, 5, 50);
-        var baker = new Villager { Id = 8, Name = "Baker", Role = VillagerRole.Baker };
+        var baker = new Villager { Id = 8, Name = "Baker", Role = VillagerRole.Baker, Standing = new() { Rank = 2 } };
         Assert.Contains(VillagerDb.Stock(baker, Season.Summer, 3), i => i.Id == "beer");
     }
 

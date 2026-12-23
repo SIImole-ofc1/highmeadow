@@ -17,8 +17,8 @@ public static class WitchHut
 
     static bool Forest(Biome b) => b is Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.MapleWood or Biome.Lakeland;
 
-    /// <summary>How many magic clothes each witch has for sale; her potions, tools and ornaments come on top.</summary>
-    public const int StockSize = 5;
+    /// <summary>How many magic clothes each witch has for sale from the second rank on, and at the first; her potions, tools and ornaments come on top.</summary>
+    public const int StockSize = 7, SmallStock = 2;
 
     /// <summary>
     /// What this hut's witch sells: her own handful of magic things, picked for her hut, so each witch
@@ -29,7 +29,7 @@ public static class WitchHut
     {
         var rng = new Random(Seeds.Mix(seed, hut.X, 909));
         var pool = ClothingDb.Witch.Select(c => c.Id).Where(ItemDb.Exists).OrderBy(_ => rng.Next()).ToList();
-        return pool.Take(StockSize + 2 * (rank - 1)).Concat(Witchcraft.Wares(seed, hut.X, rank).Where(ItemDb.Exists))
+        return pool.Take(rank == 1 ? SmallStock : StockSize + 2 * (rank - 2)).Concat(Witchcraft.Wares(seed, hut.X, rank).Where(ItemDb.Exists))
             .OrderBy(id => ItemDb.Get(id).SellPrice).ToList();
     }
 

@@ -18,8 +18,8 @@ public sealed partial class PlayScene
         if (WitchHut.Nearest(_s.Outdoors, _player.Tile.X) is { } hut)
         {
             var stock = WitchHut.Stock(_s.Seed, hut);
-            BotCheck(stock.Contains(Witchcraft.Cauldron) && stock.Count(id => Witchcraft.Potion(id) != null) == 2 && stock.Any(Witchcraft.Tools.Contains),
-                $"Baba Yaga sells a cauldron, potions and an enchanted tool as well as clothes ({stock.Count} things)");
+            BotCheck(stock.Contains(Witchcraft.Cauldron) && stock.Count(id => Witchcraft.Potion(id) != null) == 1 && stock.Any(Witchcraft.Tools.Contains),
+                $"Baba Yaga sells a cauldron, a potion and an enchanted tool as well as clothes ({stock.Count} things)");
         }
 
         // Open ground on the farmer's own land (no water, no buildings), cleared to grass for the

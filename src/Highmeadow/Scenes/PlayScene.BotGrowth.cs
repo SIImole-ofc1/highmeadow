@@ -18,6 +18,7 @@ public sealed partial class PlayScene
         _s.Clock.Minutes = 10 * 60;
         StandAtFightSpot();
         _levelUp.Cut();
+        _s.ShopLevel = 1000;   // (the shops that grow with it have a part of their own: "ranks")
         yield return 0.2f;
         void Grow()
         {
@@ -38,6 +39,22 @@ public sealed partial class PlayScene
         BotCheck(_rings.Count == 1 && _rings[0].Plants.Length > 8, $"{(_rings.Count > 0 ? _rings[0].Plants.Length : 0)} plants sprang up round the farmer");
         yield return 1.6f;
         BotPicture("levelup");
+        yield return 0.15f;
+
+        // They come along when the farmer walks on.
+        var from = _player.Pos;
+        _botMove = new Vector2(1, 0);
+        yield return 0.9f;
+        BotPicture("levelup-walking");
+        yield return 0.15f;
+        _botMove = null;
+        float walked = Vector2.Distance(from, _player.Pos);
+        Vector2 Middle(FlowerRing r) => r.Now.Aggregate(Vector2.Zero, (sum, n) => sum + n.Foot) / r.Now.Length;
+        BotCheck(_rings.Count == 1 && walked > 40 && Vector2.Distance(Middle(_rings[0]), _player.Pos) < 24, $"walked {walked:0} px, and the flowers came along ({(_rings.Count > 0 ? Vector2.Distance(Middle(_rings[0]), _player.Pos) : -1):0} px behind, {(_rings.Count > 0 ? _rings[0].Trail.Count : 0)} small ones on the way)");
+        yield return 0.8f;
+        BotCheck(_rings.Count == 1 && Vector2.Distance(Middle(_rings[0]), _player.Pos) < 4, "and they stand round the farmer again");
+        BotPicture("levelup-there");
+        yield return 0.15f;
 
         // Another one, while it still hangs there: it takes another spin.
         Grow();
