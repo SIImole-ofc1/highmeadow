@@ -219,7 +219,7 @@ public sealed partial class Journal
         bool moved = input.MouseInView && input.MouseIdle < 0.1f;
         for (int i = 0; i < 4; i++)
             if (input.LeftPressed && MarkRect(i).Contains(m)) { Go(Parts[i]); return; }
-        if (input.Pressed(Keys.Home) || input.Pressed(Keys.Back) || input.PadPressed(Buttons.Y)) { Go(0); return; }
+        if (input.Pressed(Keys.Home) || input.Pressed(Keys.Back)) { Go(0); return; }
         if (_at == 0)
         {
             if (moved || input.LeftPressed)

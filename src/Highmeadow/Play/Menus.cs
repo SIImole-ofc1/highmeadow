@@ -82,6 +82,9 @@ static class Ui
     /// <summary>A row of key caps and labels, right-aligned to x.</summary>
     public static void Hints(SpriteBatch sb, int right, int y, params (string Key, string Label)[] hints)
     {
+        // A field to write in, with a controller: first of all, how to get at the letters.
+        if (Pads.InUse && PadMap.Typing && PadMap.Page is { OnlyTyping: false, BoardOn: null }) hints = hints.Prepend(("Type", "write")).ToArray();
+        y = Math.Min(y, HighmeadowGame.ViewH - 14);
         int w = 0;
         foreach (var (k, l) in hints) w += Gfx.KeyCapWidth(k) + 3 + Font.Measure(l) + 8;
         int x = right - w + 8;
@@ -534,7 +537,7 @@ public sealed class DialogueBox
 
     void Next()
     {
-        _text = _pages.Count > 0 ? _pages.Dequeue() : "";
+        _text = _pages.Count > 0 ? PadMap.Words(_pages.Dequeue()) : "";
         _shown = 0;
     }
 
@@ -587,7 +590,7 @@ public sealed class DialogueBox
             string mark = _pages.Count > 0 ? "►" : "×";
             f.Draw(sb, mark, new Vector2(Box.Right - 16, Box.Bottom - 15 + bob), Hex(0xD9502F));
         }
-        if (_pages.Count > 0) f.Draw(sb, "Esc  skip", new Vector2(Box.Right - 22 - f.Measure("Esc  skip"), Box.Bottom - 15), Ui.Muted);
+        if (_pages.Count > 0) f.Draw(sb, PadMap.Words("Esc  skip"), new Vector2(Box.Right - 22 - f.Measure(PadMap.Words("Esc  skip")), Box.Bottom - 15), Ui.Muted);
     }
 }
 
@@ -626,7 +629,86 @@ public static class ControlsPanel
     static readonly NoticeBoard Board = new("Controls");
     public static void GetReady() => NoticeBoard.GetReady("Controls", Box);
 
-    public static void Draw(SpriteBatch sb) => Board.Hang(sb, Box, () => DrawPage(sb));
+    public static void Draw(SpriteBatch sb) => Board.Hang(sb, Box, () => { if (Pads.InUse) DrawPad(sb); else DrawPage(sb); });
+
+    // What stands on each side of the controller's picture, in rows that belong together: buttons by their sign.
+    static int[][] LeftRows => Pads.Kind is PadKind.Xbox or PadKind.Nintendo
+        ? new[] { new[] { (int)Pb.LT }, new[] { (int)Pb.LB }, new[] { (int)Pb.Back }, new[] { PadMap.LeftStick, (int)Pb.LS }, new[] { (int)Pb.Up, (int)Pb.Left, (int)Pb.Right, (int)Pb.Down } }
+        : new[] { new[] { (int)Pb.LT }, new[] { (int)Pb.LB }, new[] { (int)Pb.Back }, new[] { (int)Pb.Up, (int)Pb.Left, (int)Pb.Right, (int)Pb.Down }, new[] { PadMap.LeftStick, (int)Pb.LS } };
+    static readonly int[][] RightRows = { new[] { (int)Pb.RT }, new[] { (int)Pb.RB }, new[] { (int)Pb.Start }, new[] { (int)Pb.Y, (int)Pb.X, (int)Pb.B, (int)Pb.A }, new[] { PadMap.RightStick, (int)Pb.RS } };
+
+    /// <summary>The controller itself, with a line from every button to what it does.</summary>
+    static void DrawPad(SpriteBatch sb)
+    {
+        var f = Ui.Font;
+        var box = Box;
+        var kind = Pads.Kind;
+        var at = new Vector2(box.Center.X - PadArt.W / 2, box.Y + 32);
+        var line = Hex(0xB08A50);
+
+        void Side(int[][] groups, bool left)
+        {
+            int y = box.Y + 29, edge = left ? box.X + 133 : box.Right - 133;
+            foreach (var group in groups)
+            {
+                int top = y;
+                foreach (int sign in group)
+                {
+                    string what = sign switch
+                    {
+                        PadMap.LeftStick => "Walk",
+                        PadMap.RightStick => "Aim, pointer",
+                        >= (int)Pb.Up and <= (int)Pb.Right when PadMap.Walks => "Walk",
+                        _ => PadMap.Name(PadMap.World[sign]),
+                    };
+                    int w = PadSigns.Width(sign);
+                    PadSigns.Draw(sb, new Vector2(left ? edge - 6 - w : edge + 6, y), sign);
+                    int tx = left ? edge - 10 - w - f.Measure(what) : edge + 10 + w;
+                    f.Draw(sb, what, new Vector2(tx, y + 2), what == "Nothing" ? Ui.Muted : Gfx.TextDark);
+                    y += 14;
+                }
+                // A bracket round what belongs together, and a line over to it.
+                int bottom = y - 4, mid = (top + bottom) / 2, bx = edge + (left ? -2 : 1);
+                sb.Fill(new Rectangle(bx, top + 1, 1, bottom - top - 1), line);
+                var spot = at + PadArt.Spot(kind, group[0] is (int)Pb.Up ? PadMap.Cross : group[0]);
+                if (group.Length == 4 && !left) spot = at + (PadArt.Spot(kind, (int)Pb.Y) + PadArt.Spot(kind, (int)Pb.A) + PadArt.Spot(kind, (int)Pb.X) + PadArt.Spot(kind, (int)Pb.B)) / 4;
+                if (group[0] is (int)Pb.Back or (int)Pb.Start)
+                {
+                    // Over the round buttons, along the controller's upper edge.
+                    var over = new Vector2(spot.X + (left ? -1 : 1) * (spot.Y - at.Y - 24), at.Y + 24);
+                    Thread(sb, new Vector2(bx, mid), over, dot: false);
+                    Thread(sb, over, spot, dot: true);
+                }
+                else Thread(sb, new Vector2(bx, mid), spot, dot: true);
+                y += 1;
+            }
+        }
+        sb.Draw(PadArt.Get(sb.GraphicsDevice, kind), at, Color.White);
+        Side(LeftRows, true);
+        Side(RightRows, false);
+        string name = Pads.Name.Length is > 0 and < 40 ? Pads.Name : "Your controller";
+        f.DrawCentered(sb, name, new Vector2(box.Center.X, at.Y + PadArt.H + 4), Hex(0xB5452F));
+        f.DrawCentered(sb, "Change it all in the settings, under Controller.", new Vector2(box.Center.X, box.Bottom - 26), Ui.Muted);
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Esc", "back"));
+    }
+
+    /// <summary>Straight out from the words, and then down or up to the button: a thin line with a dot at its end.</summary>
+    static void Thread(SpriteBatch sb, Vector2 from, Vector2 to, bool dot)
+    {
+        int n = (int)Math.Max(MathF.Abs(to.X - from.X), MathF.Abs(to.Y - from.Y));
+        float turn = Math.Max(0, 1 - MathF.Abs(to.Y - from.Y) / Math.Max(1, MathF.Abs(to.X - from.X)));   // level first, then at 45 degrees
+        for (int i = 0; i <= n; i++)
+        {
+            float k = i / (float)n;
+            float y = turn >= 1 ? from.Y : MathHelper.Lerp(from.Y, to.Y, Math.Max(0, (k - turn) / Math.Max(0.001f, 1 - turn)));
+            var p = new Vector2(MathF.Round(MathHelper.Lerp(from.X, to.X, k)), MathF.Round(y));
+            sb.Fill(new Rectangle((int)p.X, (int)p.Y + 1, 1, 1), Color.Black * 0.25f);
+            sb.Fill(new Rectangle((int)p.X, (int)p.Y, 1, 1), Hex(0xF2C14E));
+        }
+        if (!dot) return;
+        sb.Fill(new Rectangle((int)to.X - 1, (int)to.Y - 1, 3, 3), Hex(0x17121C));
+        sb.Fill(new Rectangle((int)to.X, (int)to.Y, 1, 1), Hex(0xFFF0B0));
+    }
 
     static void DrawPage(SpriteBatch sb)
     {
@@ -643,7 +725,7 @@ public static class ControlsPanel
             f.Draw(sb, k, new Vector2(x, y), Hex(0xB5452F));
             f.Draw(sb, w, new Vector2(x + (col == 0 ? 86 : 56), y), Gfx.TextDark);
         }
-        f.DrawCentered(sb, "A gamepad works too.", new Vector2(box.Center.X, box.Bottom - 17), Ui.Muted);
+        f.DrawCentered(sb, "Or play with a controller, any there is: plug it in, touch it, and its buttons stand here.", new Vector2(box.Center.X, box.Bottom - 17), Ui.Muted);
         Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Esc", "back"));
     }
 }

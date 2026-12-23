@@ -142,6 +142,7 @@ public sealed class LoadingScene : IScene, IPictureScene
         _row.Draw(sb, _pic.Light, 1);
 
         var words = GrowingRow.Words;
+        string AnyKey = Pads.InUse ? "Press any button" : "Press any key";
         Color shade = Hex(0x080404), cream = Hex(0xF8EBCB), gold = Hex(0xF2C14E);
         void Say(string text, float x, float y, Color c, float a)
         {
@@ -151,14 +152,14 @@ public sealed class LoadingScene : IScene, IPictureScene
 
         // How far it is, or that it's waiting, on the right.
         bool ready = _ready > 0;
-        string status = ready ? "Press any key" : $"{(int)(_shown * 100)}%";
+        string status = ready ? AnyKey : $"{(int)(_shown * 100)}%";
         int sx = words.Right - f.Measure(status), mid = words.Center.Y - 4;
         Say(status, sx, mid, ready ? cream : gold, ready ? 0.76f + 0.24f * MathF.Cos(_ready * 3.6f) : 0.9f);
 
         // The tip on the left; the next one comes in after a while.
         float tipA = Math.Min(1, _t * 1.5f) * Math.Min(1, (TipTime - _tipT) * 3) * (_t < TipTime ? 1 : Math.Min(1, _tipT * 3));
         int tw = f.Measure("Tip") + 9;
-        var lines = f.Wrap(Tips.All[_tip], words.Width - tw - f.Measure("Press any key") - 18);
+        var lines = f.Wrap(PadMap.Words(Tips.All[_tip]), words.Width - tw - f.Measure(AnyKey) - 18);
         int step = lines.Count > 3 ? 9 : 11, ty = words.Center.Y - 4 - (lines.Count - 1) * step / 2;
         Say("Tip", words.X, ty, gold, tipA);
         for (int i = 0; i < lines.Count; i++) Say(lines[i], words.X + tw, ty + i * step, cream, tipA);

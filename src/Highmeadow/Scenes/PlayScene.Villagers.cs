@@ -265,7 +265,7 @@ public sealed partial class PlayScene
         ClampLand();
         _mode = Mode.Land;
         Sfx("open", 0.5f);
-        _hud.Notice("Arrows move the plot, Shift + arrows resize it, or drag with the mouse.", 4);
+        _hud.Notice(Pads.InUse ? $"The left stick moves the plot; with {PadMap.Said(Pb.LT)} held it makes it bigger or smaller." : "Arrows move the plot, Shift + arrows resize it, or drag with the mouse.", 4);
     }
 
     TileRect LandRect => new(_landAt.X, _landAt.Y, _landSize.X, _landSize.Y);
@@ -427,8 +427,8 @@ public sealed partial class PlayScene
         string? why = VillagerDb.LandProblem(_s.Outdoors, r) ?? (_s.Gold < price ? $"You have {_s.Gold}g." : null);
         string title = "Choose a plot to buy";
         string size = $"{r.W} x {r.H} = {r.W * r.H} tiles  ·  {per}g a tile  ·  {price}g";
-        string hint1 = "Arrows move  ·  Shift + arrows resize  ·  or drag";
-        string hint2 = "H: next to your land  ·  C buys  ·  Esc goes back";
+        string hint1 = Pads.InUse ? $"The left stick moves it  ·  with {PadMap.Said(Pb.LT)} it resizes" : "Arrows move  ·  Shift + arrows resize  ·  or drag";
+        string hint2 = Pads.InUse ? $"{PadMap.Said(Pb.Y)}: next to your land  ·  {PadMap.Said(PadMap.Yes)} buys  ·  {PadMap.Said(PadMap.Back)} goes back" : "H: next to your land  ·  C buys  ·  Esc goes back";
         int w = new[] { title, size, hint1, hint2 }.Max(f.Measure) + 20;
         var box = new Rectangle(HighmeadowGame.ViewW / 2 - w / 2, 6, w, why != null ? 60 : 50);
         sb.Panel(box);

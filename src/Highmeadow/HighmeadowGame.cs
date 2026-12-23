@@ -63,6 +63,7 @@ public sealed partial class HighmeadowGame : Game
     {
         Net?.Dispose();
         Net = null;
+        Pads.Still();
         base.OnExiting(sender, args);
     }
 
@@ -130,6 +131,8 @@ public sealed partial class HighmeadowGame : Game
     {
         Batch = new SpriteBatch(GraphicsDevice);
         Gfx.Init(GraphicsDevice);
+        PadSigns.Load(GraphicsDevice);
+        if (_dev.Pad != null) Pads.Pretend(Enum.Parse<PadKind>(_dev.Pad, ignoreCase: true));
         Art.Frames.GetReady();
         WorldShader.Init(GraphicsDevice);
         Puddles.Init(GraphicsDevice);
@@ -218,7 +221,31 @@ public sealed partial class HighmeadowGame : Game
     {
         Highmeadow.Core.GameClock.Clock24 = Settings.Clock24;
         Input.AlwaysRun = Settings.AlwaysRun;
+        ApplyPadSettings();
         if (!_dev.IsShot) Pointer.Use(GraphicsDevice, Settings.CustomCursor, Math.Clamp(Scale * 2 / 3, 2, 4));
+    }
+
+    public void ApplyPadSettings()
+    {
+        Pads.Pictures = Settings.PadPictures;
+        Pads.Strength = Settings.PadShake / (float)Settings.MaxLevel;
+        Pads.DeadZone = 0.06f + 0.03f * Settings.PadDeadZone;
+        Input.PointerSpeed = Settings.PadPointer / (float)Settings.MaxLevel;
+        Input.SwapYes = Settings.PadSwapYes;
+        PadMap.CrossWalks = Settings.PadCrossWalks;
+        PadMap.Take(Settings.PadButtons);
+    }
+
+    /// <summary>What a controller does on the page that's open, the letters for its fields, and its pointer.</summary>
+    void UpdatePadPage()
+    {
+        PadMap.Page = _scene.Pad;
+        bool typing = Typing && PadMap.Page != null;
+        if (typing && !Input.Typing) Input.BringBoard();
+        Input.Typing = PadMap.Typing = typing;
+        bool mouse = !Pads.InUse;
+        if (!_dev.IsShot && IsMouseVisible != mouse) IsMouseVisible = mouse;
+        if (!IsActive) Pads.Still();
     }
 
     public void ApplyAudioSettings()
@@ -429,8 +456,8 @@ public sealed partial class HighmeadowGame : Game
             Pointer.Reassert(dt, fresh);
         }
         Audio.Unfocused = !IsActive && Settings.MuteUnfocused && !_dev.IsShot && !_dev.Bot;
-        if (IsActive && !_dev.IsShot && Settings.ClickSparks && (Input.LeftPressed || Input.RightPressed))
-            Pointer.Click(Mouse.GetState().Position.ToVector2(), Math.Clamp(Scale * 2 / 3, 2, 4), Input.RightPressed);
+        if (IsActive && !_dev.IsShot && Settings.ClickSparks && (Input.LeftPressed || Input.RightPressed) && (Input.Pointing || !Pads.InUse))
+            Pointer.Click(Input.Pointing ? OnScreen(Input.Mouse) : Mouse.GetState().Position.ToVector2(), Math.Clamp(Scale * 2 / 3, 2, 4), Input.RightPressed);
 
         if (Input.Pressed(Keys.F11) || (Input.Pressed(Keys.Enter) && (Input.Down(Keys.LeftAlt) || Input.Down(Keys.RightAlt))))
         {
@@ -465,6 +492,7 @@ public sealed partial class HighmeadowGame : Game
             _scene = _nextScene;
             _nextScene = null;
         }
+        UpdatePadPage();
         base.Update(gameTime);
         if (_dev.Hitches)
         {
@@ -587,6 +615,12 @@ public sealed partial class HighmeadowGame : Game
             Prof.Mark("rest");
             _hitchDrawReport = Prof.Report();
         }
+        if (Input.Board.Shown)
+        {
+            Batch.Begin(samplerState: SamplerState.PointClamp);
+            Input.Board.Draw(Batch, PadMap.Page?.BoardLift ?? 0);
+            Batch.End();
+        }
         if (Settings.ShowFps) DrawFps(gameTime);
         GraphicsDevice.SetRenderTarget(null);
 
@@ -605,6 +639,7 @@ public sealed partial class HighmeadowGame : Game
             Batch.End();
         }
         Pointer.Draw(Batch, Math.Clamp(Scale * 2 / 3, 2, 4));
+        if (Input.Pointing) Pointer.DrawAt(Batch, OnScreen(Input.Mouse), Math.Clamp(Scale * 2 / 3, 1, 4));
 
         _frame++;
         if (_dev.Perf > 0) PerfRecord(_perfWatch.Elapsed.TotalMilliseconds);
@@ -635,6 +670,9 @@ public sealed partial class HighmeadowGame : Game
         base.Draw(gameTime);
     }
 
+    /// <summary>Where a spot of the view is in the window.</summary>
+    Vector2 OnScreen(Point p) => new(_dest.X + (p.X + 0.5f) * Scale, _dest.Y + (p.Y + 0.5f) * Scale);
+
     int _filmed;   // shots taken so far (one, or --film's many)
     RenderTarget2D? _reel;   // a film's shots side by side, small, on one sheet
 
@@ -650,6 +688,7 @@ public sealed partial class HighmeadowGame : Game
         var whole = new Rectangle(0, 0, ViewW * scale, ViewH * scale);
         if (wiped) DrawWiped(pic, whole, scale);
         else DrawPicture(whole, scale);
+        if (Input.Pointing) Pointer.DrawAt(Batch, new Vector2(Input.Mouse.X + 0.5f, Input.Mouse.Y + 0.5f) * scale, Math.Max(1, scale * 2 / 3));
         if (_scene is IHiResScene hi)
         {
             Batch.Begin(samplerState: SamplerState.LinearClamp);

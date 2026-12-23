@@ -400,7 +400,7 @@ public sealed partial class TalkBox
         }
         if (scene && !Finished)
         {
-            string skip = "Esc  skip";
+            string skip = PadMap.Words("Esc  skip");
             f.DrawOutlined(sb, skip, new Vector2(vw - 8 - f.Measure(skip), 6), Hex(0xB9AE94) * k, Color.Black * (0.8f * k));
         }
     }

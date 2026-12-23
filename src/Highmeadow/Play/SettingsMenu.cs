@@ -8,10 +8,10 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// Settings, in seven tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
+/// Settings, in eight tabs: Sound (master, music, effects, ambience, menus), Screen (fullscreen, zoom,
 /// brightness, night light, lighting, frame rate, shake, particles), Environment (the mountains, the sun
 /// and moon, how bushes wobble), Game (night monsters, boss entrances,
-/// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers), Online (account, voice chat) and
+/// hit pause, running, camera, pausing), Interface (minimap, clock, pointer, sparks, damage numbers), Controller (its buttons, sticks and how it shakes), Online (account, voice chat) and
 /// Updates. Rows scroll smoothly with a bar down the side. Left and right change a row, Q and R (or a click)
 /// change tab.
 /// </summary>
@@ -28,28 +28,31 @@ public sealed class SettingsMenu
         public Action? Act;
         public string Help = "";
         public Func<bool>? Enabled;
+        /// <summary>The button of a controller this row is about: its picture stands before the name, which goes by the controller.</summary>
+        public Pb? Button;
+        public Func<string>? Named;
     }
 
-    static readonly string[] TabNames = { "Sound", "Screen", "Environment", "Game", "Interface", "Online", "Updates" };
+    static readonly string[] TabNames = { "Sound", "Screen", "Environment", "Game", "Interface", "Controller", "Online", "Updates" };
     static readonly string[] StyleNames = { "Mixed", "Acoustic", "Orchestral", "Chiptune", "Lo-fi", "Dark fantasy", "Calm piano" };
 
     /// <summary>Open on the Updates tab (with the update button picked).</summary>
     public const int UpdateRow = -2;
 
-    public const int EnvironmentTab = 2, OnlineTab = 5, UpdatesTab = 6;
+    public const int EnvironmentTab = 2, ControllerTab = 5, OnlineTab = 6, UpdatesTab = 7;
 
-    static Rectangle Box => Ui.Center(354, Math.Min(HighmeadowGame.ViewH - 18, 252));
+    static Rectangle Box => Ui.Center(Math.Min(HighmeadowGame.ViewW - 14, 400), Math.Min(HighmeadowGame.ViewH - 18, 252));
 
     /// <summary>A tab: as wide as its name, the room left over shared out between them all.</summary>
     static Rectangle TabRect(int i)
     {
         var f = Gfx.Font;
         int n = TabNames.Length, total = 0;
-        foreach (var name in TabNames) total += f.Measure(name) + 8;
+        foreach (var name in TabNames) total += f.Measure(name) + 6;
         int extra = Math.Max(0, (Box.Width - 16 - total - (n - 1) * 2) / n);
         int x = Box.X + 8;
-        for (int j = 0; j < i; j++) x += f.Measure(TabNames[j]) + 8 + extra + 2;
-        return new Rectangle(x, Box.Y + 22, f.Measure(TabNames[i]) + 8 + extra, 14);
+        for (int j = 0; j < i; j++) x += f.Measure(TabNames[j]) + 6 + extra + 2;
+        return new Rectangle(x, Box.Y + 22, f.Measure(TabNames[i]) + 6 + extra, 14);
     }
     const int RowH = 15;
     static int ListTop => Box.Y + 42;
@@ -224,7 +227,7 @@ public sealed class SettingsMenu
             Toggle("Boss victories", () => S.BossVictories, v => S.BossVictories = v, Saved, "The world in ink, the burst, and the storybook's last page when a boss is beaten."),
             Toggle("Talk close-ups", () => S.TalkCloseUp, v => S.TalkCloseUp = v, Saved, "The camera closes in on whoever you're talking to, every time."),
             Toggle("Cutscenes", () => S.Cutscenes, v => S.Cutscenes = v, Saved, "Shopkeepers, merchants and the witch say who they are the first time you meet, and bosses make a speech."),
-            Toggle("Welcome letter", () => S.WelcomeLetter, v => S.WelcomeLetter = v, Saved, "The letter on the cabin door when a new world starts. Esc skips it any time."),
+            Toggle("Welcome letter", () => S.WelcomeLetter, v => S.WelcomeLetter = v, Saved, "The letter on the cabin door when a new world starts."),
             Toggle("Hit pause", () => S.HitPause, v => S.HitPause = v, Saved, "A split-second freeze when a big blow lands."),
             Toggle("Always run", () => S.AlwaysRun, v => S.AlwaysRun = v, Misc, "Run without holding Shift (hold it to walk)."),
             Choice("Camera", new[] { "Snappy", "Smooth", "Floaty" }, () => S.Camera, v => S.Camera = v, Saved, "How the camera follows the farmer."),
@@ -257,6 +260,56 @@ public sealed class SettingsMenu
             Choice("Experience bar", Hud.XpStyles, () => S.XpStyle, v => S.XpStyle = v, Saved, "The colour of the bar over the hotbar. Rainbow shimmers as it fills."),
             Choice("Energy bar", Hud.EnergyStyles, () => S.EnergyStyle, v => S.EnergyStyle = v, Saved, "The colour of the energy bar."),
         };
+        void Pad() { _g.ApplyPadSettings(); Saved(); }
+        var pad = new List<Opt>
+        {
+            new Opt
+            {
+                Label = "Controller", Value = () => Pads.Connected ? Pads.Name : "None yet: plug one in, or pair it",
+                Help = "Xbox, PlayStation, Switch and nearly every other controller. Play goes on with whatever you touched last, so you can change over any time.",
+                Step = _ => Pads.Rumble(0.6f, 0.6f, 0.35f),
+            },
+            Choice("Button pictures", Settings.PadPictureNames, () => S.PadPictures, v => S.PadPictures = v, Pad, "Whose signs stand for the buttons, here and everywhere else in the game."),
+            new Opt
+            {
+                Label = "Shaking", Level = () => S.PadShake, Help = "How hard the controller shakes when you're hit, when the ground trembles and when a fish bites. Empty: never.",
+                SetLevel = v => { S.PadShake = Math.Clamp(v, 0, Settings.MaxLevel); Pad(); Pads.Rumble(0.7f, 0.7f, 0.3f); },
+                Step = d => { S.PadShake = Math.Clamp(S.PadShake + d, 0, Settings.MaxLevel); Pad(); Pads.Rumble(0.7f, 0.7f, 0.3f); },
+            },
+            new Opt
+            {
+                Label = "Stick rest", Level = () => S.PadDeadZone, Help = "How far a stick moves before it counts. More, if your farmer walks off by themself.",
+                SetLevel = v => { S.PadDeadZone = Math.Clamp(v, 0, Settings.MaxLevel); Pad(); },
+                Step = d => { S.PadDeadZone = Math.Clamp(S.PadDeadZone + d, 0, Settings.MaxLevel); Pad(); },
+            },
+            new Opt
+            {
+                Label = "Pointer speed", Level = () => S.PadPointer, Help = "How fast the right stick moves the pointer over a page. A clicks with it, X is the right button.",
+                SetLevel = v => { S.PadPointer = Math.Clamp(v, 0, Settings.MaxLevel); Pad(); },
+                Step = d => { S.PadPointer = Math.Clamp(S.PadPointer + d, 0, Settings.MaxLevel); Pad(); },
+            },
+            Toggle("Swap yes and back", () => S.PadSwapYes, v => S.PadSwapYes = v, Pad, "On pages the right-hand button says yes and the lower one goes back."),
+            Toggle("Cross walks", () => S.PadCrossWalks, v => S.PadCrossWalks = v, Pad, "The cross walks like the left stick, instead of having jobs of its own (always so on a controller without sticks)."),
+        };
+        for (int i = 0; i < PadMap.World.Length; i++)
+        {
+            int b = i;
+            pad.Add(new Opt
+            {
+                Named = b < (int)Pb.LB ? () => PadMap.Said((Pb)b) is { Length: 1 } l ? "Button " + l : PadMap.Said((Pb)b) : null,
+                Label = b switch { (int)Pb.Up => "Cross up", (int)Pb.Down => "Cross down", (int)Pb.Left => "Cross left", (int)Pb.Right => "Cross right", (int)Pb.LS => "Left stick, pressed", (int)Pb.RS => "Right stick, pressed", (int)Pb.LB => "Left shoulder", (int)Pb.RB => "Right shoulder", (int)Pb.LT => "Left trigger", (int)Pb.RT => "Right trigger", _ => "Button" },
+                Button = (Pb)b, Value = () => "◄ " + PadMap.Name(PadMap.World[b]) + " ►",
+                Help = "What this button does out in the valley. On pages it's always the same, and stands along the lower edge.",
+                Enabled = () => b < (int)Pb.Up || !PadMap.Walks,
+                Step = d =>
+                {
+                    S.PadButtons = PadMap.World.Select(x => (int)x).ToList();
+                    S.PadButtons[b] = Wrap(S.PadButtons[b] + (d == 0 ? 1 : d), PadMap.Acts.Length);
+                    Pad();
+                },
+            });
+        }
+        pad.Add(new Opt { Label = "Buttons as they were", Value = () => S.PadButtons.Count == 0 ? "They are" : "Put them back", Act = () => { S.PadButtons = new(); Pad(); }, Help = "Every button does what it did at first." });
         var account = new List<Opt>
         {
             new Opt
@@ -319,7 +372,7 @@ public sealed class SettingsMenu
         {
             new Opt { Label = "Updates", Value = () => UpdateLabel(_g.Updater), Act = UpdateAction, Help = "Look for a new version, and install it." },
         };
-        return new[] { sound, screen, environment, game, ui, account, updates };
+        return new[] { sound, screen, environment, game, ui, pad, account, updates };
     }
 
     List<Opt> Rows => _tabs[_tab];
@@ -342,6 +395,9 @@ public sealed class SettingsMenu
     }
 
     /// <summary>Opens the song list (from the Sound tab).</summary>
+    /// <summary>What a controller's buttons do here: the songs have a page of their own.</summary>
+    public PadPage Pad => _songs.IsOpen ? MusicPanel.Pad : PadPage.Menu;
+
     public void OpenSongs() { _tab = 0; _songs.Open(); }
 
     public void DevAccount(bool open)
@@ -527,7 +583,8 @@ public sealed class SettingsMenu
                 f.Draw(sb, "►", new Vector2(r.X + 3 + MathF.Round(MathF.Sin(time * 8)), r.Y + 3), Hex(0xD9502F) * a);
             }
             var text = (sel ? Gfx.TextDark : Gfx.TextMid) * a;
-            f.Draw(sb, o.Label, new Vector2(r.X + 14, r.Y + 3), text);
+            if (o.Button is { } pb) PadSigns.Draw(sb, new Vector2(r.X + 14, r.Y + 2), (int)pb, a);
+            f.Draw(sb, o.Named?.Invoke() ?? o.Label, new Vector2(r.X + (o.Button != null ? 32 : 14), r.Y + 3), text);
             var value = new Vector2(box.X + 150 + (int)slide, r.Y + 3);
             if (o.Level != null) DrawBar(sb, r.Y, o.Level(), a, (int)slide);
             else if (o.Value != null)

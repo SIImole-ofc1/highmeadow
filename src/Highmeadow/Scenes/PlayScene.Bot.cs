@@ -235,6 +235,7 @@ public sealed partial class PlayScene
         "bosses" => new[] { BotBosses() },
         "victories" => new[] { BotVictories() },
         "growth" => new[] { BotGrowth() },
+        "pad" => new[] { BotPad() },
         "summons" => new[] { BotSummons() },
         _ => Array.Empty<IEnumerable<float>>(),
     };

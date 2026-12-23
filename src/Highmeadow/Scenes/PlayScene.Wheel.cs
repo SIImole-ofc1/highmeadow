@@ -29,10 +29,12 @@ public sealed partial class PlayScene
             Sfx("open", 0.3f);
             return;
         }
+        bool pages = _wheel.OnPages;
         _mode = Mode.Playing;
         _useLocked = true;      // the click that chose shouldn't also swing a tool
         _interactUsed = true;
-        DoWheel(pick.Act, pick.Item);
+        if (pages) DoPage(pick.Act);
+        else DoWheel(pick.Act, pick.Item);
     }
 
     void DoWheel(ActionWheel.Act act, string? item)

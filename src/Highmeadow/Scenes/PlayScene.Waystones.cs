@@ -55,6 +55,7 @@ public sealed partial class PlayScene
                 return ok;
             },
             msg => _hud.Notice(msg, 2f));
+        _g.Typing = _stones.Renaming && r == WaystoneMenu.Result.Open;
         if (r == WaystoneMenu.Result.Open) return;
         _useLocked = true;
         _interactUsed = true;

@@ -104,6 +104,26 @@ public static class Pointer
         }
     }
 
+    static Sprite? _mitten;
+
+    /// <summary>The pointer a controller moves: the same mitten, drawn by the game, its tip at this spot of the window.</summary>
+    public static void DrawAt(SpriteBatch sb, Vector2 tip, int scale)
+    {
+        if (_mitten == null)
+        {
+            var c = new Canvas(Art[0].Length + 1, Art.Length + 1);
+            for (int pass = 0; pass < 2; pass++)
+                for (int y = 0; y < Art.Length; y++)
+                    for (int x = 0; x < Art[0].Length; x++)
+                        if (Art[y][x] != '.')
+                            c.Set(x + 1 - pass, y + 1 - pass, pass == 0 ? new Color(0, 0, 0, 90) : Art[y][x] switch { 'O' => new Color(34, 28, 40), 'W' => Color.White, _ => new Color(196, 204, 220) });
+            _mitten = c.ToTexture(sb.GraphicsDevice);
+        }
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        sb.Draw(_mitten, tip, null, Color.White, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+        sb.End();
+    }
+
     struct Spark { public Vector2 Pos, Vel; public float Life, Max; public Color Col; public int Size; }
     static readonly List<Spark> Sparks = new();
     static readonly List<(Vector2 At, float T)> Stars = new();

@@ -9,7 +9,7 @@ public static partial class Sprites
 {
     /// <summary>Two round buttons side by side: plain, and lit up under the mouse.</summary>
     public static Sprite WheelDisc = null!;
-    /// <summary>One 12x12 picture per action, in a row: interact, bag, craft, build, clothes, sit, wave, menu.</summary>
+    /// <summary>One 12x12 picture per action, in a row: interact, bag, craft, build, clothes, sit, wave, menu, and then those of the wheel of pages.</summary>
     public static Sprite WheelIcons = null!;
     public const int WheelDiscSize = 26, WheelIconSize = 12;
 
@@ -55,6 +55,71 @@ public static partial class Sprites
             "............", ".....kk.....", "..k.kkkk.k..", "..kkkkkkkk..", "...kk..kk...", ".kkk....kkk.",
             ".kkk....kkk.", "...kk..kk...", "..kkkkkkkk..", "..k.kkkk.k..", ".....kk.....", "............",
         },
+        new[] // quests: a letter with a seal and a !
+        {
+            "............", ".cccccccccc.", ".cyccccccyc.", ".ccyccccycc.", ".cccyccyccc.", ".ccccyycccc.",
+            ".cccrrrrccc.", ".cccrKKrccc.", ".cccrrrrccc.", ".cccccccccc.", "............", "............",
+        },
+        new[] // the level-up tree
+        {
+            "............", "....gggg....", "..gGGggggg..", ".gGGggrgggg.", ".gGgggggggg.", ".gggyggggrg.",
+            "..gggggggg..", "....gwwg....", ".....ww.....", ".....ww.....", "....wwww....", "............",
+        },
+        new[] // the journey book
+        {
+            "............", "..rrrrrrrr..", "..rrrrrrrc..", "..rryyyyrc..", "..rryyyyrc..", "..rrryyrrc..",
+            "..rrrrrrrc..", "..rrrrrrrc..", "..rcccccccc.", "..rrrrrrrr..", "............", "............",
+        },
+        new[] // people: a heart
+        {
+            "............", "..rrr..rrr..", ".rRRrrrrrrr.", ".rRrrrrrrrr.", ".rrrrrrrrrr.", "..rrrrrrrr..",
+            "...rrrrrr...", "....rrrr....", ".....rr.....", "............", "............", "............",
+        },
+        new[] // friends: two heads
+        {
+            "............", "..www..yyy..", ".wwwwwyyyyy.", ".wsssw.sssy.", ".wsssw.sssy.", "..sss..sss..",
+            ".gGGGgbbbbb.", ".gGGGgbbbbb.", ".ggggg.bbbb.", "............", "............", "............",
+        },
+        new[] // chat: a bubble
+        {
+            "............", "..cccccccc..", ".cccccccccc.", ".cckcckcckc.", ".cckcckcckc.", ".cccccccccc.",
+            "..cccccccc..", "...ccc......", "...cc.......", "...c........", "............", "............",
+        },
+        new[] // songs: two notes
+        {
+            "............", "....bbbbbb..", "....bbbbbb..", "....b....b..", "....b....b..", "....b....b..",
+            "..bbb..bbb..", ".bbbb.bbbb..", ".bbb..bbb...", "............", "............", "............",
+        },
+        new[] // a torch in the ground
+        {
+            ".....y......", "....yyy.....", "....yRy.....", "...yRRRy....", "...yRRRy....", "....yyy.....",
+            "....www.....", ".....w......", ".....w......", ".....w......", "..gggwggg...", "............",
+        },
+        new[] // drop one
+        {
+            "............", ".....kk.....", ".....kk.....", ".....kk.....", "...kkkkkk...", "....kkkk....",
+            ".....kk.....", "............", "....llll....", "....lwwl....", "....llll....", "............",
+        },
+        new[] // drop them all
+        {
+            "............", "..kk....kk..", "..kk....kk..", ".kkkk..kkkk.", "..kk....kk..", "............",
+            "....llll....", "....lwwl....", ".lllllllll..", ".lwwllwwll..", ".lllllllll..", "............",
+        },
+        new[] // tips: a question mark
+        {
+            "............", "....yyyy....", "...yy..yy...", "...yy..yy...", ".......yy...", "......yy....",
+            ".....yy.....", ".....yy.....", "............", ".....yy.....", ".....yy.....", "............",
+        },
+        new[] // a microphone
+        {
+            "............", ".....KK.....", "....KkKk....", "....kKkK....", "....KkKk....", "..k.kKkK.k..",
+            "..k..KK..k..", "...kk..kk...", ".....kk.....", ".....kk.....", "...kkkkkk...", "............",
+        },
+        new[] // cheats: a wand
+        {
+            "............", "........y...", ".......yyy..", "......yyyyy.", ".......yyy..", "......w.y...",
+            ".....w......", "....w....y..", "...w........", "..w..y......", ".w..........", "............",
+        },
     };
 
     static void BuildWheel()
@@ -63,7 +128,7 @@ public static partial class Sprites
         {
             ['s'] = Hex(0xF2C29B), ['S'] = Hex(0x5C8F3E), ['w'] = Hex(0x8A5A33), ['l'] = Hex(0xC79058), ['y'] = Hex(0xF5C842),
             ['k'] = Hex(0x6E7480), ['K'] = Hex(0xB8C0CC), ['r'] = Hex(0xC9453A), ['c'] = Hex(0xF4E4C1), ['b'] = Hex(0x6FA8DC),
-            ['g'] = Hex(0x5C8F3E), ['G'] = Hex(0x7DB356),
+            ['g'] = Hex(0x5C8F3E), ['G'] = Hex(0x7DB356), ['R'] = Hex(0xF08A5C),
         };
         var icons = new Canvas(WheelIconSize * WheelPictures.Length, WheelIconSize);
         for (int i = 0; i < WheelPictures.Length; i++)

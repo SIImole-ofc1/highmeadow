@@ -70,7 +70,7 @@ public sealed partial class PlayScene
         if (_s.TreadDown(t.X, t.Y, _ev)) HandleEvents();
     }
 
-    bool MouseOnHud => In.MouseInView && _hud.Covers(In.Mouse);
+    bool MouseOnHud => In.MouseInView && !Pads.InUse && _hud.Covers(In.Mouse);
 
     // ───────────────────────── Each frame ─────────────────────────
 
@@ -249,7 +249,7 @@ public sealed partial class PlayScene
         var pt = _player.Tile;
         _target = _player.Facing;
         _mouseAim = false;
-        if (_bot != null || !In.MouseInView || In.MouseIdle > 3f || MouseOnHud) return;
+        if (_bot != null && In.PadScript == null || !In.MouseInView || In.MouseIdle > 3f || MouseOnHud) return;
         var mt = MouseTile();
         if (Reach(mt, pt) <= GameState.Reach)
         {
@@ -831,7 +831,7 @@ public sealed partial class PlayScene
         string? why = _s.CantBuild(bp, _ghost.X, _ghost.Y) ?? (_s.CanAfford(bp) ? null : "You can't afford it yet.");
         string cost = $"{bp.Gold}g, " + string.Join(", ", bp.Needs.Select(n => $"{n.Count} {n.Name}"));
         string title = $"Where should the {bp.Name.ToLowerInvariant()} go?";
-        string hint = "Arrows or mouse move it  ·  C or click builds  ·  Esc cancels";
+        string hint = Pads.InUse ? $"The left stick moves it  ·  {PadMap.Said(PadMap.Yes)} builds  ·  {PadMap.Said(PadMap.Back)} cancels" : "Arrows or mouse move it  ·  C or click builds  ·  Esc cancels";
         int w = Math.Max(f.Measure(title), Math.Max(f.Measure(hint), f.Measure(cost))) + 20;
         var box = new Rectangle(HighmeadowGame.ViewW / 2 - w / 2, 6, w, why != null ? 50 : 40);
         sb.Panel(box);

@@ -36,7 +36,7 @@ public sealed class AchievementsPanel
         _turn = Math.Max(0, _turn - dt * 6);
         int dir = 0;
         if (input.MenuLeft || input.Pressed(Microsoft.Xna.Framework.Input.Keys.Q)) dir = -1;
-        if (input.MenuRight || input.Pressed(Microsoft.Xna.Framework.Input.Keys.E)) dir = 1;
+        if (input.MenuRight || input.Pressed(Microsoft.Xna.Framework.Input.Keys.E) || input.Pressed(Microsoft.Xna.Framework.Input.Keys.R)) dir = 1;
         if (input.LeftPressed)
         {
             if (LeftArrow.Contains(input.Mouse)) dir = -1;

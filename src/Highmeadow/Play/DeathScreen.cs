@@ -335,7 +335,7 @@ public sealed class DeathScreen
         if (hint > 0)
         {
             var f = Gfx.Font;
-            const string how = "Click the heart to mend it, or press";
+            string how = Pads.InUse ? "To mend it, press" : "Click the heart to mend it, or press";
             int cap = Gfx.KeyCapWidth("E"), all = f.Measure(how) + 5 + cap, x = vw / 2 - all / 2, y = (int)mid.Y + r + 13;
             float pulse = 0.80f + 0.20f * MathF.Sin(time * 3.4f);
             f.DrawOutlined(sb, how, new Vector2(x, y), Hex(0xF2D2C0) * (hint * pulse), Hex(0x14060C) * hint);

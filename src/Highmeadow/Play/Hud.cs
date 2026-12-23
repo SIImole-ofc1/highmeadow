@@ -32,6 +32,8 @@ public sealed partial class Hud
     readonly float[] _bump = new float[Inventory.HotbarSize]; // a slot hops when something lands in it
     const float FlyTime = 0.5f, BumpTime = 0.3f;
     string? _notice;
+    /// <summary>What was last said to the player (for the self-play).</summary>
+    public string? LastNotice => _notice;
     float _noticeTime;
     string? _song;
     float _songTime;
@@ -95,7 +97,7 @@ public sealed partial class Hud
             string n = st.Count.ToString();
             Font.DrawOutlined(sb, n, new Vector2(r.Right - Font.Measure(n) - 1, r.Bottom - 8), Color.White, Hex(0x2B1D14));
         }
-        Font.DrawOutlined(sb, "T", new Vector2(r.X + 1, r.Y), Hex(0xFFE7A8), Hex(0x2B1D14));
+        SlotKey(sb, r, "T");
     }
     /// <summary>How far the super swing has charged back up (1 is ready), and a shake when it was tried too soon.</summary>
     public float SpinCharge = 1, SpinFlash;
@@ -136,7 +138,14 @@ public sealed partial class Hud
             string left = $"{MathF.Ceiling((1 - SpinCharge) * Scenes.PlayScene.SpinCooldown):0}";
             Font.DrawOutlined(sb, left, new Vector2(r.Center.X - Font.Measure(left) / 2, r.Y + 6), Color.White, Hex(0x2B1D14));
         }
-        Font.DrawOutlined(sb, "F", new Vector2(r.X + 1, r.Y), Hex(0xFFE7A8), Hex(0x2B1D14));
+        SlotKey(sb, r, "F");
+    }
+
+    /// <summary>The key a slot answers to, in its corner; for a controller the button hangs over its edge.</summary>
+    static void SlotKey(SpriteBatch sb, Rectangle r, string key)
+    {
+        if (!Pads.InUse) Font.DrawOutlined(sb, key, new Vector2(r.X + 1, r.Y), Hex(0xFFE7A8), Hex(0x2B1D14));
+        else if (PadMap.SignsOf(key) is { } signs) PadSigns.Draw(sb, new Vector2(r.X - 7, r.Y - 8), signs);
     }
 
     static int ViewW => HighmeadowGame.ViewW;
@@ -209,7 +218,7 @@ public sealed partial class Hud
 
     public void Notice(string text, float seconds = 3.2f)
     {
-        _notice = text;
+        _notice = PadMap.Words(text);
         _noticeTime = seconds;
     }
 
@@ -280,7 +289,7 @@ public sealed partial class Hud
 
     public void Info(string text)
     {
-        _toasts.Add(new Toast { Text = text, Time = 3.2f });
+        _toasts.Add(new Toast { Text = PadMap.Words(text), Time = 3.2f });
         if (_toasts.Count > 5) _toasts.RemoveAt(0);
     }
 
@@ -419,6 +428,14 @@ public sealed partial class Hud
     Rectangle SlotRect(int i) => DockRect(i);
 
     public void Draw(SpriteBatch sb, GameState s, float time)
+    {
+        // (Whatever page is open: these are the buttons of the valley.)
+        PadMap.InValley = true;
+        DrawAll(sb, s, time);
+        PadMap.InValley = false;
+    }
+
+    void DrawAll(SpriteBatch sb, GameState s, float time)
     {
         DrawClock(sb, s);
         DrawHearts(sb, s, time);
@@ -758,7 +775,17 @@ public sealed partial class Hud
         }
     }
 
-    static readonly (string Key, string Text)[] TipLines =
+    static readonly (string Key, string Text)[] PadLines =
+    {
+        ("WASD", "walk"), ("Aim", "aim"), ("Shift", "run"), ("Space", "jump"), ("Ctrl", "dodge roll"), ("C", "use tool / item"),
+        ("E", "interact, harvest"), ("F", "super swing"), ("1-0", "choose an item"), ("Tab", "backpack"),
+        ("RMB", "actions, emotes"), ("Pages", "all the pages"), ("T", "torch"), ("Esc", "menu"),
+    };
+
+    /// <summary>For the keys, or for the controller that's used: only what it has a button for.</summary>
+    static (string Key, string Text)[] TipLines => Pads.InUse ? PadLines.Where(l => PadMap.SignsOf(l.Key) != null).ToArray() : KeyLines;
+
+    static readonly (string Key, string Text)[] KeyLines =
     {
         ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
         ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "item (Q: previous)"),
@@ -801,7 +828,9 @@ public sealed partial class Hud
     public static void DrawPrompt(SpriteBatch sb, Vector2 screen, float time, string key = "E")
     {
         float bob = MathF.Round(MathF.Sin(time * 4) * 1.5f);
+        PadMap.InValley = true;
         sb.KeyCap(new Vector2(MathF.Round(screen.X - Gfx.KeyCapWidth(key) / 2f), screen.Y - 12 + bob), key);
+        PadMap.InValley = false;
     }
 
     /// <summary>Corner brackets around the targeted tile.</summary>

@@ -366,6 +366,6 @@ public sealed class FishingGame
         int fill = (int)(meter.Height * Math.Clamp(_progress, 0, 1));
         var col = _progress > 0.66f ? Hex(0x6DBE4A) : _progress > 0.33f ? Hex(0xF2C14E) : Hex(0xD9502F);
         sb.Fill(new Rectangle(meter.X, meter.Bottom - fill, meter.Width, fill), col);
-        Ui.Font.DrawOutlined(sb, "Hold C", new Vector2(x - 2, frame.Bottom + 3), Hex(0xFFF3D6), Hex(0x2A1E22));
+        Ui.Font.DrawOutlined(sb, PadMap.Words("Hold C"), new Vector2(x - 2, frame.Bottom + 3), Hex(0xFFF3D6), Hex(0x2A1E22));
     }
 }

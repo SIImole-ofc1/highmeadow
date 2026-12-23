@@ -418,6 +418,9 @@ public sealed class NewWorldScene : IScene, IPictureScene
         else UpdateFarmerPage(input);
     }
 
+    static readonly PadPage FarmerPad = new(LB: Keys.Z, RB: Keys.X, Y: Keys.Tab);
+    public PadPage? Pad => _page == Page.Farmer ? FarmerPad : PadPage.Menu;
+
     void UpdateWorldPage(Input input)
     {
         _g.Typing = _focus <= 1;

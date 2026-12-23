@@ -20,7 +20,7 @@ public sealed class CheatWindow
 {
     public enum Tab { Items, Player, World, Admin }
     static readonly string[] TabNames = { "Items", "Player", "World", "Admin" };
-    static readonly string[] GroupLabels = { "All", "Tools", "Seeds", "Food", "Mats", "Place", "Wear" };
+    static readonly string[] GroupLabels = { "All", "Tools", "Seeds", "Food", "Mats", "Place", "Wear", "Only" };
 
     /// <summary>What the scene should do after an update.</summary>
     public enum Ask { None, Close, Travel, LevelUp, Admin, Announce }
@@ -62,8 +62,8 @@ public sealed class CheatWindow
     static Rectangle Box => Ui.Center(W, H);
     static Rectangle TabRect(int t) => new(Box.X + 14 + t * 64, Box.Y + 22, 60, 14);
     static Rectangle AdminRow(int i) => new(Box.X + 24, Box.Y + 46 + i * 17, W - 48, 16);
-    static Rectangle SearchBox => new(Box.X + 14, Box.Y + 44, 150, 14);
-    static Rectangle GroupRect(int g) => new(Box.X + 170 + g * 34, Box.Y + 44, 32, 14);
+    static Rectangle SearchBox => new(Box.X + 14, Box.Y + 44, 122, 14);
+    static Rectangle GroupRect(int g) => new(Box.X + 142 + g * 33, Box.Y + 44, 32, 14);
     static Rectangle Cell(int i) => new(Box.X + 22 + i % Cols * Pitch, Box.Y + 66 + i / Cols * Pitch, 18, 18);
     static Rectangle RowRect(int i) => new(Box.X + 24, Box.Y + 50 + i * 19, W - 48, 17);
 

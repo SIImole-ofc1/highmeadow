@@ -1,5 +1,6 @@
 using Highmeadow.Audio;
 using Highmeadow.Core.Net;
+using Highmeadow.Engine;
 using Highmeadow.Play;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -23,6 +24,15 @@ public sealed partial class PlayScene
     float _micPressT = 9;
 
     bool VoiceWanted => _net is { Open: true } && _g.Settings.VoiceChat && (!_g.IsDevRun || _g.Dev.Voice);
+
+    void ToggleMic()
+    {
+        var s = _g.Settings;
+        s.MicMuted = !s.MicMuted;
+        _g.SaveSettings();
+        _hud.Notice(s.MicMuted ? Pads.InUse ? "Your mic is muted." : "Your mic is muted (N to unmute)." : "Your mic is on.", 2);
+        Sfx("select", 0.5f);
+    }
 
     void VoiceTick(float dt)
     {
@@ -49,13 +59,7 @@ public sealed partial class PlayScene
             }
         }
         // N mutes, V talks (unless a text field has the keys).
-        if (!_g.Typing && In.Pressed(Keys.N))
-        {
-            s.MicMuted = !s.MicMuted;
-            _g.SaveSettings();
-            _hud.Notice(s.MicMuted ? "Your mic is muted (N to unmute)." : "Your mic is on.", 2);
-            Sfx("select", 0.5f);
-        }
+        if (!_g.Typing && In.Pressed(Keys.N)) ToggleMic();
         // Holding V always talks: with push to talk it's the only way, with voice activation it sends
         // even a quiet voice for as long as the key is down.
         bool held = !_g.Typing && In.Down(Keys.V);

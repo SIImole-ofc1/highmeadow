@@ -31,6 +31,7 @@ public partial class PlayScene
         if (_beatT > 0) return;
         _beatT = 60f / HeartRate;
         Sfx("heartbeat", 0.12f + 0.3f * _hurtShown);
+        Engine.Pads.Rumble(0.1f + 0.3f * _hurtShown, 0, 0.16f);
     }
 
     void DrawHurt(SpriteBatch sb, int vw, int vh, float t)

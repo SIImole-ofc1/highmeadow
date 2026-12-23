@@ -202,6 +202,17 @@ public sealed class Settings
         }
         return ClientId;
     }
+    // The controller: whose button pictures to show (0 by itself), how hard it shakes, how far a stick may rest from
+    // its middle, how fast the pointer goes, B for yes, a cross that walks, and what each button does (see PadMap).
+    public int PadPictures { get; set; }
+    public int PadShake { get; set; } = 7;
+    public int PadDeadZone { get; set; } = 4;
+    public int PadPointer { get; set; } = 5;
+    public bool PadSwapYes { get; set; }
+    public bool PadCrossWalks { get; set; }
+    public List<int> PadButtons { get; set; } = new();
+    public static readonly string[] PadPictureNames = { "By the controller", "Xbox", "PlayStation", "Nintendo", "Plain letters" };
+
     /// <summary>How the camera follows: 0 snappy, 1 smooth, 2 floaty.</summary>
     public int Camera { get; set; } = 1;
     /// <summary>Pause the farm while the game window isn't the one in front.</summary>
@@ -289,6 +300,11 @@ public sealed class Settings
                     s.VignetteFog = Math.Clamp(s.VignetteFog, 0, MaxLevel);
                     s.VignetteColor = Math.Clamp(s.VignetteColor, 0, Play.Vignette.Colors.Length - 1);
                     s.PicturesSeen ??= new();
+                    s.PadButtons ??= new();
+                    s.PadPictures = Math.Clamp(s.PadPictures, 0, PadPictureNames.Length - 1);
+                    s.PadShake = Math.Clamp(s.PadShake, 0, MaxLevel);
+                    s.PadDeadZone = Math.Clamp(s.PadDeadZone, 0, MaxLevel);
+                    s.PadPointer = Math.Clamp(s.PadPointer, 0, MaxLevel);
                     if (s.Version < 2)
                     {
                         // Older versions opened in a small window; the game now fills the screen.

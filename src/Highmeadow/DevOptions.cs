@@ -64,6 +64,8 @@ public sealed class DevOptions
     public bool VoiceTone;
     /// <summary>--seconds N: the screenshot waits this long (real time), for multiplayer tests.</summary>
     public float ShotSeconds;
+    /// <summary>--pad xbox|playstation|nintendo|other: as if this controller were the one that's used.</summary>
+    public string? Pad;
     public bool Farm, Merchant, Inside, Dragon, Slimes, Monsters, Flat;
     /// <summary>The shader pack to test (1 to 4), or -1 for the one in Settings.</summary>
     public int Pack = -1;
@@ -150,6 +152,7 @@ public sealed class DevOptions
                 case "--voice": o.Voice = true; break;
                 case "--voicetone": o.Voice = true; o.VoiceTone = true; break;
                 case "--seconds": o.ShotSeconds = float.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
+                case "--pad": o.Pad = Next(); break;
                 case "--farm": o.Farm = true; break;
                 case "--merchant": o.Merchant = true; break;
                 case "--inside": o.Inside = true; break;

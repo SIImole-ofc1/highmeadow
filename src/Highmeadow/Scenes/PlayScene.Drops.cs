@@ -28,19 +28,7 @@ public partial class PlayScene
         _backpack.Dropped.Clear();
 
         // From the hand.
-        // A summoning item stays in the bag until it's used.
-        if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { Def.Bound: true } bound)
-            _hud.Info($"The {bound.Def.Name} stays in your bag. Lift it up out in the valley to call its boss.");
-        else if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { } one && ItemDb.IsUnique(one.Id))
-            _hud.Info($"There's only one of those: {one.Def.Name} stays with you. (It may go in a chest.)");
-        else if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.World.IsShop && _s.Inventory.SelectedStack != null) _hud.Info(NoLitter);
-        else if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { } held)
-        {
-            int n = In.Shift ? held.Count : 1;
-            held.Count -= n;
-            if (held.Count <= 0) _s.Inventory.Slots[_s.Inventory.Selected] = null;
-            DropStack(held.Id, n);
-        }
+        if (_mode == Mode.Playing && In.Pressed(Keys.Z)) DropHeld(all: In.Shift);
 
         bool canPick = _mode is Mode.Playing && !_player.InAir && !_player.Hopping;
         if (_ground.Update(dt, _s, _player.Pos, canPick) is { } got)
@@ -58,6 +46,23 @@ public partial class PlayScene
     }
 
     const string NoLitter = "Not on the shop floor!";
+
+    /// <summary>Puts down what's in the farmer's hand: one of it, or all of it.</summary>
+    void DropHeld(bool all)
+    {
+        if (_s.Inventory.SelectedStack is not { } held) return;
+        // A summoning item stays in the bag until it's used.
+        if (held.Def.Bound) _hud.Info($"The {held.Def.Name} stays in your bag. Lift it up out in the valley to call its boss.");
+        else if (ItemDb.IsUnique(held.Id)) _hud.Info($"There's only one of those: {held.Def.Name} stays with you. (It may go in a chest.)");
+        else if (_s.World.IsShop) _hud.Info(NoLitter);
+        else
+        {
+            int n = all ? held.Count : 1;
+            held.Count -= n;
+            if (held.Count <= 0) _s.Inventory.Slots[_s.Inventory.Selected] = null;
+            DropStack(held.Id, n);
+        }
+    }
 
     /// <summary>Tosses a stack out in front of the farmer, where it lands and stays.</summary>
     void DropStack(string id, int count)

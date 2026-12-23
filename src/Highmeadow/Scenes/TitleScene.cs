@@ -106,6 +106,9 @@ public sealed class TitleScene : IScene, IPictureScene
         SetMenu();
     }
 
+    static readonly PadPage WorldsPad = new(LB: Microsoft.Xna.Framework.Input.Keys.Left, RB: Microsoft.Xna.Framework.Input.Keys.Right, Y: Microsoft.Xna.Framework.Input.Keys.Delete);
+    public PadPage? Pad => _page switch { Page.Friends => _friends.Pad, Page.Settings => _settings.Pad, Page.Worlds when !_confirmDelete => WorldsPad, _ => PadPage.Menu };
+
     /// <summary>What's on the boards: the world played last is on the big one, if there is any.</summary>
     void SetMenu()
     {
@@ -323,7 +326,7 @@ public sealed class TitleScene : IScene, IPictureScene
         // Small print in the corner, notes above it.
         var dark = Hex(0x1C1218);
         float small = 0.86f * _small;
-        string print = $"v{Updater.VersionText(Updater.CurrentVersion)}   ·   M mute   ·   F11 fullscreen";
+        string print = $"v{Updater.VersionText(Updater.CurrentVersion)}   ·   {(Pads.InUse ? "Mute and fullscreen are in the settings" : "M mute   ·   F11 fullscreen")}";
         f.DrawOutlined(sb, print, new Vector2(vw - 8 - f.Measure(print), vh - 13), Hex(0xFFF3D6) * small, dark * small);
         string? line = _error ?? _note ?? (_g.Updater.Stage == UpdateStage.Available ? $"Version {Updater.VersionText(_g.Updater.Latest!.Version)} is out! Open Settings to update." : null);
         if (line != null && !_stage.Flying)

@@ -306,6 +306,16 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._mode = Mode.Playing;
                 break;
             case "controls": scene.OpenPause(); scene._mode = Mode.Controls; break;
+            case "padwheel" or "padpages": // the wheels as a controller opens them (with --pad)
+                scene._wheel.Pinned = d.Menu == "padwheel" ? 6 : 0;
+                scene.In.AimFrom = new Microsoft.Xna.Framework.Vector2(HighmeadowGame.ViewW / 2, HighmeadowGame.ViewH / 2);
+                scene.OpenPadWheel(pages: d.Menu == "padpages");
+                break;
+            case "padchat": scene.OpenChat(); break;
+            case "padpoint": // the right stick moving the pointer over the pause menu
+                scene.OpenPause();
+                g.Input.PadScript = new PadState { Right = new Microsoft.Xna.Framework.Vector2(0.1f, 0.05f) };
+                break;
             case "achievements":
                 // A few earned and a few on the way, for a screenshot.
                 s.Bump(Achievements.Planted);
@@ -1067,7 +1077,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         // The HUD eases away when a big panel opens and eases back once it has gone, instead of snapping.
         bool hudWanted = !HudHidden && !_backpack.Closing && !_sign.Closing && !NoticeBoard.Any;
         _hudShow = Math.Clamp(_hudShow + (hudWanted ? real / 0.3f : -real / 0.14f), 0, 1);
-        _hud.Pointer = In.MouseInView && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
+        _hud.Pointer = In.MouseInView && !(Pads.InUse && Pad == null) && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(real, _s);
         UpdateGrowth(dt);
         _levelUp.Update(real, wait: _fall != null || AwakeBoss() != null || _mode is not (Mode.Playing or Mode.Chat));
@@ -1225,6 +1235,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         var target = CamTarget();
         _cam = Vector2.Lerp(_cam, target, 1 - MathF.Exp(-real * Settings.Current.Camera switch { 0 => 16f, 2 => 3.5f, _ => 7f }));
         if (Vector2.DistanceSquared(_cam, target) < 0.01f) _cam = target;
+        UpdatePadFeel(real);
         _shake = Math.Max(0, _shake - real);
     }
 
@@ -1253,11 +1264,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             OpenBackpack(Backpack.Tab.Quests, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
             return;
         }
-        if (In.Pressed(Keys.H))
-        {
-            _hud.ShowTips = !_hud.ShowTips;
-            _tipsTouched = true;
-        }
+        if (In.Pressed(Keys.H)) ToggleTips();
+        if (UpdatePadKeys()) return;
         if (In.Pressed(Keys.K) && !_player.Busy)
         {
             OpenTree(fromPause: false);
@@ -1303,6 +1311,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         HandleEvents();
         // Standing about for a while, the farmer sits down to rest: on the grass outdoors, on the floor at home.
         if (_player.IdleTime > 25 && !_fishing.Active && _bot == null && !InDoorway && !_player.Riding) _player.SitDown();
+    }
+
+    void ToggleTips()
+    {
+        _hud.ShowTips = !_hud.ShowTips;
+        _tipsTouched = true;
     }
 
     /// <summary>Runs the clock and the late-night warnings. Returns false when the farmer passes out.</summary>
@@ -1462,8 +1476,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 : new("Save game", CanSave ? "Your world saves each night, and whenever you save here." : "This is a test run: nothing is saved.", 3),
             new("Achievements", $"{got} of {Achievements.All.Count} so far.", 4),
             new("Level-up tree", _s.SkillPoints switch { 0 => "What you've learned, and what comes next.", 1 => "You have a point to spend.", _ => $"You have {_s.SkillPoints} points to spend." }, 5, _s.SkillPoints),
-            new("Settings", "Sound, picture, light and weather, game, online, updates.", 6),
-            new("Controls", "Every key, and the gamepad.", 7),
+            new("Settings", "Sound, picture, light and weather, game, controller, online, updates.", 6),
+            new("Controls", Pads.InUse ? "What every button does." : "Every key, and the controller.", 7),
             IsGuest ? new("To the title", "Leaves this farm. Your farmer is kept here for you.", 8) : new("To the title", CanSave ? "Saves your world first." : "Leaves this test run.", 8),
             IsGuest ? new("Quit the game", "Leaves this farm. Your farmer is kept here for you.", 9) : new("Quit the game", CanSave ? "Saves your world first. Sleep well!" : "Leaves this test run.", 9),
         };
@@ -1592,7 +1606,13 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 
     void UpdateDead(float dt)
     {
-        _dead!.Update(dt, In, HighmeadowGame.ViewW, HighmeadowGame.ViewH, (n, v) => Sfx(n, v));
+        _dead!.Update(dt, In, HighmeadowGame.ViewW, HighmeadowGame.ViewH, (n, v) =>
+        {
+            Sfx(n, v);
+            if (n is "deathsting" or "rip") Pads.Rumble(0.9f, 0.6f, 0.5f);
+            else if (n == "stitch") Pads.Rumble(0, 0.35f, 0.08f);
+            else if (n == "heartmend") Pads.Rumble(0.5f, 0.3f, 0.4f);
+        });
         if (!_dead.Done) return;
         if (Together)
         {

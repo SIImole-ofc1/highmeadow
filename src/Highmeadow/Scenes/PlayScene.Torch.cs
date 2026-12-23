@@ -1,4 +1,5 @@
 using Highmeadow.Core;
+using Highmeadow.Engine;
 using Highmeadow.Play;
 using Microsoft.Xna.Framework.Input;
 
@@ -18,6 +19,13 @@ public sealed partial class PlayScene
     /// <summary>Dark enough to want a torch: night outdoors, or any hour down in a castle or crypt.</summary>
     bool TorchDark => _s.World.IsDungeon || !_s.World.IsInterior && DayLight.At(_s.Clock.SolarHour, _s.Weather).Night > 0.3f;
 
+    /// <summary>Sets one down where you're aiming, to light the way back.</summary>
+    void SetTorchDown()
+    {
+        _s.PlaceTorch(_target.X, _target.Y, _ev);
+        HandleEvents();
+    }
+
     void UpdateTorch(float dt)
     {
         bool dark = TorchDark;
@@ -29,7 +37,7 @@ public sealed partial class PlayScene
         }
         bool was = _player.TorchLit;
         bool boxed = _s.Inventory.Torch != null;
-        if (_mode == Mode.Playing && In.Pressed(Keys.T))
+        if (_mode == Mode.Playing && (In.Pressed(Keys.T) || In.Pressed(PadMap.TorchKey)))
         {
             if (boxed) _torchOverride = !was;
             else
@@ -40,9 +48,7 @@ public sealed partial class PlayScene
         }
         if (_mode == Mode.Playing && In.Pressed(Keys.G))
         {
-            // Set one down where you're aiming, to light the way back.
-            _s.PlaceTorch(_target.X, _target.Y, _ev);
-            HandleEvents();
+            SetTorchDown();
             boxed = _s.Inventory.Torch != null;
         }
         // Lit by itself in the dark while the torch box has torches, or held up when picked on the hotbar.

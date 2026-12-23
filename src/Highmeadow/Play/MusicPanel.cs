@@ -53,6 +53,8 @@ public sealed class MusicPanel
     int _tab, _sel;
     float _openT;
 
+    public static readonly PadPage Pad = new(RB: Keys.E, X: Keys.P, Y: Keys.N, Back: Keys.R);
+
     public bool IsOpen { get; private set; }
 
     public MusicPanel(HighmeadowGame g) => _g = g;
@@ -333,6 +335,6 @@ public sealed class MusicPanel
             sb.Border(r, hover || lit ? Hex(0xD9502F) : Hex(0x7A5636));
             f.DrawCentered(sb, buttons[i].Label, new Vector2(r.Center.X, r.Y + 3), Gfx.TextDark);
         }
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Enter", "play"), ("N", "next"), ("R", "repeat"), ("Esc", "back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Enter", "play"), ("P", "pause"), ("N", "next"), ("R", "repeat"), ("Esc", "back"));
     }
 }

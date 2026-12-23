@@ -231,6 +231,10 @@ public sealed class WaystoneMenu
         return Result.Open;
     }
 
+    static readonly PadPage ListPad = new(LB: Keys.None, RB: Keys.None, X: Keys.R, Y: Keys.F, Back: Keys.Delete), NamePad = new() { OnlyTyping = true };
+    public PadPage Pad => _renaming ? NamePad : ListPad;
+    public bool Renaming => _renaming;
+
     void ToggleStar(Action<string, float> sound)
     {
         var w = _list[_sel];

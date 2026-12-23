@@ -119,7 +119,7 @@ public sealed partial class PlayScene
         var font = Gfx.Font;
         if (_mode == Mode.SleepWait && _bedTotal > 0)
         {
-            string text = $"Waiting for everyone to go to bed ({Math.Max(1, _bedCount)}/{_bedTotal}). Esc to get up.";
+            string text = $"Waiting for everyone to go to bed ({Math.Max(1, _bedCount)}/{_bedTotal}). {(Pads.InUse ? PadMap.Said(PadMap.Back) : "Esc")} to get up.";
             font.DrawOutlined(sb, text, new Vector2(vw / 2 - font.Measure(text) / 2, vh / 2 + 40), Hex(0xFFF3D6), Hex(0x2A1E22));
         }
     }

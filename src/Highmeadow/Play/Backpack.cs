@@ -271,6 +271,19 @@ public sealed partial class Backpack
         }
     }
 
+    /// <summary>For the self-play: the page that's open, and what's in the slot the cursor is on.</summary>
+    public Tab OpenTab => _tab;
+    public ItemStack? Chosen(GameState s) => SlotRef(_cursor, s) is var (slots, i) ? slots[i] : null;
+
+    static readonly PadPage BagPad = new(RB: Keys.E, LT: Keys.LeftShift, RT: Keys.Delete, X: PadMap.HalfKey, Y: Keys.F, Back: Keys.Tab),
+        CraftPad = new(RB: Keys.E, LT: Keys.LeftShift, Back: Keys.Tab), BookPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.Home, Back: Keys.Tab);
+
+    /// <summary>What a controller's buttons do on the open page.</summary>
+    public PadPage Pad => _tab switch { Tab.Bag => BagPad, Tab.Journey or Tab.People or Tab.Quests => BookPad, _ => CraftPad };
+
+    /// <summary>A controller goes from slot to slot, and what's lifted goes with it.</summary>
+    static bool ByPad => Pads.InUse && !Pads.Pointing;
+
     int SlotUnderMouse()
     {
         foreach (int i in AllSlots())
@@ -374,8 +387,8 @@ public sealed partial class Backpack
             if (In.Pressed(Keys.D6) || In.Pressed(Keys.F6)) SwitchTab(Tab.Journey);
             if (In.Pressed(Keys.D7) || In.Pressed(Keys.F7)) SwitchTab(Tab.People);
             if (In.Pressed(Keys.D8) || In.Pressed(Keys.F8)) SwitchTab(Tab.Quests);
-            if (In.Pressed(Keys.Q) || In.PadPressed(Buttons.LeftShoulder)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
-            if (In.Pressed(Keys.E) || In.PadPressed(Buttons.RightShoulder)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
+            if (In.Pressed(Keys.Q)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
+            if (In.Pressed(Keys.E)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
             for (int t = 0; t < TabCount; t++)
                 if (In.LeftPressed && TabRect(t).Contains(In.Mouse)) SwitchTab((Tab)t);
         }
@@ -479,6 +492,7 @@ public sealed partial class Backpack
         if (In.LeftPressed && hover >= 0) Move(s, hover, shift, half: false);
         else if (In.RightPressed && hover >= 0) Move(s, hover, false, half: true);
         else if (In.Confirm) Move(s, _cursor, shift, half: false);
+        else if (In.Pressed(PadMap.HalfKey)) Move(s, _cursor, false, half: true);
 
         var (arr, idx) = SlotRef(_cursor, s);
         if (hover >= 0 && SlotRef(hover, s) is var (harr, hidx) && harr[hidx] is { } under && _held == null)
@@ -486,6 +500,7 @@ public sealed partial class Backpack
             _tipDef = under.Def;
             _tipSlot = hover;
         }
+        else if (ByPad && _held == null && arr[idx] is { } chosen && _cursor != TrashIndex) (_tipDef, _tipSlot) = (chosen.Def, _cursor);
         if (_cursor == TrashIndex)
             _hoverText = _trash[0] is { } gone
                 ? $"Trash: {gone.Def.Name}" + (gone.Count > 1 ? $" x{gone.Count}" : "") + ". Click to take it back out; anything else put in throws it away for good."
@@ -519,6 +534,7 @@ public sealed partial class Backpack
 
     Vector2 HandPos => DevSwing
         ? new Vector2(Box.Center.X + MathF.Sin(_sinceOpen * 9) * 80, Box.Y + 110)
+        : ByPad ? SlotRect(_cursor).Center.ToVector2() + new Vector2(5, -7)
         : new(In.Mouse.X, In.Mouse.Y);
     Vector2 PlaceOf(int key) => key == Hand ? _heldPos : SlotRect(key).Center.ToVector2();
 
@@ -814,17 +830,19 @@ public sealed partial class Backpack
     /// The tooltip card beside a slot: name, what kind of thing it is, its description, then its numbers
     /// (damage with level-ups, mining power, what it's used for...) and what it sells for.
     /// </summary>
-    static void DrawTip(SpriteBatch sb, GameState s, ItemDef d, Rectangle slot, float a)
+    /// <param name="within">Going from slot to slot, the card lies under them all instead of over the next one.</param>
+    void DrawTip(SpriteBatch sb, GameState s, ItemDef d, Rectangle slot, float a, Rectangle? within = null)
     {
         var f = Ui.Font;
         const int w = 176;
-        var body = f.Wrap(d.Description, w - 12);
+        var body = f.Wrap(PadMap.Words(d.Description), w - 12);
         var stats = new List<(string Text, bool First)>();
         foreach (var line in ItemInfo.Stats(d, s)) stats.AddRange(f.Wrap(line, w - 18).Select((t, i) => (t, i == 0)));
         string? price = d.Sellable ? $"Sells for {d.SellPrice}g" : null;
         int h = 6 + 12 + 10 + body.Count * 10 + (stats.Count > 0 ? 4 + stats.Count * 10 : 0) + (price != null ? 12 : 0) + 4;
         int x = slot.Right + 6, y = slot.Y - 4;
-        if (x + w > HighmeadowGame.ViewW - 4) x = slot.X - 6 - w;
+        if (within is { } page) (x, y) = (page.Center.X - w / 2, SlotRect(Inventory.ChestSize + Inventory.Size - 1).Bottom + 5);
+        else if (x + w > HighmeadowGame.ViewW - 4) x = slot.X - 6 - w;
         y = Math.Clamp(y, 4, HighmeadowGame.ViewH - h - 4);
         var r = new Rectangle(x, y, w, h);
         sb.Fill(new Rectangle(r.X + 2, r.Y + 3, r.Width, r.Height), Color.Black * (0.3f * a));
@@ -861,7 +879,7 @@ public sealed partial class Backpack
 
     static string Describe(ItemDef d)
     {
-        string text = $"{d.Name}: {d.Description}";
+        string text = $"{d.Name}: {PadMap.Words(d.Description)}";
         if (d.Sellable) text += $" Sells for {d.SellPrice}g.";
         return text;
     }
@@ -897,7 +915,7 @@ public sealed partial class Backpack
 
     Rectangle ActionButton => new(Inside.Right - 70, Inside.Bottom - 22, 62, 16);
 
-    bool ActionPressed => In.Confirm || (In.LeftPressed && ActionButton.Contains(In.Mouse)) || In.PadPressed(Buttons.A);
+    bool ActionPressed => In.Confirm || (In.LeftPressed && ActionButton.Contains(In.Mouse));
 
     /// <summary>The Craft tab's filter (the dev views set it).</summary>
     public CraftCat Category { get => _cat; set => _cat = value; }
@@ -1111,6 +1129,7 @@ public sealed partial class Backpack
         var box = Box;
         var hints = _tab switch
         {
+            Tab.Bag when Pads.InUse => new[] { ("Click", _held != null ? "put" : "lift"), ("Half", _held != null ? "put one" : "half"), ("Shift", "hold: send"), ("F", "star"), ("Del", "trash"), _chest == null ? ("Q E", "tabs") : ("Esc", "close") },
             Tab.Bag when Pages > 1 && _chest == null => new[] { ("Click", "move"), ("Shift", "send"), ("Del", "trash"), ("PgUp PgDn", "pages"), ("Tab", "close") },
             Tab.Bag => _chest != null ? new[] { ("Click", "move"), ("Shift", "send across"), ("F", "star"), ("Tab", "close") } : new[] { ("Click", "move"), ("Shift", "send"), ("F", "star"), ("Del", "trash"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Craft => new[] { ("Enter", "craft"), ("Shift", "x5"), ("Left Right", "sort"), ("Q E", "tabs"), ("Tab", "close") },
@@ -1124,7 +1143,7 @@ public sealed partial class Backpack
         if (_openT >= 1 && _journal.Lying) Ui.Hints(sb, _journal.HintsAt.X, _journal.HintsAt.Y, hints);
         else if (_openT >= 1) Ui.Hints(sb, box.Right - 2, Math.Min(box.Bottom + 13, HighmeadowGame.ViewH - 13), hints);
 
-        if (_tipDef != null && _tab == Tab.Bag && _closeT <= 0 && _tipT > 0.25f) DrawTip(sb, s, _tipDef, SlotRect(_tipSlot), Math.Min(1, (_tipT - 0.25f) * 8));
+        if (_tipDef != null && _tab == Tab.Bag && _closeT <= 0 && _tipT > 0.25f) DrawTip(sb, s, _tipDef, SlotRect(_tipSlot), Math.Min(1, (_tipT - 0.25f) * 8), ByPad && _tipSlot < TorchIndex ? Inside : null);
 
         // The stack on the mouse, lifted off the page with a shadow under it.
         if (_held != null && _closeT <= 0)
@@ -1248,7 +1267,7 @@ public sealed partial class Backpack
             f.Draw(sb, "Trash", new Vector2(bin.X - f.Measure("Trash") - 4, bin.Y + 5), Gfx.TextMid);
             var tr = SlotRect(TorchIndex);
             f.Draw(sb, "Torch box", new Vector2(tr.Right + 5, tr.Y + 1), Gfx.TextMid);
-            f.Draw(sb, "lit in the dark (T)", new Vector2(tr.Right + 5, tr.Y + 10), Ui.Muted);
+            f.Draw(sb, Pads.InUse ? "lit in the dark" : "lit in the dark (T)", new Vector2(tr.Right + 5, tr.Y + 10), Ui.Muted);
         }
         DrawSlots(sb, s);
     }

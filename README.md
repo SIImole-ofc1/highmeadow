@@ -108,17 +108,38 @@ dotnet test --project tests/Highmeadow.Core.Tests
 | M | Mute (volume is in Settings) |
 | F11 or Alt+Enter | Fullscreen |
 
-A gamepad works too. Hold C (or the mouse button) to keep swinging, to plant seeds as you walk, or to place fences one after another. Fences join up every way: rails across, planks up and down, round corners and onto gates, so you can fence a whole pen.
+**Controllers.** Any of them plays the whole game, every page of it: Xbox, PlayStation, Nintendo Switch, 8BitDo, Logitech, Steam and no-name ones, by cable or Bluetooth. Plug it in and press a button. All the signs on the screen change to its own buttons (A B X Y, the PlayStation shapes, or the Switch's), and back to keys as soon as you touch the keyboard or the mouse. **Controls** in the pause menu shows a picture of yours with what every button does.
+
+| Button (Xbox names) | In the valley |
+|---|---|
+| Left stick | Walk |
+| Right stick | Aim at a tile up to 4 tiles away |
+| A | Interact: talk, open, harvest, ship, sleep |
+| X, or the right trigger | Use the tool or item in your hand (hold it to keep going) |
+| B | Dodge roll |
+| Y | Jump, and again in the air |
+| Left trigger, or press the left stick | Run (hold it; or once for running till you stand still) |
+| Press the right stick | Super swing |
+| LB / RB | Previous / next item |
+| Cross up | The **action wheel**: things to do, emotes, starred items. The left stick chooses on the inner ring, the right stick on the outer one |
+| Cross down | The **wheel of pages**: quests, level-up tree, journey, people, crafting, songs, friends, chat, and round it setting or dropping things, the tips and the microphone |
+| Cross left / right | Torch / quests |
+| View / Menu | Backpack / pause menu |
+
+On a page the cross or the left stick goes from one thing to the next, A chooses, B goes back, LB and RB turn the tabs, and the right stick brings out a pointer that clicks with A; what else there is stands along the lower edge. For names, codes and the chat a board of letters comes up. The controller shakes when you're hit, when the ground trembles, with your heartbeat when few hearts are left, and when a fish bites. Pulled out in the middle of a game (playing alone), the game pauses. **Settings → Controller** gives every button another job, and has the pictures for the buttons, how hard it shakes, how far a stick moves before it counts, the pointer's speed, yes and back the other way round, and walking with the cross (always so on a controller without sticks).
+
+Hold C (or the mouse button) to keep swinging, to plant seeds as you walk, or to place fences one after another. Fences join up every way: rails across, planks up and down, round corners and onto gates, so you can fence a whole pen.
 
 The game fills your screen at any size. **Settings → Zoom** makes everything, the HUD included, bigger or smaller.
 
-**Settings** has seven tabs (switch with Q and R, Tab, or a click):
+**Settings** has eight tabs (switch with Q and R, Tab, or a click):
 
 - **Sound:** master volume, music, music style, the song list, repeat song, next song, effects, ambient sounds (wind, rain, fire), menu sounds, and whether the game goes quiet when its window isn't in front.
 - **Screen:** fullscreen, zoom, brightness, night light (lifts the dark at night), shader pack (TOPAZ, TOPAZ 2, LoTUS, LEVAxSHADERS or Simple), shader strength, sunbeams, vsync, frame rate (30, 60, 120 or no limit), an FPS counter, screen shake (off to strong) and how many particles.
 - **Environment:** how much of the **mountains** you see (the far ranges fade first; empty hides them), how big they stand (small to huge) and how far away they are (near ones loom; far ones sit lower, hazier and slide by slower); the size of the **sun** and the **moon** (hidden, small, normal, big or giant), how high they climb, how far away they are and how much they glow; and **bush wobble**, how much bushes wobble like jelly when someone walks through them (empty: they stand still).
 - **Game:** night monsters, boss entrances, boss victories, hit pause, always run (Shift then walks), how closely the camera follows, pausing when the window isn't in front, and shorter loading screens.
 - **Interface:** minimap, 24-hour clock, the game's own pointer (a white mitten, with sparks where you click), click sparks, damage numbers, **bar numbers** (how much energy and mana you have, as numbers under the bars, which hop when they change), a **health number** under the hearts, the **experience bar** colour (meadow green, a flowing **rainbow** with a glint running along it, gold, ocean, ember or amethyst) and the **energy bar** colour (red to green, rainbow or gold).
+- **Controller:** see Controllers above.
 - **Online:** your account, voice chat (talk mode, **microphone**, mic sensitivity, voices, mic colour) and the chat.
 - **Updates:** check for and install new versions.
 
@@ -366,6 +387,7 @@ These never touch your save.
 # Screenshot a moment and quit:
 dotnet run --project src/Highmeadow -- --shot out.png --scene play --hour 18.5 --season fall --demo
 #   --weather rain|snow   --day N   --pos X,Y   --face 0-3   --hold ITEM
+#   --pad xbox|playstation|nintendo|other   as if this controller were in use (with any scene); --menu padwheel|padpages|padchat|padpoint for its own pages
 #   --menu shop|merchant|pause|pauseat|pauseleave|pausenews|pageopen|pageback|friendlist|invite|settings|song|controls|sleep|summary|lowhp|dead[:SECONDS[:MENDING]]|deadplain|fainted|fight|dialogue|backpack|tools|craft|build|clothes|chest|placing|villager|land|door|place|wildlife|wheel|sit|bench|wave|achieve|sprinklers|waystones|rename|teleport|arrive|bagmove|baghand|bagclose|bagquick|craftclose|hop|decor|decortab|skills|skills2[:learn|turn]|levelup[:LEVEL[:SECONDS]]|spin|soar|cookbook|hunt|depthl|depthr|river|castle|castlein|castlehall|castlevault|crypt|cryptin|cryptvault|wardrobe|magic|roll|foes|golem|golemsleep|king|kingsleep|kingswing|bossintro|newtrees|marsh|maples|blossom|anims|witch|witchnight|witchshop|cheats|cheatsplayer|cheatsworld|cheatssearch|songscalm|cutwitch|cutbruno|cutmerchant|cutbaker|bossspeech|songs|vignette|vignettefog|vignetteplain|emotes|emotewheel|roast|fishnibble|fishhit|fishreel|fishland|fishtrophy|rack|mimic|mimic1|mimic2|mimic3|mimic4|mimicchest|mimicfight|spiders|weaverwarn|webshot|webbed|journey|journeyweaver|journeyboss|journeyalpha|journeycolossus|bushjelly
 #   --menu houses (every regional cottage in a row; houses0-6 for one region, end with b for the second colouring)
 #   --menu markers (four friends off the screen all round, the owner among them, and two in the cabin)
@@ -401,6 +423,7 @@ dotnet run --project src/Highmeadow -- --scene play --bot
 #   --botonly bosses    runs just the ten bosses of the great chambers, every move of each
 #   --botonly victories runs just how bosses fall: the king with the whole show, one over the running game, one skipped through, one of two, one left in the middle of it, and one with the shows switched off
 #   --botonly growth    runs just the levels: the show, two of them right after each other, one that waits for a boss, and the tree with its keys
+#   --botonly pad       runs just the controller: every button through the same code as a real one, both wheels, the bag, a shop, the letters, buttons with other jobs, shaking and pulling it out
 #   --botonly friends   runs just the friendships: a talk with Hanne, presents, two chapters of her story and her page (add --botpics FOLDER for pictures of it)
 #   --botonly quests    runs just the quests: one from Hanne from the asking to the pay, an errand, one given up, the list and the page
 #   --botonly shops     runs just the shops: a visit to the bakery from opening to closing time, then four minutes of customers in one of each kind
@@ -452,6 +475,8 @@ dotnet run --project src/Highmeadow -- --victoryart victory.png
 # The same for the levels and the level-up tree: the slices with their rings, leaves and flowers of the four seasons, the tree
 dotnet run --project src/Highmeadow -- --growthart growth.png
 dotnet run --project src/Highmeadow -- --deathart death.png
+# The signs of the controllers' buttons:
+dotnet run --project src/Highmeadow -- --padsigns pads.png
 
 # The music, without opening the game:
 dotnet run --project src/Highmeadow -- --music-list              # every track

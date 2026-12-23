@@ -183,8 +183,14 @@ public static class Gfx
     }
 
     /// <summary>A small keyboard key cap with a letter, used in prompts.</summary>
+    /// <remarks>While a controller is used, the picture of the button that does the same comes in its place.</remarks>
     public static void KeyCap(this SpriteBatch sb, Vector2 pos, string key)
     {
+        if (Pads.InUse && PadMap.SignsOf(key) is { } signs)
+        {
+            PadSigns.Draw(sb, pos, signs);
+            return;
+        }
         int w = Math.Max(9, Font.Measure(key) + 5);
         var r = new Rectangle((int)pos.X, (int)pos.Y, w, 11);
         sb.Fill(new Rectangle(r.X + 1, r.Y, r.Width - 2, r.Height), Ink);
@@ -194,5 +200,5 @@ public static class Gfx
         Font.Draw(sb, key, new Vector2(r.X + (r.Width - Font.Measure(key)) / 2f, r.Y + 2), TextDark);
     }
 
-    public static int KeyCapWidth(string key) => Math.Max(9, Font.Measure(key) + 5);
+    public static int KeyCapWidth(string key) => Pads.InUse && PadMap.SignsOf(key) is { } signs ? PadSigns.Width(signs) : Math.Max(9, Font.Measure(key) + 5);
 }

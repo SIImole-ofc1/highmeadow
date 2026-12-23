@@ -154,6 +154,10 @@ public static class Tips
         "A present waits under the Christmas tree from the 25th of winter.",
         "Choose how long a day lasts when you make a world: 10, 15, 20 or 30 real minutes.",
         // Comfort
+        "You can play with a controller: plug it in, or connect it by Bluetooth, and press any of its buttons.",
+        "On a controller, up on the cross opens the action wheel, and down the wheel with all the pages.",
+        "On a controller the right stick aims your tools. On a page it moves a pointer.",
+        "Every button of your controller can do something else: Settings, then Controller.",
         "Press E at a bench or a chair to sit on it. Stand still for a while and the farmer sits down by themself.",
         "Hold right click for the action wheel: interact, backpack, craft, build, clothes, sit and wave.",
         "Press F in the backpack to star an item for the action wheel.",

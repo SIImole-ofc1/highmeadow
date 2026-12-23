@@ -190,8 +190,9 @@ public sealed class FriendsPanel
         int n = RowCount;
         if (n > 0)
         {
-            if (input.MenuUp) { _sel = (_sel + n - 1) % n; _g.Audio.Play("select", 0.4f); }
-            if (input.MenuDown) { _sel = (_sel + 1) % n; _g.Audio.Play("select", 0.4f); }
+            if (input.Pressed(Keys.Up) || input.Pressed(Keys.W)) { _sel = (_sel + n - 1) % n; _g.Audio.Play("select", 0.4f); }
+            // (Not S: that gives a star.)
+            if (input.Pressed(Keys.Down)) { _sel = (_sel + 1) % n; _g.Audio.Play("select", 0.4f); }
             _sel = Math.Clamp(_sel, 0, n - 1);
             if (input.Wheel != 0 && Box.Contains(input.Mouse)) _scroll -= input.Wheel;
             if (_sel < _scroll) _scroll = _sel;
@@ -220,6 +221,7 @@ public sealed class FriendsPanel
             }
             if (input.Pressed(Keys.S)) Star(f);
             if (input.Pressed(Keys.J)) Join(f);
+            if (input.Pressed(Keys.Delete)) Remove(f);
         }
         else if (_tab == Tab.Requests && n > 0)
         {
@@ -231,7 +233,7 @@ public sealed class FriendsPanel
                     Say($"{name} is your friend now!");
                     _g.Audio.Play("coin", 0.6f);
                 });
-            if (input.LeftPressed && Button(incoming ? 1 : 0).Contains(input.Mouse))
+            if (input.LeftPressed && Button(incoming ? 1 : 0).Contains(input.Mouse) || input.Pressed(Keys.Delete))
                 Ask(F.Decline(name), _ => Say(incoming ? $"Said no to {name}." : $"Took back the request to {name}."));
         }
         if (input.LeftPressed && AddButton.Contains(input.Mouse) || input.Pressed(Keys.A))
@@ -302,12 +304,16 @@ public sealed class FriendsPanel
         JoinWorld(f.Code);
     }
 
+    static readonly PadPage ListPad = new(X: Keys.A, Y: Keys.S, RT: Keys.J, Back: Keys.Delete), WritePad = new() { OnlyTyping = true, BoardLift = 48 };
+    public PadPage Pad => _account.IsOpen ? PadPage.Menu : _typing || _adding ? WritePad : ListPad;
+
     void Remove(FriendInfo f)
     {
         // Twice to be sure: the first press only asks.
-        if (_note != $"Click Remove again to stop being friends with {f.Name}.")
+        string sure = Pads.InUse ? $"Press {PadMap.Said(Pb.Back)} again to stop being friends with {f.Name}." : $"Click Remove again to stop being friends with {f.Name}.";
+        if (_note != sure)
         {
-            Say($"Click Remove again to stop being friends with {f.Name}.", true);
+            Say(sure, true);
             return;
         }
         Ask(F.Remove(f.Name), _ => Say($"You and {f.Name} aren't friends any more."));
@@ -448,7 +454,7 @@ public sealed class FriendsPanel
             f.DrawCentered(sb, f.Wrap(note, box.Width - 30)[0], new Vector2(box.Center.X, box.Bottom - 16), _noteBad || (_note == null && F.Problem != null) ? Hex(0xB0402A) : Hex(0x2E6B2A));
         Ui.Hints(sb, box.Right - 10, box.Bottom - 6, _typing || _adding
             ? new[] { ("Enter", "send"), ("Esc", "stop") }
-            : new[] { ("Tab", "requests"), ("A", "add"), ("S", "star"), ("J", "join"), ("Esc", "close") });
+            : new[] { ("Q R", "requests"), ("A", "add"), ("S", "star"), ("J", "join"), ("Del", "remove"), ("Esc", "close") });
     }
 
     void DrawTalk(SpriteBatch sb, string with)

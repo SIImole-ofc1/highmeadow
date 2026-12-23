@@ -120,7 +120,7 @@ public static class MicIcon
         if (key != null)
         {
             var f = Gfx.Font;
-            string text = muted ? $"{key}: unmute" : live ? "talking" : pushToTalk ? $"hold {key}" : "";
+            string text = muted ? Pads.InUse ? "muted" : $"{key}: unmute" : live ? "talking" : pushToTalk ? $"hold {PadMap.KeyOr(key)}" : "";
             if (text.Length > 0) f.DrawOutlined(sb, text, new Vector2(spot.Right + 7, spot.Y + 7), muted ? Hex(0xF4A8A0) : Hex(0xFFF3D6) * 0.8f, outline);
         }
     }
