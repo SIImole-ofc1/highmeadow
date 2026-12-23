@@ -660,8 +660,15 @@ public sealed partial class PlayScene
                 {
                     yield return 1.0f;
                     BotCheck(!dead.TryMend((_, _) => { }) && !dead.Broken, "the faint screen fades in before the heart can be mended");
+                    BotPicture("dead-1");
                     yield return 2.0f;
+                    BotPicture("dead-2");
                     BotCheck(dead.Broken && dead.TryMend((n, v) => Sfx(n, v)), "the heart broke, and clicking it mends it");
+                    yield return 0.6f;
+                    BotPicture("dead-3");
+                    BotCheck(dead.Mending && !dead.Done, "it's sewn up stitch by stitch");
+                    yield return 1.2f;
+                    BotPicture("dead-4");
                     foreach (var x in WaitForMode(Mode.FadeOut, 10)) yield return x;
                     BotCheck(_dead == null, "the farmer wakes again once the heart is mended");
                 }

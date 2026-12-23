@@ -722,7 +722,7 @@ public sealed partial class PlayScene
         if (_mode == Mode.SleepWait) FallAsleep();
         else
         {
-            if (_mode == Mode.Dead) _dead = null;
+            if (_mode == Mode.Dead) LeaveDeath();
             StartDawn();
         }
     }
@@ -1141,7 +1141,7 @@ public sealed partial class PlayScene
     /// </summary>
     void ComeRoundAtHome()
     {
-        _dead = null;
+        LeaveDeath();
         int fee = _s.Rules.FaintFee(_s.Gold);
         _s.Gold -= fee;
         _s.Health = Math.Max(GameState.HeartHp, _s.MaxHealth / 2);

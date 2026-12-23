@@ -11,10 +11,13 @@ sealed class Print : IDisposable
 {
     static readonly List<Print> Ahead = new();
     readonly Task<Canvas> _job;
+    readonly bool _plain;
     Texture2D? _tex;
 
-    public Print(Func<Canvas> paint, bool now = false, bool ahead = false)
+    /// <param name="plain">Its colours go up as they were painted, not multiplied by their alpha (for a shader that reads something else out of it).</param>
+    public Print(Func<Canvas> paint, bool now = false, bool ahead = false, bool plain = false)
     {
+        _plain = plain;
         _job = now ? Task.FromResult(paint()) : Task.Run(paint);
         if (ahead) Ahead.Add(this);
     }
@@ -31,7 +34,7 @@ sealed class Print : IDisposable
             {
                 var c = _job.Result;
                 _tex = new Texture2D(Gfx.Device, c.W, c.H);
-                GlUpload.Set(_tex, null, c.Premultiplied());
+                GlUpload.Set(_tex, null, _plain ? c.Px : c.Premultiplied());
             }
             return _tex;
         }

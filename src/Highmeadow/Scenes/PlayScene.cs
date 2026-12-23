@@ -913,8 +913,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case "lowhp": // badly hurt: blood at the screen's edges
                 s.Health = s.MaxHealth / 10;
                 break;
-            case "dead": // the faint screen: the picture freezes, the heart breaks (use --frames 200 to see it broken)
-                scene.StartFaint();
+            case string dm when dm.Split(':') is ["dead" or "deadplain", .. var rest]: // the death screen; "dead:3:0.5" is three seconds on, and half a second into the mending; "deadplain" is it without shaders
+                DeathTape.Plain = dm.StartsWith("deadplain");
+                scene._devDead = rest.Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                 break;
             case "fainted":
                 s.Shipped.Add(new ItemStack("radish", 4));
@@ -1011,6 +1012,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_mode == Mode.Playing) Bounce.Clock += dt;
         if (_mode != Mode.Door && _player.Doorway != null) _player.Doorway = null; // a door cut short (a new day, a faint)
         _enterFade = Math.Max(0, _enterFade - dt * 2);
+        if (_devDead is { } far && --_devDeadIn <= 0)
+        {
+            StartFaint();
+            _dead!.Skip(far.Length > 0 ? far[0] : 0, far.Length > 1 ? far[1] : -1);
+            _devDead = null;
+        }
         // The morning's fade always finishes, even if the farmer walks out of the door or opens the
         // backpack before it has (left behind, it kept the whole screen dim for the rest of the session).
         if (_fade > 0 && _mode is not (Mode.FadeOut or Mode.Summary or Mode.FadeIn)) _fade = Math.Max(0, _fade - dt / 1.2f);
@@ -1434,7 +1441,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 
     static readonly Action[] PageBoards =
     {
-        SettingsMenu.GetReady, SkillTree.GetReady, AchievementsPanel.GetReady, ControlsPanel.GetReady, FriendsPanel.GetReady,
+        SettingsMenu.GetReady, SkillTree.GetReady, AchievementsPanel.GetReady, ControlsPanel.GetReady, FriendsPanel.GetReady, DeathScreen.GetReady,
         () => NoticeBoard.GetReady("Play together", InviteBox),
     };
 
@@ -1564,6 +1571,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     /// <summary>The faint screen showing, from the last heart running out until the heart is mended.</summary>
     DeathScreen? _dead;
 
+    /// <summary>For looks at the death screen: how far into it, and how far into the mending. It begins once there's a picture to keep.</summary>
+    float[]? _devDead;
+    int _devDeadIn = 20;
+
     void StartFaint()
     {
         _impact = -1;
@@ -1571,6 +1582,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _player.GetOffBroom();
         _dead = new DeathScreen();
         _mode = Mode.Dead;
+    }
+
+    void LeaveDeath()
+    {
+        _dead?.Dispose();
+        _dead = null;
     }
 
     void UpdateDead(float dt)
@@ -1583,7 +1600,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             return;
         }
         // Mended: the picture is already dark, so straight on to the night's end.
-        _dead = null;
+        LeaveDeath();
         _passedOut = true;
         _summary.Prepare(_s);
         _mode = Mode.FadeOut;

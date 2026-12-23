@@ -17,6 +17,7 @@ if (args.Length > 0 && args[0] == "--notices") return Highmeadow.Art.Notices.Pro
 if (args.Length > 0 && args[0] == "--windows") return Highmeadow.Art.Frames.Proof(args);
 if (args.Length > 0 && args[0] == "--victoryart") return Highmeadow.Art.VictoryArt.Proof(args);
 if (args.Length > 0 && args[0] == "--growthart") return Highmeadow.Art.GrowthArt.Proof(args);
+if (args.Length > 0 && args[0] == "--deathart") return Highmeadow.Art.DeathArt.Proof(args);
 if (args.Length > 0 && args[0] == "--tome") return Highmeadow.Art.Tome.Proof(args);
 if (args.Length > 0 && args[0].StartsWith("--music-")) return Highmeadow.Audio.Music.MusicTool.Run(args);
 

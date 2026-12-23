@@ -130,6 +130,7 @@ public static class Tips
         // Hearts, energy and sleep
         "Ten hearts under the gold show your health. The Hearts path of the level-up tree adds more.",
         "Food mends your hearts as well as your energy. A night's sleep mends them all.",
+        "If your hearts run out, a needle and golden thread wait beside the torn one. Click it, or press E, and you wake again at home.",
         "Tools use energy. Eat or sleep to get it back.",
         "Stay up past 6 am and the new day simply begins where you stand, but your hearts don't mend.",
         "The game saves each night when you go to bed.",
