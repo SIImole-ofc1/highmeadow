@@ -165,6 +165,14 @@ public static class Physics
         return World.IsSolidObject(o) && !World.IsLowObject(o);
     }
 
+    /// <summary>
+    /// What's in the way of somebody on a broom, a little above the ground: walls, buildings and anything too tall to
+    /// jump, such as trees. Water, fences, bushes and the edges of the terraces aren't.
+    /// </summary>
+    public static bool StopsFlight(World w, int tx, int ty) =>
+        !w.InBounds(tx, ty) || w.GroundAt(tx, ty) != Ground.Cliff && StopsMissile(w, tx, ty)
+        || w.BuildingAt(tx, ty) != null || World.IsSolidObject(w.ObjectAt(tx, ty)) && !World.IsLowObject(w.ObjectAt(tx, ty));
+
     /// <summary>Whether a monster at one spot can see (and so shoot or throw at) another: nothing stops a missile between them.</summary>
     public static bool ClearShot(World w, float ax, float ay, float bx, float by, bool lobbed = false)
     {

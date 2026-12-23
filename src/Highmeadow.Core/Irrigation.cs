@@ -88,7 +88,7 @@ public static class Irrigation
             {
                 if (dx == 0 && dy == 0) continue;
                 int tx = x + dx, ty = y + dy;
-                if (w.InBounds(tx, ty) && w.GroundAt(tx, ty) == Ground.Tilled) yield return (tx, ty);
+                if (w.InBounds(tx, ty) && w.Drinks(w.Idx(tx, ty))) yield return (tx, ty);
             }
     }
 

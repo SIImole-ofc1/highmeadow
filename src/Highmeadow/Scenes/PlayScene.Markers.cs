@@ -64,6 +64,7 @@ public sealed partial class PlayScene
         var inner = new Rectangle(MarkPad, MarkPad, vw - 2 * MarkPad, vh - 2 * MarkPad);
         var me = _player.Pos - cam - new Vector2(0, 12);
         var panels = Hud.MinimapShown ? _hud.EdgePanels().Append(Minimap.Box).ToList() : _hud.EdgePanels().ToList();
+        if (!_questBox.IsEmpty) panels.Add(_questBox);
         var placed = new List<Vector2>();
         var targets = _farmers.Values.OrderBy(f => f.Id).Select(f => (F: f, T: MarkTarget(f))).ToList();
         foreach (var (f, target) in targets)

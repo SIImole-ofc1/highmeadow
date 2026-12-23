@@ -316,7 +316,7 @@ public sealed partial class PlayScene
     readonly HeartToast _heartToast = new();
 
     /// <summary>A banner for each heart won: not over the big pages, nor while another banner is up.</summary>
-    bool HeartToastShows => _mode is Mode.Playing or Mode.Villager or Mode.Dialogue;
+    bool HeartToastShows => _mode is Mode.Playing or Mode.Villager or Mode.Dialogue && _pay == null;
 
     void UpdateHeartToast(float dt)
     {
@@ -339,22 +339,38 @@ public sealed partial class PlayScene
         if (HeartToastShows) _heartToast.Draw(sb, _bars > 0 ? (int)(BarH(vh) * Smooth(_bars)) + 5 : 6, t);
     }
 
-    /// <summary>Over the heads of the home village's people: a heart for a chapter waiting to be had, a cake on their birthday.</summary>
+    /// <summary>
+    /// Over the heads of the home village's people: what there is about quests (see <see cref="QuestBubble"/>), a heart for
+    /// a chapter waiting to be had, a cake on their birthday.
+    /// </summary>
     void DrawFriendSigns(SpriteBatch sb, Vector2 cam, float t)
     {
         if (_mode is not (Mode.Playing or Mode.Dialogue or Mode.Chat) || _s.World.IsInterior && !_s.World.IsShop) return;
+        // (Whoever is close enough to talk to has the key to press over their head: the sign goes above it.)
+        var near = _mode == Mode.Playing && !_fishing.Active && !_player.Riding ? VillagerInReach()?.Data : null;
         if (!_s.World.IsInterior)
         {
             // (Bruno and Baba Yaga have birthdays, too.)
-            if (_s.StallOpen && _s.World.FindBuilding(BuildingKind.Stall) is { } stall && Bonds.IsBirthday(_s.Somebody("bruno")!, _s.Clock))
-                HeadSign(sb, new Vector2(stall.X * World.Tile + 24, (stall.Y + stall.H) * World.Tile - 11) - cam, t, 2, cake: true);
-            if (_witch is { } w && Bonds.IsBirthday(_s.Somebody("witch")!, _s.Clock)) HeadSign(sb, w.Pos - cam, t, 3, cake: true);
+            if (_s.StallOpen && _s.World.FindBuilding(BuildingKind.Stall) is { } stall && _s.Somebody("bruno") is { } bruno)
+                Over(bruno, new Vector2(stall.X * World.Tile + 24, (stall.Y + stall.H) * World.Tile - 11), 2);
+            if (_witch is { } w && _s.Somebody("witch") is { } yaga)
+            {
+                if (_mode == Mode.Playing && w.InReach(_player.Pos)) near = yaga;
+                Over(yaga, w.Pos, 3);
+            }
         }
         foreach (var a in PeopleHere)
+            if (!a.Data.Passing && a.Visible && a.Acting == Emote.None && Vector2.DistanceSquared(a.Pos, _player.Pos) <= 190 * 190) Over(a.Data, a.Pos, a.Data.Id);
+
+        // One sign each: a quest that only wants handing in, their own story, their birthday, a parcel for them, and what they'd like done.
+        void Over(Villager v, Vector2 at, int beat)
         {
-            if (a.Data.Passing || !a.Visible || a.Acting != Emote.None || Vector2.DistanceSquared(a.Pos, _player.Pos) > 190 * 190) continue;
-            bool chapter = Bonds.Due(a.Data) != null, cake = !chapter && Bonds.IsBirthday(a.Data, _s.Clock);
-            if (chapter || cake) HeadSign(sb, a.Pos - cam, t, a.Data.Id, cake);
+            var quest = SignOf(v);
+            if (v == near) at.Y -= 14;
+            if (quest == QuestSign.Ready) QuestBubble(sb, at - cam, t, beat, quest);
+            else if (Bonds.Due(v) != null) HeadSign(sb, at - cam, t, beat, cake: false);
+            else if (Bonds.IsBirthday(v, _s.Clock)) HeadSign(sb, at - cam, t, beat, cake: true);
+            else if (quest != QuestSign.None) QuestBubble(sb, at - cam, t, beat, quest);
         }
     }
 
@@ -363,6 +379,14 @@ public sealed partial class PlayScene
     {
         float bob = MathF.Round(MathF.Sin(t * 3 + beat));
         int x = (int)MathF.Round(feet.X), y = (int)(MathF.Round(feet.Y) - 45 + bob);
+        BubblePaper(sb, x, y);
+        if (cake) GiftTray.DrawCake(sb, x - 5, y + 2, t);
+        else sb.Draw(Sprites.Heart, new Vector2(x + 0.5f, y + 7.5f), null, Color.White, 0, new Vector2(Sprites.Heart.Width / 2f, Sprites.Heart.Height / 2f), 1 + 0.2f * MathF.Max(0, MathF.Sin(t * 5)), SpriteEffects.None, 0);
+    }
+
+    /// <summary>The empty bubble, 17 wide, its point down at whoever it's about.</summary>
+    static void BubblePaper(SpriteBatch sb, int x, int y)
+    {
         var ink = Hex(0x4A2E1A);
         var paper = Hex(0xFFF6DE);
         sb.Fill(new Rectangle(x - 8, y + 1, 17, 13), ink);
@@ -371,7 +395,5 @@ public sealed partial class PlayScene
         sb.Fill(new Rectangle(x - 2, y + 14, 5, 2), ink);
         sb.Fill(new Rectangle(x - 1, y + 13, 3, 2), paper);
         sb.Fill(new Rectangle(x, y + 16, 1, 1), ink);
-        if (cake) GiftTray.DrawCake(sb, x - 5, y + 2, t);
-        else sb.Draw(Sprites.Heart, new Vector2(x + 0.5f, y + 7.5f), null, Color.White, 0, new Vector2(Sprites.Heart.Width / 2f, Sprites.Heart.Height / 2f), 1 + 0.2f * MathF.Max(0, MathF.Sin(t * 5)), SpriteEffects.None, 0);
     }
 }

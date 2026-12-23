@@ -104,6 +104,14 @@ public static class Tips
         "Keep torches in your torch box: the farmer lights one at dusk and puts it away at dawn.",
         "Press T to raise or lower the torch in your other hand; G sets one down where you aim.",
         "Down in castles and crypts it's dark at any hour, so your torch lights itself.",
+        // Quests
+        "A gold ! over somebody's head: they've something to ask you. A gold ? means they're waiting for you.",
+        "Press L for your quests, and to choose which ones stand at the side of the screen.",
+        "Everybody in your village has thirty quests for you, and each is a little harder than the last.",
+        "Bruno and Baba Yaga have thirty quests each, too.",
+        "The twelfth, the twenty-fourth and the thirtieth quest for somebody bring something nobody else has.",
+        "A quest you can't do just now can be given up. They'll ask again another time.",
+        "A parcel over somebody's head: another friend has sent you to them.",
         // Dungeons and bosses
         "Castles and crypts stand along the valley, well away from home. Go in if you dare.",
         "The monsters in castles and crypts are there even with night monsters turned off.",
@@ -147,7 +155,7 @@ public static class Tips
         "Settings, then Zoom, makes everything bigger or smaller.",
         "Press M to mute. F11 or Alt+Enter goes fullscreen.",
         "Check for updates in Settings: the game downloads the new version and keeps your farm.",
-        "Each world has 47 achievements to earn. See them in the pause menu.",
+        $"Each world has {Highmeadow.Core.Achievements.All.Count} achievements to earn. See them in the pause menu.",
         "You can pick curls, bobs, mohawks and dyed hair for your farmer.",
         "Change clothes from the backpack's clothes tab, or the action wheel.",
         "Sixteen pictures of the valley take turns on the loading screens and in the mornings. How many have you seen?",

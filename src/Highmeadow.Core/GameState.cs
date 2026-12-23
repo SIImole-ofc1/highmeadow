@@ -24,7 +24,7 @@ public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenC
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
 /// the farmer's look and stats, the animals, and today's merchant.
 /// </summary>
-public sealed class GameState
+public sealed partial class GameState
 {
     public const float ToolEnergy = 2f;
     /// <summary>Points of health in one heart.</summary>
@@ -155,11 +155,19 @@ public sealed class GameState
     public List<Waystone> Waystones { get; } = new();
 
     public int Counter(string key) => Counters.TryGetValue(key, out var n) ? n : 0;
-    public void Bump(string key, int by = 1)
+    /// <param name="what">Which one it was (the crop, the fish, the person), for quests that ask for different ones.</param>
+    public void Bump(string key, int by = 1, string? what = null)
     {
         Counters[key] = Counter(key) + by;
         Bonds.Deed(this, key, by); // somebody may be glad to hear of it
+        Quests.Note(this, key, by, what);
     }
+
+    /// <summary>Something that only the quests count: a step walked, a somersault, a dish eaten.</summary>
+    public void Signal(string key, int by = 1, string? what = null) => Quests.Note(this, key, by, what);
+
+    /// <summary>Quests that have come a step further (or been put back) and not been shown yet: whose, which, and which of its goals.</summary>
+    public Queue<(Villager Who, Quest What, int Goal)> QuestSteps { get; } = new();
 
     // ───────────────────────── Friendships ─────────────────────────
 
@@ -376,6 +384,9 @@ public sealed class GameState
             case ItemKind.Placeable:
                 Place(def, x, y, ev);
                 return false;
+            case ItemKind.Heirloom:
+                UseHeirloom(def, x, y, ev);
+                return false;
             default:
                 if (Witchcraft.Potion(def.Id) is { } potion) Drink(def, potion, x, y, ev);
                 else if (def.Edible) Eat(def, ev);
@@ -401,7 +412,8 @@ public sealed class GameState
             case ToolType.Hoe: UseHoe(tool.Tier, x, y, ev); break;
             case ToolType.WateringCan: UseWateringCan(tool.Tier, x, y, ev); break;
             case ToolType.Axe: UseAxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow); break;
-            case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow); break;
+            case ToolType.Pickaxe when tool.Enchant == Enchant.Ring: BreakRound(tool.Tier, x, y, ev); break;
+            case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow, gems: tool.Enchant == Enchant.OneBlow); break;
             case ToolType.Scythe: UseScythe(tool.Enchant == Enchant.Gale ? 6 : tool.Tier, x, y, ev); break;
         }
         return true;
@@ -494,6 +506,7 @@ public sealed class GameState
                     return;
                 }
                 said = $"Drank the {def.Name}. {grown} crop{(grown == 1 ? "" : "s")} shot up!";
+                Signal("bloomed", grown);
                 break;
             }
             case Witchcraft.Rain:
@@ -614,9 +627,9 @@ public sealed class GameState
     /// <summary>How far away, in tiles, the farmer can work and interact.</summary>
     public const int Reach = 4;
 
-    /// <summary>Dry tilled soil: the only ground the watering can pours on.</summary>
+    /// <summary>Dry tilled soil (or a thirsty golden turnip): the only ground the watering can pours on.</summary>
     public bool NeedsWater(int x, int y) =>
-        !World.IsInterior && World.InBounds(x, y) && World.GroundAt(x, y) == Ground.Tilled && !World.Watered[World.Idx(x, y)];
+        !World.IsInterior && World.InBounds(x, y) && World.Drinks(World.Idx(x, y)) && !World.Watered[World.Idx(x, y)];
 
     /// <summary>Water or the well, where the watering can fills up.</summary>
     public bool CanRefillAt(int x, int y) =>
@@ -715,12 +728,15 @@ public sealed class GameState
         }
     }
 
-    void UsePickaxe(int tier, int x, int y, List<GameEvent> ev, bool oneBlow = false)
+    /// <param name="gems">The Star Pickaxe: a gem turns up now and then.</param>
+    /// <param name="free">It costs no energy: one of the rocks round the one the masterhammer was swung at.</param>
+    void UsePickaxe(int tier, int x, int y, List<GameEvent> ev, bool oneBlow = false, bool gems = false, bool free = false)
     {
         ref var obj = ref World.ObjectAt(x, y);
         int hit = oneBlow ? 120 : (1 + tier) * (1 + Lucky(Boost.ToolPower));
+        float effort = free ? 0 : ToolEnergy;
         // The Star Pickaxe turns up a gem now and then from any rock or ore.
-        if (oneBlow && obj.Type is ObjType.Rock or ObjType.Boulder or ObjType.Ore && Rng.NextDouble() < 0.15)
+        if (gems && obj.Type is ObjType.Rock or ObjType.Boulder or ObjType.Ore && Rng.NextDouble() < 0.15)
         {
             var gem = new[] { "quartz", "amethyst", "topaz", "jade" }[Rng.Next(4)];
             if (ItemDb.Exists(gem) && Inventory.CanAdd(gem, 1)) Give(gem, 1, x, y, ev);
@@ -728,7 +744,7 @@ public sealed class GameState
         switch (obj.Type)
         {
             case ObjType.Rock:
-                Spend(ToolEnergy);
+                Spend(effort);
                 int rockLook = obj.Variant;
                 if (TryGiveAndClear(ref obj, "stone", 1 + (Rng.NextDouble() < 0.5 ? 1 : 0) + (Has("miner") ? 1 : 0) + Lucky(Boost.StoneYield), x, y, ev))
                 {
@@ -738,7 +754,7 @@ public sealed class GameState
                 }
                 return;
             case ObjType.Boulder:
-                Spend(ToolEnergy);
+                Spend(effort);
                 obj.Hp = (sbyte)Math.Max(0, obj.Hp - hit);
                 if (obj.Hp > 0)
                 {
@@ -756,7 +772,7 @@ public sealed class GameState
             {
                 string ore = obj.Item ?? "coal";
                 int need = WorldGen.OreTier(ore);
-                Spend(ToolEnergy);
+                Spend(effort);
                 if (tier < need)
                 {
                     ev.Add(new(Fx.Fail, x, y, $"Too hard! You need a {ItemDb.TierName(need).ToLowerInvariant()} pickaxe or better for {ItemDb.Get(ore).Name.ToLowerInvariant()}."));
@@ -875,21 +891,26 @@ public sealed class GameState
     {
         var crop = CropDb.Get(seed.CropId!);
         if (World.GroundAt(x, y) != Ground.Tilled || !World.IsClear(x, y)) return;
-        if (!crop.GrowsIn(Clock.Season))
+        // (In winter, anything grows next to a fire.)
+        if (!GrowsHere(crop, x, y))
         {
-            // In winter, anything grows next to a fire.
-            bool warm = Clock.Season == Season.Winter && World.IsHeated(x, y);
-            if (!warm)
-            {
-                ev.Add(new(Fx.Fail, x, y, Clock.Season == Season.Winter
-                    ? $"Too cold for {crop.Name.ToLowerInvariant()}. Plant it near a brazier or a campfire, or grow frost kale."
-                    : $"{crop.Name} won't grow in {Clock.Season}. It needs {crop.SeasonText}."));
-                return;
-            }
+            ev.Add(new(Fx.Fail, x, y, Clock.Season == Season.Winter
+                ? $"Too cold for {crop.Name.ToLowerInvariant()}. Plant it near a brazier or a campfire, or grow frost kale."
+                : $"{crop.Name} won't grow in {Clock.Season}. It needs {crop.SeasonText}."));
+            return;
         }
+        Sow(crop, x, y, ev);
+        if (Carries(Heirlooms.Satchel)) SowRound(seed, crop, x, y, ev);
+    }
+
+    bool CanSow(CropDef crop, int x, int y) => World.GroundAt(x, y) == Ground.Tilled && World.IsClear(x, y) && GrowsHere(crop, x, y);
+
+    /// <summary>One seed out of the hand and into the soil.</summary>
+    void Sow(CropDef crop, int x, int y, List<GameEvent> ev)
+    {
         World.Crops[World.Idx(x, y)] = new Crop(crop.Id);
         if (Lucky(Boost.SeedSaver) == 0) Inventory.RemoveFromSlot(Inventory.Selected, 1);
-        ev.Add(new(Fx.Plant, x, y));
+        ev.Add(new(Fx.Plant, x, y, ItemId: crop.Id));
         GainXp(FarmXp(1), x, y, ev);
     }
 
@@ -919,6 +940,12 @@ public sealed class GameState
             ev.Add(new(Fx.Eat, 0, 0, "Drank a Beer. Cheers!", food.Id, 0));
             return;
         }
+        bool loaf = food.Id == Heirlooms.Loaf;
+        if (loaf && SliceEaten)
+        {
+            ev.Add(new(Fx.Message, 0, 0, "You've had today's slice. Give Old Bertha a night, and there'll be another."));
+            return;
+        }
         if (Energy >= MaxEnergy && Health >= MaxHealth)
         {
             ev.Add(new(Fx.Message, 0, 0, "You're already full of energy, and not hurt."));
@@ -930,11 +957,12 @@ public sealed class GameState
         int heal = Math.Min(MaxHealth, Health + (int)MathF.Round(food.Heal * hearty)) - Health;
         Energy = Math.Min(MaxEnergy, Energy + gives);
         Health += heal;
-        Inventory.RemoveFromSlot(Inventory.Selected, 1);
+        if (loaf) Counters[LoafDay] = Clock.TotalDays + 1;
+        else Inventory.RemoveFromSlot(Inventory.Selected, 1);
         var gains = new List<string>();
         if (energy > 0) gains.Add($"+{energy} energy");
         if (heal > 0) gains.Add($"+{HeartsText(heal)}");
-        ev.Add(new(Fx.Eat, 0, 0, $"{(food.Id == "beer" ? "Drank" : "Ate")} {food.Name}. {string.Join(", ", gains)}", food.Id, heal));
+        ev.Add(new(Fx.Eat, 0, 0, $"{(food.Id == "beer" ? "Drank" : "Ate")} {(loaf ? "a slice of the Endless Loaf" : food.Name)}. {string.Join(", ", gains)}", food.Id, heal));
     }
 
     /// <summary>"1 heart", "2 hearts", "half a heart", "1.5 hearts".</summary>
@@ -961,8 +989,8 @@ public sealed class GameState
         if (place.Where == PlaceWhere.Outdoors && World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
         if (place.Where == PlaceWhere.Water)
             return g == Ground.Water && World.IsClear(x, y) ? null : $"A {def.Name.ToLowerInvariant()} goes on water: a lake, a pond or a river.";
-        // Channels and sprinklers can also go on tilled soil, among the crops.
-        bool soilOk = g == Ground.Tilled && Irrigation.IsPart(def.Id);
+        // Channels and sprinklers can also go on tilled soil, among the crops, and so can what grows there.
+        bool soilOk = g == Ground.Tilled && (Irrigation.IsPart(def.Id) || Heirlooms.Grows(def.Id) || def.Id == Heirlooms.Everbloom);
         if (g is not (Ground.Grass or Ground.Path or Ground.Sand or Ground.Floor) && !soilOk) return "";
         if (!World.IsClear(x, y)) return "";
         if (def.Id == Irrigation.Pump && !Irrigation.HasSource(World, x, y)) return "A pump has to stand right beside a lake, a stream or the well.";
@@ -1234,6 +1262,17 @@ public sealed class GameState
                 case "bee_house":
                     CollectHoney(x, y, ev);
                     return InteractResult.Handled;
+                case Heirlooms.Turnip or Heirlooms.Bean:
+                    PickGolden(x, y, ev);
+                    return InteractResult.Handled;
+                case Heirlooms.Crate:
+                    ShipSelected(x, y, ev);
+                    return InteractResult.Handled;
+                case Heirlooms.Everbloom:
+                    ev.Add(new(Fx.Twinkle, x, y, string.IsNullOrWhiteSpace(FarmerName)
+                        ? "On the side that goes against the pot, very small: 'Us'."
+                        : $"On the side that goes against the pot, very small: '{FarmerName} and me'."));
+                    return InteractResult.Handled;
                 case Core.Waystones.Id when !World.IsInterior: return InteractResult.OpenWaystones;
                 case { } kept when Bonds.Remember(kept, Rng) is { } memory:
                     ev.Add(new(Fx.Keepsake, x, y, memory, kept));
@@ -1278,7 +1317,7 @@ public sealed class GameState
 
         if (World.CropAt(x, y) is { IsMature: true })
         {
-            Harvest(x, y, ev);
+            if (Harvest(x, y, ev) && Carries(Heirlooms.Gloves)) HarvestRound(x, y, ev);
             return InteractResult.Handled;
         }
 
@@ -1309,11 +1348,13 @@ public sealed class GameState
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
             or "snowman" or "winter_tree" or "crystal_ball" or "bee_house" or "rain_barrel" or Core.Waystones.Id
+            or Heirlooms.Turnip or Heirlooms.Bean or Heirlooms.Crate or Heirlooms.Everbloom
             or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile
             || o.Type == ObjType.Placed && o.Item != null && Bonds.Keepsakes.Contains(o.Item);
     }
 
-    void Harvest(int x, int y, List<GameEvent> ev)
+    /// <summary>Picks a ripe crop. False when there's no room for it in the bag.</summary>
+    bool Harvest(int x, int y, List<GameEvent> ev)
     {
         int i = World.Idx(x, y);
         var crop = World.Crops[i]!;
@@ -1322,13 +1363,14 @@ public sealed class GameState
         if (!Inventory.CanAdd(def.Id, qty))
         {
             ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
-            return;
+            return false;
         }
         if (def.Regrows) crop.ResetForRegrow();
         else World.Crops[i] = null;
         Inventory.Add(def.Id, qty);
         ev.Add(new(Fx.Harvest, x, y, $"+{qty} {def.Name}", def.Id, qty));
         GainXp(FarmXp(Math.Max(2, ItemDb.Get(def.Id).SellPrice * qty / 25)), x, y, ev);
+        return true;
     }
 
     void PickForage(int x, int y, List<GameEvent> ev)
@@ -1395,6 +1437,7 @@ public sealed class GameState
                 var o = World.ObjectAt(tx, ty);
                 if (o.Type == ObjType.Placed && o.Item != null) set.Add(RecipeDb.StationFor(o.Item));
             }
+        if (Carries(Heirlooms.Oven)) set.Add(Station.Campfire); // with the little oven along, it's a kitchen wherever you are
         return set;
     }
 
@@ -1592,10 +1635,16 @@ public sealed class GameState
 
     public void MonsterDefeated(MonsterKind kind, List<GameEvent> ev, SkeletonType type = SkeletonType.Club)
     {
-        Bump(Achievements.Monsters);
+        Bump(Achievements.Monsters, 1, kind.ToString());
         Bump("beast:" + kind.ToString().ToLowerInvariant());
         if (kind == MonsterKind.Skeleton && type != SkeletonType.Club) Bump("beast:skeleton:" + type.ToString().ToLowerInvariant());
-        if (Monsters.IsBoss(kind)) Bonds.BossDown(this);
+        if (Monsters.IsBoss(kind))
+        {
+            Bonds.BossDown(this);
+            Signal("boss", 1, kind.ToString());
+            if (Monsters.IsVaultBoss(kind)) Signal("vault", 1, kind.ToString());
+            if (Summons.IsSummoned(kind)) Signal("summoned", 1, kind.ToString());
+        }
         int xp = kind switch
         {
             MonsterKind.Golem => 120, MonsterKind.King => 200, MonsterKind.Skeleton => 8, MonsterKind.Gnome => 6,
@@ -1795,6 +1844,7 @@ public sealed class GameState
         if (IsCreative && Cheats.Unhurt) return false;
         int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage * (1 - Capped(Boost.Armor, 0.5f))));
         Health = Math.Max(0, Health - felt);
+        Quests.Hurt(this);
         return Health <= 0;
     }
 
@@ -1820,7 +1870,7 @@ public sealed class GameState
     // ───────────────────────── Magic ─────────────────────────
 
     /// <summary>Does the farmer carry anything that casts spells? Then the mana bar shows.</summary>
-    public bool KnowsMagic => Inventory.Slots.Any(st => st?.Def.IsStaff == true);
+    public bool KnowsMagic => Inventory.Slots.Any(st => st?.Def is { IsStaff: true, IsBow: false });
 
     /// <summary>Mana trickles back over time: all of it in 40 seconds, or 20 with Quick Mind.</summary>
     public void RefillMana(float seconds)
@@ -1833,12 +1883,13 @@ public sealed class GameState
     public int ManaCost(SpellDef spell) =>
         (int)MathF.Ceiling(spell.Cost * (Has("frugal_casting") ? 2 / 3f : 1) * (1 - Capped(Boost.ManaSaver, 0.5f)) - 0.001f);
 
-    /// <summary>How hard a spell hits: Spellcraft adds 2.</summary>
-    public int SpellDamage(SpellDef spell) => spell.Damage + (spell.Damage > 0 ? (Has("spellcraft") ? 2 : 0) + (int)Bonus(Boost.SpellPower) : 0);
+    /// <summary>How hard a spell hits: Spellcraft adds 2. (An arrow, or the light off a sword, goes by the arm behind it.)</summary>
+    public int SpellDamage(SpellDef spell) => !spell.Magic ? spell.Damage + (Has("swordplay") ? 1 : 0) + (int)Bonus(Boost.MeleeDamage) : spell.Damage + (spell.Damage > 0 ? (Has("spellcraft") ? 2 : 0) + (int)Bonus(Boost.SpellPower) : 0);
 
     /// <summary>Pays for a spell, if there's mana enough. Counts towards the spellcasting achievement.</summary>
     public bool SpendMana(SpellDef spell)
     {
+        if (!spell.Magic) return true;
         int cost = ManaCost(spell);
         if (IsCreative) cost = 0;
         if (Mana < cost) return false;
@@ -1874,6 +1925,7 @@ public sealed class GameState
                 ev.Add(new(Fx.Bloom, cx, cy));
             }
         if (grown > 0) GainXp(grown, x, y, ev);
+        Signal("bloomed", grown);
         return grown;
     }
 
@@ -1884,6 +1936,7 @@ public sealed class GameState
     {
         if ((chest.Variant & 1) != 0) return;
         chest.Variant |= 1;
+        Signal("treasure");
         bool great = chest.Variant >= 2;
         bool castle = Inside?.Kind == BuildingKind.Castle;
         GainXp(great ? 30 : 10, x, y, ev);
@@ -2214,7 +2267,7 @@ public sealed class GameState
         {
             if (Inventory.Slots[i] is not { } st) continue;
             // A summoning item stays in the bag: there's only ever the one, and it's its farmer's.
-            if (ItemDb.IsBound(st.Id)) continue;
+            if (ItemDb.IsBound(st.Id) || ItemDb.IsUnique(st.Id)) continue;
             stacks.Add(st);
             Inventory.Slots[i] = null;
         }
@@ -2328,6 +2381,8 @@ public sealed class GameState
     public string TalkTo(Villager v, List<GameEvent> ev)
     {
         string line = Bonds.HandOver(this, v, ev) ?? VillagerDb.Greeting(v, this, Rng);
+        // (Every hello counts for who was talked with, not only the day's first.)
+        Signal(Achievements.Talks, 1, v.BondKey);
         if (!v.TalkedToday)
         {
             GainXp(2, 0, 0, ev);
@@ -2384,6 +2439,7 @@ public sealed class GameState
         Inventory.Remove(itemId, qty);
         Gold += offer * qty;
         TotalEarned += offer * qty;
+        Signal("earned", offer * qty);
         Befriend(v, 1 + (int)Bonus(Boost.Friendship));
         if (v.KeepsStand) Bump(Achievements.Shipped, qty); // selling at the stand counts as shipping
         ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));

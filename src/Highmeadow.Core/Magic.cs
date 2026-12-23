@@ -8,6 +8,12 @@ public sealed record SpellDef(string Id, string Name, int Cost, int Damage, floa
 {
     /// <summary>Flies across the ground, as opposed to working where the farmer stands or aims.</summary>
     public bool Flies => Speed > 0;
+
+    /// <summary>Real magic, paid for with mana. An arrow isn't, and nor is the light that comes off Dawnbreaker.</summary>
+    public bool Magic => Cost > 0;
+
+    /// <summary>Goes on through what it hits, along the whole of its way.</summary>
+    public bool Pierces { get; init; }
 }
 
 /// <summary>The spells, and the magic numbers: how much mana there is and how fast it comes back.</summary>
@@ -21,7 +27,13 @@ public static class Spells
 
     public static readonly IReadOnlyList<SpellDef> All = new[] { Spark, Fireball, Frost, Mend, Bloom };
 
-    public static SpellDef? Get(string? id) => All.FirstOrDefault(s => s.Id == id);
+    /// <summary>What Brannock's grandfather's bow shoots: no mana, no shouting.</summary>
+    public static readonly SpellDef Arrow = new("arrow", "Arrow", 0, 9, 360, 240, 0, "A straight, quiet arrow.");
+
+    /// <summary>What goes with every swing of Dawnbreaker: a wave of morning light, through a whole row of them.</summary>
+    public static readonly SpellDef Dawn = new("dawn", "First Light", 0, 9, 230, 132, 0, "A wave of morning light that goes on through whatever it hits.") { Pierces = true };
+
+    public static SpellDef? Get(string? id) => id == Arrow.Id ? Arrow : id == Dawn.Id ? Dawn : All.FirstOrDefault(s => s.Id == id);
 
     /// <summary>Mana to begin with; the Deep Well perk adds more.</summary>
     public const int BaseMana = 60;

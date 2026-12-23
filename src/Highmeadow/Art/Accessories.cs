@@ -166,6 +166,24 @@ public static partial class Sprites
         if (pose == 3) return;
         var m = Hex(w.Main);
         var t = Hex(w.Trim);
+        if (w.Style == ClothingDb.Gauntlets)
+        {
+            // Both hands, plated, with a cuff above.
+            void Hand(int x0, int yy, bool cuff)
+            {
+                for (int x = x0; x <= x0 + 1; x++)
+                {
+                    if (c.Get(x, yy).A == 0) continue;
+                    c.Set(x, yy, x == x0 ? Color.Lerp(m, Color.White, 0.3f) : m);
+                    if (cuff && c.Get(x, yy - 1).A > 0) c.Set(x, yy - 1, x == x0 ? t : t.Mul(0.8f));
+                }
+            }
+            if (dir <= 1) { Hand(2, y + 6, true); Hand(12, y + 6, true); }
+            else if (pose == 1) Hand(12, y + 3, false);
+            else if (pose == 2) Hand(12, y - 1, false);
+            else Hand(7, y + 6, true);
+            return;
+        }
         void Band(int x0, int x1, int yy)
         {
             switch (w.Style)
@@ -499,6 +517,7 @@ public static partial class Sprites
             ClothingSlot.Wrist => d.Style switch
             {
                 ClothingDb.Watch => new[] { "", "", "", "......mmmm......", "......mmmm......", ".....MnnnnM.....", ".....nnNnnn.....", ".....nnnNnn.....", ".....MnnnnM.....", "......mmmm......", "......mmmm......", },
+                ClothingDb.Gauntlets => new[] { "", "....l.l.l.......", "....m.m.m.......", "....m.m.m.l.....", "....mmmmm.m.....", "....mMMMMmm.....", "....mmmmmm......", ".....nnnn.......", "....nnnnnn......", "....NNNNNN......", },
                 ClothingDb.Bangles => new[] { "", "", "", "", "....mmmmmmmm....", "...n........n...", "...nmmmmmmmmn...", "...m........m...", "....nnnnnnnn....", },
                 _ => new[] { "", "", "", "", "....mmmmmmmm....", "...m........m...", "...m........m...", "...m........m...", "....mmmmmmmm....", d.Style == ClothingDb.Charm ? ".....n..n..n...." : "", },
             },

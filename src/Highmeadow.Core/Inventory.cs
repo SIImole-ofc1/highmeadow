@@ -130,6 +130,23 @@ public sealed class Inventory
         return true;
     }
 
+    /// <summary>Removes items of a kind, the cheapest first: nobody hands over their best fish if a perch will do. Fails without change if there are too few.</summary>
+    public bool RemoveCheapest(Need need)
+    {
+        if (!need.IsTag) return Remove(need);
+        if (Endless) return true;
+        if (Count(need) < need.Count) return false;
+        int left = need.Count;
+        foreach (var id in Slots.Where(s => s != null && need.Matches(s.Def)).Select(s => s!.Def).DistinctBy(d => d.Id).OrderBy(d => d.SellPrice).Select(d => d.Id).ToList())
+        {
+            int take = Math.Min(left, Count(id));
+            Remove(id, take);
+            left -= take;
+            if (left == 0) break;
+        }
+        return true;
+    }
+
     public void RemoveFromSlot(int slot, int count)
     {
         if (Endless) return;

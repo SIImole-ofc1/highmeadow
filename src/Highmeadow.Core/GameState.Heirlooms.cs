@@ -1,0 +1,177 @@
+namespace Highmeadow.Core;
+
+/// <summary>What the one-of-a-kind things do (see <see cref="Heirlooms"/>).</summary>
+public sealed partial class GameState
+{
+    /// <summary>Whether the farmer has something with them, in the bag or in the hand.</summary>
+    public bool Carries(string id) => Inventory.Count(id) > 0;
+
+    // ───────────────────────── In the fields ─────────────────────────
+
+    /// <summary>Whether this crop grows on this patch now: in its season, by a fire in winter, or in any season near the everbloom.</summary>
+    public bool GrowsHere(CropDef crop, int x, int y) =>
+        crop.GrowsIn(Clock.Season) || Clock.Season == Season.Winter && World.IsHeated(x, y) || World.EverBlooms(x, y);
+
+    /// <summary>Marigold's gloves: reach out for one, and what's ripe on the eight patches round it comes too.</summary>
+    void HarvestRound(int x, int y, List<GameEvent> ev)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if ((dx != 0 || dy != 0) && World.CropAt(x + dx, y + dy) is { IsMature: true } && !Harvest(x + dx, y + dy, ev)) return;
+    }
+
+    /// <summary>The seed satchel: the eight patches round the one just sown, for as long as there are seeds.</summary>
+    void SowRound(ItemDef seed, CropDef crop, int x, int y, List<GameEvent> ev)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dy == 0 || Inventory.SelectedStack?.Id != seed.Id) continue;
+                if (World.InBounds(x + dx, y + dy) && CanSow(crop, x + dx, y + dy)) Sow(crop, x + dx, y + dy, ev);
+            }
+    }
+
+    /// <summary>The masterhammer: one blow for what's aimed at, and every rock and vein round it goes too.</summary>
+    void BreakRound(int tier, int x, int y, List<GameEvent> ev)
+    {
+        bool rock = World.ObjectAt(x, y).Type is ObjType.Rock or ObjType.Boulder or ObjType.Ore;
+        UsePickaxe(tier, x, y, ev, oneBlow: true);
+        if (!rock || !World.ObjectAt(x, y).IsEmpty) return; // too hard, or no room in the bag for it
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int tx = x + dx, ty = y + dy;
+                if (dx == 0 && dy == 0 || !World.InBounds(tx, ty)) continue;
+                var o = World.ObjectAt(tx, ty);
+                if (o.Type is ObjType.Rock or ObjType.Boulder || o.Type == ObjType.Ore && WorldGen.OreTier(o.Item ?? "coal") <= tier)
+                    UsePickaxe(tier, tx, ty, ev, oneBlow: true, free: true);
+            }
+    }
+
+    /// <summary>The golden turnip and the golden beans, when they're ready.</summary>
+    void PickGolden(int x, int y, List<GameEvent> ev)
+    {
+        ref var o = ref World.ObjectAt(x, y);
+        if (!Heirlooms.Ripe(o))
+        {
+            ev.Add(new(Fx.Message, x, y, Heirlooms.NotYet(o, World.IsWatered(x, y))));
+            return;
+        }
+        bool bean = o.Item == Heirlooms.Bean;
+        string id = bean ? Heirlooms.GoldenBean : Heirlooms.GoldenTurnip;
+        int n = bean ? 2 + Rng.Next(2) : 1;
+        if (!Inventory.CanAdd(id, n))
+        {
+            ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
+            return;
+        }
+        o.Variant = (byte)(bean ? Heirlooms.StalkNights : 0);
+        Inventory.Add(id, n);
+        ev.Add(new(Fx.Collect, x, y, $"+{n} {ItemDb.Get(id).Name}", id, n));
+        GainXp(FarmXp(bean ? 10 : 30), x, y, ev);
+    }
+
+    // ───────────────────────── In the kitchen ─────────────────────────
+
+    const string LoafDay = "loaf_day";
+
+    /// <summary>Today's slice of Old Bertha's loaf has been eaten: it's whole again in the morning.</summary>
+    public bool SliceEaten => Counter(LoafDay) == Clock.TotalDays + 1;
+
+    /// <summary>What was in the little oven this morning, if it's carried and there's room in the bag for it.</summary>
+    internal ItemDef? FreshFromTheOven()
+    {
+        if (!Carries(Heirlooms.Oven)) return null;
+        var baked = RecipeDb.All.Where(r => r.Station == Station.Campfire && r.Def is { Kind: ItemKind.Food, Energy: >= 40 and <= 130 }).ToList();
+        var fresh = baked[Rng.Next(baked.Count)].Def;
+        return Inventory.CanAdd(fresh.Id, 1) && Inventory.Add(fresh.Id, 1) == 0 ? fresh : null;
+    }
+
+    // ───────────────────────── From the hand ─────────────────────────
+
+    const string MoonAsleep = "moon_asleep", BadgerOut = "badger_out", BadgerDay = "badger_day";
+
+    /// <summary>The little moon is along, and shining.</summary>
+    public bool MoonShines => Counter(MoonAsleep) == 0 && Carries(Heirlooms.Moon);
+
+    /// <summary>The young badger has been whistled for.</summary>
+    public bool BadgerAlong => Counter(BadgerOut) > 0 && Carries(Heirlooms.Whistle);
+
+    /// <summary>
+    /// Uses something there's only one of. The ones that take the farmer somewhere (the travelling stone, the broom)
+    /// are the scene's to do; the rest either do it here or work by themselves.
+    /// </summary>
+    void UseHeirloom(ItemDef def, int x, int y, List<GameEvent> ev)
+    {
+        switch (def.Id)
+        {
+            case Heirlooms.Moon:
+                Counters[MoonAsleep] = MoonShines ? 1 : 0;
+                ev.Add(new(Fx.Twinkle, x, y, MoonShines ? "The little moon yawns, and comes up over your shoulder." : "The little moon goes to bed in its sling. Use it again to wake it.", def.Id));
+                break;
+            case Heirlooms.Whistle:
+                Counters[BadgerOut] = BadgerAlong ? 0 : 1;
+                ev.Add(new(Fx.Twinkle, x, y, BadgerAlong ? World.IsInterior ? "He's heard you. He'll be waiting outside." : "Somebody's coming, low down and in a hurry." : "Off he trots, home to the stove. Whistle, and he'll come back.", def.Id));
+                break;
+            case Heirlooms.Oven:
+                ev.Add(new(Fx.Message, x, y, "While you've got it with you, you can cook wherever you are: open the Craft tab."));
+                break;
+            case Heirlooms.Gloves:
+                ev.Add(new(Fx.Message, x, y, "They're best left where they are: while they're in your bag, a whole square comes in at one go."));
+                break;
+            case Heirlooms.Satchel:
+                ev.Add(new(Fx.Message, x, y, "Leave it over your shoulder, and take the seeds in your hand: it sows three by three."));
+                break;
+            case Heirlooms.Shield:
+                ev.Add(new(Fx.Message, x, y, "You needn't hold it up. When something gets through, it'll be there."));
+                break;
+        }
+    }
+
+    // ───────────────────────── In a fight ─────────────────────────
+
+    /// <summary>Seconds until Wyn's shield has its breath back.</summary>
+    public float ShieldRest { get; private set; }
+
+    /// <summary>A blow is coming: true if Wyn's shield is there to take it. Then it rests a while.</summary>
+    public bool ShieldTakes()
+    {
+        if (ShieldRest > 0 || !Carries(Heirlooms.Shield)) return false;
+        ShieldRest = Heirlooms.ShieldSeconds;
+        return true;
+    }
+
+    /// <summary>Time goes by for the shield. True at the moment it's ready again.</summary>
+    public bool RestShield(float seconds)
+    {
+        if (ShieldRest <= 0) return false;
+        ShieldRest = Math.Max(0, ShieldRest - seconds);
+        return ShieldRest <= 0 && Carries(Heirlooms.Shield);
+    }
+
+    // ───────────────────────── The small badger ─────────────────────────
+
+    /// <summary>How many more times he feels like digging today.</summary>
+    public int DigsLeft => Heirlooms.DigsADay - (Counter(BadgerDay) is var n && n / 100 == Clock.TotalDays ? n % 100 : 0);
+
+    /// <summary>The badger has dug something up at (x, y). Null when he's had enough for one day, or there's no room for it.</summary>
+    public string? BadgerDigs(int x, int y, List<GameEvent> ev)
+    {
+        if (DigsLeft <= 0) return null;
+        var season = Clock.Season;
+        double r = Rng.NextDouble();
+        string id = r < 0.30 ? DayCycle.ForageFor(season)
+            : r < 0.52 ? DayCycle.WoodForageFor(season)
+            : r < 0.68 ? "coal"
+            : r < 0.80 ? new[] { "copper_ore", "tin_ore", "iron_ore" }[Rng.Next(3)]
+            : r < 0.93 ? new[] { "quartz", "amethyst", "topaz", "jade", "crystal" }[Rng.Next(5)]
+            : r < 0.98 ? new[] { "silver_ore", "gold_ore" }[Rng.Next(2)]
+            : new[] { "ruby", "sapphire", "emerald" }[Rng.Next(3)];
+        int n = r < 0.68 ? 1 + Rng.Next(2) : 1;
+        if (!Inventory.CanAdd(id, n)) return null;
+        Counters[BadgerDay] = Clock.TotalDays * 100 + Heirlooms.DigsADay - DigsLeft + 1;
+        Give(id, n, x, y, ev);
+        GainXp(2, x, y, ev);
+        return id;
+    }
+}

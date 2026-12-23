@@ -180,6 +180,9 @@ public sealed partial class Hud
     public static Rectangle Hotbar => new(ViewW / 2 - (Inventory.HotbarSize * 20 + 8) / 2, ViewH - 29, Inventory.HotbarSize * 20 + 8, 28);
     static PixelFont Font => Gfx.Font;
 
+    /// <summary>A track's name is showing under the hearts.</summary>
+    public bool SongShows => _songTime > 0 && _song != null;
+
     /// <summary>Shows the name of a track that has just begun, under the clock, for a few seconds.</summary>
     public void SongStarted(string name)
     {
@@ -759,7 +762,7 @@ public sealed partial class Hud
     {
         ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
         ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "item (Q: previous)"),
-        ("RMB", "hold for actions"), ("T", "raise / lower torch"), ("G", "set a torch down"), ("Z", "drop item (Shift: all)"), ("K", "level-up tree"), ("Esc", "menu"), ("H", "hide tips"),
+        ("RMB", "hold for actions"), ("T G", "torch / set it down"), ("Z", "drop item (Shift: all)"), ("K", "level-up tree"), ("L", "quests"), ("Esc", "menu"), ("H", "hide tips"),
     };
 
     /// <summary>In a low window the rows stand closer, so that the board ends above the hotbar.</summary>

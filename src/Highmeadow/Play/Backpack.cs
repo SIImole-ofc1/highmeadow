@@ -15,15 +15,15 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed partial class Backpack
 {
-    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey, People }
+    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey, People, Quests }
 
     const int Pitch = 20, SlotSize = 18, Cols = Inventory.HotbarSize;
     const int W = Cols * Pitch + 40, H = 262;
     const int ListRows = 8;
 
-    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey", "People" };
-    const int TabCount = 7;
-    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book", "" };
+    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey", "People", "Quests" };
+    const int TabCount = 8;
+    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book", "", "quest_letter" };
     static readonly Color Leather = Hex(0x7A4A2A), LeatherDark = Hex(0x5A341C), LeatherLight = Hex(0x9A6238), LeatherDeep = Hex(0x3E2414);
     static readonly Color Stitch = Hex(0xD9B47A), Lining = Hex(0xE8D6B0), LiningDark = Hex(0xCDB68A), Buckle = Hex(0xD9B04E);
 
@@ -49,9 +49,19 @@ public sealed partial class Backpack
     string? _refused;
     float _refusedT;
 
-    /// <summary>A summoning item stays in the bag: it can't go in a chest, in the trash or on the ground. True if it was refused.</summary>
+    /// <summary>
+    /// A summoning item stays in the bag: it can't go in a chest, in the trash or on the ground. Something there's only
+    /// one of may go in a chest, but nowhere else. True if it was refused.
+    /// </summary>
     bool KeptInBag(ItemStack? st, string where)
     {
+        if (st != null && ItemDb.IsUnique(st.Id) && where != "in a chest")
+        {
+            _refused = $"There's only one of those: {st.Def.Name} can't go {where}. A chest is all right.";
+            _refusedT = 3.5f;
+            Sfx("fail", 0.5f);
+            return true;
+        }
         if (st == null || !st.Def.Bound) return false;
         _refused = $"The {st.Def.Name} stays in your bag: it can't go {where}. Lift it up out in the valley to call its boss.";
         _refusedT = 3.5f;
@@ -184,6 +194,8 @@ public sealed partial class Backpack
         _cursor = chest != null ? 0 : Inventory.ChestSize;
         _page = 0;
         _listSel = _listScroll = 0; _listScrollF = 0;
+        _pickGiver = true;
+        (_letterT, _letterOf) = (0, -1);
         ChosenBlueprint = null;
         _openT = 0;
         _sinceOpen = 0;
@@ -347,7 +359,7 @@ public sealed partial class Backpack
             Sfx("swing", 0.45f);
             return true;
         }
-        if (In.Cancel || In.BackpackPressed || (In.RightPressed && !OnPack(In.Mouse)))
+        if (In.Cancel || In.BackpackPressed || _tab == Tab.Quests && _sinceOpen > 0.1f && In.Pressed(Keys.L) || (In.RightPressed && !OnPack(In.Mouse)))
         {
             Close(s);
             return false;
@@ -361,6 +373,7 @@ public sealed partial class Backpack
             if (In.Pressed(Keys.D5) || In.Pressed(Keys.F5)) SwitchTab(Tab.Clothes);
             if (In.Pressed(Keys.D6) || In.Pressed(Keys.F6)) SwitchTab(Tab.Journey);
             if (In.Pressed(Keys.D7) || In.Pressed(Keys.F7)) SwitchTab(Tab.People);
+            if (In.Pressed(Keys.D8) || In.Pressed(Keys.F8)) SwitchTab(Tab.Quests);
             if (In.Pressed(Keys.Q) || In.PadPressed(Buttons.LeftShoulder)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
             if (In.Pressed(Keys.E) || In.PadPressed(Buttons.RightShoulder)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
             for (int t = 0; t < TabCount; t++)
@@ -382,6 +395,7 @@ public sealed partial class Backpack
             case Tab.Build: if (UpdateBuild(s)) return false; break;
             case Tab.Clothes: UpdateClothes(s, ev); break;
             case Tab.People: UpdatePeople(s, dt); break;
+            case Tab.Quests: UpdateQuests(s, dt); break;
         }
         return true;
     }
@@ -394,6 +408,8 @@ public sealed partial class Backpack
         _tab = t;
         _listSel = _listScroll = 0; _listScrollF = 0;
         _pageScroll = 0; _pageScrollF = 0;
+        _pickGiver = true;
+        (_letterT, _letterOf) = (0, -1);
         _pack.Nudge(-_tabDir * 150);
         Sfx("select", 0.6f);
     }
@@ -412,7 +428,8 @@ public sealed partial class Backpack
         if (_held == null) return;
         int left = Inventory.AddTo(s.Inventory.Slots, _held.Id, _held.Count);
         if (left > 0 && _chest != null && !_held.Def.Bound) left = Inventory.AddTo(_chest, _held.Id, left);
-        if (left > 0) s.Shipped.Add(new ItemStack(_held.Id, left)); // nowhere to go: it goes to the bin, not the void
+        if (left > 0 && ItemDb.IsUnique(_held.Id)) Dropped.Add(new ItemStack(_held.Id, left)); // at the farmer's feet
+        else if (left > 0) s.Shipped.Add(new ItemStack(_held.Id, left)); // nowhere to go: it goes to the bin, not the void
         _held = null;
     }
 
@@ -1018,6 +1035,7 @@ public sealed partial class Backpack
         DrawDust(sb);
         _journal.Draw(sb, s);
         if (!_pack.Showing || _pack.Leaving) return;
+        DrawLetter(sb, s, time);
         DrawOver(sb, s);
     }
 
@@ -1056,6 +1074,7 @@ public sealed partial class Backpack
             case Tab.Build: DrawBuild(sb, s, time); break;
             case Tab.Clothes: DrawClothes(sb, s, time); break;
             case Tab.People: DrawPeople(sb, s, time); break;
+            case Tab.Quests: DrawQuests(sb, s, time); break;
         }
 
         // Info line at the bottom of the lining (the tooltip card tells more about the item under the mouse).
@@ -1099,6 +1118,7 @@ public sealed partial class Backpack
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Journey => new[] { ("Arrows", "turn pages"), ("Enter", "open"), ("Home", "what's in it"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Quests => new[] { ("Up Down", "whose"), ("Enter", "follow"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("L", "close") },
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
         if (_openT >= 1 && _journal.Lying) Ui.Hints(sb, _journal.HintsAt.X, _journal.HintsAt.Y, hints);

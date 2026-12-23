@@ -54,7 +54,8 @@ public sealed partial class PlayScene
         _with = p;
         _talking = p.Villager;
         _talk = null;
-        _box.Open(p.Who, p.Options);
+        DropAsk();
+        _box.Open(p.Who, OptionsFor(p));
         PrepaintMe();
         var at = p.Face();
         _player.FaceTile(new Point((int)MathF.Floor(at.X / 16), (int)MathF.Floor((at.Y + 14) / 16)));
@@ -98,6 +99,11 @@ public sealed partial class PlayScene
         }
 
         if (scene && _box.Finished) _mode = Mode.Villager;
+        if (_ask is { } ask)
+        {
+            UpdateAsk(p, ask, dt);
+            return;
+        }
         if (_talk is { } talk)
         {
             UpdateTopics(p, talk);
@@ -140,6 +146,9 @@ public sealed partial class PlayScene
             case TalkChoice.Along or TalkChoice.Visit or TalkChoice.Lesson when p.Villager is { } friend && Bonds.Due(friend.Data) is { } chapter:
                 StartChapter(friend, chapter);
                 break;
+            case TalkChoice.Quest or TalkChoice.Asked or TalkChoice.Done or TalkChoice.Errand:
+                StartQuest(p, what);
+                break;
             case TalkChoice.Close:
                 EndTalk();
                 break;
@@ -155,6 +164,7 @@ public sealed partial class PlayScene
         _with = null;
         _talking = null;
         _talk = null;
+        DropAsk();
         _box.Apart();
     }
 
@@ -427,6 +437,7 @@ public sealed partial class PlayScene
             sb.Fill(new Rectangle(0, vh - bar, vw, bar), Color.Black);
         }
         if (_boxShow > 0) _box.Draw(sb, vw, vh, _boxShow, _mode is Mode.Cutscene or Mode.Heart);
+        DrawAsk(sb, vw, vh);
     }
 
     // ───────────────────────── Who they are ─────────────────────────

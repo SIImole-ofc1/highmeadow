@@ -12,6 +12,8 @@ public enum Enchant
     OneBlow,
     /// <summary>A scythe that cuts everything three paces round.</summary>
     Gale,
+    /// <summary>The masterhammer: one blow, and the eight round what it hits go too.</summary>
+    Ring,
 }
 
 /// <summary>

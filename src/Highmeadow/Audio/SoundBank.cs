@@ -181,6 +181,8 @@ public static class SoundBank
         SummonSounds.Add(d);
         ShopSounds.Add(d);
         FriendSounds.Add(d);
+        HeirloomSounds.Add(d);
+        QuestSounds.Add(d);
         return d;
     }
 

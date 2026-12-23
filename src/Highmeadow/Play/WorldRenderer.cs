@@ -365,7 +365,7 @@ public sealed partial class WorldRenderer
                         break;
                     case Ground.Tilled:
                     {
-                        var tex = w.IsWatered(tx, ty) ? Sprites.TilledWet : winter && !w.IsHeated(tx, ty) ? Sprites.TilledFrost : Sprites.TilledDry;
+                        var tex = w.IsWatered(tx, ty) ? Sprites.TilledWet : winter && !w.IsHeated(tx, ty) && !w.EverBlooms(tx, ty) ? Sprites.TilledFrost : Sprites.TilledDry;
                         sb.Draw(tex, pos, Color.White);
                         if (w.GroundAt(tx, ty - 1) != Ground.Tilled) sb.Fill(pos.X, pos.Y, 16, 1, TilledRim);
                         if (w.GroundAt(tx, ty + 1) != Ground.Tilled) sb.Fill(pos.X, pos.Y + 15, 16, 1, TilledRim);
@@ -1131,7 +1131,7 @@ public sealed partial class WorldRenderer
                 DrawFitting(sb, w, fitting, tx, ty, bx, by, season, time);
                 break;
             case ObjType.Placed:
-                DrawPlaced(sb, o, bx, by, season, time, sh);
+                DrawPlaced(sb, o, bx, by, season, time, sh, wet: w.IsWatered(tx, ty));
                 break;
             case ObjType.SnowPile:
                 sb.Draw(Sprites.SnowPile[o.Variant % 2], new Vector2(bx, by - 16), Color.White);
@@ -1157,7 +1157,7 @@ public sealed partial class WorldRenderer
         return m == 0 ? 10 : m;
     }
 
-    void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake)
+    void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake, bool wet = false)
     {
         string id = o.Item ?? "";
         if (id == "fence")
@@ -1192,6 +1192,9 @@ public sealed partial class WorldRenderer
             "loom" => (int)(time * 0.7f + bx * 0.02f) % frames.Length,
             GameState.SatchelId => (int)(time * 5) % frames.Length,
             "bee_house" => (o.Variant >= GameState.HoneyDays ? Sprites.BeeFrames : 0) + (int)(time * 6 + bx * 0.02f) % Sprites.BeeFrames,
+            Heirlooms.Turnip => (o.Variant >= Heirlooms.TurnipNights ? 4 : (o.Variant + 1) / 2) * 2 + (wet ? 1 : 0),
+            Heirlooms.Bean => (Heirlooms.Ripe(o) ? 4 : Math.Min((int)o.Variant, 3)) * 2 + ((int)(time * 0.9f + bx * 0.02f) % 2),
+            Heirlooms.Everbloom => (int)(time / 0.55f) % frames.Length,
             "cuckoo_clock" => (int)(time * 2.5f) % frames.Length,
             "old_bertha" => (int)(time * 1.6f) % frames.Length, // she bubbles
             "waystone" => (int)(time * 2.2f + bx * 0.013f) % frames.Length, // the rune breathes slowly
@@ -1705,6 +1708,7 @@ public sealed partial class WorldRenderer
                             : o.Item == "shadow_lamp" ? new Color(190, 120, 255)
                             : o.Item == "gem_lamp" ? new Color(215, 170, 255) : Warm;
                         if (Sprites.MagicGlow.TryGetValue(o.Item, out var magic)) (col, height) = (magic.Col, magic.Height);
+                        if (o.Item == Heirlooms.Everbloom) (col, height) = (Sprites.BloomColor(time), 18);
                         // Indoors the lights burn all day; outside they only matter after dark.
                         float k = (w.IsInterior ? 1 : Math.Max(night, 0.15f)) * fl;
                         lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k, height);

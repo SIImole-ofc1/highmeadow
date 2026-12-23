@@ -10,6 +10,7 @@ public static class ItemInfo
     /// <summary>A one-line heading under the name: "Diamond pickaxe", "Gem", "Food" and the like.</summary>
     public static string Kind(ItemDef d)
     {
+        if (ItemDb.IsUnique(d.Id)) return Heirlooms.GivenBy(d.Id);
         if (d.Tool == ToolType.Sword) return $"Sword, {Tier(d)}";
         if (d.IsStaff) return "Magic staff";
         if (d.Kind == ItemKind.Tool && d.Tool is not (ToolType.FishingRod or ToolType.None))
@@ -54,6 +55,7 @@ public static class ItemInfo
                 int dmg = Math.Max(1, d.Damage);
                 lines.Add(bonus > 0 ? $"Damage {dmg} a hit, +{bonus} from your level-ups = {dmg + bonus}" : $"Damage {dmg} a hit");
                 lines.Add($"Super swing (F): {Math.Max(6, dmg * 2) + bonus} to everything close by");
+                if (d.Id == Heirlooms.Dawn) lines.Add($"First light: {s?.SpellDamage(Spells.Dawn) ?? Spells.Dawn.Damage} to everything in a row, with every swing");
                 if (bonus == 0) lines.Add("Swordplay and the Warrior path add to every hit");
                 break;
             }
@@ -61,9 +63,10 @@ public static class ItemInfo
             {
                 int dmg = s?.SpellDamage(spell) ?? spell.Damage;
                 int cost = s?.ManaCost(spell) ?? spell.Cost;
+                string hurts = spell.Magic ? "Spell damage" : "Damage";
                 if (spell.Damage > 0)
-                    lines.Add(dmg > spell.Damage ? $"Spell damage {spell.Damage}, +{dmg - spell.Damage} from your level-ups = {dmg}" : $"Spell damage {spell.Damage}");
-                lines.Add($"Costs {cost} mana a cast");
+                    lines.Add(dmg > spell.Damage ? $"{hurts} {spell.Damage}, +{dmg - spell.Damage} from your level-ups = {dmg}" : $"{hurts} {spell.Damage}");
+                lines.Add(spell.Magic ? $"Costs {cost} mana a cast" : "Costs no mana");
                 break;
             }
             case ToolType.Axe:
@@ -79,6 +82,7 @@ public static class ItemInfo
                 int power = 1 + d.Tier;
                 lines.Add($"Mining power {power}: a boulder breaks in {Swings(4, power)} swing{(Swings(4, power) == 1 ? "" : "s")}");
                 var hardest = ItemDb.Ores.Where(o => WorldGen.OreTier(o) == Math.Min(d.Tier, 4)).Select(o => ItemDb.Get(o).Name.ToLowerInvariant()).ToList();
+                if (d.Enchant == Enchant.Ring) lines[^1] = "One blow for whatever it hits, and for the 8 patches round it";
                 lines.Add(d.Tier >= 4 ? "Breaks every ore, even mithril" : $"Breaks ores up to {string.Join(", ", hardest)}");
                 AddToolLuck(lines, s);
                 break;
@@ -119,7 +123,7 @@ public static class ItemInfo
         {
             var c = ClothingDb.Get(d.Id);
             if (c != null) lines.Add($"Worn as: {c.Slot.ToString().ToLowerInvariant()}" + (c.Sewn ? ", sewn at the loom" : ""));
-            if (c is { Magic: true }) lines.Add("Magic: " + c.Gift);
+            if (c is { Magic: true }) lines.Add((c.Earned ? "" : "Magic: ") + c.Gift);
         }
 
         // What it goes into.

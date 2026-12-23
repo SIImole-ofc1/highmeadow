@@ -23,6 +23,9 @@ public static partial class Sprites
     /// <summary>The three walking frames again with an arm held out in front, to carry a torch (side view).</summary>
     public const int PoseTorch = 8;
 
+    /// <summary>How many rows lower than usual the head sits in a frame: seated, crouched, bowing, or at the bottom of a step.</summary>
+    public static int HeadSink(int frame) => frame switch { PoseSit => 4, PoseCrouch => 3, PoseBow => 2, 1 or 2 or PoseTorch + 1 or PoseTorch + 2 => 1, _ => 0 };
+
     /// <summary>Coming down from a jump: knees drawn up under the body.</summary>
     public const int PoseAir = 11;
 
@@ -144,7 +147,7 @@ public static partial class Sprites
             ['n'] = trim, ['N'] = trim.Mul(0.74f),
             ['s'] = skin, ['S'] = skin.Mul(0.86f),
             // Fixed colours for flowers and lacing.
-            ['w'] = Hex(0xF4F0E6), ['y'] = Hex(0xF2C14E), ['r'] = Hex(0xD9435E), ['b'] = Hex(0x6A8FE0),
+            ['w'] = Hex(0xF4F0E6), ['y'] = Hex(0xF2C14E), ['r'] = Hex(0xD9435E), ['b'] = Hex(0x6A8FE0), ['g'] = Hex(0x4FAE6A),
         };
     }
 
@@ -240,7 +243,7 @@ public static partial class Sprites
             // A hat that covers the head pushes the hair down under it: nothing above its brim may
             // poke out over the crown or past the sides (spikes, a bun, a mohawk). Bands like a
             // circlet or a wreath sit on the hair, so it shows round them.
-            if (hat.Style is not (ClothingDb.Circlet or ClothingDb.Wreath))
+            if (hat.Style is not (ClothingDb.Circlet or ClothingDb.Wreath or ClothingDb.Crown))
             {
                 int brim = hatY + hatRows.Length - 1;
                 hair = hair.Select((r, i) => i <= brim ? new string('.', r.Length) : r).ToArray();
@@ -1480,9 +1483,38 @@ public static partial class Sprites
             ClothingDb.Headscarf => (side ? ScarfSide : dir == 1 ? ScarfUp : ScarfDown, 2),
             ClothingDb.AlpineHat => (side ? AlpineSide : AlpineDown, -1),
             ClothingDb.Beret => (side ? BeretSide : dir == 1 ? BeretUp : BeretDown, 1),
+            ClothingDb.Crown => (side ? CrownSide : dir == 1 ? CrownUp : CrownDown, 1),
             _ => (side ? CapSide : dir == 1 ? CapUp : CapDown, 1),
         };
     }
+
+    /// <summary>The crown of Highmeadow: four points, and two each of red, blue and green between them.</summary>
+    static readonly string[] CrownDown =
+    {
+        "...l..l..l..l...",
+        "...m..m..m..m...",
+        "...mmmmmmmmmm...",
+        "...mrmbmmgmrm...",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] CrownUp =
+    {
+        "...l..l..l..l...",
+        "...m..m..m..m...",
+        "...mmmmmmmmmm...",
+        "...mgmmbmmrmm...",
+        "...MMMMMMMMMM...",
+    };
+
+    static readonly string[] CrownSide =
+    {
+        "....l..l..l.l...",
+        "....m..m..m.m...",
+        "....mmmmmmmmm...",
+        "....mbmmrmmgm...",
+        "....MMMMMMMMM...",
+    };
 
     static readonly string[] CapDown =
     {
@@ -1796,15 +1828,63 @@ public static partial class Sprites
             ClothingDb.Embroidered => dir == 1 ? TopEmbroideredBack : TopEmbroidered,
             ClothingDb.Overalls => dir == 1 ? TopOverallsBack : TopOveralls,
             ClothingDb.Bodice => dir == 1 ? TopBodiceBack : TopBodice,
+            ClothingDb.Apron => dir == 1 ? TopApronBack : TopApron,
+            ClothingDb.StarMail => dir == 1 ? TopStarMailBack : TopStarMail,
             _ => TopTunic,
         };
-        if (dir == 1 && style is not (ClothingDb.Embroidered or ClothingDb.Overalls or ClothingDb.Bodice))
+        if (dir == 1 && style is not (ClothingDb.Embroidered or ClothingDb.Overalls or ClothingDb.Bodice or ClothingDb.Apron or ClothingDb.StarMail))
         {
             rows = (string[])rows.Clone();
             rows[0] = "....mMMMMMMm....";
         }
         return rows;
     }
+
+    /// <summary>Hanne's apron over a shirt, with the bigger pocket on the left.</summary>
+    static readonly string[] TopApron =
+    {
+        "....NmnnnnmN....",
+        "..nNmmmmmmmmNn..",
+        "..nNmmmmmmmmNn..",
+        "..nNmmmmmmmmNn..",
+        "..nNmMMmMMMMNn..",
+        "..nNmmmmMmmMNn..",
+        "..ssmmmmmmmmss..",
+    };
+
+    static readonly string[] TopApronBack =
+    {
+        "....NmnnnnmN....",
+        "..nNnmnnnnmnNn..",
+        "..nNnnmnnmnnNn..",
+        "..nNnnnmmnnnNn..",
+        "..nNmmmmmmmmNn..",
+        "..nNnnmnnmnnNn..",
+        "..ssnnmnnmnnss..",
+    };
+
+    /// <summary>The star armour: pale plates, and the star on its chest.</summary>
+    static readonly string[] TopStarMail =
+    {
+        "....lMMMMMMl....",
+        "..lMmmmnnmmmMl..",
+        "..lMnnnnnnnnMl..",
+        "..mMmnnwwnnmMm..",
+        "..mMmmnnnnmmMm..",
+        "..mMmnnmmnnmMm..",
+        "..ssNNNNNNNNss..",
+    };
+
+    static readonly string[] TopStarMailBack =
+    {
+        "....lMMMMMMl....",
+        "..lMlmmMMmmlMl..",
+        "..lMlmmMMmmlMl..",
+        "..mMMMMMMMMMMm..",
+        "..mMlmmMMmmlMm..",
+        "..mMlmmMMmmlMm..",
+        "..ssNNNNNNNNss..",
+    };
 
     static readonly string[] TopEmbroidered =
     {
@@ -2059,6 +2139,24 @@ public static partial class Sprites
                 if (rows[2][9] == 'n') rows[2][9] = 'm';
                 Recolor(rows[6], 'M', 'm');
                 break;
+            case ClothingDb.Apron:
+                Recolor(rows[0], 'l', 'n');
+                Recolor(rows[0], 'm', 'n');
+                for (int y = 1; y <= 6; y++)
+                    for (int x = 0; x < 16; x++)
+                    {
+                        char ch = rows[y][x];
+                        bool bib = x is (9 or 10) && ch is ('m' or 'n');
+                        rows[y][x] = bib ? y == 4 ? 'M' : 'm' : ch switch { 'm' or 'n' => y == 4 ? 'm' : 'n', 'M' => y == 6 ? 'n' : 'N', _ => ch };
+                    }
+                break;
+            case ClothingDb.StarMail:
+                for (int x = 5; x <= 7; x++) if (rows[1][x] == 'm') rows[1][x] = 'l';
+                Recolor(rows[3], 'n', 'm');
+                foreach (var (sx, sy) in new[] { (10, 1), (9, 2), (10, 2), (10, 3), (9, 4), (10, 4) }) if (rows[sy][sx] == 'm') rows[sy][sx] = 'n';
+                if (rows[3][10] == 'm') rows[3][10] = 'w';
+                Recolor(rows[6], 'M', 'N');
+                break;
             case ClothingDb.Bodice:
                 Recolor(rows[0], 'l', 'n');
                 Recolor(rows[0], 'm', 'n');
@@ -2187,13 +2285,36 @@ public static partial class Sprites
 
     static readonly Dictionary<string, Sprite> ClothingIcons = new();
 
+    /// <summary>The moth shawl lies as a moth sits: four wings, with an eye on each of the upper two.</summary>
+    static void PaintMothShawl(Canvas c, Dictionary<char, Color> pal)
+    {
+        pal['e'] = Hex(0x4A3A5E);
+        c.Ascii(new[]
+        {
+            ".n............n.",
+            "nmmm........mmmn",
+            "nmmmmm....mmmmmn",
+            ".mmnnmmm.mmnnmm.",
+            ".mnenmmmmmmnenm.",
+            "..mnnmmMMmmnnm..",
+            "..mmmmmMMmmmmm..",
+            "...MMmmMMmmMM...",
+            "...mmmMMMMmmm...",
+            "..mmnmmMMmmnmm..",
+            "..mnnmmMMmmnnm..",
+            "..mmmmm..mmmmm..",
+            "...nmn....nmn...",
+        }, pal, 0, 1);
+    }
+
     /// <summary>A 16x16 picture of a piece of clothing, for the backpack and the merchant's shop.</summary>
     public static Sprite ClothingIcon(string id)
     {
         if (ClothingIcons.TryGetValue(id, out var tex)) return tex;
         var def = ClothingDb.Get(id);
         var c = new Canvas(16, 16);
-        if (def != null)
+        if (id == "moth_shawl") PaintMothShawl(c, ClothPal(def!, Hex(0xF2C29B)));
+        else if (def != null)
         {
             var pal = ClothPal(def, Hex(0xF2C29B));
             switch (def.Slot)

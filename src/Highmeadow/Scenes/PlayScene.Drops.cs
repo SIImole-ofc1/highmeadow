@@ -31,6 +31,8 @@ public partial class PlayScene
         // A summoning item stays in the bag until it's used.
         if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { Def.Bound: true } bound)
             _hud.Info($"The {bound.Def.Name} stays in your bag. Lift it up out in the valley to call its boss.");
+        else if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { } one && ItemDb.IsUnique(one.Id))
+            _hud.Info($"There's only one of those: {one.Def.Name} stays with you. (It may go in a chest.)");
         else if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.World.IsShop && _s.Inventory.SelectedStack != null) _hud.Info(NoLitter);
         else if (_mode == Mode.Playing && In.Pressed(Keys.Z) && _s.Inventory.SelectedStack is { } held)
         {

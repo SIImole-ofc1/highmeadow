@@ -49,6 +49,7 @@ public static class Creative
         ("Materials", d => d.Kind == ItemKind.Resource),
         ("Things to place", d => d.Kind == ItemKind.Placeable),
         ("Clothes", d => d.Kind == ItemKind.Clothing),
+        ("One of a kind", d => ItemDb.IsUnique(d.Id)),
     };
 
     /// <summary>Every item, grouped by kind and then by name, filtered by a search word (any part of the name).</summary>

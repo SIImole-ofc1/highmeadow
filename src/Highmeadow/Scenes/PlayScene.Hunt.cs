@@ -18,7 +18,7 @@ public sealed partial class PlayScene
     int _hunted;
 
     /// <summary>Wild animals hit by a blow or a spell. Returns how many were hit.</summary>
-    int HitCritters(int damage, Vector2 center, float reach, Vector2 from)
+    int HitCritters(int damage, Vector2 center, float reach, Vector2 from, HashSet<object>? once = null)
     {
         if (_s.World.IsInterior || _s.World.IsDungeon) return 0;
         _wildSound ??= (name, at, vol) => SfxAt(name, at, vol);
@@ -26,6 +26,7 @@ public sealed partial class PlayScene
         foreach (var c in _wild.All)
         {
             if (!c.Hittable || Vector2.Distance(c.Body, center) > reach + c.BodyRadius) continue;
+            if (once != null && !once.Add(c)) continue;
             hits++;
             var body = c.Body;
             _popups.Add((body - new Vector2(0, 12), damage.ToString(), Hex(0xFFF3D6), 0));

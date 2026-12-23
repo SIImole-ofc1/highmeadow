@@ -31,6 +31,8 @@ public enum Boost
     BagRows, SwimSpeed, PrizeBonus, JumpPower,
     // Only from the witch's magic clothing
     WaterWalk, Glide, SpinPower, SpinRecharge,
+    // Only from Brannock's boots
+    SoftStep,
 }
 
 /// <summary>One step on the level-up tree, bought with a skill point.</summary>

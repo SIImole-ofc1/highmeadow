@@ -100,14 +100,14 @@ public static partial class Sprites
         BuildCharacters(); yield return "people";
         BuildCreatures(); yield return "animals";
         BuildItems(); yield return "tools";
-        BuildMoreItems(); BuildWitchcraftIcons(); yield return "food";
+        BuildMoreItems(); BuildWitchcraftIcons(); BuildHeirloomIcons(); BuildHeirloomFigures(); BuildQuestIcon(); yield return "food";
         BuildVarietyItems(); BuildTreasures(); yield return "sweets";
         BuildHuntItems(); BuildPastimes(); yield return "hunt";
         BuildMagicItems(); BuildSpiderIcons(); BuildSummonIcons(); yield return "magic";
         BuildPlaceables(); BuildYard(); yield return "furniture";
         BuildCrops(); yield return "crops";
         BuildSky(); yield return "sky";
-        BuildUi(); PortraitFrame(2); PrepareSigns(); yield return "menus";
+        BuildUi(); PortraitFrame(2); PrepareSigns(); PrepareQuests(); yield return "menus";
         PrepareFaces(); yield return "depth";
         yield return "farmer";
         yield return "ready";

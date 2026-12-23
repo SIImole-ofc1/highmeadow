@@ -310,7 +310,7 @@ public sealed partial class PlayScene
         MaxHealth = (byte)Math.Clamp(_s.MaxHealth / 2, 0, 255),
         Emote = (byte)(_player.Posing == Player.Pose.Emote ? _player.Emoting : Emote.None),
         EmoteCount = _player.EmoteCount,
-        Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0)),
+        Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0) | (_moon.Awake > 0.5f ? 4 : 0) | (_player.Riding ? 8 : 0) | (_badger != null ? 16 : 0)),
     };
 
     float _devT;
@@ -959,7 +959,7 @@ public sealed partial class PlayScene
             bool down = (st.Flags & (PlayerState.Bits.Sitting | PlayerState.Bits.Lying)) != 0;
             if (down) SeatFriend(a, target, st);
             else if (a.Sitting || a.Posing == Player.Pose.Lie) a.StandUp();
-            if ((st.Flags & PlayerState.Bits.InAir) != 0 && !a.InAir) a.Jump();
+            if ((st.Flags & PlayerState.Bits.InAir) != 0 && !a.InAir && (st.Extra & 8) == 0) a.Jump();
             var delta = target - a.Pos;
             if ((st.Flags & PlayerState.Bits.Rolling) != 0 && !a.Rolling && delta.LengthSquared() > 1) a.Roll(Vector2.Normalize(delta));
             if (st.SwingCount != f.LastSwing)
@@ -977,6 +977,7 @@ public sealed partial class PlayScene
                 FriendEmoted(a, (Emote)st.Emote);
             }
             else if (st.Emote == 0 && a.Posing == Player.Pose.Emote) a.DoEmote(Emote.None);
+            a.RideAs((st.Extra & 8) != 0);
             a.Smoking = (st.Extra & 1) != 0 ? Math.Max(a.Smoking, 1) : 0;
             a.Tipsy = (st.Extra & 2) != 0 ? Math.Max(a.Tipsy, 20) : 0;
             a.Update(dt, move, (st.Flags & PlayerState.Bits.Running) != 0, _s.World, _ => { });

@@ -148,7 +148,9 @@ public sealed partial class PlayScene
         bool lit(Vector2 p) => !dungeon && _safeLights.Any(l => Vector2.DistanceSquared(p, l.Pos) < l.Radius * l.Radius);
         bool torch = !inside && !dungeon && _s.Rules.TorchScares && (_player.TorchLit || _s.SelectedItem?.Id == "torch");
         var torchAt = _player.Pos;
-        bool shy(Vector2 p) => lit(p) || (torch && Vector2.DistanceSquared(p, torchAt) < TorchFear * TorchFear);
+        // The little moon keeps all but the great ones off, as a lamp does.
+        bool small(Vector2 p) => lit(p) || Moonlit(p);
+        bool shy(Vector2 p) => small(p) || (torch && Vector2.DistanceSquared(p, torchAt) < TorchFear * TorchFear);
 
         // Down there, the lairs are all there is: nothing comes or goes with the hour.
         if (!dungeon && !MonsterTime(minutes))
@@ -194,7 +196,7 @@ public sealed partial class PlayScene
                 var feet = inside ? Chase(m, null) : Chase(m, me);
                 bool mine = !inside && feet == me;
                 if (m is Titan brooding) m.Minions = BroodOf(m, brooding.BroodKind);
-                m.Update(dt, w, feet, m.Kind == MonsterKind.Slime ? shy : lit);
+                m.Update(dt, w, feet, m.Kind == MonsterKind.Slime ? shy : Monsters.IsBoss(m.Kind) ? lit : small);
                 FollowHost(m, dt);
                 if (m.Say != null) SfxAt(m.Say, m.Pos, Monsters.IsBoss(m.Kind) ? 0.9f : 0.55f, 0.1f);
                 if (m is Golem { Roared: true } golem) GolemRoars(golem);
@@ -369,6 +371,8 @@ public sealed partial class PlayScene
             _fire.Blast(_player.Pos - new Vector2(0, 8), 40);
             return;
         }
+        if (ShieldInTheWay(from, knock)) return;
+        if (_player.Rooted) _player.DoEmote(Emote.None);   // that's the end of the song
         damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel) * warded));
         bool fainted = _s.Hurt(damage);
         _player.HurtFlash = 1.1f;
@@ -410,12 +414,13 @@ public sealed partial class PlayScene
     /// Hits the monsters within reach of a spot (in front of the farmer for the sword, around a tile for the
     /// scythe). Each is pushed back and flashes; beaten ones leave their loot. Returns how many were hit.
     /// </summary>
-    int HitMonsters(int damage, Vector2 center, float reach, float push, Vector2? from = null, Action<Monster>? also = null, bool sword = false)
+    int HitMonsters(int damage, Vector2 center, float reach, float push, Vector2? from = null, Action<Monster>? also = null, bool sword = false, HashSet<object>? once = null)
     {
         int hits = 0, kills = 0, dealt = damage;
         foreach (var m in _monsters)
         {
             if (!m.Active || Vector2.Distance(m.Center, center) > reach + m.Radius * m.Size) continue;
+            if (once != null && !once.Add(m)) continue;
             hits++;
             var mid = m.Center;
             var over = m.Pos - new Vector2((_rng.Next(5) - 2) * 2, m.Height * m.Size + 17);

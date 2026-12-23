@@ -30,6 +30,9 @@ public sealed class Settings
     /// <summary>Whether the small map of the valley shows.</summary>
     public bool Minimap { get; set; } = true;
 
+    /// <summary>Whether what's still to do for the quests in hand stands at the right of the screen.</summary>
+    public bool QuestList { get; set; } = true;
+
     /// <summary>Which corner it sits in: top left, top right, bottom left or bottom right.</summary>
     public int MinimapCorner { get; set; }
 

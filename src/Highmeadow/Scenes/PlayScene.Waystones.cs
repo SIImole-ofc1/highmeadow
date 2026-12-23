@@ -110,6 +110,12 @@ public sealed partial class PlayScene
         if (!_tpMoved && _tpT >= TpMove && _tpTo is { } to)
         {
             _tpMoved = true;
+            // The stone in the pocket works from anywhere, out of a cellar as well.
+            if (_s.World.IsInterior)
+            {
+                _s.GoOutside();
+                MonstersFollowWorld();
+            }
             _player.PlaceAt(_tpLand.X, _tpLand.Y, 0);
             _player.Vanish = 1;
             SnapCamera();

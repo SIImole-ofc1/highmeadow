@@ -49,6 +49,7 @@ public sealed partial class PlayScene
         }
         _player.DoEmote(e);
         _lastEmoteT = 0;
+        TellQuests(e);
         if (e == Emote.Guitar) StartSong();
         foreach (var v in PeopleHere)
         {
@@ -76,6 +77,16 @@ public sealed partial class PlayScene
             if (answer == Emote.None) continue;
             v.Act(answer, _player.Pos, 0.35f + (v.Data.Id % 5) * 0.12f);
         }
+    }
+
+    /// <summary>Who's near enough to have seen it: some quests want a dance with somebody, or a song for them.</summary>
+    void TellQuests(Emote e)
+    {
+        _s.Signal("emote:" + e);
+        float reach = e == Emote.HighFive ? HighFiveReach : JoinInReach;
+        foreach (var v in PeopleHere)
+            if (v.Visible && Vector2.Distance(v.Pos, _player.Pos) <= reach) _s.Signal($"emote:{e}@{v.Data.BondKey}");
+        if (!_s.World.IsInterior && _witch != null && Vector2.Distance(_witch.Pos, _player.Pos) <= reach) _s.Signal($"emote:{e}@witch");
     }
 
     /// <summary>Where the nearest farmer or villager close enough for a high five stands, or null.</summary>
@@ -132,8 +143,7 @@ public sealed partial class PlayScene
                 _player.Smoking = 75;
                 _player.SinceDrag = 99;
                 Sfx("lighter", 0.45f);
-                _player.DoEmote(Emote.Puff);
-                _lastEmoteT = 0;
+                TakeDrag();
                 _useCooldown = 0.5f;
                 return true;
             case "guitar":
@@ -185,6 +195,7 @@ public sealed partial class PlayScene
             _hud.Notice("Your bag is full.", 1.6f);
             return;
         }
+        if (_player.Roast is >= 1 and < Player.Burnt) _s.Signal("roasted", 1, got);
         string note = got == _player.Skewer ? "Still raw: back in the bag it goes."
             : got == "charred_meat" ? "Charred black. Oh well."
             : _player.Roast < 1 ? "A little underdone, but it'll do." : $"Roasted just right: {ItemDb.Get(got).Name}!";
@@ -198,10 +209,64 @@ public sealed partial class PlayScene
     /// <summary>A beer went down: the mug at the lips, a gulp, an "ahh", and a little sway for a while.</summary>
     void Drank(string item)
     {
-        _player.DoEmote(Emote.Drink);
-        _lastEmoteT = 0;
+        if (_player.Sitting)
+        {
+            // Without getting up for it.
+            StartEating(item);
+            Sfx("gulp", 0.5f);
+        }
+        else
+        {
+            _player.DoEmote(Emote.Drink);
+            _lastEmoteT = 0;
+        }
         _player.Tipsy = Math.Min(180, _player.Tipsy + 50);
         _hicT = 8;
+    }
+
+    /// <summary>Seconds until the breath of smoke is let out, for a farmer who's sitting down; below zero there's none.</summary>
+    float _seatDrag = -1;
+
+    /// <summary>A drag on the cigarette: hand to the mouth, or, sitting comfortably, without moving much at all.</summary>
+    void TakeDrag()
+    {
+        if (_player.Sitting)
+        {
+            _seatDrag = 1;
+            _player.SinceDrag = 0;
+            return;
+        }
+        _player.DoEmote(Emote.Puff);
+        _lastEmoteT = 0;
+    }
+
+    /// <summary>Eating, drinking, a drag on a cigarette, a song: the farmer stays where they are until it's done.</summary>
+    bool StandsStill => _eatT >= 0 || _player.Rooted;
+
+    float _songHintT;
+
+    /// <summary>
+    /// Keeps the farmer in place while they eat, drink, smoke or play. The first three are over by themselves; a song
+    /// goes on until a button says otherwise. Returns true while they stand still.
+    /// </summary>
+    bool HoldStill(float dt, Vector2 move)
+    {
+        _songHintT = Math.Max(0, _songHintT - dt);
+        if (!StandsStill) return false;
+        if (!(_player.Rooted && _player.Emoting == Emote.Guitar)) return true;
+        bool stop = In.InteractPressed || In.UsePressed || In.JumpPressed || In.RollPressed || In.LeftPressed && !MouseOnHud;
+        if (stop && !_useLocked)
+        {
+            _player.DoEmote(Emote.None);
+            _useLocked = _interactUsed = true;
+            _useCooldown = 0.3f;
+        }
+        else if (move.LengthSquared() > 0.3f && _songHintT <= 0)
+        {
+            _songHintT = 5;
+            _hud.Notice("You're playing. Press E to put the guitar down.", 2.2f);
+        }
+        return true;
     }
 
     void StartSong()
@@ -274,10 +339,16 @@ public sealed partial class PlayScene
             _lastEmoteT = t;
         }
         // A drag now and then while standing about with a cigarette.
-        if (_player.Smoking > 0 && _player.SinceDrag > 7 && _player.Posing == Player.Pose.None && !_player.Moving && !_player.Busy)
+        if (_player.Smoking > 0 && _player.SinceDrag > 7 && (_player.Posing == Player.Pose.None && !_player.Riding || _player.Sitting) && !_player.Moving && !_player.Busy) TakeDrag();
+        if (_seatDrag >= 0)
         {
-            _player.DoEmote(Emote.Puff);
-            _lastEmoteT = 0;
+            _seatDrag -= dt;
+            if (_seatDrag < 0 && _player.Smoking > 0)
+            {
+                _player.SinceDrag = 0;
+                Sfx("exhale", 0.35f, 0.06f);
+            }
+            else _player.SinceDrag = Math.Max(_player.SinceDrag, 2); // (nothing to breathe out yet)
         }
         if (_player.Smoking is > 0 and < 0.05f) _hud.Notice("The cigarette's burnt down.", 1.6f);
         // A hiccup or two after a few beers.

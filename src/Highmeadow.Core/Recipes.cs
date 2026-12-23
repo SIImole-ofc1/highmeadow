@@ -13,6 +13,8 @@ public readonly record struct Need(string Item, int Count)
         "#fish" => def.Kind == ItemKind.Fish,
         "#milk" => def.Id is "milk" or "goat_milk",
         "#meat" => def.Kind == ItemKind.Meat,
+        // (The other kinds are only asked for in quests. What there's just one of is never meant.)
+        _ when IsTag => !def.Bound && !ItemDb.IsUnique(def.Id) && Bonds.KindsOf(def).Contains(Item),
         _ => def.Id == Item,
     };
 
@@ -21,6 +23,7 @@ public readonly record struct Need(string Item, int Count)
         "#fish" => "Any fish",
         "#milk" => "Milk (any)",
         "#meat" => "Any meat",
+        _ when IsTag => Quests.KindName(Item),
         _ => ItemDb.Get(Item).Name,
     };
 }
@@ -35,6 +38,10 @@ public sealed record Recipe(string Output, int Count, Station Station, Need[] Ne
 
 public static class RecipeDb
 {
+    /// <summary>Whether something comes out of a witch's cauldron.</summary>
+    public static bool IsBrew(string item) => (_brews ??= All.Where(r => r.Station == Station.Cauldron).Select(r => r.Output).ToHashSet()).Contains(item);
+    static HashSet<string>? _brews;
+
     public static readonly IReadOnlyList<Recipe> All = new Recipe[]
     {
         R("torch", 2, Station.Hand, ("wood", 1), ("fiber", 1)),
@@ -183,6 +190,7 @@ public static class RecipeDb
         R("cuckoo_clock", 1, Station.Workbench, ("wood", 15), ("copper_bar", 2)),
         R("bee_house", 1, Station.Workbench, ("wood", 30), ("copper_bar", 1), ("fiber", 10)),
 
+        R("golden_beans", 1, Station.Campfire, (Heirlooms.GoldenBean, 2), ("honey", 1)),
         R("grilled_fish", 1, Station.Campfire, ("#fish", 1)),
         R("baked_potato", 1, Station.Campfire, ("potato", 1)),
         R("mushroom_soup", 1, Station.Campfire, ("chanterelle", 2)),

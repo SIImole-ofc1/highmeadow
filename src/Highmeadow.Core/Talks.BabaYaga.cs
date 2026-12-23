@@ -52,7 +52,7 @@ public static partial class Talks
         Q(0, "look", Subject.Talk, "How do I look?", (s, _, rng) =>
         {
             var on = Enum.GetValues<ClothingSlot>().Select(x => ClothingDb.Get(s.Look.Worn(x))).OfType<ClothingDef>().ToList();
-            var magic = on.Where(c => c.Magic).ToList();
+            var magic = on.Where(c => c.Magic && !c.Earned).ToList();
             if (magic.Count >= 3) return L("{surprised}Like one of us! {laugh}The frogs bowed when you came up the path, did you see? {happy}You could turn a head in that. Clean off.");
             if (magic.Count > 0) return L($"{{happy}}The {magic[rng.Next(magic.Count)].Name.ToLowerInvariant()}! {{calm}}It's settled in. It's stopped looking for the door. {{wink}}The rest of you looks like laundry.");
             if (s.Look.Hat.Length == 0) return L("{cross}Bareheaded! {thinking}With all those thoughts in there, and nothing to keep them in. {wink}I've something for that. It only whispers on Tuesdays.");

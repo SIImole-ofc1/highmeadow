@@ -23,6 +23,8 @@ public sealed partial class PlayScene
         public float Life, Age;
         public int Damage;
         public bool Done;
+        /// <summary>Whoever a piercing one has been through already.</summary>
+        public HashSet<object>? Through;
     }
 
     const float BoltLift = 11;
@@ -115,10 +117,13 @@ public sealed partial class PlayScene
         _castDir = spell.Flies ? CastAim() : Vector2.Zero;
         if (spell.Flies) _player.FaceToward(_player.Pos + _castDir * 20);
         else if (spell == Spells.Bloom && _mouseAim) _player.FaceTile(_target);
-        _player.StartCast(staff.Id);
+        bool bow = staff.IsBow;
+        _player.AimAngle = MathF.Atan2(_castDir.Y, _castDir.X);
+        _player.StartCast(staff.Id, bow ? Player.ShotDuration : Player.CastDuration);
         _castStaff = staff;
-        _cast = 0.11f;
-        _useCooldown = spell.Flies ? 0.12f : 0.3f;
+        _cast = bow ? Player.ShotLoose : 0.11f;
+        _useCooldown = bow ? 0.1f : spell.Flies ? 0.12f : 0.3f;
+        if (bow) Sfx("creak", 0.1f, 0.25f);
     }
 
     /// <summary>The staff comes down: the spell goes off.</summary>
@@ -159,11 +164,11 @@ public sealed partial class PlayScene
             Spell = spell, Pos = tip, Vel = _castDir * spell.Speed, Life = spell.Range / spell.Speed, Damage = _s.SpellDamage(spell),
         });
         Sfx(spell.Id, 0.7f, 0.08f);
-        Parts.Sparkle(tip - new Vector2(0, BoltLift), BoltColor(spell), 3);
+        if (spell.Magic) Parts.Sparkle(tip - new Vector2(0, BoltLift), BoltColor(spell), 3);
     }
 
     static Color BoltColor(SpellDef s) =>
-        s == Spells.Fireball ? new Color(255, 150, 60) : s == Spells.Frost ? new Color(150, 225, 255) : new Color(200, 170, 255);
+        s == Spells.Arrow ? new Color(226, 200, 156) : s == Spells.Dawn ? new Color(255, 222, 130) : s == Spells.Fireball ? new Color(255, 150, 60) : s == Spells.Frost ? new Color(150, 225, 255) : new Color(200, 170, 255);
 
     /// <summary>Mana trickles back; spells in flight move on, and burst on whatever they meet.</summary>
     void UpdateMagic(float dt)
@@ -183,6 +188,15 @@ public sealed partial class PlayScene
             {
                 b.Pos += b.Vel * dt / 2;
                 var air = b.Pos - new Vector2(0, BoltLift);
+                if (b.Spell.Pierces)
+                {
+                    // The morning goes on through one after the other, and only stops at a wall.
+                    b.Through ??= new();
+                    HitMonsters(b.Damage, air, 9, 80, b.Pos - b.Vel * 0.1f, once: b.Through);
+                    HitCritters(b.Damage, air, 7, b.Pos - b.Vel * 0.1f, b.Through);
+                    if (w == null || Physics.StopsMissile(w, (int)MathF.Floor(b.Pos.X / 16), (int)MathF.Floor(b.Pos.Y / 16))) b.Done = true;
+                    continue;
+                }
                 var hit = _monsters.FirstOrDefault(m => m.Active && Vector2.Distance(m.Center, air) < m.Radius * m.Size + 3);
                 var prey = hit == null ? CritterAt(air) : null;
                 int tx = (int)MathF.Floor(b.Pos.X / 16), ty = (int)MathF.Floor(b.Pos.Y / 16);
@@ -190,8 +204,14 @@ public sealed partial class PlayScene
                 bool wall = w == null || Physics.StopsMissile(w, tx, ty);
                 if (hit != null || prey != null || wall) Burst(b, hit != null || prey != null);
             }
+            if (b.Spell.Pierces && (b.Done || b.Age >= b.Life))
+            {
+                b.Done = true;
+                Parts.Sparkle(b.Pos - new Vector2(0, BoltLift), BoltColor(b.Spell), 5);
+                continue;
+            }
             if (!b.Done && b.Age >= b.Life) Burst(b, false);
-            if (b.Done) continue;
+            if (b.Done || b.Spell == Spells.Arrow) continue;
             // A trail of sparks behind it.
             if (_rng.NextDouble() < 0.6)
             {
@@ -219,6 +239,18 @@ public sealed partial class PlayScene
             Parts.Smoke(b.Pos, 1);
             _blasts.Add((b.Pos, 0f));
             _shake = Math.Max(_shake, 0.12f);
+            return;
+        }
+        if (b.Spell == Spells.Arrow)
+        {
+            // Home, or into a tree, or down in the grass at the end of its way.
+            if (onMonster)
+            {
+                HitMonsters(b.Damage, air, 4, 90, from);
+                HitCritters(b.Damage, air, 4, from);
+            }
+            SfxAt("arrowhit", b.Pos, onMonster ? 0.7f : 0.4f, 0.1f);
+            Parts.Splinters(air, Hex(0xE8D2A0), Hex(0x8A5428), onMonster ? 4 : 3, 30, 40);
             return;
         }
         if (onMonster)
@@ -263,6 +295,16 @@ public sealed partial class PlayScene
             var col = BoltColor(b.Spell);
             // Its shadow on the ground, then a soft halo and a bright core.
             sb.Draw(Gfx.Glow, new Rectangle((int)p.X - 4, (int)p.Y - 2, 8, 4), Color.Black * 0.3f);
+            if (b.Spell == Spells.Arrow)
+            {
+                DrawArrow(sb, air, Vector2.Normalize(b.Vel));
+                continue;
+            }
+            if (b.Spell == Spells.Dawn)
+            {
+                DrawDawn(sb, air, Vector2.Normalize(b.Vel), b.Age / b.Life);
+                continue;
+            }
             bool fire = b.Spell == Spells.Fireball;
             int halo = fire ? 16 : 11;
             float flick = 1 + 0.15f * MathF.Sin(time * 40 + b.Age * 7);
@@ -312,14 +354,51 @@ public sealed partial class PlayScene
         }
     }
 
+    /// <summary>A farmer's arrow: a straight pale shaft, an iron tip, and two goose feathers.</summary>
+    static void DrawArrow(SpriteBatch sb, Vector2 at, Vector2 dir)
+    {
+        var side = new Vector2(-dir.Y, dir.X);
+        for (int k = -6; k <= 4; k++) Px(sb, at + dir * k + new Vector2(0, 1), 1, Hex(0x3A2416) * 0.55f);
+        for (int k = -6; k <= 3; k++) Px(sb, at + dir * k, 1, k % 3 == 0 ? Hex(0xC89A5E) : Hex(0xE8C88C));
+        Px(sb, at + dir * 4, 2, Hex(0xC8D0DC));
+        Px(sb, at + dir * 6, 1, Color.White);
+        for (int k = -7; k <= -5; k++)
+        {
+            Px(sb, at + dir * k + side, 1, Hex(0xF4EEE2));
+            Px(sb, at + dir * k - side, 1, Hex(0xD8CEBC));
+        }
+    }
+
+    /// <summary>A bit of the morning: a crescent of light standing across its way, widening and thinning as it goes.</summary>
+    static void DrawDawn(SpriteBatch sb, Vector2 at, Vector2 dir, float k)
+    {
+        float fade = Math.Min(1, (1 - k) * 2.2f), wide = 9 + 7 * k;
+        var side = new Vector2(-dir.Y, dir.X);
+        int halo = (int)(wide * 3.2f);
+        sb.Draw(Gfx.Glow, new Rectangle((int)at.X - halo / 2, (int)at.Y - halo / 2, halo, halo), new Color(255, 206, 110, 0) * (0.55f * fade));
+        // Rows of it from the bright front edge back to a rosy tail.
+        var rows = new[] { (0f, new Color(255, 255, 244), 2), (-2f, new Color(255, 236, 160), 2), (-4f, new Color(255, 190, 110), 2), (-6f, new Color(244, 140, 130), 1) };
+        foreach (var (back, col, size) in rows)
+        {
+            float w = wide + back * 0.5f;
+            for (float s = -w; s <= w; s += 1)
+            {
+                float bend = s / w;
+                float thin = 1 - bend * bend;
+                if (thin < 0.12f && size > 1) continue;
+                Px(sb, at + side * s + dir * (back * thin - 5 * bend * bend), size, col * (fade * (0.45f + 0.55f * thin)));
+            }
+        }
+    }
+
     static void Px(SpriteBatch sb, Vector2 at, int size, Color c) =>
         sb.Fill(new Rectangle((int)MathF.Round(at.X) - size / 2, (int)MathF.Round(at.Y) - size / 2, size, size), c);
 
     /// <summary>Spells light the dark as they fly; fireballs light it up when they burst.</summary>
     void AddMagicLights(Lights lights, Vector2 cam)
     {
-        foreach (var b in _bolts)
-            lights.Add(b.Pos - cam - new Vector2(0, BoltLift), b.Spell == Spells.Fireball ? 46 : 26, BoltColor(b.Spell), 0.5f, BoltLift);
+        foreach (var b in _bolts.Where(b => b.Spell != Spells.Arrow))
+            lights.Add(b.Pos - cam - new Vector2(0, BoltLift), b.Spell == Spells.Fireball ? 46 : b.Spell == Spells.Dawn ? 58 : 26, BoltColor(b.Spell), 0.5f, BoltLift);
         foreach (var (at, t) in _blasts)
             lights.Add(at - cam - new Vector2(0, 6), 40 + 60 * (t / 0.4f), new Color(255, 160, 70), 0.8f * (1 - t / 0.4f));
     }

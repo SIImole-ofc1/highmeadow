@@ -33,6 +33,7 @@ public sealed partial class PlayScene
 
     void OnStep(Ground g)
     {
+        _s.Signal("walked");
         bool outside = !_s.World.IsInterior;
         bool soft = g is Ground.Grass or Ground.Path or Ground.Tilled or Ground.Sand;
         bool snowy = outside && soft && (_s.Clock.Season == Season.Winter || SeasonLook.For(_s.Clock).SnowCover > 0.5f);
@@ -82,6 +83,7 @@ public sealed partial class PlayScene
         }
         _wildSound ??= (name, at, vol) => SfxAt(name, at, vol);
         if (Frozen) return;   // boars and wolves wait too
+        Critter.Hush = 1 - Math.Min(0.8f, _s.Gear(Boost.SoftStep));   // (Brannock's boots)
         _wild.Update(dt, w, ViewRect(), _player.Pos, In.RunHeld && _player.Moving, _s.Clock, _s.Weather, hour, _wildSound);
         UpdateBoars(dt);
     }

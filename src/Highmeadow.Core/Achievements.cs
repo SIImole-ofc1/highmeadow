@@ -96,6 +96,8 @@ public static class Achievements
     public const string Given = "given", LovedGifts = "loved_gifts", HeartScenes = "heart_scenes";
     /// <summary>Stories and answers heard: things talked about with somebody for the first time.</summary>
     public const string Heard = "heard";
+    /// <summary>Quests handed in.</summary>
+    public const string QuestsDone = "quests_done";
     /// <summary>Shops gone into, one counter for each kind (the keeper's role on the end), and strokes given to their cats.</summary>
     public const string ShopVisit = "shop:", CatsPetted = "cats_petted";
     public const string Monsters = "monsters", Gnomes = "gnomes", Skeletons = "skeletons";
@@ -148,6 +150,11 @@ public static class Achievements
         new("just_the_thing", "Just the Thing", "Give 5 presents that somebody loves.", "honey_cake", s => (s.Counter(LovedGifts), 5)),
         new("heart_to_heart", "Heart to Heart", "Say yes when a friend asks you.", "rocking_chair", s => (s.Counter(HeartScenes), 1)),
         new("whole_story", "The Whole Story", "Hear every friend's story to the end.", "old_bertha", s => (s.Counter(HeartScenes), Bonds.All.Sum(n => n.Scenes.Length))),
+        new("small_favour", "A Small Favour", "Do a quest for somebody in your village.", "wheel:0", s => (s.Counter(QuestsDone), 1)),
+        new("thirty_good_turns", "Thirty Good Turns", "Do 30 quests.", "bread", s => (s.Counter(QuestsDone), 30)),
+        new("talk_of_village", "The Talk of the Village", "Do 100 quests.", "strawberry_cake", s => (s.Counter(QuestsDone), 100)),
+        new("every_last_one", "Every Last One", "Do all 30 of somebody's quests.", "gold_ring", s => (Quests.Givers(s).Select(Quests.Done).DefaultIfEmpty(0).Max(), Quests.Each)),
+        new("pillar_of_valley", "Pillar of the Valley", "Do every quest there is: all 270.", "highmeadow_crown", s => (Quests.DoneInAll(s), Quests.Each * Quests.Folk.Length)),
         new("neighbourly", "Neighbourly", "Make friends with 5 villagers.", "berry_tart", s => (s.Villagers.Count(v => v.Hearts >= 1), 5)),
         new("kindred", "Kindred Spirits", "Reach 10 hearts with a villager.", "hot_cocoa",
             s => (s.Villagers.Count == 0 ? 0 : s.Villagers.Max(v => v.Hearts), 10)),
@@ -243,12 +250,17 @@ public static class Achievements
         {
             switch (e.Kind)
             {
-                case Fx.Plant: s.Bump(Planted); break;
+                case Fx.Till:
+                    // (A pickaxe turning a bed back into grass sounds the same, but it isn't tilling.)
+                    if (s.World.InBounds(e.X, e.Y) && s.World.GroundAt(e.X, e.Y) == Ground.Tilled) s.Signal("tilled");
+                    break;
+                case Fx.Cut: s.Signal("cut"); break;
+                case Fx.Plant: s.Bump(Planted, 1, e.ItemId); break;
                 case Fx.Water: s.Bump(Watered); break;
                 case Fx.TreeFall: s.Bump(Trees); break;
                 case Fx.RockBreak: s.Bump(Rocks); break;
                 case Fx.Ore:
-                    s.Bump(Ore);
+                    s.Bump(Ore, 1, e.ItemId);
                     if (e.ItemId != null) s.Bump("ore:" + e.ItemId);
                     break;
                 case Fx.Build: s.Bump(Built); break;
@@ -256,20 +268,48 @@ public static class Achievements
                 case Fx.Talk: s.Bump(Talks); break;
                 case Fx.Sell: s.Bump(Sold, Math.Max(1, e.Amount)); break;
                 case Fx.Ship: s.Bump(Shipped, Math.Max(1, e.Amount)); break;
-                case Fx.Place when e.ItemId == "snowman": s.Bump(Snowmen); break;
-                case Fx.Catch when e.ItemId != null: s.Bump("fish:" + e.ItemId); break;
+                case Fx.Place when e.ItemId != null && e.Text == null: // (a fish hung up to dry has something to say, and isn't something set up)
+                    if (e.ItemId == "snowman") s.Bump(Snowmen);
+                    s.Signal("placed:" + e.ItemId);
+                    break;
+                case Fx.Catch when e.ItemId != null:
+                    s.Bump("fish:" + e.ItemId, Math.Max(1, e.Amount));
+                    s.Signal("fished", Math.Max(1, e.Amount), e.ItemId);
+                    break;
                 case Fx.Harvest when e.ItemId != null:
                     if (CropDb.Exists(e.ItemId))
                     {
-                        s.Bump(Harvested, Math.Max(1, e.Amount));
+                        s.Bump(Harvested, Math.Max(1, e.Amount), e.ItemId);
                         s.Bump("crop:" + e.ItemId, Math.Max(1, e.Amount));
                     }
-                    else s.Bump(Foraged);
+                    else
+                    {
+                        s.Bump(Foraged, 1, e.ItemId);
+                        s.Signal("forage:" + e.ItemId, Math.Max(1, e.Amount));
+                    }
                     break;
                 case Fx.Craft when e.ItemId != null:
                     s.Bump("made:" + e.ItemId);
-                    s.Bump(ItemDb.Exists(e.ItemId) && ItemDb.Get(e.ItemId).Kind == ItemKind.Food ? Cooked : Crafted);
+                    s.Bump(ItemDb.Exists(e.ItemId) && ItemDb.Get(e.ItemId).Kind == ItemKind.Food ? Cooked : Crafted, 1, e.ItemId);
+                    if (e.ItemId.EndsWith("_bar")) s.Signal("smelted", Math.Max(1, e.Amount), e.ItemId);
+                    if (RecipeDb.IsBrew(e.ItemId)) s.Signal("brewed", 1, e.ItemId);
                     break;
+                case Fx.Eat when e.ItemId != null && ItemDb.Exists(e.ItemId):
+                    var gone = ItemDb.Get(e.ItemId);
+                    if (gone.IsPotion || gone.Mana > 0)
+                    {
+                        s.Signal("drank", 1, e.ItemId);
+                        s.Signal("drank:" + e.ItemId);
+                    }
+                    else if (gone.Kind == ItemKind.Food)
+                    {
+                        s.Signal("ate", 1, e.ItemId);
+                        s.Signal("ate:" + e.ItemId);
+                    }
+                    break;
+                case Fx.Pet: s.Signal("petted"); break;
+                case Fx.Collect when e.ItemId != null: s.Signal("collected:" + e.ItemId, Math.Max(1, e.Amount)); break;
+                case Fx.Land: s.Signal("bought_land"); break;
             }
         }
     }

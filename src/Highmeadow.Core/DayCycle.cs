@@ -57,6 +57,7 @@ public static class DayCycle
         int earned = sales.Sum(l => l.Total);
         s.Gold += earned;
         s.TotalEarned += earned;
+        s.Signal("earned", earned);
         s.Shipped.Clear();
 
         int lost = 0;
@@ -84,7 +85,7 @@ public static class DayCycle
         {
             var crop = w.Crops[i];
             // In winter only frost kale grows in the cold; everything else needs a fire nearby.
-            if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(w.XOf(i), w.YOf(i))))
+            if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(w.XOf(i), w.YOf(i)) || w.EverBlooms(w.XOf(i), w.YOf(i))))
             {
                 // The world's crop speed: on Slow a night is sometimes lost, on Fast there's often a second step.
                 if (s.Rules.CropGrowth != Growth.Slow || rng.NextDouble() >= 0.3) crop.Grow();
@@ -97,6 +98,7 @@ public static class DayCycle
                 int x = w.XOf(i), y = w.YOf(i);
                 if (!w.Layout.PreTilled.Contains(x, y)) w.Ground[i] = Ground.Grass;
             }
+            Heirlooms.Night(ref w.Objects[i], w.Watered[i]);
             w.Watered[i] = false;
         }
 
@@ -113,6 +115,7 @@ public static class DayCycle
         // Sprinklers on a working pump water the soil around them at dawn.
         Irrigation.Refresh(w);
         Irrigation.WaterSoil(w);
+        DewRoundTheEverbloom(w);
 
         SpawnOvernight(s, rng);
 
@@ -134,7 +137,9 @@ public static class DayCycle
         s.BloomedToday.Clear();
         s.GoatPettedToday = false;
         s.ReseedRng();
-        var friends = Bonds.Morning(s, s.Rng);
+        Quests.Morning(s);
+        var friends = Bonds.Morning(s, s.Rng).ToList();
+        if (s.FreshFromTheOven() is { } fresh) friends.Add($"In the little oven, still warm: {fresh.Name}.");
 
         return new DayReport(day, season, year, sales, earned, passedOut, lost, newSeason, s.Weather)
         {
@@ -218,7 +223,15 @@ public static class DayCycle
     public static void WaterAllSoil(World w)
     {
         for (int i = 0; i < w.Ground.Length; i++)
-            if (w.Ground[i] == Ground.Tilled) w.Watered[i] = true;
+            if (w.Drinks(i)) w.Watered[i] = true;
+    }
+
+    /// <summary>There's dew round the everbloom every morning, as far as things grow for it.</summary>
+    static void DewRoundTheEverbloom(World w)
+    {
+        for (int i = 0; i < w.Objects.Length; i++)
+            if (w.Objects[i] is { Type: ObjType.Placed, Item: Heirlooms.Everbloom })
+                Irrigation.WaterAround(w, w.XOf(i), w.YOf(i), Heirlooms.BloomReach);
     }
 
     static void WitherOutOfSeasonCrops(GameState s)
@@ -228,7 +241,7 @@ public static class DayCycle
         {
             var crop = w.Crops[i];
             if (crop == null || crop.Dead || crop.Def.GrowsIn(s.Clock.Season)) continue;
-            if (s.Clock.Season == Season.Winter && w.IsHeated(w.XOf(i), w.YOf(i))) continue; // kept warm
+            if (s.Clock.Season == Season.Winter && w.IsHeated(w.XOf(i), w.YOf(i)) || w.EverBlooms(w.XOf(i), w.YOf(i))) continue; // kept warm
             crop.Dead = true;
         }
     }

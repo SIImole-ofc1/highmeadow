@@ -79,6 +79,11 @@ public sealed partial class PlayScene
         var w = _s.World;
         if (Ambushed) return;   // a mimic has the farmer in its jaws
         if (Webbed) return;     // stuck fast in a weaver's web
+        if (_player.Riding)
+        {
+            UpdateRiding(dt);
+            return;
+        }
 
         // Hotbar. Locked mid-swing so the tool can't change under the farmer's hands.
         bool clickedHud = false;
@@ -103,10 +108,14 @@ public sealed partial class PlayScene
         if (_fishing.Active && _fishing.State is FishingGame.Stage.Casting or FishingGame.Stage.Waiting && move.LengthSquared() > 0.3f)
             StopFishing();
         if (_fishing.Active) move = Vector2.Zero;
-        bool jump = In.JumpPressed || _botJump;
+        // A bite to eat, a drink, a smoke, a song: the feet stay where they are.
+        bool still = HoldStill(dt, move);
+        if (still) move = Vector2.Zero;
+        bool jump = (In.JumpPressed || _botJump) && !still;
         _botJump = false;
         if (jump && !_fishing.Active && !Spinning && _player.Jump())
         {
+            _s.Signal("jumped");
             if (_player.DoubleJumped)
             {
                 // The second jump: a puff of magic under the feet, and up over the treetops.
@@ -122,18 +131,19 @@ public sealed partial class PlayScene
                 if (!_player.Wading) Parts.Puff(_player.Pos, 4, 5, new Color(225, 215, 195), 14, vary: true);
             }
         }
-        bool roll = In.RollPressed || _botRoll;
+        bool roll = (In.RollPressed || _botRoll) && !still;
         _botRoll = false;
         if (roll && !_fishing.Active && _player.Roll(move))
         {
+            _s.Signal("rolled");
             Sfx("swing", 0.5f, 0.1f);
             Parts.Dust(_player.Pos, new Color(170, 150, 120), -1);
             _slash = -1;
             _cast = -1;
         }
-        bool spin = (In.SpinPressed || _botSpin) && !_fishing.Active;
+        bool spin = (In.SpinPressed || _botSpin) && !_fishing.Active && !still;
         _botSpin = false;
-        if (spin) TrySpin();
+        if (spin && TrySpin()) _s.Signal("spun");
         if (Spinning) move = Vector2.Zero;
         _player.JumpHeld = _bot != null || _devHoldJump || In.JumpHeld;
         _player.Update(dt, move, In.RunHeld, w, OnStep, OnLand);
@@ -193,7 +203,10 @@ public sealed partial class PlayScene
 
         // Interacting comes first: E on a door, a chest, a crop or an animal does that, not the tool.
         bool interact = In.InteractPressed || rightClick;
-        if (_player.Sitting && (interact || In.UsePressed || (In.LeftPressed && !clickedHud)))
+        if (still) return;   // (and the hands are busy)
+        // Something to eat, to drink or to smoke is best sitting down: no need to get up for it.
+        bool comfy = _player.Sitting && !interact && _s.SelectedItem is { } treat && (treat.Kind == ItemKind.Food || treat.Id == "cigarette");
+        if (_player.Sitting && !comfy && (interact || In.UsePressed || (In.LeftPressed && !clickedHud)))
         {
             // Any button gets the farmer back on their feet first.
             _player.StandUp();
@@ -262,7 +275,7 @@ public sealed partial class PlayScene
             return;
         }
 
-        if (UsePastime(item, pressed) || UseSummon(item, pressed)) return;
+        if (UsePastime(item, pressed) || UseSummon(item, pressed) || UseHeirloom(item, pressed)) return;
         switch (item)
         {
             case { Tool: ToolType.WateringCan }:
@@ -380,11 +393,11 @@ public sealed partial class PlayScene
         // Out of season, seeds only go where it's warm: next to a fire in winter.
         bool cold = crop != null && !crop.GrowsIn(_s.Clock.Season);
         bool Empty(int x, int y) => w.InBounds(x, y) && w.GroundAt(x, y) == Ground.Tilled && w.IsClear(x, y) && w.CropAt(x, y) == null
-            && (!cold || w.IsHeated(x, y));
+            && (crop == null || _s.GrowsHere(crop, x, y));
         if (Empty(_target.X, _target.Y) || (cold && w.InBounds(_target.X, _target.Y) && w.GroundAt(_target.X, _target.Y) == Ground.Tilled
             && w.IsClear(_target.X, _target.Y) && w.CropAt(_target.X, _target.Y) == null)) return _target;
         if (!In.UseHeld && !In.LeftDown) return null;
-        if (cold && _s.Clock.Season != Season.Winter) return null;
+        if (cold && _s.Clock.Season != Season.Winter && !w.EverBlooms(_target.X, _target.Y)) return null;
         var me = _player.Tile;
         Point? best = null;
         float bestScore = float.MaxValue;
@@ -518,6 +531,7 @@ public sealed partial class PlayScene
         var center = _player.Pos + new Vector2(d.X * 13, d.Y * 13 - 6);
         HitMonsters(_slashDamage, center, 13, 130, sword: true);
         HitCritters(_slashDamage, center, 13, _player.Pos);
+        if (_player.SwingItem == Heirlooms.Dawn) DawnGoesOut();
     }
 
     Monster? NearestMonster(Vector2 from, float within)
@@ -664,6 +678,7 @@ public sealed partial class PlayScene
     {
         _player.DoEmote(Emote.Wave);
         _lastEmoteT = 0;
+        TellQuests(Emote.Wave);
         Sfx("pet", 0.35f, 0.1f);
         foreach (var v in PeopleHere)
             if (v.Visible && Vector2.Distance(v.Pos, _player.Pos) < 110)

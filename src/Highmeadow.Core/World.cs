@@ -343,6 +343,20 @@ public sealed class World
             }
         return false;
     }
+
+    /// <summary>True near the everbloom: whatever is sown there grows, any time of year.</summary>
+    public bool EverBlooms(int x, int y)
+    {
+        const int r = Heirlooms.BloomReach;
+        for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++)
+                if (InBounds(x + dx, y + dy) && Objects[Idx(x + dx, y + dy)] is { Type: ObjType.Placed, Item: Heirlooms.Everbloom }) return true;
+        return false;
+    }
+
+    /// <summary>Something here takes water: tilled soil, or a golden turnip, wherever it stands.</summary>
+    public bool Drinks(int i) => Ground[i] == Core.Ground.Tilled || Objects[i] is { Type: ObjType.Placed, Item: Heirlooms.Turnip };
+
     public Crop? CropAt(int x, int y) => InBounds(x, y) ? Crops[Idx(x, y)] : null;
     public bool IsWatered(int x, int y) => InBounds(x, y) && Watered[Idx(x, y)];
 

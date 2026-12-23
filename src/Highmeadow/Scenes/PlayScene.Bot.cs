@@ -228,6 +228,7 @@ public sealed partial class PlayScene
         "shops" => new[] { BotShops() },
         "friends" => new[] { BotFriends() },
         "talks" => new[] { BotTalks() },
+        "quests" => new[] { BotQuests() },
         "fights" => new[] { BotNightFight(), BotMagic(), BotFoes(), BotPerks(), BotHunt(), BotDepth(), BotMoves() },
         "brews" => new[] { BotWitch(), BotBrews(), BotCreative(), BotLooks() },
         "ruins" => new[] { BotRuins() },

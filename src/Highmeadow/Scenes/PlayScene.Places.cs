@@ -57,7 +57,11 @@ public sealed partial class PlayScene
         _placeCheck -= dt;
         if (_placeCheck > 0 || _mode != Mode.Playing) return;
         _placeCheck = 0.4f;
-        if (!_s.World.IsInterior) _s.Visited.Add(Achievements.PlaceKey(_s.Outdoors.Layout, _player.Tile.X));
+        if (!_s.World.IsInterior)
+        {
+            _s.Visited.Add(Achievements.PlaceKey(_s.Outdoors.Layout, _player.Tile.X));
+            TellQuestsWhere();
+        }
         var now = CurrentPlace();
         if (now == null || now == _placeName) return;
         _placeName = now;
@@ -72,6 +76,19 @@ public sealed partial class PlayScene
         _shownPlace = now;
         _shownSub = SubtitleFor(now);
         _placeT = 0;
+    }
+
+    /// <summary>For the quests that want somebody to go and look: what land this is, and whose village.</summary>
+    void TellQuestsWhere()
+    {
+        var layout = _s.Outdoors.Layout;
+        int x = _player.Tile.X;
+        var land = layout.BiomeAt(x);
+        _s.Signal("lands", 1, land.ToString());
+        _s.Signal("land:" + land);
+        if (land is Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood) _s.Signal("woods", 1, land.ToString());
+        if (Achievements.PlaceKey(layout, x) is var key && key.StartsWith("village:") && key["village:".Length..] is var name 
+            && layout.Villages.FirstOrDefault(v => v.Home)?.Name != name) _s.Signal("village", 1, name);
     }
 
     void DrawPlaceName(SpriteBatch sb)

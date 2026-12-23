@@ -103,9 +103,17 @@ public sealed class Bond
     public int ChatDay { get; set; }
     public int ChatNew { get; set; }
     public int ChatPoints { get; set; }
+    /// <summary>What the farmer is doing for them (see <see cref="Quests"/>), what's been done, and what was given up, with the day.</summary>
+    public QuestRun? Quest { get; set; }
+    public List<string> QuestsDone { get; set; } = new();
+    public Dictionary<string, int> QuestsDropped { get; set; } = new();
+    /// <summary>The day the last one was handed in, and how many there were on it.</summary>
+    public int QuestDay { get; set; }
+    public int QuestsToday { get; set; }
 
     /// <summary>Whether there's anything in it worth keeping.</summary>
-    public bool Any => Friendship != 0 || TalkedToday || GivenToday || GiftWeek >= 0 || Known.Count > 0 || Scenes.Count > 0 || Holding.Count > 0 || Told.Count > 0;
+    public bool Any => Friendship != 0 || TalkedToday || GivenToday || GiftWeek >= 0 || Known.Count > 0 || Scenes.Count > 0 || Holding.Count > 0 || Told.Count > 0
+        || Quest != null || QuestsDone.Count > 0 || QuestsDropped.Count > 0;
 }
 
 /// <summary>How a present went.</summary>
@@ -244,7 +252,7 @@ public static partial class Bonds
     // ───────────────────────── Giving ─────────────────────────
 
     /// <summary>Things that make a present: anything but tools, weapons, living animals, clothes and what summons a boss.</summary>
-    public static bool CanGive(ItemDef d) => !d.IsTool && !d.Bound && d.Kind is not (ItemKind.Animal or ItemKind.Clothing) && !Keepsakes.Contains(d.Id);
+    public static bool CanGive(ItemDef d) => !d.IsTool && !d.Bound && !ItemDb.IsUnique(d.Id) && d.Kind is not (ItemKind.Animal or ItemKind.Clothing) && !Keepsakes.Contains(d.Id);
 
     /// <summary>What's in the bag that could be given, each thing once.</summary>
     public static List<ItemDef> Givable(Inventory bag) =>
@@ -290,7 +298,7 @@ public static partial class Bonds
         b.LastGift = itemId;
         if (!b.Known.Contains(itemId)) b.Known.Add(itemId);
         s.Befriend(v, points);
-        s.Bump(Achievements.Given);
+        s.Bump(Achievements.Given, 1, v.BondKey);
         if (taste == Taste.Loves) s.Bump(Achievements.LovedGifts);
         s.GainXp(taste >= Taste.Likes ? 6 : 3, 0, 0, ev);
         var n = Of(v);

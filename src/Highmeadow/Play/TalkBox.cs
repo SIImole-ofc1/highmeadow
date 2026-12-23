@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>What there is to do with somebody you're talking to.</summary>
-public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson }
+public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson, Quest, Asked, Done, Errand }
 
 /// <summary>Somebody talking: their name and what they are, their voice, their face, and (for a villager) how good a friend they are.</summary>
 public sealed class Speaker
@@ -273,6 +273,14 @@ public sealed partial class TalkBox
         return new Rectangle(right - w + (int)MathF.Round((1 - k) * 40), bottom - (_replies.Count - i) * (ReplyH + ReplyGap), w, ReplyH);
     }
 
+    /// <summary>Where a note held out to the farmer has its lower right corner, over so many plaques; and where else, if there's not the height for it there.</summary>
+    public ((int Right, int Bottom) Over, (int Right, int Bottom) Beside) NoteSpot(int plaques)
+    {
+        var me = MeFrame;
+        int widest = _replies.Count == 0 ? 170 : _replies.Max(r => Gfx.Font.Measure(r.Text) + 32);
+        return ((me.X - 8, me.Bottom + ReplyGap - 7 - plaques * (ReplyH + ReplyGap)), (me.X - 16 - Math.Max(170, widest), FrameFor(Box).Y - 5));
+    }
+
     static float Smooth(float k) => k * k * (3 - 2 * k);
 
     /// <summary>Moves about the answers. Gives the number of the one picked, or -1.</summary>
@@ -464,6 +472,25 @@ public sealed partial class TalkBox
                 for (int i = 0; i < 9; i++) { P(i, i, 1, 1, 0x4A2E1A); P(8 - i, i, 1, 1, 0x4A2E1A); }
                 for (int i = 0; i < 8; i++) { P(i + 1, i, 1, 1, 0xD8A868); P(7 - i, i, 1, 1, 0xF0CC94); }
                 P(0, 7, 2, 2, 0xB0402E); P(7, 7, 2, 2, 0xB0402E);
+                break;
+            case TalkChoice.Quest or TalkChoice.Errand:
+            {
+                // What's to be seen over their head as well: a "!", or somebody's parcel.
+                var mark = Sprites.QuestMark(c == TalkChoice.Quest ? QuestSign.Offer : QuestSign.Errand);
+                sb.Draw(mark, new Vector2(x + 5 - (mark.Width + 1) / 2, y - 1), Color.White);
+                break;
+            }
+            case TalkChoice.Asked:
+                // The note, with a pin in it.
+                P(1, 1, 7, 8, 0x6A4224); P(2, 2, 5, 6, 0xFFF3D6); P(3, 4, 3, 1, 0xA8875A); P(3, 6, 2, 1, 0xA8875A);
+                P(3, 0, 3, 2, 0x7A1A1C); P(4, 0, 1, 1, 0xF07A60);
+                break;
+            case TalkChoice.Done:
+                // Ticked off.
+                for (int i = 0; i < 3; i++) P(i, 4 + i, 3, 3, 0x24451C);
+                for (int i = 0; i < 6; i++) P(2 + i, 6 - i, 3, 3, 0x24451C);
+                for (int i = 0; i < 3; i++) P(1 + i, 5 + i, 1, 1, 0x8FE06A);
+                for (int i = 0; i < 5; i++) P(3 + i, 7 - i, 1, 1, 0x8FE06A);
                 break;
             case TalkChoice.Land:
                 P(1, 0, 7, 9, 0x6A4224); P(2, 1, 5, 7, 0xFFF3D6); P(3, 2, 3, 1, 0xA8875A); P(3, 4, 3, 1, 0xA8875A);

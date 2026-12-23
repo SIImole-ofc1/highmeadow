@@ -409,6 +409,66 @@ public static partial class Sprites
                     Set(26, 44, Gold);
                     break;
 
+                case ClothingDb.Apron:
+                    // A shirt (the trim colour) with the sleeves rolled, and the apron over it: straps, a hem, and two pockets of different sizes.
+                    Body(t);
+                    Opening(BodyTop, nk - 1, nk - 2, 1);
+                    Collar(t);
+                    for (int y = 42; y < H; y++)
+                    {
+                        int wide = y < 45 ? 8 : 9 + (y - 45) / 2;
+                        for (int x = 20 - wide; x <= 19 + wide; x++)
+                            if (OnBody(x, y)) Set(x, y, y == 42 ? m.Mul(0.86f) : Cloth(m, x, y));
+                    }
+                    for (int y = 38; y <= 42; y++)
+                    {
+                        int lx = 11 + (y - 38) / 3, rx = 28 - (y - 38) / 3;
+                        Set(lx, y, m);
+                        Set(lx + 1, y, m.Mul(0.9f));
+                        Set(rx, y, m.Mul(0.82f));
+                        Set(rx - 1, y, m.Mul(0.78f));
+                    }
+                    void Pocket(int x0, int x1, int y0)
+                    {
+                        for (int x = x0; x <= x1; x++) Set(x, y0, m.Mul(0.72f));
+                        for (int y = y0; y < H; y++) { Set(x0, y, m.Mul(0.8f)); Set(x1, y, m.Mul(0.74f)); }
+                    }
+                    Pocket(11, 18, 48);
+                    Pocket(22, 27, 49);
+                    // A dusting of flour.
+                    foreach (var (x, y) in new[] { (15, 45), (17, 46), (24, 45), (21, 44), (13, 47) }) Set(x, y, Color.White);
+                    break;
+
+                case ClothingDb.StarMail:
+                {
+                    // Pale plates off a fallen star, layered at the shoulders, and the star itself on the chest.
+                    Body(m);
+                    for (int y = BodyTop; y < H; y++)
+                        for (int x = 0; x < W; x++)
+                            if (OnBody(x, y) && (y + (Math.Abs(x * 2 - 39) / 2) / 3) % 4 == 0) Set(x, y, _c.Get(x, y).Mul(0.86f));
+                    for (int y = 39; y <= 46; y++)
+                    {
+                        int n = BodyN(y);
+                        for (int k = 0; k <= 6 - (y - 39) / 3; k++)
+                        {
+                            bool rim = (y - 39) % 3 == 2;
+                            Set(L(n) + k, y, rim ? m.Mul(0.66f) : Color.Lerp(m, Color.White, 0.42f - k * 0.04f));
+                            Set(R(n) - k, y, rim ? m.Mul(0.56f) : Color.Lerp(m, Color.White, 0.12f));
+                        }
+                    }
+                    for (int x = L(nk + 1); x <= R(nk + 1); x++) { Set(x, BodyTop, t.Mul(0.8f)); Set(x, BodyTop + 1, t); }
+                    float cx = 19.5f, cy = 46.5f;
+                    for (int y = 40; y < H; y++)
+                        for (int x = 12; x <= 27; x++)
+                        {
+                            // An eight-pointed star: long arms up, down and across, short ones between.
+                            float dx = MathF.Abs(x - cx), dy = MathF.Abs(y - cy);
+                            bool arm = dx * 3.2f + dy < 6.2f || dy * 3.2f + dx < 6.8f, between = dx + dy < 5.2f && MathF.Abs(dx - dy) < 1.2f;
+                            if (arm || between) Set(x, y, dx + dy < 2.2f ? Color.White : x < cx ? Color.Lerp(t, Color.White, 0.35f) : t);
+                        }
+                    break;
+                }
+
                 case ClothingDb.Bodice:
                     // A white blouse with puffed sleeves under a laced bodice.
                     Body(t);
@@ -883,7 +943,7 @@ public static partial class Sprites
             }
         }
 
-        static bool HatHides(ClothingDef? hat, int what) => hat != null && hat.Style is not ClothingDb.Circlet and not ClothingDb.Wreath;
+        static bool HatHides(ClothingDef? hat, int what) => hat != null && hat.Style is not (ClothingDb.Circlet or ClothingDb.Wreath or ClothingDb.Crown);
 
         void Head()
         {
@@ -1720,6 +1780,34 @@ public static partial class Sprites
                     Set(19, 15, t.Mul(0.8f));
                     Set(20, 15, t.Mul(0.6f));
                     break;
+
+                case ClothingDb.Crown:
+                {
+                    // Five points with a bead on each, and a band set with red, blue and green.
+                    for (int x = 9; x <= 30; x++)
+                    {
+                        int near = Enumerable.Range(0, 5).Min(i => Math.Abs(x - (10 + i * 19 / 4)));
+                        int top = 6 + Math.Min(4, near * 2);
+                        for (int y = top; y <= 14; y++)
+                        {
+                            var g = x < 13 ? Color.Lerp(m, Color.White, 0.4f) : x > 26 ? m.Mul(0.78f) : (x + y) % 5 == 0 ? Color.Lerp(m, Color.White, 0.25f) : m;
+                            Set(x, y, y == 14 ? t.Mul(0.8f) : y == 10 ? t : g);
+                        }
+                        Set(x, 15, t.Mul(0.55f));
+                    }
+                    for (int i = 0; i < 5; i++) { int px = 10 + i * 19 / 4; Set(px, 5, Color.Lerp(m, Color.White, 0.7f)); }
+                    var stones = new[] { Hex(0xD9435E), Hex(0x4E86E0), Hex(0x3FA86A) };
+                    for (int i = 0; i < 6; i++)
+                    {
+                        int sx = 11 + i * 17 / 5;
+                        var st = stones[i % 3];
+                        Set(sx, 12, Color.Lerp(st, Color.White, 0.55f));
+                        Set(sx + 1, 12, st);
+                        Set(sx, 13, st);
+                        Set(sx + 1, 13, st.Mul(0.7f));
+                    }
+                    break;
+                }
 
                 case ClothingDb.Hood:
                     Hood(m, t, hat.Id == "owl_hood");

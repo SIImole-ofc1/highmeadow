@@ -73,6 +73,9 @@ public sealed class Critter : IActor
     /// <summary>How much closer than its usual alarm distance a walking farmer can creep.</summary>
     public const float Sneak = 0.45f;
 
+    /// <summary>How well they hear the farmer: 1 as usual, less in soft boots.</summary>
+    public static float Hush = 1;
+
     readonly Random _rng;
     readonly bool _alt; // the rabbit's white winter coat, or a duck hen
     readonly int _breed; // which little bird: a sparrow, a robin or a blue tit
@@ -189,7 +192,7 @@ public sealed class Critter : IActor
             }
             return;
         }
-        float shy = Shy * (farmerRunning ? 1.5f : Sneak) * (Busy && !farmerRunning ? 0.7f : 1);
+        float shy = Shy * (farmerRunning ? 1.5f : Sneak) * (Busy && !farmerRunning ? 0.7f : 1) * Hush;
         if (!Fleeing && dist < shy)
             Startle(w, away, sound);
 

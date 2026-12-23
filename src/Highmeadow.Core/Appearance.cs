@@ -26,9 +26,11 @@ public sealed record ClothingDef(
     public string Gift { get; init; } = "";
     /// <summary>Only found in the chests of castles and crypts: no merchant carries it.</summary>
     public bool Found { get; init; }
+    /// <summary>There's only one, and it's given for a quest (see <see cref="Quests.Treasures"/>): nobody sells it.</summary>
+    public bool Earned { get; init; }
     /// <summary>One of the accessories (glasses, jewellery, watches, packs and the newer capes).</summary>
     public bool Accessory => Slot >= ClothingSlot.Glasses || (Slot == ClothingSlot.Cloak && Style > 0);
-    /// <summary>Stitched with spells: sold only at the witch's hut in the marsh.</summary>
+    /// <summary>It does something for whoever wears it: stitched with spells and sold at the witch's hut in the marsh, or given for a quest.</summary>
     public bool Magic => Powers.Length > 0;
 }
 
@@ -36,9 +38,10 @@ public static class ClothingDb
 {
     // Hat styles
     public const int Cap = 0, Beanie = 1, StrawHat = 2, WizardHat = 3, FeatherCap = 4, HornedHelm = 5, Circlet = 6, Hood = 7,
-        Wreath = 8, Headscarf = 9, AlpineHat = 10, Beret = 11;
+        Wreath = 8, Headscarf = 9, AlpineHat = 10, Beret = 11, Crown = 12;
     // Top styles
-    public const int Tunic = 0, Sweater = 1, Vest = 2, Robe = 3, Dress = 4, Jerkin = 5, Embroidered = 6, Overalls = 7, Bodice = 8;
+    public const int Tunic = 0, Sweater = 1, Vest = 2, Robe = 3, Dress = 4, Jerkin = 5, Embroidered = 6, Overalls = 7, Bodice = 8,
+        Apron = 9, StarMail = 10;
     // Bottom styles
     public const int Trousers = 0, Shorts = 1, Skirt = 2, LongSkirt = 3;
     // Shoe styles
@@ -50,7 +53,7 @@ public static class ClothingDb
     // At the neck
     public const int Chain = 0, Pendant = 1, Pearls = 2, Amulet = 3, Torc = 4, Scarf = 5, Beads = 6, Locket = 7;
     // On the wrist
-    public const int Watch = 0, Bracelet = 1, Bangles = 2, Charm = 3, Cuff = 4;
+    public const int Watch = 0, Bracelet = 1, Bangles = 2, Charm = 3, Cuff = 4, Gauntlets = 5;
     // On the back
     public const int Rucksack = 0, Satchel = 1, Basket = 2, Bedroll = 3, Quiver = 4, Wings = 5, Lute = 6;
 
@@ -233,10 +236,35 @@ public static class ClothingDb
         new("cape_tattered", "Tattered Cape", ClothingSlot.Cloak, Tattered, 0x4A4640, 0x2B2329, 300, false, "Ragged and torn, from a crypt. It's seen things.") { Found = true },
         new("raven_cape", "Raven Cape", ClothingSlot.Cloak, Tattered, 0x2B2433, 0x4A3D57, 2800, false, "Black feathers that rustle without wind.") { Powers = new[] { (Boost.MoveSpeed, 0.3f), (Boost.Dodge, 0.15f) }, Gift = "Swift as a raven: run faster and dodge more blows." },
         new("ember_cape", "Ember Cape", ClothingSlot.Cloak, LongCape, 0xC0392B, 0xF2A03A, 2800, false, "The hem smoulders but never burns.") { Powers = new[] { (Boost.FireWard, 1f), (Boost.MeleeDamage, 1f) }, Gift = "Fire can't burn you, and your blows hit harder." },
+
+        // What the valley's people give for their quests. There's one of each, and nobody sells them.
+        new("lucky_hat", "Tobiah's Lucky Hat", ClothingSlot.Hat, StrawHat, 0xDDB45A, 0x9A2F2A, 0, false, "He sold his best marrow in it. There's half a biscuit in the band.")
+            { Earned = true, Powers = new[] { (Boost.SellPrice, 0.12f), (Boost.GoldFind, 0.3f), (Boost.LootLuck, 0.15f) }, Gift = "It's never let anybody down: better prices, richer purses and luckier loot." },
+        new("flower_crown", "Marigold's Flower Crown", ClothingSlot.Hat, Wreath, 0x5FA84A, 0xE8789A, 0, false, "Don't let it dry out. Talk to it.")
+            { Earned = true, Powers = new[] { (Boost.CropYield, 0.15f), (Boost.CropGrowth, 0.12f) }, Gift = "Crops like to see who they're growing for: some give one more, and some grow twice in a night." },
+        new("bakers_apron", "Hanne's Apron", ClothingSlot.Top, Apron, 0xF4EFE4, 0x9A4A3A, 0, false, "The bigger pocket's on the left, because you spill to the left.")
+            { Earned = true, Powers = new[] { (Boost.FoodBoost, 0.5f), (Boost.EnergySaver, 0.1f) }, Gift = "Whatever you eat does you half as much good again, and work tires you a little less." },
+        new("badger_boots", "Badger Boots", ClothingSlot.Shoes, FurBoots, 0x3E3A3E, 0xF2ECE2, 0, false, "Striped. There's a button inside the left one, for luck.")
+            { Earned = true, Powers = new[] { (Boost.MoveSpeed, 0.2f), (Boost.EnergySaver, 0.15f), (Boost.SoftStep, 0.6f) }, Gift = "Wild animals don't hear you coming, you walk faster, and you can go all day." },
+        new("smiths_gloves", "Dorran's Gloves", ClothingSlot.Wrist, Gauntlets, 0x8A8F9A, 0xB07A3A, 0, false, "Plated, and they click. His father's thumb is in the left one.")
+            { Earned = true, Powers = new[] { (Boost.MeleeDamage, 2f), (Boost.StoneYield, 0.3f), (Boost.OreYield, 0.3f) }, Gift = "Your blows hit harder, and rocks and ore give you more." },
+        new("star_armour", "Star Armour", ClothingSlot.Top, StarMail, 0x9FB4DC, 0xF2DE8A, 0, false, "Light as a shirt. It's been through the sky.")
+            { Earned = true, Powers = new[] { (Boost.Armor, 0.35f), (Boost.ArrowWard, 0.3f), (Boost.FireWard, 1f) }, Gift = "Hardly anything gets through it, arrows least of all, and fire can't burn you." },
+        new("reading_glasses", "The Second Pair", ClothingSlot.Glasses, HalfMoon, 0xC9A24A, 0xE4F2F8, 0, false, "They don't make things larger. They make them more interesting.")
+            { Earned = true, Powers = new[] { (Boost.XpGain, 0.2f), (Boost.NightSight, 1f) }, Gift = "You learn faster: a fifth more XP from everything. And you see in the dark." },
+        new("highmeadow_crown", "The Crown of Highmeadow", ClothingSlot.Hat, Crown, 0xF2C14E, 0xB07A1E, 0, false, "Nobody asked for it. That's what it's for.")
+            { Earned = true, Powers = new[] { (Boost.XpGain, 0.1f), (Boost.SellPrice, 0.08f), (Boost.Discount, 0.08f), (Boost.Friendship, 2f), (Boost.HealthRegen, 4f), (Boost.ManaRegen, 0.3f) },
+              Gift = "The valley looks after its keeper: better prices, more XP, quicker friends, and hearts and mana that mend by themselves." },
+        new("captains_cape", "The Captain's Cape", ClothingSlot.Cloak, LongCape, 0x8A2A32, 0xD9C99A, 0, false, "It had two holes in it. Ysolde has mended the one. You'll see which.")
+            { Earned = true, Powers = new[] { (Boost.Dodge, 0.25f), (Boost.RollRest, 0.25f) }, Gift = "They aim at the cape: one blow in four misses you, and you roll again sooner." },
+        new("finch_hat", "Mrs. Finch's Old Feathers", ClothingSlot.Hat, FeatherCap, 0x7A8A4A, 0xE8A04A, 0, false, "She's sat on it. That's a compliment.")
+            { Earned = true, Powers = new[] { (Boost.SeedSaver, 0.35f), (Boost.LootLuck, 0.1f) }, Gift = "She gives your seeds back: one sowing in three costs none. And that's luck, that is." },
+        new("moth_shawl", "The Moth Shawl", ClothingSlot.Cloak, ShortCape, 0xB8A8C8, 0xF2E6D0, 0, false, "It breathes. If it flutters, somebody's thinking of you.")
+            { Earned = true, Powers = new[] { (Boost.MaxMana, 30f), (Boost.ManaRegen, 0.6f) }, Gift = "There's more room in you for mana, and it fills up quicker." },
     };
 
     /// <summary>What the witch sells: the magic clothes.</summary>
-    public static IEnumerable<ClothingDef> Witch => All.Where(c => c.Magic);
+    public static IEnumerable<ClothingDef> Witch => All.Where(c => c.Magic && !c.Earned);
 
     public static ClothingDef? Get(string? id) => string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(c => c.Id == id);
 

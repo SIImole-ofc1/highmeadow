@@ -246,6 +246,7 @@ public sealed class SettingsMenu
                     Saved();
                 },
             },
+            Toggle("Quest list", () => S.QuestList, v => S.QuestList = v, Saved, "What's still to do for up to three quests, at the right of the screen."),
             Toggle("24-hour clock", () => S.Clock24, v => S.Clock24 = v, Misc, "18:30 instead of 6:30 pm."),
             Toggle("Game pointer", () => S.CustomCursor, v => S.CustomCursor = v, Misc, "The white mitten pointer, or your computer's own."),
             Toggle("Click sparks", () => S.ClickSparks, v => S.ClickSparks = v, Saved, "A little burst of sparks where you click."),

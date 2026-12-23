@@ -106,6 +106,7 @@ public sealed partial class PlayScene
         KeepSummonLocks(dt);
         UpdateAnims(dt);
         UpdatePastimes(dt);
+        UpdateHeirlooms(dt);
         UpdateMimicAmbush(dt);
         UpdateWeb(dt);
         UpdateBlasts(dt);
@@ -168,6 +169,7 @@ public sealed partial class PlayScene
         _actors.Clear();
         _actors.Add(_player);
         AddFarmerActors();
+        AddCompanions();
         if (_s.World.IsDungeon) _actors.AddRange(_monsters);
         if (_s.World.IsShop)
         {
@@ -192,6 +194,7 @@ public sealed partial class PlayScene
         AddMagicLights(lights, cam);
         AddHostileLights(lights, cam, t);
         AddSpinLights(lights, cam);
+        AddHeirloomLights(lights, cam, dark);
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
         if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
         {
@@ -438,6 +441,12 @@ public sealed partial class PlayScene
                 case Fx.Bloom:
                     Parts.Burst(at, new Color(120, 220, 110), 6, 25, 50, 1);
                     for (int i = 0; i < 4; i++) Parts.Mote(at + new Vector2(_rng.Next(11) - 5, 0), new Color(190, 255, 150), true);
+                    break;
+                case Fx.Twinkle when e.ItemId is Heirlooms.Moon or Heirlooms.Whistle:
+                    Sfx(e.ItemId == Heirlooms.Whistle ? "badgerwhistle" : _s.MoonShines ? "moonup" : "moondown", 0.6f);
+                    Parts.Sparkle(_player.Pos - new Vector2(0, 16), e.ItemId == Heirlooms.Moon ? new Color(255, 244, 190) : new Color(230, 220, 200), 5);
+                    if (e.ItemId == Heirlooms.Whistle) _player.Reach(0.55f);
+                    if (e.Text != null) _hud.Notice(e.Text, 3.2f);
                     break;
                 case Fx.Twinkle:
                     Sfx("coin", 0.4f, 0.2f);

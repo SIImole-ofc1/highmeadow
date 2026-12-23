@@ -103,7 +103,7 @@ public sealed partial class PlayScene
     {
         _eating = item;
         _eatT = 0;
-        _player.Dir = 0;   // turned to face us, to eat
+        if (!_player.Sitting) _player.Dir = 0;   // turned to face us, to eat
     }
 
     void UpdateAnims(float dt)
@@ -212,7 +212,7 @@ public sealed partial class PlayScene
             int bites = Math.Min(3, (int)(_eatT / 0.25f));
             float bob = MathF.Abs(MathF.Sin(_eatT * 25)) * 1.5f;
             float side = _player.Dir switch { 2 => -4, 3 => 4, _ => 0 };
-            var at = _player.Pos - cam + new Vector2(side - 5, -17 + bob - _player.Z);
+            var at = _player.Pos - cam + new Vector2(side - 5, -17 + bob - _player.Z + _player.FaceDrop);
             int w = 16 - bites * 4;
             if (w > 0)
                 sb.Draw(Sprites.Icon(_eating), new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), new Rectangle(0, 0, w, 16), Color.White, 0, Vector2.Zero, 0.625f, SpriteEffects.None, 0);

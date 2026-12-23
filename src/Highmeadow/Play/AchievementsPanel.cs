@@ -173,7 +173,7 @@ public sealed class AchievementsPanel
         }
     }
 
-    /// <summary>Draws an item's icon, or one of the action wheel's pictures, centred on a point.</summary>
+    /// <summary>Draws an item's icon (or that of something to wear), or one of the action wheel's pictures, centred on a point.</summary>
     public static void DrawIcon(SpriteBatch sb, string icon, Vector2 center, Color tint)
     {
         if (icon.StartsWith("wheel:") && int.TryParse(icon.AsSpan(6), out int frame))
@@ -183,7 +183,7 @@ public sealed class AchievementsPanel
             sb.Draw(Sprites.WheelIcons, new Vector2(MathF.Round(center.X - size / 2f), MathF.Round(center.Y - size / 2f)), src, tint);
             return;
         }
-        sb.Draw(Sprites.Icon(icon), new Vector2(MathF.Round(center.X - 8), MathF.Round(center.Y - 8)), tint);
+        sb.Draw(QuestPaper.Picture(icon), new Vector2(MathF.Round(center.X - 8), MathF.Round(center.Y - 8)), tint);
     }
 
     static string WhenText(int totalDays)

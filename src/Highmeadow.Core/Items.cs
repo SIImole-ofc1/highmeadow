@@ -1,6 +1,7 @@
 namespace Highmeadow.Core;
 
-public enum ItemKind { Tool, Weapon, Seed, Crop, Resource, Forage, Food, AnimalProduct, Fish, Placeable, Clothing, Animal, Meat }
+/// <summary>Heirloom: something there's only one of that's carried or used (see <see cref="Heirlooms"/>).</summary>
+public enum ItemKind { Tool, Weapon, Seed, Crop, Resource, Forage, Food, AnimalProduct, Fish, Placeable, Clothing, Animal, Meat, Heirloom }
 
 public enum ToolType { None, Hoe, WateringCan, Axe, Pickaxe, Scythe, FishingRod, Sword, Staff }
 
@@ -63,9 +64,12 @@ public sealed record ItemDef(
 
     public bool IsStaff => Spell != null;
 
+    /// <summary>A bow: held and aimed like a staff, but it asks for no mana.</summary>
+    public bool IsBow => Spell == "arrow";
+
     public bool IsTool => Kind is ItemKind.Tool or ItemKind.Weapon;
     public bool IsPlaceable => Place != null;
-    public int MaxStack => IsTool ? 1 : Inventory.MaxStack;
+    public int MaxStack => IsTool || ItemDb.IsUnique(Id) ? 1 : Inventory.MaxStack;
     public bool Sellable => SellPrice > 0 && Tool is not (ToolType.WateringCan or ToolType.FishingRod) && Kind != ItemKind.Animal;
     public bool Edible => Energy > 0 || Mana > 0;
 
@@ -91,6 +95,9 @@ public static class ItemDb
 
     /// <summary>A summoning item: it stays in its farmer's bag (no chest, no ground, no trash, no selling).</summary>
     public static bool IsBound(string id) => Items.TryGetValue(id, out var d) && d.Bound;
+
+    /// <summary>Something there's only one of, earned with a quest: it can go in a chest, but it's never sold, given away, dropped or lost.</summary>
+    public static bool IsUnique(string id) => Quests.Unique.Contains(id);
 
     public static readonly string[] Ores =
     {
@@ -381,11 +388,12 @@ public static class ItemDb
         Decor("shadow_lamp", "Shadow Lamp", 60, new PlaceInfo(true, 80), "A dark orb that glows violet. Monsters keep out of its light.");
 
         AddWitchcraft();
+        AddHeirlooms();
         Summons.AddItems(Add);
         ShopRooms.AddItems(Add);
 
         foreach (var c in ClothingDb.All)
-            Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));
+            Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, c.Earned ? 0 : Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));
 
         Add(new ItemDef("chick", "Chick", ItemKind.Animal, 0, 400, ToolType.None, null, 0, "Lays an egg every day. Needs a coop."));
         Add(new ItemDef("lamb", "Lamb", ItemKind.Animal, 0, 900, ToolType.None, null, 0, "Grows wool. Needs a barn."));
@@ -468,6 +476,43 @@ public static class ItemDb
         Magic("witch_broom", "Witch's Broom", 220, new PlaceInfo(true), "Leans against nothing at all, and doesn't fall over.");
         Magic("moonstone_wall", "Moonstone Wall", 30, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Joins = true }, "Pale blue stone flecked with silver. Joins up into walls monsters can't get past.");
         Magic("rune_floor", "Rune Floor", 20, new PlaceInfo(false) { Flat = true, Joins = true }, "Dark slate tiles carved with faintly glowing runes.");
+    }
+
+    /// <summary>What there's only one of (see <see cref="Heirlooms"/>), and what grows on two of them.</summary>
+    static void AddHeirlooms()
+    {
+        void Carried(string id, string name, string desc) => Add(new ItemDef(id, name, ItemKind.Heirloom, 0, 0, ToolType.None, null, 0, desc));
+        void Stands(string id, string name, PlaceInfo place, string desc) =>
+            Add(new ItemDef(id, name, ItemKind.Placeable, 0, 0, ToolType.None, null, 0, desc) { Place = place });
+
+        Stands(Heirlooms.Crate, "A Crate of Your Own", new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Low = true },
+            "Dovetailed, with Maren's hinges. What you drop in is sold overnight, just as if you'd handed it to Tobiah.");
+        Stands(Heirlooms.Turnip, "Golden Turnip Seed", new PlaceInfo(false, 0, PlaceWhere.Outdoors) { Low = true },
+            $"Grows anywhere you can stand, any time of year. A golden turnip every {Heirlooms.TurnipNights} nights, for as long as you water it.");
+        Stands(Heirlooms.Everbloom, "Everbloom", new PlaceInfo(true, 55, PlaceWhere.Outdoors) { Low = true },
+            $"It's every colour, one after the other. Within {Heirlooms.BloomReach} paces of it everything grows, in any season, and there's dew on it every morning.");
+        Stands(Heirlooms.Bean, "The Last Bean", new PlaceInfo(true, 0, PlaceWhere.Outdoors),
+            $"Put it somewhere with a lot of sky, and stand back. Once it's past the roof there are golden beans every {Heirlooms.BeanNights} nights.");
+        Add(new ItemDef(Heirlooms.GoldenTurnip, "Golden Turnip", ItemKind.Crop, 2600, 0, ToolType.None, null, 0, "Gold all the way through. Tobiah looked for one for forty years."));
+        Add(new ItemDef(Heirlooms.GoldenBean, "Golden Bean", ItemKind.Crop, 420, 0, ToolType.None, null, 0, "Warm, and a little bit pleased with itself. Sell it, or bake it."));
+        Food("golden_beans", "Golden Baked Beans", 1250, 0, 200, "Two golden beans and a jar of honey, baked until they shine.");
+
+        Carried(Heirlooms.Gloves, "Her Gloves", "Marigold's grandmother's. While they're in your bag, reach out for one ripe crop and the eight round it come too.");
+        Carried(Heirlooms.Satchel, "The Sowing Bag", "Bruno's mother's. While it's in your bag you sow nine at a go, three by three.");
+        Carried(Heirlooms.Oven, "The Little Oven", "It's got little feet. While you've got it with you, you can cook wherever you are, and there's something fresh in it every morning.");
+        Add(new ItemDef(Heirlooms.Loaf, "The Endless Loaf", ItemKind.Food, 0, 0, ToolType.None, null, 140,
+            $"Old Bertha's best. A slice a day: 140 energy and {ItemDef.HeartsFor(140)} hearts, and in the morning it's whole again."));
+        Add(new ItemDef(Heirlooms.Hammer, "The Masterhammer", ItemKind.Tool, 0, 0, ToolType.Pickaxe, null, 0,
+            "The old smiths' own. One blow, and the rocks and ores all round what you hit go too.") { Tier = 4, Enchant = Enchant.Ring });
+        Carried(Heirlooms.Stone, "The Smallest Waystone", "The first keeper kept it in her pocket. Use it, think of one of your waystones, and you're there, from wherever you are.");
+        Add(new ItemDef(Heirlooms.Bow, "Grandfather's Bow", ItemKind.Weapon, 0, 0, ToolType.Staff, null, 0,
+            "You look, you breathe out, you let go. It shoots a long way, and it doesn't want anything from you.") { Tier = 4, Damage = Spells.Arrow.Damage, Spell = Spells.Arrow.Id });
+        Carried(Heirlooms.Whistle, "The Badger Whistle", "Blow it, and a small badger comes. He walks along behind you outdoors, and when he smells something good, he digs. Blow it again to send him home.");
+        Carried(Heirlooms.Shield, "Wyn's Shield", $"Dorran left the dent in. While it's in your bag it takes a blow for you, and then it wants {(int)Heirlooms.ShieldSeconds} seconds to get its breath back.");
+        Add(new ItemDef(Heirlooms.Dawn, "Dawnbreaker", ItemKind.Weapon, 0, 0, ToolType.Sword, null, 0,
+            "It shines as if somebody had left a door open. Every swing sends a bit of the morning through a whole row of them.") { Tier = 5, Damage = 20 });
+        Carried(Heirlooms.Moon, "The Little Moon", "It floats along by your shoulder and gives a good light, and outdoors the ones with teeth won't come into it. Use it to send it to bed, or to wake it.");
+        Carried(Heirlooms.Broom, "The Broom", "It read your references, and it said yes. Use it outdoors to get on: over water, over fences, over the marsh. Use it again to get off.");
     }
 
     static PlaceInfo Wall() => new(true, 0, PlaceWhere.Outdoors) { Joins = true };

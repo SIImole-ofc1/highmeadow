@@ -91,6 +91,12 @@ public sealed class Player : IActor
         Bounce.Kick(1.8f);
     }
 
+    /// <summary>Drinking, a drag on a cigarette, a song on the guitar: the feet stay where they are meanwhile.</summary>
+    public bool Rooted => Posing == Pose.Emote && Emoting is Play.Emote.Drink or Play.Emote.Puff or Play.Emote.Guitar;
+
+    /// <summary>How far the face is below where it is when the farmer stands: for what's held to the mouth.</summary>
+    public float FaceDrop => (Posing == Pose.SitGround ? 3 : 0) + Sprites.HeadSink(Frame);
+
     /// <summary>Acts out an emote. Walking off ends it.</summary>
     public void DoEmote(Play.Emote e)
     {
@@ -212,6 +218,7 @@ public sealed class Player : IActor
         _hopping = false;
         _doubleUsed = Soaring = false;
         _roll = -1;
+        Riding = false;
         _footStale = true;
     }
 
@@ -227,6 +234,8 @@ public sealed class Player : IActor
         _vel = Vector2.Zero;
         _hopping = false;
         _doubleUsed = Soaring = false;
+        _roll = -1;
+        Riding = false;
         _footStale = true;
     }
 
@@ -463,7 +472,7 @@ public sealed class Player : IActor
         var feet = Tile;
         bool water = w.GroundAt(feet.X, feet.Y) == Ground.Water && !w.HasBridge(feet.X, feet.Y);
         OnWater = WaterWalk && !WaterFrozen && water && Z <= 0.5f && !Sitting;
-        Wading = !WaterFrozen && !WaterWalk && !Ghost && !_hopping && Z <= 0.5f && !Sitting && water;
+        Wading = !WaterFrozen && !WaterWalk && !Ghost && !Riding && !_hopping && Z <= 0.5f && !Sitting && water;
         Swimming = Wading && w.IsDeep(feet.X, feet.Y);
         if (Swimming) Wading = false;
         _clock += dt;
@@ -501,6 +510,7 @@ public sealed class Player : IActor
         }
         if (Smoking > 0) { Smoking = Math.Max(0, Smoking - dt); SinceDrag += dt; }
         if (Tipsy > 0) Tipsy = Math.Max(0, Tipsy - dt);
+        if (_shieldT > 0) _shieldT = Math.Max(0, _shieldT - dt);
         if (Posing is Pose.Wave or Pose.Crouch or Pose.Reach or Pose.Cook)
         {
             _poseT -= dt;
@@ -514,6 +524,11 @@ public sealed class Player : IActor
         }
         IdleTime = walking || SwingTimer > 0 || InAir || Posing != Pose.None ? 0 : IdleTime + dt;
 
+        if (Riding)
+        {
+            Fly(dt, move, run, walking, w);
+            return;
+        }
         if (_hopping)
         {
             // Carried along the arc; the keys steer again once the feet are down.
@@ -727,13 +742,151 @@ public sealed class Player : IActor
     }
 
     /// <summary>Raises the wand or staff and points it: a spell going off. The farmer can walk meanwhile.</summary>
-    public void StartCast(string itemId)
+    public void StartCast(string itemId, float seconds = CastDuration)
     {
         if (Sitting) StandUp();
         _swingItem = itemId;
         _swingTool = ToolType.Staff;
-        _swingTotal = CastDuration;
-        SwingTimer = CastDuration;
+        _swingTotal = seconds;
+        SwingTimer = seconds;
+    }
+
+    // ───────────────────────── The bow, the shield and the broom ─────────────────────────
+
+    /// <summary>Which way the bow points, in radians; and how long a shot takes, with the moment the string is let go.</summary>
+    public float AimAngle;
+    public const float ShotDuration = 0.4f, ShotLoose = 0.22f;
+
+    void DrawBow(SpriteBatch sb, Vector2 cam)
+    {
+        if (Sprites.BowDraw.Length < 3) return;
+        float t = _swingTotal - SwingTimer;
+        var tex = Sprites.BowDraw[SwingTimer <= 0 || t > ShotLoose ? 0 : t < ShotLoose * 0.4f ? 1 : 2];
+        var dir = new Vector2(MathF.Cos(AimAngle), MathF.Sin(AimAngle));
+        var hand = Pos - cam + dir * 6 + new Vector2(0, -10 - Z);
+        // Pointing left it's turned over, so the string side stays in the right light.
+        bool over = dir.X < -0.01f;
+        sb.Draw(tex, new Vector2(MathF.Round(hand.X), MathF.Round(hand.Y)), null, Color.White, AimAngle, new Vector2(9, 8), 1, over ? SpriteEffects.FlipVertically : SpriteEffects.None, 0);
+    }
+
+    float _shieldT;
+    Vector2 _shieldDir;
+
+    /// <summary>Wyn's shield jumps in front of the farmer, on the side the blow comes from.</summary>
+    public void TakeOnShield(Vector2 from)
+    {
+        _shieldT = 0.6f;
+        _shieldDir = from;
+        Bounce.Kick(-1.8f);
+    }
+
+    void DrawShield(SpriteBatch sb, Vector2 feet)
+    {
+        // It's there at once, gives with the blow, and is gone again.
+        float k = _shieldT / 0.6f, give = MathF.Max(0, (k - 0.75f) * 4) * 3;
+        var at = feet + _shieldDir * (10 - give) + new Vector2(0, -10 - Z + MathF.Max(0, _shieldDir.Y) * 3);
+        var tex = Sprites.Icon(Heirlooms.Shield);
+        float fade = MathF.Min(1, k * 3);
+        sb.Draw(Gfx.Glow, new Rectangle((int)at.X - 14, (int)at.Y - 14, 28, 28), new Color(150, 196, 255, 0) * (0.7f * k));
+        sb.Draw(tex, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), null, Color.White * fade, 0, new Vector2(8, 8), 1 + 0.25f * MathF.Max(0, (k - 0.8f) * 5), SpriteEffects.None, 0);
+    }
+
+    /// <summary>On the witch's broom: quick and quiet, over water and fences and bushes. Trees and houses are in the way.</summary>
+    public bool Riding { get; private set; }
+
+    public const float RideSpeed = 196f;
+    const float RideHeight = 13;
+
+    public void GetOnBroom()
+    {
+        if (Sitting) StandUp();
+        Posing = Pose.None;
+        SwingTimer = 0;
+        _roll = -1;
+        _vz = 0;
+        Riding = true;
+        Bounce.Kick(2.2f);
+    }
+
+    /// <summary>Off the broom, wherever they are: down on the feet from where it hovered.</summary>
+    public void GetOffBroom()
+    {
+        if (!Riding) return;
+        Riding = false;
+        _vz = 0;
+        _doubleUsed = true;
+        _footStale = true;
+        _vel *= 0.3f;
+        if (Z <= 0) Z = 0.01f;
+    }
+
+    /// <summary>For other farmers: on it or off it, as their game says.</summary>
+    public void RideAs(bool riding)
+    {
+        if (riding && !Riding) GetOnBroom();
+        else if (!riding && Riding) GetOffBroom();
+    }
+
+    /// <summary>The bristles, in world pixels: where the sparks come off.</summary>
+    public Vector2 BroomTail => Pos + Dir switch { 2 => new Vector2(15, -5), 3 => new Vector2(-15, -5), 1 => new Vector2(0, 1), _ => new Vector2(0, -12) } - new Vector2(0, Z);
+
+    void Fly(float dt, Vector2 move, bool run, bool steering, World w)
+    {
+        SwingTimer = 0;
+        Skidded = Running = OnIce = Gliding = false;
+        float hover = RideHeight + MathF.Sin(_clock * 2.6f) * 1.6f;
+        Z += (hover - Z) * (1 - MathF.Exp(-6 * dt));
+        // It gathers speed and leans into its turns; let go of the keys and it drifts to a stop.
+        var want = steering ? move * RideSpeed * (run ? 1.25f : 1) : Vector2.Zero;
+        _vel = Vector2.Lerp(_vel, want, 1 - MathF.Exp(-(steering ? 4.2f : 2.8f) * dt));
+        if (!steering && _vel.LengthSquared() < 25) _vel = Vector2.Zero;
+        if (steering) FaceMove(move);
+        Moving = _vel != Vector2.Zero;
+        var d = _vel * dt;
+        // Each way by itself, so it slides along the edge of a wood instead of sticking to it.
+        if (FlightClear(w, Pos.X + d.X, Pos.Y) || !FlightClear(w, Pos.X, Pos.Y)) Pos.X += d.X;
+        else _vel.X *= -0.2f;
+        if (FlightClear(w, Pos.X, Pos.Y + d.Y) || !FlightClear(w, Pos.X, Pos.Y)) Pos.Y += d.Y;
+        else _vel.Y *= -0.2f;
+        Pos.X = Math.Clamp(Pos.X, w.MinX * World.Tile + 6, w.Width * World.Tile - 6);
+        Pos.Y = Math.Clamp(Pos.Y, (w.Horizon + 1) * World.Tile + 4, w.Height * World.Tile - 6);
+        Foot = Physics.Footing.At(w, Pos.X, Pos.Y);
+        _footStale = false;
+    }
+
+    static bool FlightClear(World w, float x, float y)
+    {
+        int ty = (int)MathF.Floor((y - 2) / World.Tile);
+        return !Physics.StopsFlight(w, (int)MathF.Floor((x - 5) / World.Tile), ty) && !Physics.StopsFlight(w, (int)MathF.Floor((x + 5) / World.Tile), ty);
+    }
+
+    void DrawRiding(SpriteBatch sb, Vector2 feet, Appearance look)
+    {
+        var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? _shieldT > 0 ? new Color(205, 224, 255) : new Color(255, 150, 150) : Color.White;
+        var seat = new Vector2(feet.X, feet.Y - MathF.Round(Z) - 4);
+        var src = Sprites.FarmerFrame(Dir, Sprites.PoseSit);
+        // The nose of the broom goes up when it climbs the screen and down when it comes back; sideways it banks.
+        float tilt = Dir >= 2 ? Math.Clamp(_vel.Y / RideSpeed, -1, 1) * (Dir == 3 ? 0.2f : -0.2f) : Math.Clamp(_vel.X / RideSpeed, -1, 1) * 0.16f;
+        void Farmer() => sb.Draw(Sprites.FarmerSheet(look), seat + new Vector2(0, 5), src, tint, tilt * 0.6f, new Vector2(8, 25), 1, fx, 0);
+        switch (Dir)
+        {
+            case 2 or 3:
+                sb.Draw(Sprites.BroomSide, seat, null, tint, tilt, new Vector2(Dir == 2 ? Sprites.BroomSide.Width - 17 : 17, 6), 1, fx, 0);
+                Farmer();
+                break;
+            case 0:
+                sb.Draw(Sprites.BroomFar, seat + new Vector2(0, -3), null, tint, tilt, new Vector2(Sprites.BroomFar.Width / 2f, 6), 1, fx, 0);
+                Farmer();
+                sb.Draw(Sprites.BroomNose, seat + new Vector2(0, 1), null, tint, -tilt * 2, new Vector2(Sprites.BroomNose.Width / 2f, 1), 1, fx, 0);
+                break;
+            default:
+                Farmer();
+                sb.Draw(Sprites.BroomTail, seat + new Vector2(0, 1), null, tint, -tilt * 2, new Vector2(Sprites.BroomTail.Width / 2f, 1), 1, fx, 0);
+                break;
+        }
+        if (_shieldT > 0) DrawShield(sb, feet);
+        if (Smoking > 0) Play.Emotes.DrawCigarette(sb, new Vector2(feet.X, seat.Y + 5 - 25 + 4 + Sprites.HeadSink(Sprites.PoseSit)), Dir, _clock, false, (int)Pos.X);
     }
 
     int Frame
@@ -834,6 +987,11 @@ public sealed class Player : IActor
             DrawSwimming(sb, feet, look);
             return;
         }
+        if (Riding)
+        {
+            DrawRiding(sb, feet, look);
+            return;
+        }
 
         // Sitting on the grass, the seat of the pose is the ground itself.
         float lower = Posing == Pose.SitGround ? 3 : 0;
@@ -858,7 +1016,8 @@ public sealed class Player : IActor
         if (TorchShown && TorchHand.Behind) DrawHandTorch(sb, cam);
         var src = Sprites.FarmerFrame(Dir, Frame);
         var fx = Dir == 2 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? new Color(255, 150, 150) : Color.White;
+        var tint = HurtFlash > 0 && (int)(HurtFlash * 16) % 2 == 0 ? _shieldT > 0 ? new Color(205, 224, 255) : new Color(255, 150, 150) : Color.White;
+        if (_shieldT > 0 && _shieldDir.Y < -0.4f) DrawShield(sb, feet);
         if (wade)
         {
             // Legs under the water: the body sinks a little and ends at the waterline, which laps round it.
@@ -885,7 +1044,9 @@ public sealed class Player : IActor
             if ((int)(_clock * 5) % 3 == 0) sb.Fill(held.X + 3 + (int)(_clock * 5) % 9, held.Y + 2, 1, 1, Color.White);
         }
         if (Posing == Pose.Cook) DrawSkewer(sb, cam);
-        var head = new Vector2(feet.X, at.Y + 4);
+        if (_shieldT > 0 && _shieldDir.Y >= -0.4f) DrawShield(sb, feet);
+        // Sitting or crouching, the head is lower down in the frame: whatever is at the mouth goes with it.
+        var head = new Vector2(feet.X, at.Y + 4 + Sprites.HeadSink(Frame));
         if (stick) DrawRoastStick(sb, head);
         if (emoting)
         {
@@ -1072,10 +1233,12 @@ public sealed class Player : IActor
 
     void DrawCarried(SpriteBatch sb, Vector2 cam, string item, Color? tint = null)
     {
-        var icon = Sprites.Icon(item);
+        // (A bow is held by its middle, with nothing on the string.)
+        bool bow = item == Heirlooms.Bow && Sprites.BowDraw.Length > 0;
+        var icon = bow ? Sprites.BowDraw[0] : Sprites.Icon(item);
         // Tool icons lie corner to corner, the handle's end at the bottom left: hold it there.
         bool flip = Dir == 2 || Dir == 1;
-        var origin = flip ? new Vector2(12, 13) : new Vector2(3, 13);
+        var origin = bow ? new Vector2(flip ? 6 : 10, 8) : flip ? new Vector2(12, 13) : new Vector2(3, 13);
         var (hand, _, lean) = CarryHand;
         float bob = Dir < 2 && Moving && Posing == Pose.None ? (int)(_anim * 7.5f + 1) % 2 : 0;
         var grip = Pos - cam + hand + new Vector2(0, -MathF.Round(Z) + HandDrop + bob);
@@ -1187,6 +1350,11 @@ public sealed class Player : IActor
 
     void DrawTool(SpriteBatch sb, Vector2 cam, string item, ToolType tool, float e)
     {
+        if (item == Heirlooms.Bow)
+        {
+            DrawBow(sb, cam);
+            return;
+        }
         bool sword = tool == ToolType.Sword && SwingTimer > 0;
         var icon = Sprites.Icon(item);
         if (sword && e > 0.05f && e < 0.95f)

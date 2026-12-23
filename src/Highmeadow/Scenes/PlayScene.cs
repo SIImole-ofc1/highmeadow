@@ -269,9 +269,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (d.Bot) scene._bot = scene.BotScript();
 
         var near = s.StationsNear(scene._player.Tile.X, scene._player.Tile.Y);
-        // "achievements3" opens the achievements on their third page.
-        int achPage = d.Menu is { Length: 13 } am && am.StartsWith("achievements") ? am[12] - '1' : 0;
+        // "achievements3" opens the achievements on their third page, "settings5" the settings at their fifth tab.
+        int Nth(string page) => d.Menu is { } menu && menu.StartsWith(page) && int.TryParse(menu.AsSpan(page.Length), out int n) ? n - 1 : 0;
+        int achPage = Nth("achievements"), setTab = Nth("settings");
         if (achPage > 0) d.Menu = "achievements";
+        if (setTab > 0) d.Menu = "settings";
         switch (d.Menu)
         {
             case "shop": scene.OpenShop(null); break;
@@ -326,6 +328,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case "sprinklers": scene.DevSprinklers(); break;
             case "magic": scene.DevMagic(); break;
+            case { } special when special.StartsWith("special:"): scene.DevSpecial(special["special:".Length..]); break;
             case "foes": scene.DevFoes(); break;
             case "beasts":
                 // The night's newer foes round the farmer, mid-move: a bat swooping, wolves, a ghost and a mage casting.
@@ -400,7 +403,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._achFirstCheck = false;
                 scene._achToast.Add(Achievements.Get("green_thumb")!, Achievements.PrizeFor("green_thumb").Text);
                 break;
-            case "settings": scene.OpenPause(); scene._settings.Open(); scene._mode = Mode.Settings; break;
+            case "settings":
+                scene.OpenPause();
+                scene._settings.Open();
+                if (setTab > 0) scene._settings.DevTab(setTab);
+                scene._mode = Mode.Settings;
+                break;
             case "pageopen": // from the signpost up to a page
                 scene.OpenPause();
                 for (int i = 0; i < 90; i++) scene._sign.Update(1 / 60f, new Input(), (_, _) => { });
@@ -901,6 +909,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case string fm when fm.Split(':')[0] is "gift" or "given" or "heart" or "chapter" or "toast" or "people" or "friendmorning" or "keepsakes": scene.DevFriends(fm); break;
             case string tk when tk.Split(':')[0] == "talk": scene.DevTopics(tk); break;
+            case string qm when qm.Split(':')[0] is "quest" or "quests" or "questlist" or "questsigns": scene.DevQuest(qm); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
             case "lowhp": // badly hurt: blood at the screen's edges
                 s.Health = s.MaxHealth / 10;
@@ -1049,6 +1058,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         UpdateDrops(dt);
         UpdateAchievements(dt);
         UpdateHeartToast(dt);
+        UpdateQuests(dt);
         UpdateAudio(dt, sky);
         Prof.Mark("hud+audio");
         _player.HurtFlash = Math.Max(0, _player.HurtFlash - dt);
@@ -1217,6 +1227,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             OpenBackpack(Backpack.Tab.Bag, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
             return;
         }
+        if (In.Pressed(Keys.L) && !_player.Busy)
+        {
+            OpenBackpack(Backpack.Tab.Quests, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
+            return;
+        }
         if (In.Pressed(Keys.H))
         {
             _hud.ShowTips = !_hud.ShowTips;
@@ -1266,7 +1281,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         UpdateActions(dt);
         HandleEvents();
         // Standing about for a while, the farmer sits down to rest: on the grass outdoors, on the floor at home.
-        if (_player.IdleTime > 25 && !_fishing.Active && _bot == null && !InDoorway) _player.SitDown();
+        if (_player.IdleTime > 25 && !_fishing.Active && _bot == null && !InDoorway && !_player.Riding) _player.SitDown();
     }
 
     /// <summary>Runs the clock and the late-night warnings. Returns false when the farmer passes out.</summary>
@@ -1318,7 +1333,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 _hud.Notice(b.Kind == BuildingKind.Castle
                     ? "An old castle. Monsters keep its halls, and its great chest lies in the furthest room. Bring a sword!"
                     : "A crypt. Monsters lie waiting in the dark, and the great chest is at the very bottom. Bring a sword!", 6f);
-            if (Dungeons.IsDungeon(b.Kind)) _s.Bump(DungeonVisits);
+            if (Dungeons.IsDungeon(b.Kind))
+            {
+                _s.Bump(DungeonVisits);
+                _s.Signal(b.Kind == BuildingKind.Castle ? "in:castle" : "in:crypt", 1, b.Id.ToString());
+            }
         }, b.Kind switch
         {
             BuildingKind.Cabin => "Your cabin",
@@ -1535,6 +1554,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     {
         _impact = -1;
         StopFishing();
+        _player.GetOffBroom();
         _dead = new DeathScreen();
         _mode = Mode.Dead;
     }
@@ -1571,6 +1591,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     void StartSleep(bool passedOut)
     {
         _passedOut = passedOut;
+        _player.GetOffBroom();
         if (!passedOut && !_dozed && _bedTile is { } bed) _player.LieDown(bed.X, bed.Y);
         _bedTile = null;
         if (!passedOut && Together)
@@ -1885,6 +1906,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             Prof.Mark("hud");
             if (Hud.MinimapShown) _minimap.Draw(sb, _s.World, _player.Pos, BaseCam, t);
             Prof.Mark("minimap");
+            if (_close <= 0 && _mode is not (Mode.BossIntro or Mode.Building or Mode.Land)) DrawQuestList(sb, vw, vh, t);
+            else _questBox = Rectangle.Empty;
             if (_close <= 0 && _mode != Mode.BossIntro) DrawMarkers(sb, t);
             _hud.ShowTips = tips;
             if (layered)
@@ -2012,13 +2035,14 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawWebbed(sb, cam, t);
         DrawTalkMood(sb, cam);
         DrawFriendSigns(sb, cam, t);
+        DrawHanded(sb, cam);
         if (_mode == Mode.Building)
         {
             DrawOwnedLand(sb, cam, t);
             DrawGhost(sb, cam, t);
         }
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
-        else if (_mode == Mode.Playing && !_fishing.Active) DrawTarget(sb, cam, t);
+        else if (_mode == Mode.Playing && !_fishing.Active && !_player.Riding) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
         DrawAnims(sb, cam);
         DrawDropsAir(sb, cam);
