@@ -912,6 +912,7 @@ public sealed partial class WorldRenderer
         }
         _bruno = s.Somebody("bruno");
         _today = s.Clock.TotalDays;
+        _flags = w.IsInterior ? null : VillageWorks.Line(s);
         // Fires are lit mornings and evenings, and all day once the weather turns cold.
         float hour = s.Clock.Minutes / 60f % 24;
         _smoky = !w.IsInterior && (hour < 10 || hour >= 17 || season >= 2 || s.Weather == Weather.Rain);
@@ -1124,6 +1125,7 @@ public sealed partial class WorldRenderer
                 break;
             case ObjType.Placed:
                 DrawPlaced(sb, o, bx, by, season, time, sh, wet: w.IsWatered(tx, ty));
+                if (_flags is { } flags && (tx, ty) == flags.From) sb.Draw(Sprites.MarketFlags, new Vector2(bx + 8, by - 29), Color.White);
                 break;
             case ObjType.SnowPile:
                 sb.Draw(Sprites.SnowPile[o.Variant % 2], new Vector2(bx, by - 16), Color.White);
@@ -1152,6 +1154,11 @@ public sealed partial class WorldRenderer
     void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake, bool wet = false)
     {
         string id = o.Item ?? "";
+        if (id == VillageWorks.StatueItem)
+        {
+            DrawStatue(sb, bx, by);
+            return;
+        }
         if (id == "fence")
         {
             Stand(sb, Sprites.Fence[season], new Vector2(bx, by - 16), 0, Color.White, by - 2);

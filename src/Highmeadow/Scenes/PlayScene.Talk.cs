@@ -140,6 +140,10 @@ public sealed partial class PlayScene
             case TalkChoice.Land:
                 StartLand();
                 break;
+            case TalkChoice.Works:
+                EndTalk();
+                OpenWorks();
+                return;
             case TalkChoice.Give:
                 OfferGift(p);
                 break;
@@ -529,6 +533,7 @@ public sealed partial class PlayScene
         if (VillagerDb.Stock(v, _s.Clock.Season).Count > 0) options.Add(("Buy", TalkChoice.Buy));
         if (v.Buys) options.Add(("Sell", TalkChoice.Sell));
         if (v.Role == VillagerRole.Elder) options.Add(("Buy land", TalkChoice.Land));
+        if (v.Folk == "aldous" && VillageWorks.Open(_s)) options.Add(("For the village", TalkChoice.Works));
         options.Add(("Bye", TalkChoice.Close));
         bool introduces = v.KeepsShop || v.KeepsStand;
         Converse(new Partner

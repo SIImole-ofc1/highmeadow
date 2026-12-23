@@ -315,13 +315,13 @@ public sealed partial class PlayScene
 
     readonly HeartToast _heartToast = new();
 
-    /// <summary>A banner for each heart won: not over the big pages, nor while another banner is up.</summary>
+    /// <summary>A banner for each heart won: not over the big pages, nor while another banner or the name of a place is up.</summary>
     bool HeartToastShows => _mode is Mode.Playing or Mode.Villager or Mode.Dialogue && _pay == null;
 
     void UpdateHeartToast(float dt)
     {
         if (!HeartToastShows) return;
-        if (!_heartToast.Busy && _s.NewHearts.Count > 0 && _enterFade <= 0 && _fade <= 0)
+        if (!_heartToast.Busy && _placeTitle.Shown == null && _s.NewHearts.Count > 0 && _enterFade <= 0 && _fade <= 0)
         {
             var (who, hearts) = _s.NewHearts.Dequeue();
             // (Several at once, from a birthday present: only the last of them.)

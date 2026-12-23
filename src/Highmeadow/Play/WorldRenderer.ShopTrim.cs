@@ -12,6 +12,33 @@ public sealed partial class WorldRenderer
     Villager? _bruno;
     int _today;
 
+    /// <summary>Where the market's flags hang (see <see cref="VillageWorks"/>).</summary>
+    ((int X, int Y) From, (int X, int Y) To)? _flags;
+
+    /// <summary>Whose statue stands on the square.</summary>
+    public Appearance? Statue
+    {
+        set
+        {
+            string? key = value?.Key;
+            if (key == _statueKey) return;
+            _statueKey = key;
+            _statue?.Dispose();
+            _statue = value?.Clone() is { } look ? new Print(() => Sprites.MakeStatue(look)) : null;
+        }
+    }
+    string? _statueKey;
+    Print? _statue;
+
+    void DrawStatue(SpriteBatch sb, float bx, float by)
+    {
+        sb.Draw(Gfx.Glow, new Rectangle((int)bx - 4, (int)by - 6, 24, 9), Color.Black * 0.35f);
+        var at = new Vector2(bx + 8 - Sprites.StatueW / 2, by - Sprites.StatueH + 1);
+        // (Until it's painted: a farmer like any other.)
+        if (_statue?.Tex is { } tex) sb.Draw(tex, at, Color.White);
+        else sb.Draw(Sprites.Placed[VillageWorks.StatueItem][0], at, Color.White);
+    }
+
     /// <summary>The music box that's playing: its dancer turns. The others stand still.</summary>
     public Point? BoxDancing;
 

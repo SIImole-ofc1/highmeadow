@@ -255,7 +255,7 @@ public sealed partial class PlayScene
         int level = MonsterLevel;
         bool champion = !Monsters.IsBoss(kind) && (forceChampion ?? _rng.NextDouble() < rules.ChampionChance + Monsters.ChampionGrowth(level));
         var sort = type ?? Monsters.PickSkeleton(_rng, _s.DaysPlayed, level, rules.NoGraceNights);
-        float tough = rules.MonsterToughness * (champion ? 2 : 1) * Monsters.HealthGrowth(level)
+        float tough = rules.MonsterToughness * (champion ? 2 : 1) * Monsters.HealthGrowth(kind, level)
             * (kind == MonsterKind.Skeleton ? Monsters.Toughness(sort) : 1)
             * (Monsters.IsBoss(kind) ? Monsters.GolemToughness(_s.Inside is { } ruin ? Dungeons.Tier(ruin) : 0) : 1);
         int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2)) * tough));

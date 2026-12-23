@@ -22,6 +22,7 @@ public static partial class Sprites
 
     static void BuildShopTrim()
     {
+        BuildWorks();
         TrimPot = Enumerable.Range(0, 4).Select(s => Yard(MakeTrimPot(s), $"trim_pot{s}")).ToArray();
         TrimTopiary = Yard(MakeTopiary(false), "trim_topiary");
         TrimTopiarySnow = Yard(MakeTopiary(true), "trim_topiary_snow");

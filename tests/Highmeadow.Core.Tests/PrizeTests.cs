@@ -32,7 +32,7 @@ public class PrizeTests
         int after = s.Gold;
         s.ClaimPrize(a, ev);
         Assert.Equal(after, s.Gold);
-        Assert.Equal(880, Achievements.PrizeFor("bumper", 0.1f).Gold);
+        Assert.Equal(440, Achievements.PrizeFor("bumper", 0.1f).Gold);
     }
 
     [Fact]

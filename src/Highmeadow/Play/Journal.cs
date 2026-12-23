@@ -472,7 +472,7 @@ public sealed partial class Journal
     static (int Hp, int Hit) Numbers(GameState s, BeastPage p)
     {
         int level = s.Rules.GrowingMonsters ? s.Level : 0;
-        float tough = s.Rules.MonsterToughness * Monsters.HealthGrowth(level) * (p.Skeleton is { } t ? Monsters.Toughness(t) : 1);
+        float tough = s.Rules.MonsterToughness * Monsters.HealthGrowth(p.Kind, level) * (p.Skeleton is { } t ? Monsters.Toughness(t) : 1);
         int hp = Math.Max(1, (int)MathF.Round(Monsters.MaxHp(p.Kind, s.Clock.Year) * tough));
         int hit = p.Skeleton is { } t2 ? Monsters.Damage(t2) : Monsters.Damage(p.Kind);
         return (hp, Math.Max(1, (int)MathF.Round(hit * Monsters.DamageGrowth(level))));

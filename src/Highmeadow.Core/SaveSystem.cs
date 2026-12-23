@@ -68,6 +68,9 @@ public sealed class SaveData
     public int SlimesDefeated { get; set; }
     public int TotalEarned { get; set; }
     public int LandBought { get; set; }
+    public Dictionary<string, int>? Works { get; set; }
+    public Appearance? StatueOf { get; set; }
+    public string? StatueName { get; set; }
     public int SnowmanCheerDay { get; set; }
     public int PresentYear { get; set; }
     public Dictionary<string, int> Counters { get; set; } = new();
@@ -202,6 +205,9 @@ public static class SaveSystem
             SlimesDefeated = s.SlimesDefeated,
             TotalEarned = s.TotalEarned,
             LandBought = s.LandBought,
+            Works = s.Works.Count > 0 ? new Dictionary<string, int>(s.Works) : null,
+            StatueOf = s.StatueOf?.Clone(),
+            StatueName = s.StatueOf == null ? null : s.StatueName,
             SnowmanCheerDay = s.SnowmanCheerDay,
             PresentYear = s.PresentYear,
             Counters = new Dictionary<string, int>(s.Counters),
@@ -339,6 +345,9 @@ public static class SaveSystem
             SlimesDefeated = d.SlimesDefeated,
             TotalEarned = d.TotalEarned,
             LandBought = d.LandBought,
+            Works = d.Works ?? new(),
+            StatueOf = d.StatueOf,
+            StatueName = d.StatueName ?? "",
             SnowmanCheerDay = d.SnowmanCheerDay,
             PresentYear = d.PresentYear,
         };

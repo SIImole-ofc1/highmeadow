@@ -24,6 +24,8 @@ public sealed partial class PlayScene
         public int Damage;
         public float Fuse = -1;            // a bomb on the ground: seconds until it goes off
         public bool Done;
+        /// <summary>It has come clear of whatever stood where it was loosed (a boss of the air may be right over a tree).</summary>
+        public bool Clear;
         /// <summary>Let fly by a boss: what it leaves behind (fire, venom) burns only the farmer, not its own brood or itself.</summary>
         public bool Boss;
         /// <summary>The colour of a bolt or stinger, for the boss that loosed it (none: a bolt's own violet).</summary>
@@ -190,7 +192,9 @@ public sealed partial class PlayScene
         {
             f.Pos += f.Vel * dt / 2;
             int tx = (int)MathF.Floor(f.Pos.X / 16), ty = (int)MathF.Floor(f.Pos.Y / 16);
-            if (Physics.StopsMissile(w, tx, ty))
+            bool stopped = Physics.StopsMissile(w, tx, ty);
+            f.Clear |= !stopped;
+            if (stopped && (f.Clear || !f.Boss || w.IsDungeon || f.T > 0.45f))
             {
                 f.Done = true;
                 if (web)

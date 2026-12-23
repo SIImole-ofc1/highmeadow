@@ -9,9 +9,12 @@ namespace Highmeadow.Art;
 /// lakes, peaks for the highlands, a village's own houses with their lamps lit at night. Small pictures with a dark line
 /// round them, each to be seen on top of the world, in the colours of the season.
 /// </summary>
-public static class PlaceArt
+public static partial class PlaceArt
 {
-    public enum Land { Meadow, Pines, Birches, Oaks, Lake, Highlands, Quarry, Flowers, Marsh, Maples, Blossom, Home, Fields, Hut, Village }
+    public enum Land { Meadow, Pines, Birches, Oaks, Lake, Highlands, Quarry, Flowers, Marsh, Maples, Blossom, Home, Fields, Hut, Village, Castle, Crypt }
+
+    /// <summary>A castle or a crypt: the same at every hour and season, and nothing green about it.</summary>
+    public static bool Ruin(Land l) => l is Land.Castle or Land.Crypt;
 
     /// <param name="Region">For a village, whose houses it has (<see cref="Core.HouseStyles.Regions"/>), or -1.</param>
     /// <param name="Lone">Only the one house.</param>
@@ -718,7 +721,8 @@ public static class PlaceArt
     {
         const int up = 4;
         var c = new Canvas(w, 14);
-        bool wet = look.Land is Land.Lake or Land.Marsh, stone = look.Land is Land.Quarry;
+        bool wet = look.Land is Land.Lake or Land.Marsh, stone = look.Land is Land.Quarry || Ruin(look.Land);
+        var flags = look.Land switch { Land.Castle => Dark, Land.Crypt => Grave, _ => Stone };
         var turf = look.Season == 3 ? Snow : look.Season == 2 ? new uint[] { 0x4A5A20, 0x7A7E2C, 0xA89C3C, 0xD0BC58 } : Leaves(look.Season);
         for (int x = 0; x < w; x++)
         {
@@ -733,7 +737,7 @@ public static class PlaceArt
                     col = y == 0 ? Of(ramp, 0.75f) : wave > 1.05f ? Of(ramp, 0.9f) : Of(ramp, 0.55f - y * 0.06f);
                     if (look.Season == 3) col = col.Mix(Hex(0xE4F2FA), y == 0 ? 0.85f : 0.45f);
                 }
-                else if (stone) col = Of(Stone, 0.85f - y * 0.1f - ((x + y * 3) % 9 == 0 ? 0.25f : 0) + (H(x / 2, y, look.Seed) - 0.5f) * 0.2f);
+                else if (stone) col = Of(flags, 0.85f - y * 0.1f - ((x + y * 3) % 9 == 0 ? 0.25f : 0) + (H(x / 2, y, look.Seed) - 0.5f) * 0.2f);
                 else if (y < 2 || y == 2 && H(x, 2, look.Seed) < 0.5f) col = Of(turf, 0.85f - y * 0.22f + (H(x, y, look.Seed) - 0.5f) * 0.2f);
                 else
                 {
@@ -762,13 +766,15 @@ public static class PlaceArt
         Land.Oaks when l.Season == 2 => (0xE8A23C, 7, false),
         Land.Marsh or Land.Hut => (0xB8F06A, 6, true),
         Land.Quarry => (0xFFF2C0, 4, true),
+        Land.Castle => (0xFF9A3C, 9, true),
+        Land.Crypt => (0x7CF0A4, 7, true),
         _ when l.Season == 3 => (0xFFFFFF, 9, false),
         Land.Meadow or Land.Flowers when l.Night && l.Season == 1 => (0xE8F070, 6, true),
         _ => null,
     };
 
     /// <summary>Where the wind takes it all when the farmer has read it.</summary>
-    public static uint Blown(Look l) => l.Season == 3 ? 0xFFFFFF : l.Land switch { Land.Blossom => 0xFBC6D4, Land.Maples => l.Season == 2 ? 0xEE7434u : 0x64A945u, Land.Quarry or Land.Highlands => 0xD0D2CE, Land.Lake => 0xA6E0F2, _ => l.Season == 2 ? 0xE8A23Cu : 0x7CC352u };
+    public static uint Blown(Look l) => Ruin(l.Land) ? l.Land == Land.Castle ? 0x6A5F78u : 0x7F958Au : l.Season == 3 ? 0xFFFFFF : l.Land switch { Land.Blossom => 0xFBC6D4, Land.Maples => l.Season == 2 ? 0xEE7434u : 0x64A945u, Land.Quarry or Land.Highlands => 0xD0D2CE, Land.Lake => 0xA6E0F2, _ => l.Season == 2 ? 0xE8A23Cu : 0x7CC352u };
 
     /// <summary>Paints everything for a name this many pixels wide.</summary>
     /// <param name="most">How far it may reach to either side.</param>
@@ -869,16 +875,30 @@ public static class PlaceArt
                 Beside(-1, Just(Landmark(l.Region, l.Night, s, seed)), At(House(l.Region, 0, l.Night, seed)), At(House(l.Region, 1, l.Night, seed + 1)));
                 Beside(1, At(House(l.Region, 1, l.Night, seed + 2)), At(House(l.Region, 0, l.Night, seed + 3)), Just(l.Region == 6 ? Cypress(29, seed) : l.Region is 4 or 5 or 2 ? Pine(27, s, seed) : l.Region == 1 ? Bed(13, 23, s, seed, s == 3 ? null : Bloom.Sun) : l.Region == 3 ? Bed(13, 11, s, seed) : Broad(25, Crowned(Rust), seed)));
                 break;
+            case Land.Castle:
+                Beside(-1, Just(Tower(13, 45, true, false, seed)), Just(Brazier(24)), Just(Pennant(27)), Just(Tower(10, 30, false, true, seed + 1)));
+                Beside(1, Just(Gate(seed)), Just(Tower(11, 38, false, false, seed + 2)));
+                break;
+            case Land.Crypt:
+                Beside(-1, Just(Mausoleum(seed)), Just(Headstone(16, 1, seed)), Just(Broad(31, null, seed + 1)));
+                Beside(1, Just(Broad(41, null, seed)), Just(Headstone(17, 0, seed + 1)), Just(Headstone(14, 2, seed + 2)), Just(Skull(true)));
+                break;
             default:
                 Beside(-1, Just(Broad(34, Crowned(Rust), seed)), Just(Bed(17, 15, s, seed)), Just(Grass(11, 8, s, seed)));
                 Beside(1, Just(Bed(15, 18, s, seed + 1)), Just(Broad(26, Crowned(Yellow), seed + 1)), Just(Bed(13, 11, s, seed + 2)));
                 break;
         }
         // A little of it in front of the letters' feet.
-        if (l.Land is not (Land.Lake or Land.Marsh or Land.Quarry or Land.Flowers))
+        if (l.Land is not (Land.Lake or Land.Marsh or Land.Quarry or Land.Flowers) && !Ruin(l.Land))
         {
             Before(Grass(9, 6, s, seed + 20), -nameW * 3 / 8);
             Before(l.Land is Land.Village or Land.Meadow or Land.Home or Land.Blossom ? Bed(9, 7, s, seed + 21) : Grass(10, 6, s, seed + 21), nameW / 3);
+        }
+
+        if (Ruin(l.Land))
+        {
+            Before(Skull(false), -nameW / 2 - 4);
+            Before(Rock(9, 5, seed + 2, false), nameW / 2 + 3);
         }
 
         var ground = Edge(Ground(Math.Min(most * 2, reach * 2 + 26), l), l, snow: false);
@@ -929,9 +949,10 @@ public static class PlaceArt
     {
         string path = args.Length > 1 ? args[1] : "places.png";
         var all = new List<(Look Look, string Name)>();
-        foreach (var land in Enum.GetValues<Land>().Where(l => l != Land.Village))
+        foreach (var land in Enum.GetValues<Land>().Where(l => l != Land.Village && !Ruin(l)))
             for (int s = 0; s < 4; s++) all.Add((new Look(land, s, s == 1 && land is Land.Home or Land.Hut), land.ToString()));
         for (int r = 0; r < 7; r++) for (int s = 0; s < 4; s++) all.Add((new Look(Land.Village, s, s is 1 or 3, r, false, r * 5 + s), "Eichenau"));
+        for (int i = 0; i < 4; i++) all.Add((new Look(i % 2 == 0 ? Land.Castle : Land.Crypt, 1, false, Seed: 5 + i * 31), new[] { "Rookhaven Castle", "The Mossy Barrow", "Ashfell Castle", "The Old Tomb" }[i]));
         const int cw = 270, ch = 62;
         var page = new Canvas(cw * 4, ch * (all.Count / 4));
         for (int i = 0; i < page.Px.Length; i++) page.Px[i] = Hex((i % page.W / cw) switch { 0 => 0x6CB04Au, 1 => 0x4E9040u, 2 => 0xA89A4Cu, _ => 0xDCE6F0u });

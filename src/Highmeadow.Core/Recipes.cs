@@ -198,7 +198,7 @@ public static class RecipeDb
         R("veggie_stew", 1, Station.Campfire, ("potato", 1), ("radish", 1)),
         R("omelette", 1, Station.Campfire, ("egg", 2)),
         R("sugar", 2, Station.Campfire, ("sugar_cane", 1)),
-        R("flour", 1, Station.Hand, ("wheat", 2)),
+        R("flour", 2, Station.Hand, ("wheat", 2)),
         R("bread", 1, Station.Campfire, ("flour", 2)),
         R("tomato_soup", 1, Station.Campfire, ("tomato", 2)),
         R("beet_soup", 1, Station.Campfire, ("beet", 2), ("potato", 1)),
@@ -229,7 +229,7 @@ public static class RecipeDb
         R("panna_cotta", 1, Station.Campfire, ("#milk", 2), ("sugar", 1)),
 
         // From the hunt, and more from the kitchen garden.
-        R("cheese", 1, Station.Campfire, ("#milk", 2)),
+        R("cheese", 2, Station.Campfire, ("#milk", 2)),
         R("roast_meat", 1, Station.Campfire, ("#meat", 1)),
         R("steak", 1, Station.Campfire, ("venison", 1)),
         R("burger", 1, Station.Campfire, ("bread", 1), ("#meat", 1), ("tomato", 1)),
@@ -249,7 +249,7 @@ public static class RecipeDb
         R("kale_soup", 1, Station.Campfire, ("frost_kale", 1), ("potato", 1)),
         R("leek_soup", 1, Station.Campfire, ("wild_leek", 2), ("potato", 1)),
         R("fish_soup", 1, Station.Campfire, ("#fish", 1), ("carrot", 1)),
-        R("fries", 1, Station.Campfire, ("potato", 2)),
+        R("fries", 2, Station.Campfire, ("potato", 2)),
         R("blueberry_muffin", 2, Station.Campfire, ("flour", 1), ("blueberry", 2), ("sugar", 1)),
 
         // Decorations: walls, floors and ornaments to build with.

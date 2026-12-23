@@ -243,10 +243,17 @@ public static class Monsters
 
     /// <summary>
     /// How much tougher (more health), harder-hitting and quicker monsters are as the farmer levels up,
-    /// when the world lets them grow: 7% more health and 4% harder blows a level, up to 2½ and 2 times.
+    /// when the world lets them grow: 7% more health and 4% harder blows a level, up to 2½ and 2 times. After that
+    /// they still grow, only slowly, up to 4 and 2½ times, as the swords do.
     /// </summary>
-    public static float HealthGrowth(int level) => Math.Min(2.5f, 1 + 0.07f * level);
-    public static float DamageGrowth(int level) => Math.Min(2f, 1 + 0.04f * level);
+    public static float HealthGrowth(int level) => level <= SlowFrom ? 1 + 0.07f * level : Math.Min(4f, 1 + 0.07f * SlowFrom + 0.02f * (level - SlowFrom));
+    public static float DamageGrowth(int level) => level <= 25 ? 1 + 0.04f * level : Math.Min(2.5f, 2 + 0.01f * (level - 25));
+    /// <summary>The level from which monsters grow slowly.</summary>
+    const int SlowFrom = 21;
+    /// <summary>The great ones keep up with the farmer's sword for longer: up to six times as tough, so that no boss is ever down in a few blows.</summary>
+    public static float BossGrowth(int level) => level <= SlowFrom ? HealthGrowth(level) : Math.Min(6f, HealthGrowth(SlowFrom) + 0.045f * (level - SlowFrom));
+    /// <summary>How much tougher this kind is for a farmer of this level.</summary>
+    public static float HealthGrowth(MonsterKind kind, int level) => IsBoss(kind) ? BossGrowth(level) : HealthGrowth(level);
     public static float PaceGrowth(int level) => Math.Min(1.3f, 1 + 0.012f * level);
     public static double ChampionGrowth(int level) => Math.Min(0.12, 0.006 * level);
     /// <summary>One more monster about at once for every five levels, up to four more.</summary>

@@ -195,9 +195,9 @@ public static class ItemDb
         Resource("emerald", "Emerald", 240, "A green gem with a fire inside.");
         Resource("obsidian", "Obsidian", 140, "Black volcanic glass. Takes a wicked edge.");
         Resource("diamond", "Diamond", 500, "The hardest thing in the valley. Makes the finest tools.");
-        Resource("bronze_bar", "Bronze Bar", 70, "Copper and tin. For lanterns, bells and fittings.");
-        Resource("silver_bar", "Silver Bar", 180, "Bright and soft. For rings, swords and candlesticks.");
-        Resource("mithril_bar", "Mithril Bar", 900, "Light, bright and unbreakable. The very best tools are made of it.");
+        Resource("bronze_bar", "Bronze Bar", 78, "Copper and tin. For lanterns, bells and fittings.");
+        Resource("silver_bar", "Silver Bar", 205, "Bright and soft. For rings, swords and candlesticks.");
+        Resource("mithril_bar", "Mithril Bar", 1000, "Light, bright and unbreakable. The very best tools are made of it.");
         // Jewellery: made at the workbench from bars and gems, worth a great deal more than its parts.
         Resource("silver_ring", "Silver Ring", 420, "A plain band of polished silver.");
         Resource("gold_ring", "Gold Ring", 650, "A heavy gold band.");
@@ -207,9 +207,9 @@ public static class ItemDb
         Resource("emerald_circlet", "Emerald Circlet", 1300, "A slim gold circlet set with an emerald.");
         Resource("diamond_ring", "Diamond Ring", 2400, "A diamond on a gold band. Someone will be very happy.");
         Resource("snowball", "Snowball", 0, "Packed snow from a winter drift. Three make a snowman. Melts in spring.");
-        Resource("copper_bar", "Copper Bar", 60, "For tools, swords and lamps.");
-        Resource("iron_bar", "Iron Bar", 120, "For better tools and swords.");
-        Resource("gold_bar", "Gold Bar", 250, "Gleams even at night.");
+        Resource("copper_bar", "Copper Bar", 80, "For tools, swords and lamps.");
+        Resource("iron_bar", "Iron Bar", 140, "For better tools and swords.");
+        Resource("gold_bar", "Gold Bar", 265, "Gleams even at night.");
         Resource("shadow_essence", "Shadow Essence", 45, "Left behind by a night slime. Faintly cold.");
         Resource("silk", "Spider Silk", 20, "Fine, strong and a little sticky. Spin two into three fibers by hand.");
         Resource("spider_eye", "Spider Eye", 35, "Glassy and unblinking. The witches are said to want them.");
@@ -217,61 +217,61 @@ public static class ItemDb
         Resource("sugar", "Sugar", 20, "Boiled down from sugar cane. For sweets and baking.");
         Resource("flour", "Flour", 25, "Wheat ground fine. For bread, cakes and pastry.");
 
-        Forage("wild_leek", "Wild Leek", 60, 10, "Smells like spring. Edible.");
-        Forage("morel", "Morel", 110, 15, "A wrinkly spring mushroom. Edible.");
-        Forage("wild_berries", "Wild Berries", 45, 15, "Tart little berries. Edible.");
-        Forage("mint", "Mountain Mint", 50, 8, "Cool and fresh. Edible.");
-        Forage("chanterelle", "Chanterelle", 90, 20, "A golden forest mushroom. Edible.");
-        Forage("hazelnut", "Hazelnut", 70, 12, "Fell from the hazel by the road. Edible.");
-        Forage("pine_cone", "Pine Cone", 35, 0, "A frosty souvenir from the pines.");
-        Forage("winter_root", "Winter Root", 80, 18, "Dug from under the snow. Edible.");
+        Forage("wild_leek", "Wild Leek", 45, 10, "Smells like spring. Edible.");
+        Forage("morel", "Morel", 75, 15, "A wrinkly spring mushroom. Edible.");
+        Forage("wild_berries", "Wild Berries", 32, 15, "Tart little berries. Edible.");
+        Forage("mint", "Mountain Mint", 35, 8, "Cool and fresh. Edible.");
+        Forage("chanterelle", "Chanterelle", 65, 20, "A golden forest mushroom. Edible.");
+        Forage("hazelnut", "Hazelnut", 45, 12, "Fell from the hazel by the road. Edible.");
+        Forage("pine_cone", "Pine Cone", 20, 0, "A frosty souvenir from the pines.");
+        Forage("winter_root", "Winter Root", 60, 18, "Dug from under the snow. Edible.");
 
         Food("hot_cocoa", "Hot Cocoa", 30, 60, 45, "Warms you right up.");
-        Add(new ItemDef("mana_tonic", "Mana Tonic", ItemKind.Food, 40, 0, ToolType.None, null, 0,
+        Add(new ItemDef("mana_tonic", "Mana Tonic", ItemKind.Food, 50, 0, ToolType.None, null, 0,
             "Minty, fizzy and faintly glowing. Restores 40 mana.") { Mana = 40 });
         Food("honey", "Honey", 70, 0, 30, "A jar of golden honey from your own bees.");
         Food("trail_mix", "Trail Mix", 15, 30, 20, "Nuts and dried fruit.");
-        Food("grilled_fish", "Grilled Fish", 90, 0, 50, "Crispy skin, smoky and warm.");
+        Food("grilled_fish", "Grilled Fish", 75, 0, 50, "Crispy skin, smoky and warm.");
         Food(Bait.DriedFish, "Dried Fish", 70, 0, 30, "Salty, chewy and keeps for ever. The best bait there is: bites come sooner, and the rare fish come up.");
-        Food("baked_potato", "Baked Potato", 120, 0, 40, "Straight from the embers.");
-        Food("mushroom_soup", "Mushroom Soup", 220, 0, 60, "Earthy and rich.");
-        Food("berry_tart", "Berry Tart", 180, 0, 55, "Sweet, sticky, perfect.");
-        Food("veggie_stew", "Veggie Stew", 200, 0, 70, "A whole garden in a bowl.");
-        Food("omelette", "Omelette", 160, 0, 45, "Fluffy and golden.");
+        Food("baked_potato", "Baked Potato", 130, 0, 40, "Straight from the embers.");
+        Food("mushroom_soup", "Mushroom Soup", 230, 0, 60, "Earthy and rich.");
+        Food("berry_tart", "Berry Tart", 175, 0, 55, "Sweet, sticky, perfect.");
+        Food("veggie_stew", "Veggie Stew", 210, 0, 70, "A whole garden in a bowl.");
+        Food("omelette", "Omelette", 150, 0, 45, "Fluffy and golden.");
         Food("bread", "Bread", 70, 0, 35, "A crusty loaf, good with everything.");
-        Food("tomato_soup", "Tomato Soup", 160, 0, 50, "Bright red and warming.");
-        Food("beet_soup", "Beet Soup", 220, 0, 65, "Deep red, with potato and a swirl of cream.");
-        Food("dumplings", "Potato Dumplings", 200, 0, 60, "Little half-moons of dough stuffed with potato.");
-        Food("pancakes", "Pancakes", 150, 0, 45, "A tall stack, still steaming.");
-        Food("garden_salad", "Garden Salad", 140, 0, 35, "Crisp and fresh from the field.");
-        Food("porridge", "Porridge", 80, 0, 35, "Warm wheat and milk for a long day.");
-        Food("fisher_pie", "Fisher's Pie", 300, 0, 80, "Fish and potato under a golden crust.");
+        Food("tomato_soup", "Tomato Soup", 140, 0, 50, "Bright red and warming.");
+        Food("beet_soup", "Beet Soup", 350, 0, 65, "Deep red, with potato and a swirl of cream.");
+        Food("dumplings", "Potato Dumplings", 105, 0, 60, "Little half-moons of dough stuffed with potato.");
+        Food("pancakes", "Pancakes", 250, 0, 45, "A tall stack, still steaming.");
+        Food("garden_salad", "Garden Salad", 95, 0, 35, "Crisp and fresh from the field.");
+        Food("porridge", "Porridge", 200, 0, 35, "Warm wheat and milk for a long day.");
+        Food("fisher_pie", "Fisher's Pie", 290, 0, 80, "Fish and potato under a golden crust.");
 
         // Sweets.
         Food("sugar_candy", "Sugar Candy", 30, 0, 15, "Little striped sweets that crack between your teeth.");
-        Food("toffee", "Toffee", 70, 0, 25, "Chewy, buttery and gone too soon.");
-        Food("cookies", "Cookies", 60, 0, 25, "Still warm. Crumbs everywhere.");
-        Food("honey_cake", "Honey Cake", 260, 0, 70, "Thin layers of honey sponge and cream.");
-        Food("strawberry_jam", "Strawberry Jam", 180, 0, 35, "A jar of spring to open in winter.");
-        Food("strawberry_cake", "Strawberry Cake", 380, 0, 90, "Cream, sponge and a crown of strawberries.");
-        Food("pumpkin_pie", "Pumpkin Pie", 420, 0, 85, "Spiced and golden. Smells like fall.");
-        Food("candied_hazelnuts", "Candied Hazelnuts", 160, 0, 30, "Glassy, crunchy and very hard to stop eating.");
-        Food("snow_cream", "Snow Cream", 150, 0, 30, "Fresh snow stirred with milk and sugar. A winter treat.");
-        Food("syrup_waffle", "Syrup Waffle", 140, 0, 35, "Two thin waffles with warm syrup in between.");
-        Food("berry_strudel", "Berry Strudel", 240, 0, 60, "Paper-thin pastry rolled round tart berries.");
-        Food("sweet_bun", "Sweet Bun", 90, 0, 30, "A soft twist of dough with a sugar crust.");
-        Food("panna_cotta", "Panna Cotta", 200, 0, 40, "Sweet cream, set just enough to wobble.");
+        Food("toffee", "Toffee", 90, 0, 25, "Chewy, buttery and gone too soon.");
+        Food("cookies", "Cookies", 52, 0, 25, "Still warm. Crumbs everywhere.");
+        Food("honey_cake", "Honey Cake", 280, 0, 70, "Thin layers of honey sponge and cream.");
+        Food("strawberry_jam", "Strawberry Jam", 270, 0, 35, "A jar of spring to open in winter.");
+        Food("strawberry_cake", "Strawberry Cake", 340, 0, 90, "Cream, sponge and a crown of strawberries.");
+        Food("pumpkin_pie", "Pumpkin Pie", 600, 0, 85, "Spiced and golden. Smells like fall.");
+        Food("candied_hazelnuts", "Candied Hazelnuts", 240, 0, 30, "Glassy, crunchy and very hard to stop eating.");
+        Food("snow_cream", "Snow Cream", 190, 0, 30, "Fresh snow stirred with milk and sugar. A winter treat.");
+        Food("syrup_waffle", "Syrup Waffle", 65, 0, 35, "Two thin waffles with warm syrup in between.");
+        Food("berry_strudel", "Berry Strudel", 200, 0, 60, "Paper-thin pastry rolled round tart berries.");
+        Food("sweet_bun", "Sweet Bun", 105, 0, 30, "A soft twist of dough with a sugar crust.");
+        Food("panna_cotta", "Panna Cotta", 300, 0, 40, "Sweet cream, set just enough to wobble.");
 
         // Hunted in the woods: raw, so cook it first.
-        Meat("venison", "Venison", 90, "A lean cut from a forest deer. Cook it first.");
-        Meat("boar_meat", "Boar Meat", 110, "Dark, rich meat from a wild boar. Cook it first.");
-        Meat("rabbit_meat", "Rabbit Meat", 45, "A small, tender cut. Cook it first.");
-        Meat("duck_meat", "Duck", 60, "A plump wild duck. Cook it first.");
-        Meat("game_meat", "Small Game", 25, "A few bites from a squirrel or a songbird. Cook it first.");
+        Meat("venison", "Venison", 50, "A lean cut from a forest deer. Cook it first.");
+        Meat("boar_meat", "Boar Meat", 55, "Dark, rich meat from a wild boar. Cook it first.");
+        Meat("rabbit_meat", "Rabbit Meat", 28, "A small, tender cut. Cook it first.");
+        Meat("duck_meat", "Duck", 35, "A plump wild duck. Cook it first.");
+        Meat("game_meat", "Small Game", 12, "A few bites from a squirrel or a songbird. Cook it first.");
 
         // Pastimes: a drink, a smoke, a song, and a stick to roast meat on over a campfire.
-        Food("beer", "Beer", 45, 60, 20, "A frothy mug of hop beer, drunk with C. Leaves you a little tipsy.");
-        Add(new ItemDef("cigarette", "Cigarette", ItemKind.Resource, 40, 450, ToolType.None, null, 0,
+        Food("beer", "Beer", 80, 110, 20, "A frothy mug of hop beer, drunk with C. Leaves you a little tipsy.");
+        Add(new ItemDef("cigarette", "Cigarette", ItemKind.Resource, 75, 450, ToolType.None, null, 0,
             "Rolled tobacco. Light one with C: it stays between your lips for a little over a minute. Rarely sold, and dear."));
         Add(new ItemDef("guitar", "Guitar", ItemKind.Resource, 380, 900, ToolType.None, null, 0,
             "Six strings and a hollow body. Press C to play, again to stop: friends nearby hear it too."));
@@ -279,33 +279,33 @@ public static class ItemDb
         Food("charred_meat", "Charred Meat", 2, 0, 6, "Left far too long over the fire. Crunchy.");
 
         // Hearty food from the hunt and the kitchen garden.
-        Food("cheese", "Cheese", 110, 0, 30, "A little wheel, sharp and creamy.");
-        Food("roast_meat", "Roast Meat", 80, 0, 40, "Plain meat browned over the fire.");
-        Food("steak", "Venison Steak", 260, 0, 75, "Seared on the outside, pink in the middle.");
-        Food("burger", "Burger", 300, 0, 90, "Bread, a thick patty and a slice of tomato.");
-        Food("pizza", "Pizza", 320, 0, 85, "Bubbling cheese on tomato and a crisp crust.");
-        Food("salami", "Salami", 120, 0, 30, "Cured, peppery and sliced thin.");
-        Food("salami_pizza", "Salami Pizza", 420, 0, 110, "Pizza with a crown of crispy salami.");
-        Food("sandwich", "Sandwich", 240, 0, 70, "Salami and cheese between two slices of bread.");
-        Food("rabbit_stew", "Rabbit Stew", 280, 0, 90, "Rabbit, carrot and potato, slow cooked.");
-        Food("hunters_stew", "Hunter's Stew", 360, 0, 110, "Two kinds of meat and forest mushrooms.");
-        Food("roast_duck", "Roast Duck", 300, 0, 95, "Crisp skin and a sauce of wild berries.");
-        Food("meat_pie", "Meat Pie", 320, 0, 95, "Meat and potato under a golden lid.");
+        Food("cheese", "Cheese", 140, 0, 30, "A little wheel, sharp and creamy.");
+        Food("roast_meat", "Roast Meat", 55, 0, 40, "Plain meat browned over the fire.");
+        Food("steak", "Venison Steak", 110, 0, 75, "Seared on the outside, pink in the middle.");
+        Food("burger", "Burger", 270, 0, 90, "Bread, a thick patty and a slice of tomato.");
+        Food("pizza", "Pizza", 340, 0, 85, "Bubbling cheese on tomato and a crisp crust.");
+        Food("salami", "Salami", 65, 0, 30, "Cured, peppery and sliced thin.");
+        Food("salami_pizza", "Salami Pizza", 440, 0, 110, "Pizza with a crown of crispy salami.");
+        Food("sandwich", "Sandwich", 420, 0, 70, "Salami and cheese between two slices of bread.");
+        Food("rabbit_stew", "Rabbit Stew", 290, 0, 90, "Rabbit, carrot and potato, slow cooked.");
+        Food("hunters_stew", "Hunter's Stew", 380, 0, 110, "Two kinds of meat and forest mushrooms.");
+        Food("roast_duck", "Roast Duck", 190, 0, 95, "Crisp skin and a sauce of wild berries.");
+        Food("meat_pie", "Meat Pie", 270, 0, 95, "Meat and potato under a golden lid.");
         Food("goulash", "Goulash", 280, 0, 85, "A red, peppery stew of meat, tomato and potato.");
-        Food("bacon_eggs", "Bacon and Eggs", 220, 0, 70, "Crispy boar bacon and two eggs, sunny side up.");
-        Food("jerky", "Jerky", 60, 0, 20, "Dried strips of sweet, chewy meat.");
-        Food("pumpkin_soup", "Pumpkin Soup", 260, 0, 70, "Smooth and orange, with a swirl of cream.");
-        Food("carrot_soup", "Carrot Soup", 140, 0, 45, "Bright and sweet.");
-        Food("kale_soup", "Kale Soup", 200, 0, 60, "Winter greens and potato. Warms your boots.");
-        Food("leek_soup", "Leek Soup", 180, 0, 55, "Wild leeks and potato, creamy and green.");
-        Food("fish_soup", "Fish Soup", 220, 0, 65, "Fish and carrot in a golden broth.");
+        Food("bacon_eggs", "Bacon and Eggs", 240, 0, 70, "Crispy boar bacon and two eggs, sunny side up.");
+        Food("jerky", "Jerky", 35, 0, 20, "Dried strips of sweet, chewy meat.");
+        Food("pumpkin_soup", "Pumpkin Soup", 600, 0, 70, "Smooth and orange, with a swirl of cream.");
+        Food("carrot_soup", "Carrot Soup", 200, 0, 45, "Bright and sweet.");
+        Food("kale_soup", "Kale Soup", 340, 0, 60, "Winter greens and potato. Warms your boots.");
+        Food("leek_soup", "Leek Soup", 260, 0, 55, "Wild leeks and potato, creamy and green.");
+        Food("fish_soup", "Fish Soup", 200, 0, 65, "Fish and carrot in a golden broth.");
         Food("fries", "Fries", 120, 0, 40, "Golden potato sticks. Salty and hot.");
-        Food("blueberry_muffin", "Blueberry Muffin", 150, 0, 40, "Soft and sweet, bursting with berries.");
+        Food("blueberry_muffin", "Blueberry Muffin", 90, 0, 40, "Soft and sweet, bursting with berries.");
 
-        Add(new ItemDef("goat_milk", "Goat Milk", ItemKind.AnimalProduct, 125, 0, ToolType.None, null, 25, "A gift from Pebble. Edible."));
-        Add(new ItemDef("egg", "Egg", ItemKind.AnimalProduct, 50, 0, ToolType.None, null, 0, "Still warm from the coop."));
-        Add(new ItemDef("wool", "Wool", ItemKind.AnimalProduct, 160, 0, ToolType.None, null, 0, "Soft and thick. Mountain sheep are the best."));
-        Add(new ItemDef("milk", "Milk", ItemKind.AnimalProduct, 120, 0, ToolType.None, null, 20, "Creamy and fresh. Edible."));
+        Add(new ItemDef("goat_milk", "Goat Milk", ItemKind.AnimalProduct, 92, 0, ToolType.None, null, 25, "A gift from Pebble. Edible."));
+        Add(new ItemDef("egg", "Egg", ItemKind.AnimalProduct, 40, 0, ToolType.None, null, 0, "Still warm from the coop."));
+        Add(new ItemDef("wool", "Wool", ItemKind.AnimalProduct, 210, 0, ToolType.None, null, 0, "Soft and thick. Mountain sheep are the best."));
+        Add(new ItemDef("milk", "Milk", ItemKind.AnimalProduct, 88, 0, ToolType.None, null, 20, "Creamy and fresh. Edible."));
 
         foreach (var f in FishDb.All)
             Add(new ItemDef(f.Id, f.Name, ItemKind.Fish, f.Price, 0, ToolType.None, null, 0, f.Description));
@@ -367,6 +367,7 @@ public static class ItemDb
         Placeable("hunters_knife", "Grandfather's Knife", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Brannock's grandfather's, for one hunt a year. Hangs on a wall.");
         Placeable("hand_bell", "Dorran's Bell", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Cast from the same pour as the castle's. Ring it with E. Hangs on a wall.");
         Placeable("first_page", "The First Page", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "'Came over the pass. Valley green. Will stay.' From Aldous. Hangs on a wall.");
+        Placeable(VillageWorks.StatueItem, "Golden Statue", 0, new PlaceInfo(true, 40), "Somebody the village owes a good deal.");
         Placeable("wyns_sword", "Wyn's Sword", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Notched to bits, and home at last. From Ysolde. Hangs on a wall.");
 
         // Decorations.

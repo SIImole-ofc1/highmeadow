@@ -20,7 +20,7 @@ public sealed class PlaceTitle
         public required string Name { get; init; }
         public string? Under { get; init; }
         public required PlaceArt.Look Look { get; init; }
-        public required Print Picture { get; init; }
+        public Print Picture = null!;
         public PlaceArt.Sheet? Sheet;
         public int Px, NameW;
         public float T, Late;
@@ -37,6 +37,7 @@ public sealed class PlaceTitle
     public bool Busy => _now != null || _next != null;
     /// <summary>The name that stands there, for the bot.</summary>
     public string? Shown => _now?.Name;
+    public string? Words => _now?.Under;
     public bool Whole => _now is { } c && c.T > Up && c.T < Leave;
 
     public void Show(string name, string? under, PlaceArt.Look look)
@@ -45,9 +46,11 @@ public sealed class PlaceTitle
         int most = Math.Clamp(HighmeadowGame.ViewW / 2 - 104, 90, 172);
         int px = Lettering.Knows(name) ? Lettering.Fit(name, most * 2 - 104, Math.Clamp(HighmeadowGame.ViewH / 14, 17, 26), 13) : 0;
         int wide = px > 0 ? Lettering.Measure(name, px) : Gfx.Font.Measure(name) * 2;
-        Card card = null!;
+        // (The card first and its picture after: the painter on the other thread writes in it.)
+        var card = new Card { Name = name, Under = under, Look = look, Px = px, NameW = wide };
+        card.Picture = new Print(() => (card.Sheet = PlaceArt.Paint(look, wide, most)).Picture, ahead: true);
         _next?.Picture.Dispose();
-        _next = card = new Card { Name = name, Under = under, Look = look, Px = px, NameW = wide, Picture = new Print(() => (card.Sheet = PlaceArt.Paint(look, wide, most)).Picture, ahead: true) };
+        _next = card;
         // (What stands there still makes way.)
         if (_now != null && _now.T < Leave) _now.T = Leave;
     }
@@ -89,9 +92,11 @@ public sealed class PlaceTitle
                 return;
             }
             (_now, _next) = (n, null);
-            sound(n.Look.Land == PlaceArt.Land.Village ? "placebell" : n.Look.Land is PlaceArt.Land.Lake or PlaceArt.Land.Marsh ? "placewater" : "placegrow", 0.5f);
+            sound(PlaceArt.Ruin(n.Look.Land) ? "placedark" : n.Look.Land == PlaceArt.Land.Village ? "placebell" : n.Look.Land is PlaceArt.Land.Lake or PlaceArt.Land.Marsh ? "placewater" : "placegrow", 0.5f);
         }
         if (_now is not { } c) return;
+        // (And what stands there makes way for a new level, or a shop's new board.)
+        if (wait && c.T < Leave) c.T = Leave;
         c.T += dt;
         if (c.T > Leave && !c.Blew)
         {

@@ -83,8 +83,12 @@ public class SkeletonKindsTests
             Assert.True(Monsters.NumbersGrowth(l) >= Monsters.NumbersGrowth(l - 1));
         }
         Assert.True(Monsters.HealthGrowth(10) > 1.5f);
-        Assert.Equal(2.5f, Monsters.HealthGrowth(100));
-        Assert.Equal(2f, Monsters.DamageGrowth(100));
+        Assert.Equal(4f, Monsters.HealthGrowth(200));
+        Assert.Equal(2.5f, Monsters.DamageGrowth(100));
+        // The bosses go on growing with the farmer's sword.
+        Assert.Equal(Monsters.HealthGrowth(15), Monsters.HealthGrowth(MonsterKind.King, 15));
+        Assert.True(Monsters.HealthGrowth(MonsterKind.King, 60) > Monsters.HealthGrowth(MonsterKind.Slime, 60) * 1.2f);
+        Assert.Equal(6f, Monsters.BossGrowth(200));
         Assert.Equal(1.3f, Monsters.PaceGrowth(100));
         Assert.Equal(4, Monsters.NumbersGrowth(100));
         Assert.Equal(2, Monsters.NumbersGrowth(10));

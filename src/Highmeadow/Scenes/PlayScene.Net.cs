@@ -867,6 +867,12 @@ public sealed partial class PlayScene
             case Op.Level when IsHosting:
                 HostLevel(r);
                 break;
+            case Op.Works when IsHosting:
+                HostWorks(r);
+                break;
+            case Op.Works when IsGuest:
+                GuestWorks(r);
+                break;
             case Op.Standings when IsGuest:
                 TakeStandings(r.ReadString());
                 break;

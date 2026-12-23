@@ -87,6 +87,16 @@ public static class GrowthSounds
             foreach (var (at, note, amp) in new[] { (0.10f, 67, 0.20f), (0.42f, 74, 0.17f), (0.74f, 71, 0.15f), (1.06f, 79, 0.10f) }) Bell(b, (int)(at * Rate), Midi(note), 1.7f, amp);
             Reverb(b, 0.3f);
         }, 0.5f);
+        // A castle or a crypt: a cracked bell a long way down, and something that hums along with it.
+        d["placedark"] = Make(3.4f, b =>
+        {
+            Noise(b, 0, 2.6f, 0.10f, 260, 120, attack: 0.5f, decay: 1.2f, seed: 7560);
+            foreach (var (at, note, amp) in new[] { (0.06f, 38, 0.34f), (0.07f, 45, 0.12f), (1.12f, 37, 0.26f), (1.14f, 44, 0.09f) }) Bell(b, (int)(at * Rate), Midi(note), 2.2f, amp);
+            Strings(b, 0.20f, 2.6f, 0.16f, 38);
+            Strings(b, 0.55f, 2.3f, 0.13f, 44);
+            Strings(b, 1.15f, 1.9f, 0.10f, 63);
+            Reverb(b, 0.42f);
+        }, 0.6f);
         d["placewater"] = Make(2.0f, b =>
         {
             foreach (var (at, note) in new[] { (0.06f, 86), (0.30f, 81), (0.46f, 90), (0.80f, 85) })
@@ -245,5 +255,24 @@ public static class GrowthSounds
             Reverb(b, 0.30f);
         }, 0.72f);
         d["leafturn"] = Make(0.6f, b => Rustle(b, 0, 0.42f, 0.5f, 7500), 0.42f);
+
+        // Fireworks: the rocket goes up with a thin whistle; it bursts with a soft thud, and crackles as it comes down.
+        d["rocket"] = Make(1.0f, b =>
+        {
+            Noise(b, 0, 0.9f, 0.22f, 900, 4200, attack: 0.05f, decay: 3.2f, highpass: true, seed: 7510);
+            Tone(b, 0.05f, 0.8f, 700, 1900, 0.05f, Wave.Sine, decay: 2.4f);
+        });
+        d["firework"] = Make(1.9f, b =>
+        {
+            Noise(b, 0, 0.5f, 0.6f, 900, 90, attack: 0.003f, decay: 8, seed: 7520);
+            Tone(b, 0, 0.45f, 92, 38, 0.5f, decay: 8);
+            var rng = new Random(7521);
+            for (int i = 0; i < 26; i++)
+            {
+                float at = 0.22f + 1.1f * (float)Math.Pow(rng.NextDouble(), 1.3);
+                Noise(b, at, 0.03f, 0.16f * (1.3f - at), 5200, 2600, attack: 0.001f, decay: 60, highpass: true, seed: 7530 + i);
+            }
+            Reverb(b, 0.35f);
+        });
     }
 }

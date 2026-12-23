@@ -195,6 +195,7 @@ public sealed partial class PlayScene
         _sceneDark = Math.Clamp(dark, 0, 1);
         AddTeleportLight(lights, cam);
         AddFallLights(lights, cam);
+        if (!_s.World.IsInterior) _fireworks.AddLights(lights, cam);
         AddMarkLights(lights, cam, dark);
         AddMonsterLights(lights, cam, dark, t);
         AddMagicLights(lights, cam);

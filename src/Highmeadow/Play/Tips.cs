@@ -31,6 +31,9 @@ public static class Tips
         // Selling and money
         "Tobiah sits at the market stand in the village from 6 am to 7 pm and pays for anything on the spot.",
         "When Tobiah has gone home, leave things in his crate at the stand. You're paid overnight.",
+        "Nobody can use sixty radishes. Bring people different things: after a while they pay less for the same one, until the morning.",
+        "A brown price with a small arrow means they've had enough of that today. Somebody else may still want it.",
+        "Cook what you grow! A dish is always worth more than what went into it.",
         "Almost everything sells, even tools, swords and clothes. Better tools fetch more.",
         "Bakers pay well for crops, smiths for ore, fishers for fish, florists for wild flowers.",
         "Brannock the butcher pays half again as much as the stand for raw meat from your hunts.",
@@ -45,6 +48,9 @@ public static class Tips
         "People remember what you answered them. Some come back to it days later.",
         "Friendship comes in green clover leaves, ten to a friend. Hearts are only for the girls you could fall in love with.",
         "Bruno and Baba Yaga make good friends, too. They have birthdays, and they like presents.",
+        "Gold to spare? Ask Aldous what he'd do for the village. Lamps, flowers, a market... and he has bigger dreams than that.",
+        "Everybody who plays together pays into the same list at Aldous's.",
+        "When the village has its fireworks, they go up every seventh evening at nine, and all that day people pay a tenth more.",
         "Village elders sell land. Wild land is cheaper than land near a village.",
         "Each village is built in the style of one part of Europe, and next-door villages are never the same.",
         "Travelling merchants ride the road every few days with clothes you can't find anywhere else.",
@@ -120,6 +126,7 @@ public static class Tips
         "A parcel over somebody's head: another friend has sent you to them.",
         // Dungeons and bosses
         "Castles and crypts stand along the valley, well away from home. Go in if you dare.",
+        "Read the line under a castle's name as you go in: it tells you whether its king is still on his throne.",
         "Hear that? The music down there is the ruins' own. The valley's comes back when you do.",
         "A boss shows what it can do before the fight begins. Nothing hurts until the storybook has burnt away, so watch closely!",
         "The monsters in castles and crypts are there even with night monsters turned off.",

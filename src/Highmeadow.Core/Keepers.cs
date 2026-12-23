@@ -110,6 +110,15 @@ public static class Keepers
 
     /// <summary>A word when something changes hands, or doesn't: what a keeper says while the shop is open.</summary>
     public static string Sold(Random rng) => Pick(rng, "{happy}Good choice!", "{happy}There you are.", "{happy}All yours.", "{wink}You won't regret it.", "{happy}A favourite of mine, that one.", "{happy}Thank you kindly!");
+    /// <summary>They've had their fill of something for today: the next ones fetch a little less each.</summary>
+    public static string HadEnough(Random rng, ItemDef what)
+    {
+        string name = what.Name.ToLowerInvariant();
+        return Pick(rng, $"{{thinking}}Hm, that's a good many for one day. {{calm}}I'll take more {name}, but I can't give you quite as much for it. {{happy}}Tomorrow I can!",
+            $"{{surprised}}More {name}? {{thinking}}I'm running out of shelves. {{calm}}A little less for the next ones, then. In the morning it's the full price again.",
+            $"{{laugh}}Everybody I know has had {name} today! {{calm}}What else have you got? {{happy}}Something different always finds a buyer.");
+    }
+
     public static string Bought(Random rng) => Pick(rng, "{happy}I'll take it, and gladly.", "{happy}Lovely. Here's your coin.", "{happy}That's a good one!", "{happy}Fair's fair. Thank you!");
     public static string TooDear(Random rng) => Pick(rng, "{sad}That's a little more than you have, I'm afraid.", "{shy}Ah. Your purse says no.", "{thinking}Come back for it. I'll try not to sell it.");
     public static string NoRoom(Random rng) => Pick(rng, "{surprised}Your bag's bursting! Make some room first.", "{thinking}And where would you put it? Your bag's full.");

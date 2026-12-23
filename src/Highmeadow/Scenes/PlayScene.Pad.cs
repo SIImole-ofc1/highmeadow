@@ -26,6 +26,7 @@ public sealed partial class PlayScene
         Mode.Wheel => WheelPad,
         Mode.Building or Mode.Land => PlacePad,
         Mode.Waystones => _stones.Pad,
+        Mode.Works => _worksMenu.Pad,
         Mode.Chat => ChatPad,
         Mode.Cheats => CheatPad,
         Mode.Invite => InvitePad,

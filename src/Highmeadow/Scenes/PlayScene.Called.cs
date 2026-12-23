@@ -235,7 +235,7 @@ public sealed partial class PlayScene
         var rules = _s.Rules;
         float party = 1 + 0.6f * (IsHosting ? ReadyFarmers.Count(f => f.State.Location == 0) : 0);
         int hp = Math.Max(1, (int)MathF.Round((Monsters.MaxHp(kind, _s.Clock.Year) + _rng.Next(2)) * rules.MonsterToughness
-            * Monsters.HealthGrowth(MonsterLevel) * party));
+            * Monsters.HealthGrowth(kind, MonsterLevel) * party));
         var t = new Titan(kind, at, hp, _rng.Next(), name)
         {
             Summoned = true,

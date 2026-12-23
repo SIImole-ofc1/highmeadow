@@ -44,7 +44,28 @@ public sealed partial class PlayScene
         };
     }
 
-    string? CurrentPlace() => _s.World.IsInterior ? null : PlaceAt(_player.Tile.X, _player.Tile.Y);
+    /// <summary>The castle or crypt the farmer is in, or stands close before.</summary>
+    Building? RuinHere()
+    {
+        if (_s.World.IsInterior) return _s.Inside is { } b && Dungeons.IsDungeon(b.Kind) ? b : null;
+        int x = _player.Tile.X, y = _player.Tile.Y;
+        return _s.Outdoors.Buildings.FirstOrDefault(r => Dungeons.IsDungeon(r.Kind) && x >= r.X - 7 && x < r.X + r.W + 7 && y >= r.Y - 4 && y < r.Y + r.H + 8);
+    }
+
+    string? CurrentPlace() => RuinHere() is { } ruin ? Dungeons.Name(ruin) : _s.World.IsInterior ? null : PlaceAt(_player.Tile.X, _player.Tile.Y);
+
+    /// <summary>What's to be feared in there, or isn't any more. Before the door: what it is, and how bad.</summary>
+    string RuinWords(Building b, bool inside)
+    {
+        bool castle = b.Kind == BuildingKind.Castle, king = castle && !_s.BossesBeaten.Contains(Monsters.KingKey(b.Id)), vault = !_s.BossesBeaten.Contains(b.Id);
+        if (!inside)
+            return (castle ? "An old castle" : "An old burial place") + (king || vault ? Dungeons.Tier(b) switch { 0 => ", and not an empty one", 1 => ", and a dangerous one", _ => ", and few come out again" } : ", and it's quiet now");
+        return king && vault ? "A dead king above, and something asleep below" : king ? "The dead king is still on his throne"
+            : vault ? "Something is asleep at the heart of it" : "Nothing great stirs here any more";
+    }
+
+    /// <summary>The ruin whose name was shown on going in; 0 outside.</summary>
+    int _ruinSeen;
 
     /// <summary>What kind of village a place is, for the line under its name.</summary>
     string? SubtitleFor(string place) =>
@@ -64,6 +85,15 @@ public sealed partial class PlayScene
             _s.Visited.Add(Achievements.PlaceKey(_s.Outdoors.Layout, _player.Tile.X));
             TellQuestsWhere();
         }
+        if (_s.World.IsInterior)
+        {
+            // Going into a castle or a crypt: its name comes up in the dark, every time.
+            if (RuinHere() is not { } ruin || ruin.Id == _ruinSeen) return;
+            _ruinSeen = ruin.Id;
+            _placeTitle.Show(Dungeons.Name(ruin), RuinWords(ruin, true), RuinLook(ruin));
+            return;
+        }
+        _ruinSeen = 0;
         var now = CurrentPlace();
         if (now == null || now == _placeName) return;
         _placeName = now;
@@ -77,8 +107,11 @@ public sealed partial class PlayScene
         if (now == _shownPlace && _placeT < 8) return;
         _shownPlace = now;
         _placeT = 0;
-        _placeTitle.Show(now, SubtitleFor(now), LookOf(now, _player.Tile.X));
+        if (RuinHere() is { } hall) _placeTitle.Show(now, RuinWords(hall, false), RuinLook(hall));
+        else _placeTitle.Show(now, SubtitleFor(now), LookOf(now, _player.Tile.X));
     }
+
+    static PlaceArt.Look RuinLook(Building b) => new(b.Kind == BuildingKind.Castle ? PlaceArt.Land.Castle : PlaceArt.Land.Crypt, 1, false, Seed: b.Id * 37 % 1000);
 
     /// <summary>For the quests that want somebody to go and look: what land this is, and whose village.</summary>
     void TellQuestsWhere()
@@ -115,13 +148,13 @@ public sealed partial class PlayScene
     /// <summary>The name of a place: not over a boss's name, and not while the farmer's new level or a friend's banner comes down there.</summary>
     void UpdatePlaceTitle(float dt)
     {
-        if (_s.World.IsInterior || _bossBar > 0.05f || _mode is not (Mode.Playing or Mode.Chat)) { if (_placeTitle.Busy) _placeTitle.Drop(); return; }
+        if (_s.World.IsInterior && !_s.World.IsDungeon || _bossBar > 0.05f || _mode is not (Mode.Playing or Mode.Chat)) { if (_placeTitle.Busy) _placeTitle.Drop(); return; }
         _placeTitle.Update(dt, _heartToast.Busy || _levelUp.Busy || _shopNews.Busy || _enterFade > 0, (n, v) => Sfx(n, v));
     }
 
     void DrawPlaceName(SpriteBatch sb)
     {
-        if (!_s.World.IsInterior) _placeTitle.Draw(sb, _g.Time);
+        if (!_s.World.IsInterior || _s.World.IsDungeon) _placeTitle.Draw(sb, _g.Time);
     }
 
     /// <summary>
@@ -143,8 +176,16 @@ public sealed partial class PlayScene
         }
         else
         {
+            if (Enum.TryParse<PlaceArt.Land>(kind, true, out var ruined) && PlaceArt.Ruin(ruined))
+            {
+                bool castle = ruined == PlaceArt.Land.Castle;
+                _placeTitle.Show(castle ? "Rookhaven Castle" : "The Mossy Barrow", castle ? "The dead king is still on his throne" : "Something is asleep at the heart of it", new(ruined, 1, false, Seed: 5));
+            }
+            else
+            {
             if (Enum.TryParse<PlaceArt.Land>(kind, true, out var land)) (look, name) = (look with { Land = land }, land == PlaceArt.Land.Highlands ? "The highlands" : land.ToString());
             _placeTitle.Show(name, SubtitleFor(name), look);
+            }
         }
         _shownPlace = _placeName = CurrentPlace();
         _placeTitle.DevAt(t);

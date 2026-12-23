@@ -311,10 +311,16 @@ public sealed class ShopMenu
             var def = stock[_sel];
             int qty = input.Shift && def.Kind is not (ItemKind.Clothing or ItemKind.Animal) ? 5 : 1;
             int gold = s.Gold;
+            bool hungry = _villager != null && _selling && s.MarketRate(_villager, def) >= 1;
             if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
             else if (_villager != null) s.BuyFrom(_villager, def.Id, qty, ev);
             else s.Buy(def.Id, qty, ev, merchant: _merchant != null, unitPrice: Price(s, def));
-            Mind(def, s, gold);
+            if (hungry && s.MarketRate(_villager!, def) < 1)
+            {
+                _face.React(Mood.Thinking);
+                Say(Keepers.HadEnough(_rng, def));
+            }
+            else Mind(def, s, gold);
         }
         return true;
     }
@@ -429,7 +435,11 @@ public sealed class ShopMenu
             if (owner != null && (_selling ? s.IsWanted(owner, def) : ShopGrowth.IsNew(owner, def.Id, s.Clock.TotalDays))) Rare.Tag(sb, nx, r.Y + 3, _selling ? "wanted" : "new", _selling ? Hex(0x3E7A3A) : Hex(0xB5342A));
             string price = owned ? "owned" : there == 0 ? "sold out" : _selling ? "+" + priceValue + "g" : priceValue + "g";
             int pw = f.Measure(price);
-            f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), afford ? Gfx.TextDark : there == 0 ? Ui.Muted : Hex(0xB5452F));
+            // They've had a good many of those today: a small arrow down, and the price in brown.
+            bool full = _selling && _villager != null && s.MarketRate(_villager, def) < 0.995f;
+            if (full)
+                for (int k = 0; k < 4; k++) sb.Fill(new Rectangle(r.Right - 25 - pw + k, r.Y + 8 + k, 7 - 2 * k, 1), Hex(0xB5652F));
+            f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), full ? Hex(0xA8562A) : afford ? Gfx.TextDark : there == 0 ? Ui.Muted : Hex(0xB5452F));
             if (there != 0) sb.Draw(Sprites.Coin, new Vector2(r.Right - 16 - pw, r.Y + 5), Color.White);
             int have = def.Kind == ItemKind.Animal ? 0 : s.Inventory.Count(def.Id);
             if (_selling) have = s.Inventory.Count(def.Id);
@@ -464,6 +474,8 @@ public sealed class ShopMenu
         }
         // (What a fine dish does for you comes first: there's only room for two lines.)
         if (ShopGrowth.Treat(cur.Id) is { } treat) info = $"{treat.Effect} Restores {cur.Energy} energy and {ItemDef.HeartsFor(cur.Energy)} hearts.";
+        if (_selling && _villager != null && s.MarketRate(_villager, cur) is < 0.995f and var rate)
+            info = $"That's a good many for one day: {rate * 100:0}% of the usual price now. In the morning it's back to {s.FullOfferFor(_villager, cur)}g.";
         var il = f.Wrap(info, Box.Width - 24);
         for (int i = 0; i < il.Count && i < 2; i++)
             f.Draw(sb, il[i], new Vector2(Box.X + 12, dy + 5 + i * 10), Gfx.TextMid);

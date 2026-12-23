@@ -141,6 +141,12 @@ public sealed partial class GameState
     public int SlimesDefeated { get; set; }
     public int TotalEarned { get; set; }
     public int LandBought { get; set; }
+
+    /// <summary>Gold given towards each of the village's works, by id (see <see cref="VillageWorks"/>).</summary>
+    public Dictionary<string, int> Works { get; set; } = new();
+    /// <summary>Whose statue stands on the square: the farmer who paid the last of it.</summary>
+    public Appearance? StatueOf { get; set; }
+    public string StatueName { get; set; } = "";
     public int SnowmanCheerDay { get; set; }   // the day a snowman last cheered you up
     public int PresentYear { get; set; }       // the year you last found a present under the tree
 
@@ -1092,6 +1098,11 @@ public sealed partial class GameState
             ev.Add(new(Fx.Fail, x, y, "It's bolted to the floor. Open it (E) to see what's inside."));
             return;
         }
+        if (VillageWorks.Owns(this, x, y))
+        {
+            ev.Add(new(Fx.Fail, x, y, "That belongs to the village."));
+            return;
+        }
         if (item is Dungeons.GoldPile)
         {
             TakeGold(x, y, ev);
@@ -1429,16 +1440,17 @@ public sealed partial class GameState
             return;
         }
         _shipAsked = null;
+        int worth = ShippedValue;
         var existing = Shipped.FirstOrDefault(s => s.Id == def.Id);
         if (existing != null) existing.Count += stack.Count;
         else Shipped.Add(new ItemStack(def.Id, stack.Count));
         int count = stack.Count;
         Inventory.Slots[Inventory.Selected] = null;
-        ev.Add(new(Fx.Ship, x, y, $"Shipped {count} {def.Name} ({(int)MathF.Round(count * def.SellPrice * ShipRate)}g tonight)", def.Id, count));
+        ev.Add(new(Fx.Ship, x, y, $"Shipped {count} {def.Name} ({ShippedValue - worth}g tonight)", def.Id, count));
     }
 
     /// <summary>Total the market stand's crate will pay out tonight.</summary>
-    public int ShippedValue => (int)MathF.Round(Shipped.Sum(s => s.Count * s.Def.SellPrice) * ShipRate);
+    public int ShippedValue => CrateSales().Sum(l => l.Total);
 
     // ───────────────────────── Crafting and building ─────────────────────────
 
@@ -2133,7 +2145,7 @@ public sealed partial class GameState
 
     /// <summary>The total of a boost over the perks learned (0 when none give it). Summed afresh each time: it's cheap.</summary>
     /// <summary>A boost's total: from the perks learned, the magic clothes worn, and what good friends do for you.</summary>
-    public float Bonus(Boost b) => PerkBonus(b) + Gear(b) + FriendBonus(b);
+    public float Bonus(Boost b) => PerkBonus(b) + Gear(b) + FriendBonus(b) + VillageWorks.Bonus(this, b);
 
     /// <summary>A boost's total from the perks learned alone.</summary>
     public float PerkBonus(Boost b)
@@ -2456,16 +2468,19 @@ public sealed partial class GameState
     public bool SellTo(Villager v, string itemId, int qty, List<GameEvent> ev)
     {
         var def = ItemDb.Get(itemId);
-        int offer = OfferFor(v, def);
         qty = Math.Min(qty, Inventory.Count(itemId));
-        if (offer <= 0 || qty <= 0) return false;
+        if (qty <= 0 || OfferFor(v, def) <= 0) return false;
+        int pays = OfferFor(v, def, qty);
+        // (A day's trade makes friends once, however many times things change hands.)
+        bool first = !Counters.Any(c => c.Key.StartsWith($"sold:v{v.Id}:") && c.Value / SoldDay == Clock.TotalDays);
+        Counters[$"sold:v{v.Id}:{itemId}"] = Clock.TotalDays * SoldDay + Math.Min(SoldDay - 1, Math.Max(1, SoldToday(v, itemId) + def.SellPrice * qty));
         Inventory.Remove(itemId, qty);
-        Gold += offer * qty;
-        TotalEarned += offer * qty;
-        Signal("earned", offer * qty);
-        Befriend(v, 1 + (int)Bonus(Boost.Friendship));
+        Gold += pays;
+        TotalEarned += pays;
+        Signal("earned", pays);
+        if (first) Befriend(v, 1 + (int)Bonus(Boost.Friendship));
         if (v.KeepsStand) Bump(Achievements.Shipped, qty); // selling at the stand counts as shipping
-        ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));
+        ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {pays}g.", itemId, qty));
         return true;
     }
 
@@ -2569,8 +2584,57 @@ public sealed partial class GameState
         return true;
     }
 
-    /// <summary>What a villager pays for something, after the Selling path; 0 if they don't want it.</summary>
-    public int OfferFor(Villager v, ItemDef def) => v.KeepsStand
+    // ── Nobody can use sixty radishes: the first of a thing fetch the full price, and after a while each a little less, until the morning ──
+
+    /// <summary>However many they've had, they never pay less than this much of the price.</summary>
+    public const float PaysAtLeast = 0.6f;
+    const int SoldDay = 100_000;
+
+    /// <summary>What somebody takes of one thing in a day at the full price, in gold's worth of it. It grows with their shop.</summary>
+    public int Appetite(Villager? v) => (int)((v is { KeepsStand: false } ? 700 : 900) * (VillageWorks.Done(this, VillageWorks.Market) ? 1.5f : 1) * (1 + 0.5f * ((v == null ? 1 : ShopGrowth.Rank(v)) - 1)));
+
+    // (The day it was and what it was worth, in one number, as with what's been bought.)
+    int SoldToday(Villager v, string id) => Counter($"sold:v{v.Id}:{id}") is var n && n / SoldDay == Clock.TotalDays ? n % SoldDay : 0;
+
+    static float Rate(int had, int appetite) => had < appetite ? 1 : Math.Max(PaysAtLeast, 1 - (1 - PaysAtLeast) * (had - appetite) / (3f * appetite));
+
+    /// <summary>How much of the price somebody still pays for the next one of these today: 1 until they've had their fill. What the city is crying out for never gets too much.</summary>
+    public float MarketRate(Villager v, ItemDef def) => IsCreative || IsWanted(v, def) ? 1 : Rate(SoldToday(v, def.Id), Appetite(v));
+
+    /// <summary>What a villager pays for the next one of something, today; 0 if they don't want it.</summary>
+    public int OfferFor(Villager v, ItemDef def) => OfferFor(v, def, 1);
+
+    /// <summary>What a villager pays for so many of something at once.</summary>
+    public int OfferFor(Villager v, ItemDef def, int qty)
+    {
+        int full = FullOfferFor(v, def), sum = 0;
+        if (full <= 0 || IsCreative || IsWanted(v, def)) return full * qty;
+        int had = SoldToday(v, def.Id), appetite = Appetite(v);
+        for (int i = 0; i < qty; i++) sum += Math.Max(1, (int)MathF.Round(full * Rate(had + i * def.SellPrice, appetite)));
+        return sum;
+    }
+
+    /// <summary>What the crate by the stand brings overnight. It goes the same way as what Tobiah buys, so he has had his fill of the same things.</summary>
+    public List<SaleLine> CrateSales()
+    {
+        var stand = Somebody("tobiah");
+        var had = new Dictionary<string, int>();
+        var lines = new List<SaleLine>();
+        foreach (var st in Shipped)
+        {
+            var def = st.Def;
+            int before = had.TryGetValue(st.Id, out int n) ? n : stand == null ? 0 : SoldToday(stand, st.Id), appetite = Appetite(stand);
+            bool always = IsCreative || stand != null && IsWanted(stand, def);
+            float sum = 0;
+            for (int i = 0; i < st.Count; i++) sum += def.SellPrice * ShipRate * (always ? 1 : Rate(before + i * def.SellPrice, appetite));
+            had[st.Id] = before + st.Count * def.SellPrice;
+            lines.Add(new SaleLine(st.Id, st.Count, (int)MathF.Round(sum)));
+        }
+        return lines;
+    }
+
+    /// <summary>What a villager pays for something, after the Selling path, before they've had their fill of it; 0 if they don't want it.</summary>
+    public int FullOfferFor(Villager v, ItemDef def) => v.KeepsStand
         // Tobiah pays what the crate would, the world's shipping rate included, but on the spot.
         ? VillagerDb.BuyFactor(v, def) > 0 ? (int)MathF.Round(def.SellPrice * ShipRate * (1 + Bonds.Pays(v) + ShopGrowth.PaysARank * (ShopGrowth.Rank(v) - 1) + (IsWanted(v, def) ? ShopGrowth.WantedPays(v) : 0))) : 0
         : (int)MathF.Round(VillagerDb.OfferFor(v, def) * (1 + Bonus(Boost.SellPrice) + Bonds.Pays(v)));

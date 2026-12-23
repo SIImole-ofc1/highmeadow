@@ -513,10 +513,11 @@ public static class Skills
             ? ById[Tree[branch][path][tier].Id] : null;
 
     /// <summary>
-    /// XP needed to go from this level to the next. It grows with every level: quickly at first,
-    /// then gently, so the big tree keeps paying out.
+    /// XP needed to go from this level to the next. The first ten come about one a day; after that each takes a good
+    /// piece more than the last, so that a level stays something to look forward to all through the first year; and from
+    /// the fiftieth on it only grows gently, so the big tree keeps paying out.
     /// </summary>
-    public static int XpToNext(int level) => level <= 10 ? 40 + level * 20 : 240 + (level - 10) * 12;
+    public static int XpToNext(int level) => level <= 10 ? 40 + level * 20 : level <= 50 ? 240 + (level - 10) * 30 : 1440 + (level - 50) * 12;
 
     /// <summary>Skill points for reaching a level: two every fifth level, otherwise one.</summary>
     public static int PointsFor(int level) => level > 0 && level % 5 == 0 ? 2 : 1;

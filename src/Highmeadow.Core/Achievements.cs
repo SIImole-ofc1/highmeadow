@@ -68,7 +68,7 @@ public static class Achievements
     /// </summary>
     public static Prize GiftFor(int level)
     {
-        int gold = 25 * level;
+        int gold = 15 * level;
         if (level % 10 == 0) return new Prize(gold, 0, "diamond", Math.Min(level / 10, 5), 1);
         if (level % 5 == 0) return new Prize(gold, 0, "gold_bar", 3, 0);
         return new Prize(gold, 0, null, 0, 0);
@@ -79,10 +79,10 @@ public static class Achievements
     {
         var p = PrizeTier(id) switch
         {
-            3 => new Prize(2000, 300, "diamond", 1, 1),
-            2 => new Prize(800, 150, "gold_bar", 2, 0),
-            1 => new Prize(300, 60, "iron_bar", 3, 0),
-            _ => new Prize(100, 25, null, 0, 0),
+            3 => new Prize(1200, 300, "diamond", 1, 1),
+            2 => new Prize(400, 150, "gold_bar", 2, 0),
+            1 => new Prize(150, 60, "iron_bar", 3, 0),
+            _ => new Prize(75, 25, null, 0, 0),
         };
         return p with { Gold = (int)MathF.Round(p.Gold * (1 + bonus)), Xp = (int)MathF.Round(p.Xp * (1 + bonus)) };
     }

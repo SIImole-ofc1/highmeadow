@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works }
 
     const float ImpactDelay = 0.13f;
 
@@ -409,6 +409,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene.DevTalk(tm);
                 break;
             case "waystones": scene.DevWaystones(); break;
+            case string wk when wk == "works" || wk.StartsWith("works:"): scene.DevWorks(wk); break;
             case "cheats" or "cheatsplayer" or "cheatsworld" or "cheatssearch" or "cheatsadmin": scene.DevCheats(d.Menu); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
             case "teleport":
@@ -1103,6 +1104,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _hud.Pointer = In.MouseInView && !(Pads.InUse && Pad == null) && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(real, _s);
         UpdateGrowth(dt);
+        WorksTick(dt);
         bool notNow = _fall != null || AwakeBoss() != null || _mode is not (Mode.Playing or Mode.Chat);
         _levelUp.Update(real, wait: notNow || _shopNews.Hanging && !_levelUp.Hanging);
         _shopNews.Update(real, wait: notNow || _levelUp.Busy && !_shopNews.Hanging);
@@ -1161,6 +1163,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case Mode.Waystones:
                 UpdateWaystoneMenu(dt);
+                break;
+            case Mode.Works:
+                UpdateWorks(dt);
                 break;
             case Mode.Teleport:
                 UpdateTeleport(dt);
@@ -1957,6 +1962,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         }
 
         sb.Begin(samplerState: SamplerState.PointClamp);
+        if (!_s.World.IsInterior && _fireworks.Busy) _fireworks.Draw(sb, cam);
         DrawHurt(sb, vw, vh, t);
         DrawFallUnder(sb, vw, vh);
         if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _levelUp.DrawUnder(sb);
@@ -2033,6 +2039,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case Mode.Waystones:
                 _stones.Draw(sb, t);
+                break;
+            case Mode.Works:
+                _worksMenu.Draw(sb, t);
                 break;
             case Mode.Land:
                 DrawLandBanner(sb);

@@ -53,7 +53,9 @@ public static class DayCycle
         var season = s.Clock.Season;
 
         // Sales from the shipping bin.
-        var sales = s.Shipped.Select(st => new SaleLine(st.Id, st.Count, (int)MathF.Round(st.Count * st.Def.SellPrice * s.ShipRate))).ToList();
+        var sales = s.CrateSales();
+        foreach (var k in s.Counters.Keys.Where(k => k.StartsWith("sold:")).ToList()) s.Counters.Remove(k);   // (a new day: everybody's hungry again)
+        VillageWorks.PutUpAll(s);
         int earned = sales.Sum(l => l.Total);
         s.Gold += earned;
         s.TotalEarned += earned;
