@@ -24,11 +24,12 @@ public static class WitchHut
     /// What this hut's witch sells: her own handful of magic things, picked for her hut, so each witch
     /// up the valley has something different. Cheapest first.
     /// </summary>
-    public static List<string> Stock(int seed, Building hut)
+    /// <remarks>Two more of her clothes, a potion, an ornament and at last another tool come with every rank.</remarks>
+    public static List<string> Stock(int seed, Building hut, int rank = 1)
     {
         var rng = new Random(Seeds.Mix(seed, hut.X, 909));
         var pool = ClothingDb.Witch.Select(c => c.Id).Where(ItemDb.Exists).OrderBy(_ => rng.Next()).ToList();
-        return pool.Take(StockSize).Concat(Witchcraft.Wares(seed, hut.X).Where(ItemDb.Exists))
+        return pool.Take(StockSize + 2 * (rank - 1)).Concat(Witchcraft.Wares(seed, hut.X, rank).Where(ItemDb.Exists))
             .OrderBy(id => ItemDb.Get(id).SellPrice).ToList();
     }
 

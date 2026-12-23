@@ -92,7 +92,7 @@ public sealed class MerchantVisit
         v.Stock.AddRange(clothes.Select(c => c.Id));
 
         var curios = new List<string> { "crystal", "iron_bar", "copper_bar", "painting", "lamp_post", "coal" };
-        var next = CropDb.All.Where(c => c.GrowsIn(season.Next()) && !c.GrowsIn(season)).Select(c => c.SeedId);
+        var next = CropDb.Usual.Where(c => c.GrowsIn(season.Next()) && !c.GrowsIn(season)).Select(c => c.SeedId);
         curios.AddRange(next);
         v.Stock.AddRange(curios.OrderBy(_ => rng.Next()).Take(3));
         return v;

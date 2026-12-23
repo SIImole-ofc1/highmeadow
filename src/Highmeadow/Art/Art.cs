@@ -101,7 +101,7 @@ public static partial class Sprites
         BuildCreatures(); yield return "animals";
         BuildItems(); yield return "tools";
         BuildMoreItems(); BuildWitchcraftIcons(); BuildHeirloomIcons(); BuildHeirloomFigures(); BuildQuestIcon(); yield return "food";
-        BuildVarietyItems(); BuildTreasures(); yield return "sweets";
+        BuildVarietyItems(); BuildTreasures(); BuildFineWares(); yield return "sweets";
         BuildHuntItems(); BuildPastimes(); yield return "hunt";
         BuildMagicItems(); BuildSpiderIcons(); BuildSummonIcons(); yield return "magic";
         BuildPlaceables(); BuildYard(); yield return "furniture";

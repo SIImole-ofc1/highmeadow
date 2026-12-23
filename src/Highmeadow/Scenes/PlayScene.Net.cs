@@ -200,6 +200,7 @@ public sealed partial class PlayScene
     {
         FriendsTick();
         VoiceTick(dt);
+        StandingsTick(dt);
         if (_net == null && _g.Dev.HostCode != null && !_devHosted)
         {
             _devHosted = true;
@@ -717,6 +718,7 @@ public sealed partial class PlayScene
         var weather = (Weather)r.ReadByte();
         var merchant = r.ReadStr() is { } mj ? JsonSerializer.Deserialize<MerchantVisit>(mj, SaveSystem.Options) : null;
         int since = r.ReadInt32();
+        TakeStandings(r.ReadString());
         _hostDawn = new HostDawn(year, season, day, weather, merchant, since);
         if (_mode is Mode.FadeOut or Mode.Summary or Mode.FadeIn) return;
         if (_mode == Mode.SleepWait) FallAsleep();
@@ -858,6 +860,12 @@ public sealed partial class PlayScene
                 break;
             case Op.Summon when IsHosting:
                 HostSummon(from, r);
+                break;
+            case Op.Trade when IsHosting:
+                HostTrade(r);
+                break;
+            case Op.Standings when IsGuest:
+                TakeStandings(r.ReadString());
                 break;
             case Op.Summons when IsGuest:
                 GuestSummons(r);
@@ -1122,6 +1130,7 @@ public sealed partial class PlayScene
     {
         if (!IsHosting || !ReadyFarmers.Any()) return;
         foreach (var f in _farmers.Values) f.InBed = false;
+        string standings = StandingsJson();
         _net!.Broadcast(Wire.Message(Op.Dawn, w =>
         {
             var c = _s.Clock;
@@ -1131,6 +1140,7 @@ public sealed partial class PlayScene
             w.Write((byte)_s.Weather);
             w.WriteStr(_s.Merchant == null ? null : JsonSerializer.Serialize(_s.Merchant, SaveSystem.Options));
             w.Write(_s.DaysSinceMerchant);
+            w.Write(standings);
         }));
         _bedTotal = 0;
     }

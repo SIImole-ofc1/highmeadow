@@ -316,7 +316,9 @@ public sealed class ShopFolk
         int n = 1 + (int)(Noise.Hash(Shop!.Id, _day * 24 + minutes / 60, 991) * 3);
         if (Role == VillagerRole.Baker && minutes < 11 * 60) n++;
         if (weather != Weather.Sunny && n > 2) n--;
-        return Math.Min(n, 4);
+        // The better known a shop, the fuller it is.
+        int rank = Keeper == null ? 1 : ShopGrowth.Rank(Keeper.Data);
+        return Math.Min(n + rank / 2, rank >= 4 ? 5 : 4);
     }
 
     /// <summary>

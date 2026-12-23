@@ -20,6 +20,7 @@ public static partial class Sprites
         ["carrot"] = Hex(0xF08A2E), ["frost_kale"] = Hex(0x5F9E8E),
         ["strawberry"] = Hex(0xE0384A), ["tomato"] = Hex(0xE04A32), ["sugar_cane"] = Hex(0xA8C860),
         ["wheat"] = Hex(0xE8C46A), ["beet"] = Hex(0x8A2A4E), ["hops"] = Hex(0x8CC45A), ["tobacco"] = Hex(0xC89A3E),
+        ["starmelon"] = Hex(0x4A5CC0), ["emberfruit"] = Hex(0xFF7A2A),
     };
 
     static readonly Color LeafG = Hex(0x4E9A3C), LeafGL = Hex(0x78C055), LeafGD = Hex(0x2F6A2C);

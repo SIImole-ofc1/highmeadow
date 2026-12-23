@@ -17,18 +17,18 @@ public static partial class Sprites
 
     static readonly PaintedCache ShopRoomsPainted = new(10);
 
-    static string ShopKey(VillagerRole role, bool mirrored, int look) => $"{(int)role}{(mirrored ? 'm' : 'n')}{look}";
+    static string ShopKey(VillagerRole role, bool mirrored, int look, int rank) => $"{(int)role}{(mirrored ? 'm' : 'n')}{look}r{rank}";
 
     /// <summary>The picture of a shop's room, painted when it's first wanted.</summary>
-    public static Sprite ShopRoom(VillagerRole role, bool mirrored, int look)
+    public static Sprite ShopRoom(VillagerRole role, bool mirrored, int look, int rank)
     {
-        var key = ShopKey(role, mirrored, look);
-        return ShopRoomsPainted.TryGet(key, out var had) ? had : ShopRoomsPainted.Keep(_gd, key, PaintShopRoom(role, mirrored, look));
+        var key = ShopKey(role, mirrored, look, rank);
+        return ShopRoomsPainted.TryGet(key, out var had) ? had : ShopRoomsPainted.Keep(_gd, key, PaintShopRoom(role, mirrored, look, rank));
     }
 
     public static bool HasShopRoom(string key) => ShopRoomsPainted.Has(key);
     public static void KeepShopRoom(string key, Canvas picture) => ShopRoomsPainted.Keep(_gd, key, picture);
-    public static string ShopRoomKey(VillagerRole role, bool mirrored, int look) => ShopKey(role, mirrored, look);
+    public static string ShopRoomKey(VillagerRole role, bool mirrored, int look, int rank) => ShopKey(role, mirrored, look, rank);
 
     const int RoomW = ShopRooms.Width * 16, RoomH = ShopRooms.Height * 16;
 
@@ -64,15 +64,17 @@ public static partial class Sprites
         return mirrored ? new Point(RoomW - 1 - p.X, p.Y) : p;
     }
 
-    internal static Canvas PaintShopRoom(VillagerRole role, bool mirrored, int look)
+    internal static Canvas PaintShopRoom(VillagerRole role, bool mirrored, int look, int rank)
     {
         var c = new Canvas(RoomW, RoomH);
         Shop.PaintFloor(c, role, look, mirrored);
         Shop.PaintRug(c, role, look);
+        Shop.PaintRunner(c, rank);
         Shop.PaintWalls(c, role, look);
         Shop.PaintHangings(c, role, look, mirrored);
         foreach (var pane in ShopWindows(role, mirrored)) Shop.PaintWindow(c, pane, role, look);
         Shop.PaintClock(c, ShopClock(role, mirrored), role);
+        Shop.PaintFinery(c, role, rank);
         return c;
     }
 

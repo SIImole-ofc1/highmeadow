@@ -5,7 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Highmeadow.Play;
 
-public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember, Puff, Pebble, Splinter }
+public enum PKind { Chunk, Smoke, Sparkle, Heart, ItemPop, Leaf, Splash, Ember, Puff, Pebble, Splinter, Note }
 
 public struct Particle
 {
@@ -129,6 +129,13 @@ public sealed class Particles
                 Life = R(0.9f, 1.3f), MaxLife = 1.3f, Color = Color.White,
             });
     }
+
+    /// <summary>A note of music that floats up, swaying.</summary>
+    public void Note(Vector2 at, Color color) => Add(new Particle
+    {
+        Kind = PKind.Note, Pos = at + new Vector2(R(-5, 5), 0), Vel = new Vector2(R(-3, 3), R(-16, -11)),
+        Life = 1.9f, MaxLife = 1.9f, Color = color, Size = _rng.Next(2),
+    });
 
     public void Smoke(Vector2 at, float strength, Color? tint = null)
     {
@@ -283,6 +290,7 @@ public sealed class Particles
                     }
                     break;
                 }
+                case PKind.Note:
                 case PKind.Leaf:
                     p.Pos += new Vector2(p.Vel.X + MathF.Sin(p.Life * 6) * 10, p.Vel.Y) * dt;
                     break;
@@ -344,6 +352,28 @@ public sealed class Particles
                     int x = (int)at.X, y = (int)at.Y;
                     sb.Fill(x, y - 1, 1, 3, c);
                     sb.Fill(x - 1, y, 3, 1, c);
+                    break;
+                }
+                case PKind.Note:
+                {
+                    // One with a flag, or two under a beam, dark round the edge so they show on anything.
+                    int x = (int)MathF.Round(at.X), y = (int)MathF.Round(at.Y);
+                    float a = Math.Min(1, k * 2.5f);
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        var c = pass == 0 ? new Color(52, 32, 40) * (a * 0.8f) : p.Color * a;
+                        int g = pass == 0 ? 1 : 0;
+                        void Bit(int bx, int by, int bw, int bh) => sb.Fill(x + bx - g, y + by - g, bw + g * 2, bh + g * 2, c);
+                        Bit(-1, 2, 2, 2);
+                        Bit(1, -3, 1, 6);
+                        if (p.Size > 0)
+                        {
+                            Bit(1, -3, 5, 1);
+                            Bit(5, -3, 1, 6);
+                            Bit(3, 2, 2, 2);
+                        }
+                        else Bit(2, -2, 1, 2);
+                    }
                     break;
                 }
                 case PKind.Heart:

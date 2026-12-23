@@ -29,7 +29,7 @@ public sealed class AudioManager
     /// <summary>Sounds that are the game talking to the player, not things happening in the halls: never echoed.</summary>
     static readonly HashSet<string> Dry = new()
     {
-        "menu", "select", "page", "blip", "coin", "xp", "levelup", "levelup5", "slicefall", "slicecatch", "slicespin", "sliceup", "brand", "sprout", "perkgrow", "leafturn", "achieve", "fail", "craft", "nomana", "sleep", "morning",
+        "menu", "select", "page", "blip", "coin", "xp", "levelup", "levelup5", "slicefall", "slicecatch", "slicespin", "sliceup", "shopgrew", "brand", "sprout", "perkgrow", "leafturn", "achieve", "fail", "craft", "nomana", "sleep", "morning",
         "wear", "ship", "build", "arrive", "teleport", "heartbreak", "heartmend", "rip", "stitch", "needle", "deathsting", "vhs", "heartbeat", "pickup", "place", "remove", "vs", "fight", "bookopen", "quill", "bookburn", "heartup", "chapter", "unwrap",
         "lastblow", "bosscrack", "bossgather", "bossburst", "victory1", "victory2", "victory3", "letterfall", "bookmend", "papercut", "ribbon", "bookshut",
     };

@@ -154,7 +154,7 @@ public static partial class Bonds
     internal static string SeedsToday(GameState s)
     {
         var still = Hearsay.StillTime(s);
-        if (still.Count == 0) still = CropDb.All.Where(c => c.GrowsIn(s.Clock.Season.Next())).ToList();
+        if (still.Count == 0) still = CropDb.Usual.Where(c => c.GrowsIn(s.Clock.Season.Next())).ToList();
         return still.Count == 0 ? "radish_seeds" : still[(int)((uint)Seeds.Mix(s.Seed, s.Clock.TotalDays, 3391) % still.Count)].SeedId;
     }
 }

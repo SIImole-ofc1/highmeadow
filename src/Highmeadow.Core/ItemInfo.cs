@@ -106,6 +106,7 @@ public static class ItemInfo
             lines.Add(tier == 0 ? "Found in rocks all over the valley" : "Found on the high ground and in the quarry");
         }
         if (d.Edible && d.Kind != ItemKind.Food && d.Energy > 0) lines.Add($"Restores {d.Energy} energy");
+        if (d.Tool == ToolType.FishingRod && d.Tier > 0) lines.Add("Bites come a quarter sooner, and the green part is a quarter bigger");
         if (d.Place is { } p)
         {
             if (p.Light > 0) lines.Add("Gives off light: monsters keep away");

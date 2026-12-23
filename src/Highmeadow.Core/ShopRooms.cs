@@ -45,6 +45,12 @@ public static class ShopRooms
     /// <summary>The shop's cat, asleep in a basket.</summary>
     public const string Cat = "shop_cat";
 
+    /// <summary>A glass case with the pride of the house in it: a shop has its first with the third rank (its Variant says which rank's treasure it holds).</summary>
+    public const string Showcase = "shop_showcase";
+
+    /// <summary>Where the glass cases stand, one more with every rank from the third on: either side of the way in, clear in every plan.</summary>
+    static readonly (int X, int Y)[] CaseSpots = { (5, 7), (11, 7), (10, 9) };
+
     static readonly ShopFitting[] All =
     {
         // Anywhere.
@@ -54,6 +60,8 @@ public static class ShopRooms
         new("shop_table", "Shop Table", 1, true, 0, "Somebody left a crossword. Four down is \"goat\"."),
         new("barrel_table", "Barrel Table", 1, true, 0, "A barrel makes a fine table if you mind your knees."),
         new(Cat, "Shop Cat", 1, true, 0, "It opens one eye, looks you over and goes back to sleep."),
+
+        new(Showcase, "Glass Case", 1, true, 0, "Under glass, on a velvet cushion: the pride of the house. It's for sale at the counter."),
 
         // The bakery.
         new("counter_baker", "Bakery Counter", 7, true, 0, "Tarts and buns behind the glass, all in rows."),
@@ -288,9 +296,9 @@ public static class ShopRooms
     public static ShopPlan PlanFor(World room) => PlanFor(room.ShopRole, Mirrored(room.BuildingId));
 
     /// <summary>The room of a shop, furnished.</summary>
-    public static World Create(Building b, VillagerRole role)
+    public static World Create(Building b, VillagerRole role, int rank = 1)
     {
-        var room = new World(Width, Height, 0) { BuildingId = b.Id, Theme = ThemeBase + (int)role };
+        var room = new World(Width, Height, 0) { BuildingId = b.Id, Theme = ThemeBase + (int)role, ShopRank = rank };
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
                 room.SetGround(x, y, y < FloorTop || x == 0 || x == Width - 1 || y == Height - 1 ? Ground.Wall : Ground.Floor);
@@ -300,6 +308,11 @@ public static class ShopRooms
         {
             room.ObjectAt(x, y) = WorldObject.Placed(id);
             for (int i = 1; i < (Fitting(id)?.W ?? 1); i++) room.ObjectAt(x + i, y) = WorldObject.Placed(Filler);
+        }
+        for (int i = 0; i < CaseSpots.Length && 3 + i <= rank; i++)
+        {
+            var (x, y) = CaseSpots[i];
+            room.ObjectAt(Mirrored(b.Id) ? Width - 1 - x : x, y) = WorldObject.Placed(Showcase) with { Variant = (byte)(3 + i) };
         }
         return room;
     }

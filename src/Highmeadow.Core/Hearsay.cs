@@ -76,7 +76,7 @@ public static class Hearsay
 
     /// <summary>What would still ripen this season if it went into the ground today and was watered every day, the dearest first.</summary>
     public static List<CropDef> StillTime(GameState s) =>
-        CropDb.All.Where(c => c.GrowsIn(s.Clock.Season) && c.DaysToMature <= GameClock.DaysPerSeason - s.Clock.Day).OrderByDescending(c => c.SellPrice * c.Yield).ToList();
+        CropDb.Usual.Where(c => c.GrowsIn(s.Clock.Season) && c.DaysToMature <= GameClock.DaysPerSeason - s.Clock.Day).OrderByDescending(c => c.SellPrice * c.Yield).ToList();
 
     /// <summary>What brings in most for the days it takes, of what there's still time for.</summary>
     public static CropDef? BestCrop(GameState s)

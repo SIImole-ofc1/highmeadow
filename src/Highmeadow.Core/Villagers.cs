@@ -19,6 +19,9 @@ public sealed class Villager
     /// <summary>How things stand between them and the farmer. (Playing together, everybody has their own: see <see cref="SaveData.Bonds"/>.)</summary>
     public Bond Bond { get; set; } = new();
 
+    /// <summary>How far they've come in their trade (see <see cref="ShopGrowth"/>).</summary>
+    public Standing Standing { get; set; } = new();
+
     /// <summary>Friendship points: 10 make a heart, 100 is the most.</summary>
     public int Friendship { get => Bond.Friendship; set => Bond.Friendship = value; }
     public bool TalkedToday { get => Bond.TalkedToday; set => Bond.TalkedToday = value; }
@@ -39,7 +42,9 @@ public sealed class Villager
     /// <summary>Somebody passing through (see <see cref="VillagerDb.Traveller"/>), not one of the valley's own people.</summary>
     public bool Passing => Id >= VillagerDb.TravellerIds;
 
-    public string Title => Passing ? "Traveller" : VillagerDb.FolkOf(this)?.Title ?? Role switch
+    public string Title => Passing ? "Traveller" : ShopGrowth.TitleOf(this, VillagerDb.FolkOf(this)?.Title ?? Trade);
+
+    string Trade => Role switch
     {
         VillagerRole.Elder => "Village Elder",
         VillagerRole.Butcher => "Butcher",
@@ -221,10 +226,11 @@ public static partial class VillagerDb
     };
 
     /// <summary>Today's bakes at a bakery: four of them, different from day to day and from bakery to bakery.</summary>
+    /// <remarks>One more with every rank the baker has come up.</remarks>
     public static IEnumerable<string> TodaysBakes(Villager v, Season season, int day)
     {
         var rng = new Random(Seeds.Mix(v.Id, day, 6262));
-        return BakeryBakes.Where(b => b.Only == null || b.Only == season).Select(b => b.Id).OrderBy(_ => rng.Next()).Take(4);
+        return BakeryBakes.Where(b => b.Only == null || b.Only == season).Select(b => b.Id).OrderBy(_ => rng.Next()).Take(3 + ShopGrowth.Rank(v));
     }
 
     /// <summary>What a villager sells. A baker's day's bakes change with <paramref name="day"/>.</summary>
@@ -234,7 +240,7 @@ public static partial class VillagerDb
         {
             VillagerRole.Baker => BakeryStaples.Concat(TodaysBakes(v, season, day)),
             VillagerRole.Smith => new[] { "coal", "copper_bar", "iron_bar", "copper_axe", "copper_pickaxe", "copper_hoe", "copper_can", "copper_sword", "lamp_post" },
-            VillagerRole.Florist => CropDb.All.Where(c => c.GrowsIn(season)).Select(c => c.SeedId)
+            VillagerRole.Florist => CropDb.Usual.Where(c => c.GrowsIn(season)).Select(c => c.SeedId)
                 .Concat(new[] { "potted_plant", "rug" }),
             VillagerRole.Fisher => new[] { "fishing_rod", "grilled_fish", "trail_mix", "torch" },
             VillagerRole.Trader => new[] { "chest", "crystal", "painting", "floor_lamp", "bookshelf", "fence", "gate", "guitar" }
@@ -244,6 +250,8 @@ public static partial class VillagerDb
             VillagerRole.Seeds => Garden(season),
             _ => Array.Empty<string>(),
         };
+        // And what their rank has brought them, the finest first of all.
+        ids = ShopGrowth.Now(v).OrderByDescending(o => o.Rank).Select(o => o.Id).Concat(ids);
         return ids.Where(ItemDb.Exists).Distinct().Select(ItemDb.Get).ToList();
     }
 
@@ -274,7 +282,7 @@ public static partial class VillagerDb
     /// What grows in Marigold's garden, ripe and ready: this season's crops, what she finds along her hedge, and then
     /// what keeps in the cellar. No seeds (Bruno has those), and no tobacco.
     /// </summary>
-    public static IEnumerable<string> Garden(Season season) => CropDb.All.Where(c => c.GrowsIn(season) && c.Id != "tobacco").Select(c => c.Id)
+    public static IEnumerable<string> Garden(Season season) => CropDb.Usual.Where(c => c.GrowsIn(season) && c.Id != "tobacco").Select(c => c.Id)
         .Concat(season switch
         {
             Season.Spring => new[] { "wild_leek", "mint" },
@@ -290,8 +298,10 @@ public static partial class VillagerDb
     /// </summary>
     public static int Picked(Villager v, ItemDef def, int day)
     {
+        if (ShopGrowth.OfferOf(v, def.Id) != null) return ShopGrowth.InADay(v, def.Id);
         if (v.Role != VillagerRole.Seeds) return int.MaxValue;
-        float usual = Math.Clamp(300f / Math.Max(10, def.SellPrice), 3, 12);
+        // (Her garden grows with her.)
+        float usual = Math.Clamp(300f / Math.Max(10, def.SellPrice), 3, 12) * (0.75f + 0.25f * ShopGrowth.Rank(v));
         return Math.Max(2, (int)MathF.Round(usual * (0.7f + 0.6f * (Seeds.Mix(v.Id * 131 + def.Id.Length * 17 + def.Id[0], day, 5501) & 0xFF) / 255f)));
     }
 
@@ -300,6 +310,9 @@ public static partial class VillagerDb
     /// <summary>Dishes made with meat, which the butcher buys for a little more than the shipping crate pays.</summary>
     static readonly HashSet<string> MeatDishes = new()
         { "roast_meat", "steak", "salami", "salami_pizza", "jerky", "hunters_stew", "meat_pie", "goulash" };
+
+    /// <summary>What this villager asks for an item: the rare things have prices of their own.</summary>
+    public static int PriceAt(Villager v, ItemDef def) => ShopGrowth.OfferOf(v, def.Id) is { Price: > 0 } o ? o.Price : PriceOf(def);
 
     /// <summary>What a villager asks for an item.</summary>
     public static int PriceOf(ItemDef def) => def.BuyPrice > 0 ? def.BuyPrice : Math.Max(5, def.SellPrice * 2 + 10);
@@ -323,7 +336,8 @@ public static partial class VillagerDb
         };
     }
 
-    public static int OfferFor(Villager v, ItemDef def) => (int)MathF.Round(def.SellPrice * BuyFactor(v, def));
+    /// <summary>What they give for one, by their trade and their rank.</summary>
+    public static int OfferFor(Villager v, ItemDef def) => BuyFactor(v, def) is > 0 and var f ? (int)MathF.Round(def.SellPrice * (f + ShopGrowth.PaysARank * (ShopGrowth.Rank(v) - 1))) : 0;
 
     /// <summary>What this shopkeeper would take off the farmer's hands, out of the hotbar and the bag.</summary>
     public static List<ItemDef> WouldBuy(Villager v, Inventory bag)

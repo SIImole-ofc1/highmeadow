@@ -464,13 +464,13 @@ public sealed partial class PlayScene
         var bruno = _s.Somebody("bruno")!;
         Converse(new Partner
         {
-            Who = new Speaker { Name = "Bruno", Title = "the seed seller", Voice = Keepers.BrunoVoice, Face = FaceOf(Portraits.Bruno), Hearts = () => bruno.Hearts },
+            Who = new Speaker { Name = "Bruno", Title = ShopGrowth.Rank(bruno) == 1 ? "the seed seller" : "the " + ShopGrowth.TitleOf(bruno, "").ToLowerInvariant(), Voice = Keepers.BrunoVoice, Face = FaceOf(Portraits.Bruno), Hearts = () => bruno.Hearts },
             Person = bruno,
             Face = () => face,
             Parting = traded => Keepers.BrunoBye(traded, _rng),
             Options = KeeperOptions,
             Shop = _ => OpenShop(null),
-        }, "bruno", () => FirstWords(bruno, Keepers.BrunoHello), () => _s.TalkTo(bruno, _ev));
+        }, "bruno", () => FirstWords(bruno, Keepers.BrunoHello), () => Greeting(bruno, () => _s.TalkTo(bruno, _ev)));
     }
 
     /// <summary>Somebody says who they are, which counts as the day's first word with them.</summary>
@@ -488,14 +488,14 @@ public sealed partial class PlayScene
         var yaga = _s.Somebody("witch")!;
         Converse(new Partner
         {
-            Who = new Speaker { Name = WitchHut.Witch, Title = "the witch of the marsh", Voice = Keepers.WitchVoice, Face = FaceOf(Portraits.Witch), Hearts = () => yaga.Hearts },
+            Who = new Speaker { Name = WitchHut.Witch, Title = ShopGrowth.Rank(yaga) == 1 ? "the witch of the marsh" : "the " + ShopGrowth.TitleOf(yaga, "").ToLowerInvariant(), Voice = Keepers.WitchVoice, Face = FaceOf(Portraits.Witch), Hearts = () => yaga.Hearts },
             Person = yaga,
             Face = () => w.Pos - new Vector2(0, 18),
             Parting = traded => Keepers.WitchBye(traded, _rng),
             Options = KeeperOptions,
             Shop = _ => OpenWitchShop(),
             Animate = dt => w.Update(dt, _player.Pos),
-        }, "witch", () => FirstWords(yaga, Keepers.WitchHello(night)), () => _s.TalkTo(yaga, _ev));
+        }, "witch", () => FirstWords(yaga, Keepers.WitchHello(night)), () => Greeting(yaga, () => _s.TalkTo(yaga, _ev)));
     }
 
     void TalkToMerchant(MerchantActor m)
@@ -556,7 +556,7 @@ public sealed partial class PlayScene
             Villager = a,
         }, "v" + v.Id, introduces ? () => Introduction(v) : null, () =>
         {
-            string hello = SaysTo(a);
+            string hello = Greeting(v, () => SaysTo(a));
             return chapter == null ? hello : chapter.Ask.Replace("{village}", v.Village);
         });
         // Waving hello, if they've a hand free.

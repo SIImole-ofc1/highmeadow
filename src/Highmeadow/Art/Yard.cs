@@ -67,6 +67,7 @@ public static partial class Sprites
             ShopSign[k] = Bake(MakeShopSign(k), $"shop_sign{k}");
             ShopGoods[k] = Yard(MakeShopGoods(k), $"shop_goods{k}");
         }
+        BuildShopTrim();
         ShopBoardOpen = Yard(MakeChalkboard(true), "shop_board_open");
         ShopBoardClosed = Yard(MakeChalkboard(false), "shop_board_closed");
     }

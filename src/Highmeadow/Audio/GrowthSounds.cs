@@ -71,6 +71,54 @@ public static class GrowthSounds
             Creak(b, 0.72f, 0.40f, 0.10f, 7413);
             Reverb(b, 0.14f);
         }, 0.62f);
+        d["shopgrew"] = Make(2.2f, b =>
+        {
+            // The board clicks home, the bell over the shop door swings twice, and a small tune goes up.
+            Tone(b, 0, 0.10f, 320, 140, 0.45f, Wave.Triangle, attack: 0.001f, decay: 34);
+            foreach (var (at, amp) in new[] { (0.05f, 0.30f), (0.22f, 0.24f), (0.36f, 0.14f) })
+            {
+                Tone(b, at, 0.7f, 2093, 2089, amp, Wave.Sine, attack: 0.001f, decay: 7);
+                Tone(b, at, 0.4f, 5190, 5180, amp * 0.35f, Wave.Sine, attack: 0.001f, decay: 14);
+            }
+            int i = 0;
+            foreach (float note in new[] { 523.25f, 659.25f, 783.99f, 1046.5f })
+                Tone(b, 0.28f + 0.11f * i++, 0.9f, note, note, 0.20f, Wave.Triangle, attack: 0.006f, decay: 4.5f);
+            Reverb(b, 0.2f);
+        }, 0.6f);
+        d["musicbox"] = Make(9.6f, b =>
+        {
+            // The key first, five clicks of it; then a small waltz on a steel comb that runs down at the end.
+            for (int k = 0; k < 5; k++)
+            {
+                Band(b, k * 0.09f, 0.02f, 0.10f, 1800, 5200, attack: 0.0008f, decay: 170, seed: 7480 + k);
+                Tone(b, k * 0.09f, 0.03f, 460, 380, 0.05f, Wave.Triangle, attack: 0.001f, decay: 90);
+            }
+            // (0: a rest.)
+            int[] tune = { 79, 83, 86,  88, 0, 86,  84, 83, 81,  83, 0, 79,  76, 79, 84,  83, 0, 81,  78, 81, 86,  79, 0, 0 };
+            int[] low = { 55, 60, 57, 55, 60, 55, 62, 55 };
+            float t = 0.62f;
+            for (int i = 0; i < tune.Length; i++)
+            {
+                if (i % 3 == 0) Bell(b, (int)(t * Rate), Midi(low[i / 3]), 1.6f, 0.10f);
+                else Bell(b, (int)(t * Rate), Midi(low[i / 3] + (i % 3 == 1 ? 16 : 12)), 0.7f, 0.030f);
+                if (tune[i] > 0)
+                {
+                    Bell(b, (int)(t * Rate), Midi(tune[i]), 1.4f, 0.15f);
+                    Band(b, t, 0.012f, 0.03f, 3000, 8000, attack: 0.0005f, decay: 260, seed: 7490 + i);
+                }
+                t += 0.31f + 0.011f * Math.Max(0, i - 15);
+            }
+            Bell(b, (int)((t - 0.25f) * Rate), Midi(91), 1.6f, 0.07f);
+            Reverb(b, 0.22f);
+        }, 0.5f);
+        d["lens"] = Make(0.6f, b =>
+        {
+            // Brass tubes sliding out of each other, and a click where they stop.
+            Band(b, 0, 0.24f, 0.30f, 900, 3600, attack: 0.05f, decay: 9, seed: 7520);
+            Tone(b, 0.24f, 0.05f, 1500, 1100, 0.18f, Wave.Triangle, attack: 0.001f, decay: 60);
+            Bell(b, (int)(0.25f * Rate), 2637, 0.3f, 0.05f);
+            Reverb(b, 0.12f);
+        }, 0.4f);
         d["slicespin"] = Make(1.1f, b =>
         {
             Whirr(b, 0);

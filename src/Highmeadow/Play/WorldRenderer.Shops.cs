@@ -40,7 +40,7 @@ public sealed partial class WorldRenderer
             r.Offset((int)at.X, (int)at.Y);
             DrawWindowView(sb, r, w.BuildingId * 3 + i, season, time);
         }
-        sb.Draw(Sprites.ShopRoom(w.ShopRole, mirrored, ShopLook(w.BuildingId)), at, Color.White);
+        sb.Draw(Sprites.ShopRoom(w.ShopRole, mirrored, ShopLook(w.BuildingId), w.ShopRank), at, Color.White);
         var clock = Sprites.ShopClock(w.ShopRole, mirrored);
         DrawHands(sb, (int)at.X + clock.X, (int)at.Y + clock.Y, Outside.Minutes);
         foreach (var r in windows) DrawSunPatch(sb, new Rectangle(r.X + (int)at.X, r.Y + (int)at.Y, r.Width, r.Height), at.Y + ShopRooms.FloorTop * 16);
@@ -217,6 +217,29 @@ public sealed partial class WorldRenderer
         }
     }
 
+    /// <summary>A case of glass and brass with the pride of the house in it, on velvet; now and then a light runs over the glass.</summary>
+    static void DrawShowcase(SpriteBatch sb, VillagerRole role, int rank, float x, float by, float time)
+    {
+        var (back, glass) = (Sprites.Placed[ShopRooms.Showcase][0], Sprites.ShowcaseGlass);
+        var at = new Vector2(x, by - back.Height);
+        sb.Draw(Gfx.Glow, new Rectangle((int)x - 2, (int)by - 5, back.Width + 4, 8), Color.Black * 0.32f);
+        sb.Draw(back, at, Color.White);
+        if (ShopGrowth.Pride(role, rank) is { } id)
+        {
+            var shine = Rare.Shine(ShopGrowth.RarityOf(ItemDb.Get(id)));
+            sb.Draw(Gfx.Glow, new Rectangle((int)x - 1, (int)at.Y + 1, back.Width + 2, 20), new Color(shine.R, shine.G, shine.B, (byte)0) * (0.35f + 0.1f * MathF.Sin(time * 1.8f + rank)));
+            sb.Draw(Sprites.Icon(id), new Vector2(MathF.Round(x + back.Width / 2f - 8), at.Y + 3), Color.White);
+        }
+        sb.Draw(glass, at, Color.White);
+        float run = (time * 0.35f + rank * 0.3f) % 1 * 4;
+        if (run < 1)
+            for (int i = 0; i < 14; i++)
+            {
+                int gx = (int)(run * 22) - i / 2;
+                if (gx is > 1 and < 15) sb.Fill(new Rectangle((int)x + gx + 1, (int)at.Y + 4 + i, 1, 1), new Color(255, 255, 255, 0) * 0.55f);
+            }
+    }
+
     /// <summary>A table: whoever sits at it has their knees under it, so it's drawn after them.</summary>
     static bool IsShopTable(string? id) => id is "shop_table" or "barrel_table" or "checker_barrel";
 
@@ -225,6 +248,11 @@ public sealed partial class WorldRenderer
         if (f.Id == ShopRooms.Filler || !Sprites.Placed.TryGetValue(f.Id, out var frames)) return;
         var tex = frames[Math.Clamp(FittingFrame(f.Id, frames.Length, w, tx, ty, season, time), 0, frames.Length - 1)];
         float x = MathF.Round(bx + f.W * 8 - tex.Width / 2f);
+        if (f.Id == ShopRooms.Showcase)
+        {
+            DrawShowcase(sb, w.ShopRole, w.ObjectAt(tx, ty).Variant, x, by, time);
+            return;
+        }
         sb.Draw(Gfx.Glow, new Rectangle((int)x - 1, (int)by - 5, tex.Width + 2, 8), Color.Black * 0.3f);
         sb.Draw(tex, new Vector2(x, by - tex.Height), Color.White);
     }

@@ -27,6 +27,8 @@ public static partial class Sprites
         add("barrel_table", new[] { Shop.BarrelTable() });
         add(ShopRooms.Cat, Of(CatFrames * CatLooks, f => Shop.CatBasket(f / CatFrames, f % CatFrames)));
 
+        add(ShopRooms.Showcase, new[] { Shop.Showcase() });
+        ShowcaseGlass = Bake(Shop.ShowcaseGlass(), "showcase_glass");
         add("counter_baker", new[] { Shop.BakerCounter() });
         add("bread_oven", Of(2, Shop.BreadOven));
         add("bread_rack", Of(2, Shop.BreadRack));

@@ -116,7 +116,7 @@ public static class Achievements
         new("frost_farmer", "Frost Farmer", "Harvest frost kale in the snow.", "frost_kale", s => (s.Counter("crop:frost_kale"), 1)),
         new("hands_free", "Hands Free", "Get a sprinkler working.", "sprinkler", s => (s.Counter(Sprays), 1)),
         new("every_crop", "Full Pantry", "Harvest every kind of crop.", "sunflower",
-            s => (CropDb.All.Count(c => s.Counter("crop:" + c.Id) > 0), CropDb.All.Count)),
+            s => (CropDb.Usual.Count(c => s.Counter("crop:" + c.Id) > 0), CropDb.Usual.Count)),
 
         // Gathering
         new("lumberjack", "Lumberjack", "Fell 25 trees.", "axe", s => (s.Counter(Trees), 25)),

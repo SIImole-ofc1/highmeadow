@@ -508,6 +508,9 @@ public static partial class Sprites
                 }
                 break;
             }
+            default:
+                PaintRareCrop(c, id, ripe);
+                break;
         }
     }
 }

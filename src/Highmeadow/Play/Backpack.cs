@@ -853,6 +853,13 @@ public sealed partial class Backpack
         f.Draw(sb, d.Name, new Vector2(r.X + 6, ty), Gfx.TextDark * a);
         ty += 12;
         f.Draw(sb, ItemInfo.Kind(d), new Vector2(r.X + 6, ty), Hex(0x8A6A3A) * a);
+        if (ShopGrowth.RarityOf(d) is > Rarity.Common and var rare)
+        {
+            string how = rare.ToString();
+            int hx = r.Right - 6 - f.Measure(how);
+            f.Draw(sb, how, new Vector2(hx, ty), Rare.Ink(rare) * a);
+            Rare.Gem(sb, hx - 10, ty + 1, rare, a, 0.5f);
+        }
         ty += 10;
         foreach (var line in body)
         {

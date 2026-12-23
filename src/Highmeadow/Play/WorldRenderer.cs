@@ -908,6 +908,7 @@ public sealed partial class WorldRenderer
         var (x0, y0, x1, y1) = Range(w, cam, 4);
         _items.Clear();
         Vents.Clear();
+        if (_yardWorld != w) Lanterns.Clear();
         _yardWorld = w;
         _minutes = s.Clock.Minutes;
         _farmer = player?.Pos;
@@ -920,6 +921,8 @@ public sealed partial class WorldRenderer
                 if (v.KeepsShop) _shops[v.HomeId] = v;
             _standKeeper = s.Villagers.FirstOrDefault(v => v.KeepsStand);
         }
+        _bruno = s.Somebody("bruno");
+        _today = s.Clock.TotalDays;
         // Fires are lit mornings and evenings, and all day once the weather turns cold.
         float hour = s.Clock.Minutes / 60f % 24;
         _smoky = !w.IsInterior && (hour < 10 || hour >= 17 || season >= 2 || s.Weather == Weather.Rain);
@@ -1184,6 +1187,9 @@ public sealed partial class WorldRenderer
             "banner" => (int)(time * 5 + bx * 0.021f) % frames.Length,
             "shadow_lamp" or "gem_lamp" => (int)(time * 3 + bx * 0.017f) % frames.Length,
             "candelabra" => (int)(time * 4 + bx * 0.03f) % frames.Length,
+            "moon_lily" or "star_globe" => (int)(time * 1.6f + bx * 0.017f) % frames.Length,
+            "aquarium" => (int)(time * 1.4f + bx * 0.05f) % frames.Length,
+            "music_box" => BoxDancing is { } box && box.X * 16 == (int)bx && (box.Y + 1) * 16 == (int)by ? (int)(time * 4) % frames.Length : 0,
             "cauldron" or "floating_candles" or "crystal_ball" => (int)(time * 3.5f + bx * 0.02f) % frames.Length,
             "crystal_cluster" or "rune_stone" or "star_lantern" or "moon_jar" => (int)(time * 2 + bx * 0.017f) % frames.Length,
             "glow_mushrooms" or "enchanted_rose" => (int)(time * 1.2f + bx * 0.03f) % frames.Length,
@@ -1280,7 +1286,7 @@ public sealed partial class WorldRenderer
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - tex.Height), 10, Color.White, bottom - 2);
                 DrawOpenDoor(sb, b, cam, tex);
-                if (_yardWorld is { IsInterior: false } && _shops.TryGetValue(b.Id, out var keeper)) DrawShopfront(sb, b, keeper, left, bottom, time);
+                if (_yardWorld is { IsInterior: false } && _shops.TryGetValue(b.Id, out var keeper)) DrawShopfront(sb, b, keeper, left, bottom, tex.Height, season, time);
                 else DrawYard(sb, b, left, bottom, season, time);
                 var chim = Sprites.CottageChimney[style];
                 if (_smoky && chim.X >= 0 && Noise.Hash(b.Id, (int)(time / 90), 971) < 0.8f)
@@ -1305,7 +1311,7 @@ public sealed partial class WorldRenderer
                 DrawWitchHut(sb, b, left, bottom, season, time);
                 break;
             case BuildingKind.ShippingBin when b.W >= 3:
-                DrawMarketStand(sb, b, left, bottom, season);
+                DrawMarketStand(sb, b, left, bottom, season, time);
                 break;
             case BuildingKind.ShippingBin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 2, (int)bottom - 5, 20, 6), Color.Black * 0.3f);
@@ -1377,24 +1383,26 @@ public sealed partial class WorldRenderer
             sb.Draw(Sprites.Bruno, new Vector2(left + 16, bottom - 40 + sway), new Rectangle(frame * 16, 0, 16, 24), Color.White);
         }
         sb.Draw(front, at, Color.White);
+        TrimStand(sb, _bruno, 0, left, bottom, 48, 48, Sprites.SeedStandH - 2, season, time);
     }
 
     /// <summary>
     /// The home village's market stand, with Tobiah's stool beside it. Walk up close and its name and
     /// hours show above it, the way they do over a shop.
     /// </summary>
-    void DrawMarketStand(SpriteBatch sb, Building b, float left, float bottom, int season)
+    void DrawMarketStand(SpriteBatch sb, Building b, float left, float bottom, int season, float time)
     {
         var tex = Sprites.MarketStand[season];
         sb.Draw(Gfx.Glow, new Rectangle((int)left - 4, (int)bottom - 9, Sprites.StandSpriteW + 6, 14), Color.Black * 0.3f);
         Stand(sb, tex, new Vector2(left, bottom - Sprites.StandSpriteH), 0, Color.White, bottom - 2);
+        TrimStand(sb, _standKeeper, 6, left, bottom, 48, 38, Sprites.StandSpriteH - 1, season, time, rightPot: 23);
         if (_farmer is not { } f || Vector2.Distance(f, new Vector2(left + 28, bottom) + _camNow) > 60) return;
         bool open = VillagerDb.StandOpen(_minutes);
-        string name = _standKeeper is { } k ? $"{k.Name}'s Market Stand" : "Market Stand";
+        string name = _standKeeper is { } k ? $"{k.Name}'s {ShopGrowth.SignOf(k)}" : "Market Stand";
         string hours = open ? "Buying till 7 pm" : "Leave things in the crate";
         var font = Gfx.Font;
         int wN = font.Measure(name), wH = font.Measure(hours), wBox = Math.Max(wN, wH) + 8;
-        var box = new Rectangle((int)(left + 28 - wBox / 2), (int)(bottom - Sprites.StandSpriteH - 24), wBox, 22);
+        var box = new Rectangle((int)(left + 28 - wBox / 2), (int)(bottom - Sprites.StandSpriteH - (_standKeeper is { } far && ShopGrowth.Rank(far) >= 4 ? 40 : 24)), wBox, 22);
         sb.Fill(new Rectangle(box.X + 1, box.Y, box.Width - 2, box.Height), Hex(0x2A1E22) * 0.82f);
         sb.Fill(new Rectangle(box.X, box.Y + 1, box.Width, box.Height - 2), Hex(0x2A1E22) * 0.82f);
         font.Draw(sb, name, new Vector2(box.X + (wBox - wN) / 2, box.Y + 2), Hex(0xFFF3D6));
@@ -1406,7 +1414,7 @@ public sealed partial class WorldRenderer
     /// shut), goods set out on the counter beneath it, a painted sign hung out on a bracket, and a chalkboard by
     /// the door. Walk up close and the shop's name and hours show over the sign.
     /// </summary>
-    void DrawShopfront(SpriteBatch sb, Building b, Villager keeper, float left, float bottom, float time)
+    void DrawShopfront(SpriteBatch sb, Building b, Villager keeper, float left, float bottom, float height, int season, float time)
     {
         int k = ShopIndex(keeper.Role);
         bool open = VillagerDb.ShopOpen(_minutes);
@@ -1426,8 +1434,9 @@ public sealed partial class WorldRenderer
                 }
         }
         else sb.Draw(Sprites.ShopAwningRolled[k], new Vector2(left + 44, top + 32), Color.White);
+        TrimShop(sb, b, keeper, left, bottom, height, season, time);
         // The sign swings a touch in the breeze.
-        var sign = Sprites.ShopSign[k];
+        var sign = (ShopGrowth.Rank(keeper) >= 3 ? Sprites.ShopSignGilt : Sprites.ShopSign)[k];
         float swing = MathF.Sin(time * 1.6f + b.Id) * 0.05f;
         sb.Draw(sign, new Vector2(MathF.Round(left - 6), MathF.Round(top + 26)), null, Color.White, swing, Vector2.Zero, 1, SpriteEffects.None, 0);
         var board = open ? Sprites.ShopBoardOpen : Sprites.ShopBoardClosed;
@@ -1436,11 +1445,11 @@ public sealed partial class WorldRenderer
         sb.Draw(board, at, Color.White);
         if (_farmer is { } f && Vector2.Distance(f, new Vector2(left + 32, bottom) + _camNow) < 56)
         {
-            string name = $"{keeper.Village} {keeper.ShopName}";
+            string name = ShopGrowth.Rank(keeper) == 1 ? $"{keeper.Village} {keeper.ShopName}" : $"{keeper.Village}'s {ShopGrowth.SignOf(keeper)}";
             string hours = open ? "Open, come in!" : "Closed. Open 8 am to 5 pm";
             var font = Gfx.Font;
             int wN = font.Measure(name), wH = font.Measure(hours), wBox = Math.Max(wN, wH) + 8;
-            var box = new Rectangle((int)(left + 32 - wBox / 2), (int)top + 2, wBox, 22);
+            var box = new Rectangle((int)(left + 32 - wBox / 2), (int)top + (ShopGrowth.Rank(keeper) >= 4 ? -14 : 2), wBox, 22); // (over the stars)
             sb.Fill(new Rectangle(box.X + 1, box.Y, box.Width - 2, box.Height), Hex(0x2A1E22) * 0.82f);
             sb.Fill(new Rectangle(box.X, box.Y + 1, box.Width, box.Height - 2), Hex(0x2A1E22) * 0.82f);
             font.Draw(sb, name, new Vector2(box.X + (wBox - wN) / 2, box.Y + 2), Hex(0xFFF3D6));
@@ -1695,7 +1704,7 @@ public sealed partial class WorldRenderer
                         break;
                     case ObjType.Placed when o.Item != null && ItemDb.Exists(o.Item) && ItemDb.Get(o.Item).Place is { Light: > 0 } place:
                     {
-                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, "gem_lamp" => 17, "candelabra" => 18, Dungeons.Sconce => 13,
+                        float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, "gem_lamp" => 17, "candelabra" => 18, "moon_lily" => 20, "star_globe" => 18, "aquarium" => 12, Dungeons.Sconce => 13,
                             "bread_oven" or "shop_forge" => 22, "iron_stove" => 14, "boat_shelf" => 44, "lantern_stand" => 26, _ => 8 };
                         bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier" or Dungeons.Sconce or "bread_oven" or "shop_forge" or "iron_stove";
                         if (w.IsShop && ShopRooms.Fitting(o.Item) is { } fitting) foot.X += (fitting.W - 1) * 8; // (from the middle of a wide one)
@@ -1706,7 +1715,9 @@ public sealed partial class WorldRenderer
                             : o.Item == "waystone" ? new Color(120, 235, 225)
                             : o.Item == "bone_lantern" ? new Color(140, 255, 185)
                             : o.Item == "shadow_lamp" ? new Color(190, 120, 255)
-                            : o.Item == "gem_lamp" ? new Color(215, 170, 255) : Warm;
+                            : o.Item == "gem_lamp" ? new Color(215, 170, 255)
+                            : o.Item is "moon_lily" or "star_globe" ? new Color(170, 195, 255)
+                            : o.Item == "aquarium" ? new Color(120, 205, 240) : Warm;
                         if (Sprites.MagicGlow.TryGetValue(o.Item, out var magic)) (col, height) = (magic.Col, magic.Height);
                         if (o.Item == Heirlooms.Everbloom) (col, height) = (Sprites.BloomColor(time), 18);
                         // Indoors the lights burn all day; outside they only matter after dark.
@@ -1761,6 +1772,7 @@ public sealed partial class WorldRenderer
                 lights.Add(new Vector2(left + 12, bottom - 22), 46, Warm * (0.85f * night), 0.32f * night);
                 lights.Add(new Vector2(left + 53, bottom - 22), 46, Warm * (0.85f * night), 0.32f * night);
                 lights.Add(new Vector2(left + 50, bottom - 16), 26, Warm * (0.8f * night), 0.4f * night);
+                if (LanternAt(b)) lights.Add(new Vector2(left + 25, bottom - 20), 44, Warm * (0.95f * night), 0.5f * night, 18);
             }
             else
             {

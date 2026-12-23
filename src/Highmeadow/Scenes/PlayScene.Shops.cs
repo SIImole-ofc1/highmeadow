@@ -123,7 +123,7 @@ public sealed partial class PlayScene
     // ───────────────────────── Signs and paint ─────────────────────────
 
     /// <summary>What it says over a shop's door: its village and its trade.</summary>
-    static string ShopSign(Villager keeper) => $"{keeper.Village} {keeper.ShopName}";
+    static string ShopSign(Villager keeper) => ShopGrowth.Rank(keeper) == 1 ? $"{keeper.Village} {keeper.ShopName}" : $"{keeper.Village}'s {ShopGrowth.SignOf(keeper)}";
 
     /// <summary>The shops whose doors are close have their rooms painted ahead of time.</summary>
     void PrepaintShops()
@@ -131,7 +131,7 @@ public sealed partial class PlayScene
         if (_s.World.IsInterior) return;
         foreach (var a in _villagerActors)
             if (a.Data.KeepsShop && Vector2.Distance(TileCenter(new Point(a.Home.DoorFront.X, a.Home.DoorFront.Y)), _player.Pos) < 200)
-                Art.Prepaint.ShopRoom(a.Data.Role, ShopRooms.Mirrored(a.Home.Id), WorldRenderer.ShopLook(a.Home.Id));
+                Art.Prepaint.ShopRoom(a.Data.Role, ShopRooms.Mirrored(a.Home.Id), WorldRenderer.ShopLook(a.Home.Id), ShopGrowth.Rank(a.Data));
     }
 
     // ───────────────────────── For screenshots ─────────────────────────

@@ -82,7 +82,7 @@ public sealed partial class Backpack
     }
 
     /// <summary>One line of the writing on a page: words, or a row of things with what somebody thinks of them.</summary>
-    readonly record struct Written(string Text, Color Color, List<(ItemDef Item, Taste Taste)>? Things = null, int Hearts = -1, bool Shut = false, int Indent = 0, bool Dot = false);
+    readonly record struct Written(string Text, Color Color, List<(ItemDef Item, Taste Taste)>? Things = null, int Hearts = -1, bool Shut = false, int Indent = 0, bool Dot = false, Villager? Rank = null);
 
     void DrawPeople(SpriteBatch sb, GameState s, float time)
     {
@@ -142,7 +142,17 @@ public sealed partial class Backpack
         if (px > 0) Lettering.Draw(sb, who.Name, new Vector2(tx, y + 14), px, Lettering.Brown);
         else f.Draw(sb, who.Name, new Vector2(tx, y + 1), Ink, 2);
         string title = who.Village.Length > 0 ? $"{who.Title} of {who.Village}" : who.Title;
-        f.Draw(sb, f.Measure(title) <= right - tx ? title : Short(who.Title, right - tx), new Vector2(tx, y + 20), InkFaint);
+        if (f.Measure(title) > right - tx) title = who.Title;
+        // (A long title takes two lines, and the rest moves down a little.)
+        var called = f.Wrap(title, right - tx).Take(2).ToList();
+        if (called.Count > 1) y -= 1;
+        foreach (var line in called)
+        {
+            f.Draw(sb, line, new Vector2(tx, y + 20), InkFaint);
+            y += 9;
+        }
+        y -= 9;
+        if (called.Count > 1) y -= 1;
         HeartToast.DrawRow(sb, tx, y + 30, who.Hearts);
         // How far to the next.
         if (who.Friendship < 100)
@@ -200,6 +210,12 @@ public sealed partial class Backpack
                         sb.Fill(new Rectangle(at + 1, yy + 3, 3, 1), BossRed);
                         sb.Fill(new Rectangle(at + 2, yy + 2, 1, 3), BossRed);
                     }
+                    if (l.Rank is { } r)
+                    {
+                        // The stars of their shop, and how far it is to the next.
+                        RankPlaque.Stars(sb, at + 25, yy, ShopGrowth.Rank(r), time, paper: true);
+                        if (ShopGrowth.Rank(r) < ShopGrowth.MaxRank) RankPlaque.Bar(sb, new Rectangle(at + 58, yy + 1, 60, 5), ShopGrowth.Growing(r) ? 1 : ShopGrowth.ToNext(r), time);
+                    }
                     f.Draw(sb, l.Text, new Vector2(at + l.Indent, yy), l.Color);
                 }
             }
@@ -250,6 +266,21 @@ public sealed partial class Backpack
 
         Head("What wins them over");
         Body(n?.Way ?? "A word every day, and a present now and then.", Ink);
+
+        if (ShopGrowth.Has(v))
+        {
+            Head(v.Folk is "aldous" or "ysolde" ? "How they're getting on" : ShopGrowth.SignOf(v));
+            page.Add(new("", Ink, Rank: v));
+            if (ShopGrowth.Does(v) is { } does) Body(does, Ink);
+            if (ShopGrowth.Rank(v) >= ShopGrowth.MaxRank) Body("There's nobody better for miles.", InkFaint);
+            else if (ShopGrowth.Growing(v)) Body(v.KeepsShop || v.KeepsStand || v.Folk == "bruno" ? "Building tonight: come and see in the morning!" : "There'll be news in the morning!", Ink);
+            else
+            {
+                int coming = ShopGrowth.Coming(v).Count(ItemDb.Exists);
+                Body("Next: " + (coming > 0 ? $"{coming} new {(coming == 1 ? "thing" : "things")} to buy." : ShopGrowth.Promise(v).ToLowerInvariant() + "."), InkFaint);
+                Body(v.Folk is "aldous" or "ysolde" ? "Quests and the days that go by bring them on." : "Trade, quests and the days that go by bring them on.", InkFaint);
+            }
+        }
 
         Head("Presents");
         int left = Bonds.GiftsLeft(v, s.Clock);

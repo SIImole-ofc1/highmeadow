@@ -71,12 +71,17 @@ public static class Witchcraft
     /// </summary>
     public const int WaresSize = 6;
 
-    public static List<string> Wares(int seed, int hutX)
+    public static List<string> Wares(int seed, int hutX, int rank = 1)
     {
         var rng = new Random(Seeds.Mix(seed, hutX, 919));
         var list = new List<string> { Cauldron, Tools[rng.Next(Tools.Length)] };
         list.AddRange(Potions.Select(p => p.Id).OrderBy(_ => rng.Next()).Take(2));
         list.AddRange(Decor.OrderBy(_ => rng.Next()).Take(2));
+        // What a higher rank brings has dice of its own, so that what she had before stays.
+        var more = new Random(Seeds.Mix(seed, hutX, 929));
+        list.AddRange(Potions.Select(p => p.Id).Except(list).OrderBy(_ => more.Next()).Take(rank - 1).ToList());
+        list.AddRange(Decor.Except(list).OrderBy(_ => more.Next()).Take(rank - 1).ToList());
+        list.AddRange(Tools.Except(list).OrderBy(_ => more.Next()).Take(rank / 2).ToList());
         return list;
     }
 }

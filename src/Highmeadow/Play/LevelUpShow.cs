@@ -113,6 +113,8 @@ public sealed class LevelUpShow
 
     /// <summary>True while any of it is still on the screen.</summary>
     public bool Busy => _t < End || _petals.Count > 0 || _lanterns.Count > 0;
+    /// <summary>The slice has come down, and hasn't gone yet.</summary>
+    public bool Hanging => _t is >= 0 and < End;
     /// <summary>Whether the slice hangs there with its new number.</summary>
     public bool Shown => _t is > BrandAt and < Leave;
     public int Level => _disc?.Level ?? 0;

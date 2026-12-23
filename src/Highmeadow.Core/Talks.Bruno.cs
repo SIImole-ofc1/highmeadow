@@ -8,7 +8,7 @@ public static partial class Talks
         // ───────────────────────── Anybody may ask ─────────────────────────
         Q(0, "ahead", Subject.Farm, "What's coming in next season?", (s, _, _) =>
         {
-            var next = CropDb.All.Where(c => c.GrowsIn(s.Clock.Season.Next()) && !c.GrowsIn(s.Clock.Season)).OrderBy(c => c.SeedPrice).ToList();
+            var next = CropDb.Usual.Where(c => c.GrowsIn(s.Clock.Season.Next()) && !c.GrowsIn(s.Clock.Season)).OrderBy(c => c.SeedPrice).ToList();
             int days = GameClock.DaysPerSeason - s.Clock.Day + 1;
             string name = s.Clock.Season.Next().ToString().ToLowerInvariant();
             if (next.Count == 0) return L($"{{thinking}}For {name}? Same as now, only colder. {{happy}}Save your money. I never thought I'd say that to a customer.");

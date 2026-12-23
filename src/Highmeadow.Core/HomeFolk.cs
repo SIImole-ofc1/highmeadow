@@ -164,7 +164,7 @@ public static partial class VillagerDb
     /// <summary>Marigold on what can go in the ground right now.</summary>
     public static string SowingTip(Season season)
     {
-        var now = CropDb.All.Where(c => c.GrowsIn(season)).Select(c => c.Name.ToLowerInvariant()).Take(4).ToList();
+        var now = CropDb.Usual.Where(c => c.GrowsIn(season)).Select(c => c.Name.ToLowerInvariant()).Take(4).ToList();
         if (now.Count == 0) return "Nothing much wants sowing this time of year. Plan for spring, and rest your soil.";
         string list = now.Count == 1 ? now[0] : string.Join(", ", now.Take(now.Count - 1)) + " and " + now[^1];
         return $"Right now you can sow {list}. Bruno has the seeds. And if you can't wait for them to grow, well, here I am!";

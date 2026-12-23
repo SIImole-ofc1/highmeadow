@@ -457,7 +457,7 @@ public sealed partial class PlayScene
         _player.FaceTile(water.Value);
         _player.StartSwing(rod.Id, ToolType.FishingRod);
         _player.Holding = rod.Id;
-        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9), bait);
+        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9), bait, fine: rod.Id == ShopGrowth.SilverRod);
         Sfx("swing", 0.4f, 0.1f);
         int left = _s.Inventory.Count(bait);
         _hud.Notice($"Baited with {ItemDb.Get(bait).Name.ToLowerInvariant()}{(left > 0 ? $" ({left} left)" : ", the last of it")}.", 1.6f);

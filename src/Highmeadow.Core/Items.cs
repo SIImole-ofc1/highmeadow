@@ -391,6 +391,7 @@ public static class ItemDb
         AddHeirlooms();
         Summons.AddItems(Add);
         ShopRooms.AddItems(Add);
+        ShopGrowth.AddItems(Add);
 
         foreach (var c in ClothingDb.All)
             Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, c.Earned ? 0 : Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));

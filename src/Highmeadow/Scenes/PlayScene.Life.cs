@@ -458,6 +458,14 @@ public sealed partial class PlayScene
                     if (e.ItemId != null) _hud.Pickup(e.ItemId, e.Amount);
                     if (e.Text != null) _hud.Notice(e.Text, 3.5f);
                     break;
+                case Fx.Keepsake when e.ItemId == ShopGrowth.MusicBox:
+                    WindMusicBox(e.X, e.Y);
+                    break;
+                case Fx.Keepsake when e.ItemId == ShopGrowth.Telescope:
+                    Sfx("lens", 0.6f);
+                    _player.Reach(0.5f);
+                    if (e.Text != null) _hud.Notice(e.Text, 4.5f);
+                    break;
                 case Fx.Keepsake:
                     // Something a friend gave: the bell rings, Bertha bubbles, the rest just makes you smile.
                     Sfx(e.ItemId switch { "hand_bell" => "clearbell", "old_bertha" => "bubble", "hunters_knife" or "wyns_sword" => "swordraise", "first_page" => "page", _ => "select" }, 0.5f);
@@ -483,6 +491,9 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Xp:
                     _hud.XpOrbs(e.Amount, ToScreen(at - new Vector2(0, 8)));
+                    break;
+                case Fx.Trade:
+                    TradeCounted(e);
                     break;
                 case Fx.LevelUp when _fall is { } falling:
                     falling.Loot.Add(e);   // it has a ribbon of its own: after this one
@@ -625,6 +636,7 @@ public sealed partial class PlayScene
         bool crickets = !away && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);
         AskLoops(hour, away);
         duck = BossMusic(dt, duck);
+        duck *= MusicBoxTick(dt);
         _g.Audio.Update(dt, music, rain, wind, crickets, duck);
         if (_g.Audio.TracksStarted != _tracksSeen)
         {

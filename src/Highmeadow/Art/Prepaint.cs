@@ -52,11 +52,11 @@ public static class Prepaint
     }
 
     /// <summary>The inside of a shop the farmer is close to.</summary>
-    public static void ShopRoom(VillagerRole role, bool mirrored, int look)
+    public static void ShopRoom(VillagerRole role, bool mirrored, int look, int rank)
     {
-        var key = Sprites.ShopRoomKey(role, mirrored, look);
+        var key = Sprites.ShopRoomKey(role, mirrored, look, rank);
         if (Sprites.HasShopRoom(key) || !Ask("r" + key)) return;
-        Task.Run(() => Finish(Kind.Room, key, () => Sprites.PaintShopRoom(role, mirrored, look)));
+        Task.Run(() => Finish(Kind.Room, key, () => Sprites.PaintShopRoom(role, mirrored, look, rank)));
     }
 
     static bool Ask(string key) => Asked.Count < MaxAsked && Asked.Add(key);

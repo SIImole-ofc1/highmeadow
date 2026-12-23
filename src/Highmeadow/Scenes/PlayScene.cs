@@ -48,6 +48,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     readonly Minimap _minimap = new();
     readonly SkillTree _tree = new();
     readonly LevelUpShow _levelUp = new();
+    IReadOnlyList<Villager> _grownTonight = Array.Empty<Villager>();
     bool _treeFromPause;
     float _shake;
     float _fade;          // black over the screen while going to bed and waking up
@@ -90,6 +91,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _hud.Sound = (n, v) => Sfx(n, v, 0.12f);
         _levelUp.Sound = (n, v) => Sfx(n, v, 0.03f);
         _levelUp.Grown = SpringUp;
+        _shopNews.Sound = (n, v) => Sfx(n, v, 0.03f);
         _hud.ShowTips = s.DaysPlayed == 1;
         _warnedLate = s.Clock.Minutes >= 24 * 60;
         _warnedVeryLate = s.Clock.Minutes >= 25 * 60;
@@ -193,6 +195,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         var s = d.WorldFile is { } file ? SaveSystem.Load(file, out spot) : GameState.NewGame(1234);
         if (d.Season is { } season) s.Clock.Season = season;
         if (d.Day is { } day) s.Clock.Day = Math.Clamp(day, 1, GameClock.DaysPerSeason);
+        if (d.Shops is { } far)
+            foreach (var v in s.Everybody.Where(ShopGrowth.Has))
+            {
+                int rank = Math.Clamp(far[0] - '0', 1, ShopGrowth.MaxRank);
+                (v.Standing.Rank, v.Standing.Points, v.Standing.GrewOn) = (rank, rank * rank * 62 + 90, far.EndsWith(":new") ? s.Clock.TotalDays : -1);
+            }
         if (d.Hour is { } hour) s.Clock.Minutes = (int)(hour * 6) * 10;
         if (d.Weather is { } weather)
         {
@@ -465,6 +473,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._tree.Dev = sk.Split(':') is [_, var act] ? act : null;
                 break;
             case string sm when sm.StartsWith("shopin:"): scene.DevShop(sm, d.Hour == null); break;
+            case string sf when sf.StartsWith("shopfront:"): scene.DevShopfront(sf[10..]); break;
+            case string sn when sn.StartsWith("shopnews"): scene.DevShopNews(sn); break;
             case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
             case "sleep": scene.AskSleep(); break;
             case "door": scene.DevDoorDark(); break;
@@ -713,6 +723,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                     "tin_ore", "silver_ore", "mithril_ore", "quartz", "amethyst", "topaz", "jade", "ruby", "sapphire", "emerald", "diamond", "obsidian",
                     "bronze_bar", "silver_bar", "mithril_bar", "diamond_ring", "ruby_amulet", "sapphire_brooch", "emerald_circlet", "amethyst_pendant", "loom", "gem_lamp", "candelabra", "wool" })
                     s.Inventory.Add(id, 1);
+                scene.OpenBackpack(Backpack.Tab.Bag, near);
+                break;
+            case "wares": // what only a shop that has come far sells
+                for (int i = 0; i < s.Inventory.Slots.Length; i++) s.Inventory.Slots[i] = null;
+                foreach (var id in ShopGrowth.OwnWares) s.Inventory.Add(id, 1);
                 scene.OpenBackpack(Backpack.Tab.Bag, near);
                 break;
             case "jumpfall": // a full jump on the spot, caught on the way down (side view)
@@ -1080,7 +1095,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _hud.Pointer = In.MouseInView && !(Pads.InUse && Pad == null) && _mode is not (Mode.Backpack or Mode.Summary) ? In.Mouse.ToVector2() : null;
         _hud.Update(real, _s);
         UpdateGrowth(dt);
-        _levelUp.Update(real, wait: _fall != null || AwakeBoss() != null || _mode is not (Mode.Playing or Mode.Chat));
+        bool notNow = _fall != null || AwakeBoss() != null || _mode is not (Mode.Playing or Mode.Chat);
+        _levelUp.Update(real, wait: notNow || _shopNews.Hanging && !_levelUp.Hanging);
+        _shopNews.Update(real, wait: notNow || _levelUp.Busy && !_shopNews.Hanging);
         if (_g.Settings.Minimap) _minimap.Update(dt, _s, _player.Pos);
         UpdateTorch(dt);
         UpdateDrops(dt);
@@ -1705,6 +1722,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             note = $"Your farmer is kept in {_hostName}'s world.";
         }
         _summary.Show(report, note);
+        _grownTonight = report.Grown;
+        if (report.Traded > 0 && _s.Somebody("tobiah") is { } market) TradeCounted(new(Fx.Trade, 0, 0, ItemId: market.BondKey, Amount: report.Traded));
         _mode = Mode.Summary;
     }
 
@@ -1757,6 +1776,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _fade = 1;
         Sfx("morning", 0.8f);
         MorningNotice();
+        TellShopNews(_grownTonight);
+        _grownTonight = Array.Empty<Villager>();
         if (_dozed) _hud.Notice("You nodded off out there. A neighbour found you dozing and walked you home to bed.", 5f);
         _dozed = false;
         SatchelNotice();
@@ -2047,6 +2068,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_mode != Mode.Backpack && _backpack.Closing) _backpack.Draw(sb, _s, t); // still dropping out of sight
         if (_mode != Mode.Pause && _sign.Closing) _sign.Draw(sb, t);
         if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _levelUp.Draw(sb, t);
+        if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _shopNews.Draw(sb, t);
         _dead?.Draw(sb, In, vw, vh, t);
         DrawBossIntro(sb, vw, vh, t);
         DrawFallOver(sb, vw, vh);

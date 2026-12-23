@@ -392,6 +392,9 @@ public static partial class Bonds
             if (Of(v) is { } n)
                 foreach (var f in n.Favours)
                     if (f.Boost is { } b && v.Hearts >= f.Hearts) sum[b] = sum.GetValueOrDefault(b) + f.Amount;
+        // The further Ysolde has come as a teacher, the harder the farmer hits.
+        if (s.Villagers.FirstOrDefault(v => v.Folk == "ysolde") is { } y && ShopGrowth.Rank(y) > 1)
+            sum[Boost.MeleeDamage] = sum.GetValueOrDefault(Boost.MeleeDamage) + ShopGrowth.SwordARank * (ShopGrowth.Rank(y) - 1);
         return sum;
     }
 
@@ -411,6 +414,7 @@ public static partial class Bonds
     {
         if (v.Bond.Scenes.Contains(c.Id)) return false;
         v.Bond.Scenes.Add(c.Id);
+        ShopGrowth.Add(v, ShopGrowth.ForStory, ev);
         s.Bump(Achievements.HeartScenes);
         if (reply >= 0 && reply < c.Replies.Length) s.Befriend(v, c.Replies[reply].Points);
         s.GainXp(20 + c.Hearts * 5, 0, 0, ev);

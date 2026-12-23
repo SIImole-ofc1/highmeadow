@@ -17,6 +17,9 @@ public sealed record CropDef(
     int Yield,
     string Description)
 {
+    /// <summary>From this rank on Bruno has its seeds, and nobody else ever does (see <see cref="ShopGrowth"/>); 0 for what everybody grows.</summary>
+    public int Rank { get; init; }
+
     public int Stages => StageDays.Length;
     public int DaysToMature => StageDays.Sum();
     public bool Regrows => RegrowDays > 0;
@@ -59,7 +62,14 @@ public static class CropDb
             "Climbing vines heavy with green cones. Brew them with wheat into beer in a keg."),
         new("tobacco", "Tobacco", new[] { Season.Summer }, new[] { 2, 3, 3, 3 }, 0, 90, 120, 3,
             "Broad leaves that dry to a warm brown. Roll them into cigarettes at a workbench."),
+        new("starmelon", "Starmelon", new[] { Season.Spring, Season.Summer, Season.Fall }, new[] { 2, 3, 4, 3 }, 0, 640, 260, 1,
+            "Night blue outside, with stars on it that really shine. Sweet as anything.") { Rank = 3 },
+        new("emberfruit", "Emberfruit", new[] { Season.Summer, Season.Fall, Season.Winter }, new[] { 3, 3, 4, 4 }, 5, 460, 900, 2,
+            "It glows on the bush like a coal, and the snow round it melts. Fruits every 5 days once ripe. Eaten, one keeps you warm: fire hardly hurts you and your spells burn brighter for six hours.") { Rank = 5 },
     };
+
+    /// <summary>What everybody grows: all but the rare ones that only Bruno has the seeds of.</summary>
+    public static readonly IReadOnlyList<CropDef> Usual = All.Where(c => c.Rank == 0).ToList();
 
     static readonly Dictionary<string, CropDef> ById = All.ToDictionary(c => c.Id);
 

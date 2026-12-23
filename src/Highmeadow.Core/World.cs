@@ -253,6 +253,9 @@ public sealed class World
     /// <summary>The trade of the shop this is the inside of.</summary>
     public VillagerRole ShopRole => (VillagerRole)(Theme - ShopRooms.ThemeBase);
 
+    /// <summary>In a shop: how far its keeper had come when the room was furnished (see <see cref="ShopGrowth"/>).</summary>
+    public int ShopRank { get; init; } = 1;
+
     /// <summary>Where the monsters of a castle or crypt lie in wait.</summary>
     public List<Lair> Lairs { get; } = new();
 

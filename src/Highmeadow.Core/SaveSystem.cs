@@ -93,6 +93,8 @@ public sealed class SaveData
     /// playing in it has their own friends. Null in saves from before that: there they're on the villagers alone.
     /// </summary>
     public Dictionary<string, Bond>? Bonds { get; set; }
+    /// <summary>How far Bruno and Baba Yaga have come (the others' is with them, in <see cref="Villagers"/>).</summary>
+    public Dictionary<string, Standing>? Standings { get; set; }
 
     /// <summary>Where the farmer was standing: 0 outdoors or a building's id, and the position in pixels.</summary>
     public int Location { get; set; }
@@ -211,6 +213,7 @@ public static class SaveSystem
             Perks = s.Perks.ToList(),
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
+            Standings = s.Loners.ToDictionary(v => v.BondKey, v => v.Standing),
             Bonds = s.Everybody.Concat(s.RoadFolk).Where(v => v.Bond.Any).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Bond),
             Outdoors = ToMap(s.Outdoors),
             Interiors = s.Interiors.Values.Where(r => !r.IsShop).Select(ToMap).ToList(), // (shops are always as they were)
@@ -408,6 +411,9 @@ public static class SaveSystem
         // Everybody's friendships with this farmer.
         if (d.Bonds != null)
             foreach (var v in s.Everybody.Concat(s.RoadFolk)) v.Bond = d.Bonds.TryGetValue(v.BondKey, out var bond) && bond != null ? bond : new Bond();
+        if (d.Standings != null)
+            foreach (var v in s.Loners) if (d.Standings.TryGetValue(v.BondKey, out var st) && st != null) v.Standing = st;
+        ShopGrowth.Begin(s);
         s.RefreshFriends();
 
         spot = null;

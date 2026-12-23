@@ -13,6 +13,8 @@ public enum Fx
     Bloom,
     /// <summary>The farmer stops at something a friend gave them (ItemId).</summary>
     Keepsake,
+    /// <summary>Something was done for somebody's trade (ItemId: who, by <see cref="Villager.BondKey"/>; Amount: how much it counts).</summary>
+    Trade,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -342,9 +344,10 @@ public sealed partial class GameState
 
     public World InteriorOf(Building b)
     {
-        if (!Interiors.TryGetValue(b.Id, out var room))
+        // (A shop that has grown since is furnished again, once nobody's in it.)
+        if (!Interiors.TryGetValue(b.Id, out var room) || room.IsShop && World != room && ShopKeeperOf(b) is { } grown && ShopGrowth.Rank(grown) != room.ShopRank)
         {
-            room = ShopKeeperOf(b) is { } keeper ? ShopRooms.Create(b, keeper.Role) : WorldGen.CreateInterior(b);
+            room = ShopKeeperOf(b) is { } keeper ? ShopRooms.Create(b, keeper.Role, ShopGrowth.Rank(keeper)) : WorldGen.CreateInterior(b);
             Interiors[b.Id] = room;
         }
         return room;
@@ -482,6 +485,15 @@ public sealed partial class GameState
     }
 
     /// <summary>Drinks a potion from the hotbar: a boost for some hours, or its spell at once at (x, y).</summary>
+    void Brewing(PotionDef potion)
+    {
+        PruneBrews();
+        Brews.RemoveAll(b => b.Potion == potion.Id); // another one starts the clock again
+        int until = Now + potion.Minutes;
+        foreach (var (boost, amount) in potion.Boosts)
+            Brews.Add(new Brew { Potion = potion.Id, Boost = boost, Amount = amount, Until = until });
+    }
+
     void Drink(ItemDef def, PotionDef potion, int x, int y, List<GameEvent> ev)
     {
         string said;
@@ -531,11 +543,7 @@ public sealed partial class GameState
                 break;
             default:
             {
-                PruneBrews();
-                Brews.RemoveAll(b => b.Potion == potion.Id); // another one starts the clock again
-                int until = Now + potion.Minutes;
-                foreach (var (boost, amount) in potion.Boosts)
-                    Brews.Add(new Brew { Potion = potion.Id, Boost = boost, Amount = amount, Until = until });
+                Brewing(potion);
                 said = $"Drank the {def.Name}. {potion.Effect}";
                 break;
             }
@@ -946,7 +954,7 @@ public sealed partial class GameState
             ev.Add(new(Fx.Message, 0, 0, "You've had today's slice. Give Old Bertha a night, and there'll be another."));
             return;
         }
-        if (Energy >= MaxEnergy && Health >= MaxHealth)
+        if (Energy >= MaxEnergy && Health >= MaxHealth && ShopGrowth.Treat(food.Id) == null)
         {
             ev.Add(new(Fx.Message, 0, 0, "You're already full of energy, and not hurt."));
             return;
@@ -962,6 +970,12 @@ public sealed partial class GameState
         var gains = new List<string>();
         if (energy > 0) gains.Add($"+{energy} energy");
         if (heal > 0) gains.Add($"+{HeartsText(heal)}");
+        // The finest things do something for a while, too.
+        if (ShopGrowth.Treat(food.Id) is { } treat)
+        {
+            Brewing(treat);
+            gains.Add(treat.Effect.TrimEnd('.'));
+        }
         ev.Add(new(Fx.Eat, 0, 0, $"{(food.Id == "beer" ? "Drank" : "Ate")} {(loaf ? "a slice of the Endless Loaf" : food.Name)}. {string.Join(", ", gains)}", food.Id, heal));
     }
 
@@ -1242,6 +1256,17 @@ public sealed partial class GameState
                         _ => "The mist parts, and there's a sun in it, no bigger than a pea. Tomorrow will be fine.",
                     }));
                     return InteractResult.Handled;
+                case ShopGrowth.Telescope:
+                    ev.Add(new(Fx.Keepsake, x, y, DayCycle.Tomorrow(this) switch
+                    {
+                        Weather.Rain => "Far out over the sea there's a grey wall of cloud, and it's coming this way. It will rain tomorrow.",
+                        Weather.Snow => "Behind the last mountains the sky is white and very low. It will snow tomorrow.",
+                        _ => "Nothing out there but sky, right to the edge of the world. Tomorrow will be fine.",
+                    }, ShopGrowth.Telescope));
+                    return InteractResult.Handled;
+                case ShopGrowth.MusicBox:
+                    ev.Add(new(Fx.Keepsake, x, y, null, ShopGrowth.MusicBox));
+                    return InteractResult.Handled;
                 case ShopRooms.Cat: return InteractResult.PetCat;
                 case Dungeons.TreasureChest:
                     OpenTreasure(ref obj, x, y, ev);
@@ -1347,7 +1372,7 @@ public sealed partial class GameState
         if (o.Type is ObjType.Forage or ObjType.SnowPile || IsSeat(World, x, y)) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
-            or "snowman" or "winter_tree" or "crystal_ball" or "bee_house" or "rain_barrel" or Core.Waystones.Id
+            or ShopGrowth.MusicBox or ShopGrowth.Telescope or "snowman" or "winter_tree" or "crystal_ball" or "bee_house" or "rain_barrel" or Core.Waystones.Id
             or Heirlooms.Turnip or Heirlooms.Bean or Heirlooms.Crate or Heirlooms.Everbloom
             or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile
             || o.Type == ObjType.Placed && o.Item != null && Bonds.Keepsakes.Contains(o.Item);
@@ -2442,12 +2467,13 @@ public sealed partial class GameState
         Signal("earned", offer * qty);
         Befriend(v, 1 + (int)Bonus(Boost.Friendship));
         if (v.KeepsStand) Bump(Achievements.Shipped, qty); // selling at the stand counts as shipping
+        ShopGrowth.Deal(this, v, offer * qty, ev);
         ev.Add(new(Fx.Sell, 0, 0, $"Sold {qty} {def.Name} for {offer * qty}g.", itemId, qty));
         return true;
     }
 
     /// <summary>What a piece of land costs. (Aldous finds a friend a better price.)</summary>
-    public int LandPrice(TileRect r) => (int)MathF.Round(r.W * r.H * VillagerDb.LandPricePerTile(Outdoors, r) * (1 - Bonds.LandCheaper(this)));
+    public int LandPrice(TileRect r) => (int)MathF.Round(r.W * r.H * VillagerDb.LandPricePerTile(Outdoors, r) * (1 - Bonds.LandCheaper(this)) * (1 - ShopGrowth.LandARank * (Somebody("aldous") is { } a ? ShopGrowth.Rank(a) - 1 : 0)));
 
     public bool BuyLand(TileRect r, List<GameEvent> ev)
     {
@@ -2478,13 +2504,17 @@ public sealed partial class GameState
     /// <summary>What Bruno has at his stand.</summary>
     public IReadOnlyList<ItemDef> ShopStock()
     {
-        var list = CropDb.All.Where(c => c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)).ToList();
+        var bruno = Somebody("bruno")!;
+        // The rare seeds first, if he's come that far.
+        var list = CropDb.All.Where(c => c.Rank > 0 && c.Rank <= ShopGrowth.Rank(bruno) && c.GrowsIn(Clock.Season)).OrderByDescending(c => c.Rank).Select(c => ItemDb.Get(c.SeedId)).ToList();
+        list.AddRange(CropDb.Usual.Where(c => c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)));
         // In winter, spring seeds for beds kept warm by a fire; and in the last week of a season the next one's, to plan ahead.
         if (Clock.Season == Season.Winter || NextSeedsIn)
-            list.AddRange(CropDb.All.Where(c => c.GrowsIn(Clock.Season.Next()) && !c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)));
+            list.AddRange(CropDb.Usual.Where(c => c.GrowsIn(Clock.Season.Next()) && !c.GrowsIn(Clock.Season)).Select(c => ItemDb.Get(c.SeedId)));
         list.Add(ItemDb.Get("scarecrow"));
         list.Add(ItemDb.Get("sprinkler"));
         list.Add(ItemDb.Get("iron_sprinkler"));
+        list.AddRange(ShopGrowth.Now(bruno).Select(o => ItemDb.Get(o.Id)));
         list.Add(ItemDb.Get("hot_cocoa"));
         list.Add(ItemDb.Get("trail_mix"));
         if (Outdoors.FindBuilding(BuildingKind.Coop) != null) list.Add(ItemDb.Get("chick"));
@@ -2506,14 +2536,18 @@ public sealed partial class GameState
     public int Cost(int price) => price <= 0 ? price : Math.Max(1, (int)MathF.Round(price * (1 - Capped(Boost.Discount, 0.5f))));
 
     /// <summary>What the farmer pays in somebody's shop: good friends charge less.</summary>
-    public int Cost(int price, Villager v) => Cost((int)MathF.Round(price * (1 - Bonds.Cheaper(v))));
+    public int Cost(int price, Villager v) => Cost((int)MathF.Round(price * (1 - Bonds.Cheaper(v)) * (ShopGrowth.OpensAgain(v, Clock.TotalDays) ? 1 - ShopGrowth.OpeningOff : 1)));
 
     /// <summary>How many of something a villager still has today: what's picked in the morning runs out (see <see cref="VillagerDb.Picked"/>).</summary>
     public int LeftAt(Villager v, ItemDef def)
     {
+        if (GoneToTheCity(v, def)) return 0;
         int all = VillagerDb.Picked(v, def, Clock.TotalDays);
         return all == int.MaxValue ? all : Math.Max(0, all - TakenToday(v, def.Id));
     }
+
+    /// <summary>What Tobiah pays extra for today can't be had from the garden shop next door: he has been there first.</summary>
+    public bool GoneToTheCity(Villager v, ItemDef def) => v.Role == VillagerRole.Seeds && Somebody("tobiah") is { } t && IsWanted(t, def);
 
     // (The day it was and how many, in one number: yesterday's doesn't count any more.)
     int TakenToday(Villager v, string id) => Counter($"took:v{v.Id}:{id}") is var n && n / 100 == Clock.TotalDays ? n % 100 : 0;
@@ -2525,24 +2559,37 @@ public sealed partial class GameState
         int left = LeftAt(v, def);
         if (left <= 0)
         {
-            ev.Add(new(Fx.Fail, 0, 0, "Sold out for today."));
+            ev.Add(new(Fx.Fail, 0, 0, GoneToTheCity(v, def) ? "Tobiah has had all of those today, for the city." : "Sold out for today."));
             return false;
         }
         qty = Math.Min(qty, left);
         int gold = Gold;
-        if (!Buy(itemId, qty, ev, unitPrice: Cost(VillagerDb.PriceOf(def), v))) return false;
+        if (!Buy(itemId, qty, ev, unitPrice: Cost(VillagerDb.PriceAt(v, def), v))) return false;
         if (left != int.MaxValue) Counters[$"took:v{v.Id}:{itemId}"] = Clock.TotalDays * 100 + TakenToday(v, itemId) + qty;
+        ShopGrowth.Deal(this, v, gold - Gold, ev);
         return true;
     }
 
     /// <summary>What a villager pays for something, after the Selling path; 0 if they don't want it.</summary>
     public int OfferFor(Villager v, ItemDef def) => v.KeepsStand
         // Tobiah pays what the crate would, the world's shipping rate included, but on the spot.
-        ? VillagerDb.BuyFactor(v, def) > 0 ? (int)MathF.Round(def.SellPrice * ShipRate * (1 + Bonds.Pays(v))) : 0
+        ? VillagerDb.BuyFactor(v, def) > 0 ? (int)MathF.Round(def.SellPrice * ShipRate * (1 + Bonds.Pays(v) + ShopGrowth.PaysARank * (ShopGrowth.Rank(v) - 1) + (IsWanted(v, def) ? ShopGrowth.WantedPays(v) : 0))) : 0
         : (int)MathF.Round(VillagerDb.OfferFor(v, def) * (1 + Bonus(Boost.SellPrice) + Bonds.Pays(v)));
+
+    /// <summary>The city asked for this today: Tobiah pays a good deal more for it.</summary>
+    public bool IsWanted(Villager v, ItemDef def) => v.KeepsStand && ShopGrowth.Wanted(v, Clock.Season, Clock.TotalDays).Contains(def.Id);
 
     /// <summary>What the shipping bin pays for each gold of an item's price.</summary>
     public float ShipRate => Rules.ShippingPays * (1 + Bonus(Boost.SellPrice));
+
+    /// <summary>Buys something from Bruno or the witch, who sell from a list of their own: it counts for their trade.</summary>
+    public bool BuyAt(Villager keeper, string itemId, int qty, List<GameEvent> ev, int unitPrice)
+    {
+        int gold = Gold;
+        if (!Buy(itemId, qty, ev, unitPrice: unitPrice)) return false;
+        ShopGrowth.Deal(this, keeper, gold - Gold, ev);
+        return true;
+    }
 
     public bool Buy(string itemId, int qty, List<GameEvent> ev, bool merchant = false, int? unitPrice = null)
     {

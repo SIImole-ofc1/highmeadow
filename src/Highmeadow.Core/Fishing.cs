@@ -65,6 +65,8 @@ public static class FishDb
 public static class Bait
 {
     public const string DriedFish = "dried_fish";
+    /// <summary>The best there is, from a tackle shop that has come far.</summary>
+    public const string SilverLure = "silver_lure";
     public const string Rack = "drying_rack";
     /// <summary>Nights a fish hangs on the rack before it's dried.</summary>
     public const int DryDays = 3;
@@ -74,17 +76,18 @@ public static class Bait
     public static readonly string[] Breads = { "bread", "sweet_bun" };
     public static readonly string[] Vegetables = { "radish", "potato", "carrot", "pumpkin", "frost_kale", "tomato", "beet", "wild_leek" };
 
-    public static bool Is(string id) => id == DriedFish || Array.IndexOf(Breads, id) >= 0 || Array.IndexOf(Vegetables, id) >= 0;
+    public static bool Is(string id) => id is DriedFish or SilverLure || Array.IndexOf(Breads, id) >= 0 || Array.IndexOf(Vegetables, id) >= 0;
 
     /// <summary>How much sooner fish bite on it, 0 to 1.</summary>
-    public static float Lure(string id) => id == DriedFish ? 0.4f : Array.IndexOf(Breads, id) >= 0 ? 0.2f : 0;
+    public static float Lure(string id) => id == SilverLure ? 0.55f : id == DriedFish ? 0.4f : Array.IndexOf(Breads, id) >= 0 ? 0.2f : 0;
 
     /// <summary>How much more often the rare fish come up on it.</summary>
-    public static float Luck(string id) => id == DriedFish ? 0.6f : Array.IndexOf(Breads, id) >= 0 ? 0.2f : 0;
+    public static float Luck(string id) => id == SilverLure ? 1.1f : id == DriedFish ? 0.6f : Array.IndexOf(Breads, id) >= 0 ? 0.2f : 0;
 
     /// <summary>The bait the next cast takes from the bag, or null with none.</summary>
     public static string? Pick(Inventory bag)
     {
+        if (bag.Count(SilverLure) > 0) return SilverLure;
         if (bag.Count(DriedFish) > 0) return DriedFish;
         return bag.Slots.Where(s => s != null && Is(s.Id)).OrderBy(s => s!.Def.SellPrice).Select(s => s!.Id).FirstOrDefault();
     }

@@ -215,7 +215,7 @@ public class HomeVillageTests
             Assert.All(stock, d => Assert.True(d.Kind is ItemKind.Crop or ItemKind.Forage, d.Id));
             Assert.DoesNotContain(stock, d => d.Id == "tobacco");
             Assert.Contains(stock, d => d.Id == "potato");   // (out of the cellar, all year round)
-            foreach (var c in CropDb.All.Where(c => c.GrowsIn(season) && c.Id != "tobacco")) Assert.Contains(stock, d => d.Id == c.Id);
+            foreach (var c in CropDb.Usual.Where(c => c.GrowsIn(season) && c.Id != "tobacco")) Assert.Contains(stock, d => d.Id == c.Id);
         }
         Assert.True(marigold.KeepsShop);
         Assert.False(marigold.Buys);

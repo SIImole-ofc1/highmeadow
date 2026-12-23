@@ -51,7 +51,16 @@ public class ShopRoomTests
     [MemberData(nameof(Shops))]
     public void PeopleCanGetToEverySpot(VillagerRole role, bool mirrored)
     {
-        var room = ShopRooms.Create(ShopBuilding(mirrored), role);
+        for (int rank = 1; rank <= ShopGrowth.MaxRank; rank++) CanGetToEverySpot(role, mirrored, rank);
+    }
+
+    static void CanGetToEverySpot(VillagerRole role, bool mirrored, int rank)
+    {
+        var room = ShopRooms.Create(ShopBuilding(mirrored), role, rank);
+        // The glass cases take nothing else's place.
+        Assert.Equal(Math.Max(0, rank - 2), room.Objects.Count(o => o.Item == ShopRooms.Showcase));
+        Assert.All(ShopRooms.PlanFor(room).Things, t => Assert.Equal(t.Id, room.ObjectAt(t.X, t.Y).Item));
+        Assert.All(ShopRooms.PlanFor(room).Spots, s => Assert.NotEqual(ShopRooms.Showcase, room.ObjectAt(s.X, s.Y).Item));
         Assert.True(room.IsShop);
         Assert.False(room.IsDungeon);
         Assert.Equal(role, room.ShopRole);
@@ -146,7 +155,7 @@ public class ShopRoomTests
         Assert.DoesNotContain(RecipeDb.All, r => ShopRooms.Fitting(r.Output) != null);
         // Every one of them is in some shop.
         var used = Shops().SelectMany(a => ShopRooms.PlanFor((VillagerRole)a[0], (bool)a[1]).Things).Select(t => t.Id).ToHashSet();
-        Assert.All(ShopRooms.Fittings, f => Assert.True(f.Id == ShopRooms.Filler || used.Contains(f.Id), $"{f.Id} isn't used"));
+        Assert.All(ShopRooms.Fittings, f => Assert.True(f.Id is ShopRooms.Filler or ShopRooms.Showcase || used.Contains(f.Id), $"{f.Id} isn't used"));
         // Both ways round turn up.
         Assert.Contains(Enumerable.Range(1, 40), i => ShopRooms.Mirrored(i));
         Assert.Contains(Enumerable.Range(1, 40), i => !ShopRooms.Mirrored(i));

@@ -325,6 +325,23 @@ public sealed partial class PlayScene
                 _s.World.ObjectAt(me.X - 7, me.Y - 1) = WorldObject.Placed(Heirlooms.Crate);
                 _s.World.ObjectAt(me.X - 4, me.Y - 1) = WorldObject.Placed(Heirlooms.Everbloom);
                 break;
+            case "wares":   // the fine things out of the shops, and Bruno's two rare crops at every age
+            {
+                Clear(me.X - 11, me.Y - 4, me.X + 11, me.Y + 4);
+                int x = me.X - 8;
+                foreach (var id in ShopGrowth.OwnWares.Where(i => ItemDb.Get(i).IsPlaceable))
+                {
+                    _s.World.ObjectAt(x, me.Y - 1) = WorldObject.Placed(id);
+                    x += id == "giant_pumpkin" ? 4 : 3;
+                }
+                for (int st = 0; st < 5; st++)
+                    foreach (var (id, y) in new[] { ("starmelon", 2), ("emberfruit", 3) })
+                    {
+                        _s.World.SetGround(me.X - 7 + st * 3, me.Y + y, Ground.Tilled);
+                        _s.World.Crops[_s.World.Idx(me.X - 7 + st * 3, me.Y + y)] = new Crop(id) { Stage = st };
+                    }
+                break;
+            }
             case "broom":
                 Hand(Heirlooms.Broom);
                 _player.GetOnBroom();

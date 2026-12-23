@@ -21,6 +21,8 @@ public sealed class DevOptions
     public Season? Season;
     public Weather? Weather;
     public int? Day;
+    /// <summary>--shops N: how far every villager's shop has come (1 to 5); N:new has them open again that morning.</summary>
+    public string? Shops;
     public string? Menu;
     /// <summary>Settings to try in a screenshot, as Name=number pairs split by commas (e.g. MountainSize=5,MoonSize=2).</summary>
     public string? Set;
@@ -34,7 +36,7 @@ public sealed class DevOptions
     public bool Silent;
     public string? HoldItem;
     public bool Bot;
-    /// <summary>--botonly PART: only this part of the bot's run ("days", "shops", "friends", "talks", "quests", "fights", "brews", "ruins", "bosses", "victories", "growth", "summons", or "summons:1/2" for every other boss), to try one thing quickly or to run them side by side.</summary>
+    /// <summary>--botonly PART: only this part of the bot's run ("days", "shops", "friends", "talks", "quests", "fights", "brews", "ruins", "bosses", "victories", "growth", "pad", "ranks", "summons", or "summons:1/2" for every other boss), to try one thing quickly or to run them side by side.</summary>
     public string? BotOnly;
     /// <summary>--botpics FOLDER: the bot leaves pictures of some of its stops there.</summary>
     public string? BotPics;
@@ -120,6 +122,7 @@ public sealed class DevOptions
                 case "--season": o.Season = Enum.Parse<Season>(Next(), ignoreCase: true); break;
                 case "--weather": o.Weather = Enum.Parse<Weather>(Next(), ignoreCase: true); break;
                 case "--day": o.Day = int.Parse(Next()); break;
+                case "--shops": o.Shops = Next(); break;
                 case "--menu": o.Menu = Next(); break;
                 case "--set": o.Set = Next(); break;
                 case "--world": o.WorldFile = Next(); break;

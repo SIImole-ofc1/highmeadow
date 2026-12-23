@@ -312,6 +312,7 @@ public static partial class Quests
         if (pay.Point) s.SkillPoints++;
         if (pay.Treasure is { } t) Pays(s, v, t, 1, ev);
         s.Befriend(v, pay.Friendship);
+        ShopGrowth.Add(v, ShopGrowth.ForQuest, ev);
         s.Bump(Achievements.QuestsDone);
         s.GainXp(pay.Xp, 0, 0, ev);
         if (pay.Level) s.GainXp(Skills.XpToNext(s.Level), 0, 0, ev);

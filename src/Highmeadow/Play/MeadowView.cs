@@ -90,7 +90,7 @@ public sealed class MeadowView
                 Ambient.AddLights(_lights, cam, time, light.Night);
             }
             extraLights?.Invoke(_lights, dark);
-            PaintLightMap(sb, ambient);
+            PaintLightMap(sb, ambient, !inside && s.Clock.Season == Season.Winter ? dark : 0);
             Prof.Mark("lightmap");
         }
         Sun.Lamps.Clear();
@@ -216,8 +216,12 @@ public sealed class MeadowView
         else gd.SetRenderTarget(null);
     }
 
-    void PaintLightMap(SpriteBatch sb, Color ambient)
+    /// <param name="snow">Snow on the ground, and how dark it is: lamplight on it is warm and stops short of white.</param>
+    void PaintLightMap(SpriteBatch sb, Color ambient, float snow)
     {
+        // (What the lamps don't reach stays as it was: it's made lighter first by as much as the snow takes off after.)
+        var under = Color.Lerp(Color.White, new Color(206, 176, 138), snow);
+        ambient = new Color(Math.Min(1, ambient.R / (float)under.R), Math.Min(1, ambient.G / (float)under.G), Math.Min(1, ambient.B / (float)under.B));
         var gd = sb.GraphicsDevice;
         int lw = (HighmeadowGame.ViewW + 1) / 2, lh = (HighmeadowGame.ViewH + 1) / 2;
         if (_lightMap == null || _lightMap.Width != lw || _lightMap.Height != lh)
@@ -234,9 +238,15 @@ public sealed class MeadowView
         foreach (var l in _lights.Items)
         {
             if (l.Shape is { } shape) sb.Draw(shape, l.Pos, l.Source, l.Color);
-            else Lights.Glow(sb, l.Pos, l.Radius, l.Color * 0.9f);
+            else Lights.Glow(sb, l.Pos, l.Radius, l.Color * (0.9f - 0.15f * snow));
         }
         sb.End();
+        if (snow > 0)
+        {
+            sb.Begin(blendState: Gfx.Multiply, samplerState: SamplerState.PointClamp);
+            sb.Fill(new Rectangle(0, 0, lw, lh), under);
+            sb.End();
+        }
         if (previous.Length > 0) gd.SetRenderTargets(previous);
         else gd.SetRenderTarget(null);
     }

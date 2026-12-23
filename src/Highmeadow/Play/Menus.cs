@@ -154,6 +154,9 @@ public sealed class ShopMenu
         return _merchant != null ? s.MerchantStock() : s.ShopStock();
     }
 
+    /// <summary>Whose shop it is, to know how far they've come (a travelling merchant hasn't one).</summary>
+    Villager? Owner(GameState s) => _villager ?? (_merchant != null ? null : s.Somebody(_witch ? "witch" : "bruno"));
+
     /// <summary>The keeper says something, written out beside their portrait.</summary>
     void Say(string words)
     {
@@ -185,6 +188,18 @@ public sealed class ShopMenu
         Start(face, v.Voice);
         _villager = v;
         _selling = selling;
+        if (selling && ShopGrowth.Wanted(v, s.Clock.Season, s.Clock.TotalDays) is { Count: > 0 } wanted)
+        {
+            string what = string.Join(" and ", wanted.Select(id => ItemDb.Get(id).Name.ToLowerInvariant()));
+            Say($"The city's crying out for {what} today! {{happy}}I'll give you {ShopGrowth.WantedPays(v) * 100:0}% more for {(wanted.Count == 1 ? "it" : "those")}. {{calm}}Anything else? The usual fair coin.");
+            return;
+        }
+        if (!selling && ShopGrowth.OpensAgain(v, s.Clock.TotalDays))
+        {
+            var pride = ShopGrowth.Now(v).Where(o => o.Rank == ShopGrowth.Rank(v)).OrderByDescending(o => o.Price).FirstOrDefault();
+            Say($"{{happy}}We've opened again this morning, and everything's a tenth cheaper today!{(pride != null ? $" {{wink}}And have you seen this? {ItemDb.Get(pride.Id).Name}. There's none better in the valley." : "")}");
+            return;
+        }
         Say(selling
             ? v.Role switch
             {
@@ -210,7 +225,7 @@ public sealed class ShopMenu
     {
         Start(face, Keepers.WitchVoice);
         _witch = true;
-        _witchStock = WitchHut.Stock(s.Seed, hut);
+        _witchStock = WitchHut.Stock(s.Seed, hut, s.Somebody("witch") is { } yaga ? ShopGrowth.Rank(yaga) : 1);
         Say(s.OwnedClothes.Any(id => ClothingDb.Get(id) is { Magic: true })
             ? "{happy}A spell-stitched coat? A brew? {wink}A tool that works by itself?"
             : "{happy}Don't be shy, I only eat the rude ones. {calm}Spell-sewn clothes, potions, enchanted tools. Each does something. {wink}Try and see.");
@@ -238,7 +253,7 @@ public sealed class ShopMenu
     static Rectangle RowRect(int i) => new(Box.X + 8, RowTop + i * RowH, Box.Width - 16, RowH - 1);
 
     int Price(GameState s, ItemDef def) => _villager != null
-        ? (_selling ? s.OfferFor(_villager, def) : s.Cost(VillagerDb.PriceOf(def), _villager))
+        ? (_selling ? s.OfferFor(_villager, def) : s.Cost(VillagerDb.PriceAt(_villager, def), _villager))
         : _merchant != null ? s.Cost(GameState.PriceOf(def, true))
         : s.Cost(GameState.PriceOf(def, false), s.Somebody(_witch ? "witch" : "bruno")!); // (these two have friends as well)
 
@@ -293,6 +308,7 @@ public sealed class ShopMenu
             int gold = s.Gold;
             if (_villager != null && _selling) s.SellTo(_villager, def.Id, qty, ev);
             else if (_villager != null) s.BuyFrom(_villager, def.Id, qty, ev);
+            else if (Owner(s) is { } keeper) s.BuyAt(keeper, def.Id, qty, ev, Price(s, def));
             else s.Buy(def.Id, qty, ev, merchant: _merchant != null, unitPrice: Price(s, def));
             Mind(def, s, gold);
         }
@@ -305,7 +321,10 @@ public sealed class ShopMenu
         if (s.Gold > before) React(Mood.Happy, Keepers.Bought);
         else if (s.Gold < before) React(before - s.Gold >= 500 ? Mood.Laugh : Mood.Happy, Keepers.Sold);
         else if (def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id)) _face.React(Mood.Thinking);
-        else if (SoldOut(s, def)) React(Mood.Sad, _ => "{sad}That was the last of those. {happy}But I'll be out picking again in the morning!");
+        else if (SoldOut(s, def)) React(Mood.Sad, _ => _villager is { Role: VillagerRole.Seeds }
+            ? s.GoneToTheCity(_villager, def) ? "Oh, Tobiah was here first! {happy}The city wants every last one of those today, and he pays well."
+                : "{sad}That was the last of those. {happy}But I'll be out picking again in the morning!"
+            : "{sad}That was the last one for today. {happy}Something like that takes its time. Come by tomorrow!");
         else if (!_selling && s.Gold < Price(s, def) && !s.IsCreative) React(Mood.Sad, Keepers.TooDear);
         else if (!_selling && !s.IsCreative) React(Mood.Surprised, Keepers.NoRoom);
 
@@ -350,7 +369,7 @@ public sealed class ShopMenu
         Ui.Dim(sb, 0.3f);
         sb.Panel(Box);
 
-        string title = _villager != null ? (_selling ? $"Selling to {_villager.Name}" : $"{_villager.Name} the {_villager.Title}")
+        string title = _villager != null ? (_selling ? $"Selling to {_villager.Name}" : _villager.Folk != null && ShopGrowth.Rank(_villager) == ShopGrowth.MaxRank ? $"{_villager.Name}, {_villager.Title}" : $"{_villager.Name} the {_villager.Title}")
             : _witch ? WitchHut.Name : _merchant != null ? _merchant.Name + "'s Wagon" : "Bruno's Seeds";
         Ui.Banner(sb, Box.X + 24 + Ui.BannerW(title) / 2, Box.Y - 3, title);
         // (The rows keep their places: the words are broken into lines as a whole, and then come out.)
@@ -366,6 +385,7 @@ public sealed class ShopMenu
 
         var stock = Stock(s);
         if (stock.Count == 0) return;
+        var owner = Owner(s);
         // The rows glide as the list scrolls, cut off cleanly at its edges.
         Scroller.BeginClip(sb, new Rectangle(Box.X, RowTop - 1, Box.Width, Rows * RowH + 1));
         int from = Math.Max(0, (int)MathF.Floor(_scrollF));
@@ -387,8 +407,22 @@ public sealed class ShopMenu
                 f.Draw(sb, "►", new Vector2(r.X + 2 + bob, r.Y + 5), Hex(0xD9502F));
             }
             sb.Draw(Sprites.Icon(def.Id), new Vector2(r.X + 11, r.Y + 1), Color.White * (afford ? 1 : 0.5f));
-            f.Draw(sb, def.Name, new Vector2(r.X + 31, r.Y + 5), afford ? Gfx.TextDark : Ui.Muted);
-            if (there > 0) f.Draw(sb, $"×{there}", new Vector2(r.X + 37 + f.Measure(def.Name), r.Y + 5), Hex(0x6E8A3C));
+            // How rare it is: a small cut stone before the name, and the name in its colour.
+            var rare = ShopGrowth.RarityOf(def);
+            int nx = r.X + 31;
+            if (rare > Rarity.Common)
+            {
+                Rare.Gem(sb, nx, r.Y + 6, rare, afford ? 1 : 0.5f, time + i);
+                nx += 10;
+            }
+            f.Draw(sb, def.Name, new Vector2(nx, r.Y + 5), afford ? Rare.Ink(rare) : Ui.Muted);
+            nx += f.Measure(def.Name) + 6;
+            if (there > 0)
+            {
+                f.Draw(sb, $"×{there}", new Vector2(nx, r.Y + 5), Hex(0x6E8A3C));
+                nx += f.Measure($"×{there}") + 6;
+            }
+            if (owner != null && (_selling ? s.IsWanted(owner, def) : ShopGrowth.IsNew(owner, def.Id, s.Clock.TotalDays))) Rare.Tag(sb, nx, r.Y + 3, _selling ? "wanted" : "new", _selling ? Hex(0x3E7A3A) : Hex(0xB5342A));
             string price = owned ? "owned" : there == 0 ? "sold out" : _selling ? "+" + priceValue + "g" : priceValue + "g";
             int pw = f.Measure(price);
             f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), afford ? Gfx.TextDark : there == 0 ? Ui.Muted : Hex(0xB5452F));
@@ -424,6 +458,8 @@ public sealed class ShopMenu
                    (crop.Regrows ? $", then every {crop.RegrowDays}." : ".") +
                    $" Sells for {crop.SellPrice}g" + (crop.Yield > 1 ? $" (x{crop.Yield})." : ".");
         }
+        // (What a fine dish does for you comes first: there's only room for two lines.)
+        if (ShopGrowth.Treat(cur.Id) is { } treat) info = $"{treat.Effect} Restores {cur.Energy} energy and {ItemDef.HeartsFor(cur.Energy)} hearts.";
         var il = f.Wrap(info, Box.Width - 24);
         for (int i = 0; i < il.Count && i < 2; i++)
             f.Draw(sb, il[i], new Vector2(Box.X + 12, dy + 5 + i * 10), Gfx.TextMid);
@@ -439,6 +475,7 @@ public sealed class ShopMenu
         sb.Draw(Gfx.Glow, new Rectangle(frame.X - 10, frame.Y - 4, frame.Width + 20, frame.Height + 16), Color.Black * 0.4f);
         _face.Draw(sb, frame.X + Sprites.FrameEdge, frame.Y + Sprites.FrameEdge, 2);
         sb.Draw(Sprites.PortraitFrame(2), new Vector2(frame.X, frame.Y), Color.White);
+        if (owner != null && ShopGrowth.Has(owner)) RankPlaque.Hang(sb, owner, s, new Rectangle(frame.X + 2, frame.Bottom - 1, frame.Width - 8, Box.Bottom - frame.Bottom - 4), time);
     }
 
     /// <summary>Shows the farmer wearing the selected piece of clothing, next to the shop.</summary>
