@@ -923,7 +923,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 if (said[^1].StartsWith("turn")) scene._backpack.DevTurn(int.Parse(said[^1][4..]));
                 if (said[^1] == "away") scene._backpack.DevClose(1.6f);
                 break;
-            case "build": scene.OpenBackpack(Backpack.Tab.Build, near); break;
+            case string bt when bt.Split(':')[0] == "build": // build[:N]: the page of buildings, with the Nth chosen
+                scene.OpenBackpack(Backpack.Tab.Build, near);
+                if (bt.Contains(':') && int.TryParse(bt.Split(':')[1], out int plan)) scene._backpack.DevChoose(plan);
+                break;
             case "clothes": scene.OpenBackpack(Backpack.Tab.Clothes, near); break;
             case "journey" or "journeyweaver" or "journeyboss" or "journeyalpha" or "journeycolossus":
                 scene.OpenBackpack(Backpack.Tab.Journey, near);
@@ -954,6 +957,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case string fm when fm.Split(':')[0] is "gift" or "given" or "heart" or "chapter" or "toast" or "people" or "friendmorning" or "keepsakes": scene.DevFriends(fm); break;
             case string tk when tk.Split(':')[0] == "talk": scene.DevTopics(tk); break;
+            case string hs when hs.Split(':')[0] == "homestead": scene.DevHomestead(hs.Contains(':') ? hs.Split(':')[1] : ""); break;
             case string tm when tm.Split(':')[0] is "travel" or "album" or "photo": scene.DevTravel(tm); break;
             case string qm when qm.Split(':')[0] is "quest" or "quests" or "questlist" or "questsigns": scene.DevQuest(qm); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
@@ -1464,6 +1468,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         {
             BuildingKind.Cabin => "Your cabin",
             BuildingKind.Castle or BuildingKind.Crypt => Dungeons.Name(b),
+            BuildingKind.Greenhouse => "Your greenhouse",
+            BuildingKind.Workshop => "Your workshop",
+            BuildingKind.Treehouse => "Your treehouse",
             BuildingKind.VillagerHouse when hostess != null => $"At {hostess.Name}'s",
             BuildingKind.VillagerHouse when _s.ShopKeeperOf(b) is { } keeper => ShopSign(keeper),
             _ => "Your house",
@@ -2209,6 +2216,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _fishing.DrawWorld(sb, cam, _player.RodTip, t);
         DrawMimicStandIn(sb, cam);
         DrawWebbed(sb, cam, t);
+        DrawBather(sb, cam, t);
         DrawTalkMood(sb, cam);
         DrawFriendSigns(sb, cam, t);
         foreach (var a in PeopleHere) if (a.Telling) a.DrawWords(sb, cam);

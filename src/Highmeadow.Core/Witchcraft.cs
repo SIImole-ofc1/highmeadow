@@ -14,6 +14,22 @@ public enum Enchant
     Gale,
     /// <summary>The masterhammer: one blow, and the eight round what it hits go too.</summary>
     Ring,
+    /// <summary>A great axe or a sledgehammer: what stands on either side of what it hits is hit, too.</summary>
+    Twin,
+    /// <summary>The harvest sickle: picks whatever is ripe two paces round, and sows it again.</summary>
+    Reap,
+    /// <summary>A sword that's drawn back in half the time.</summary>
+    Quick,
+    /// <summary>A sword that sweeps far and wide, and comes round slowly.</summary>
+    Wide,
+    /// <summary>A sword that leaves whatever it hits slow with cold.</summary>
+    Frost,
+    /// <summary>A sword whose cuts go on burning.</summary>
+    Ember,
+    /// <summary>A sword that gives back half a heart now and then.</summary>
+    Thorn,
+    /// <summary>A sword that skeletons, ghosts and shadows can't bear.</summary>
+    Sun,
 }
 
 /// <summary>

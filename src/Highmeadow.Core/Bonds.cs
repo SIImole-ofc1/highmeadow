@@ -213,6 +213,7 @@ public static partial class Bonds
         if (Flowers.Contains(d.Id)) yield return "#flower";
         if (Jewels.Contains(d.Id)) yield return "#jewel";
         if (Array.IndexOf(ItemDb.Gems, d.Id) >= 0 || d.Id is "crystal" or "obsidian") yield return "#gem";
+        if (Furnishings.IsPresent(d.Id)) yield return "#present";
         if (d.Id.EndsWith("_ore") || d.Id == "coal") yield return "#ore";
         if (d.Id.EndsWith("_bar")) yield return "#bar";
         if (d.IsPotion) yield return "#potion";
@@ -230,7 +231,7 @@ public static partial class Bonds
     }
 
     /// <summary>What anybody thinks of a thing, if they've no opinion of their own.</summary>
-    static readonly string[] AllLove = { "#jewel" }, AllLike = { "#sweet", "#flower", "#gem", "#cooked" }, AllDislike = { "cigarette", "#junk", "#seed" };
+    static readonly string[] AllLove = { "#jewel" }, AllLike = { "#sweet", "#flower", "#gem", "#cooked", "#present" }, AllDislike = { "cigarette", "#junk", "#seed" };
 
     static readonly string[] Favourites =
     {
@@ -261,6 +262,7 @@ public static partial class Bonds
         string[] loves, likes, dislikes, hates = Array.Empty<string>();
         if (Of(v) is { } n) (loves, likes, dislikes, hates) = (n.Loves, n.Likes, n.Dislikes, n.Hates);
         else (loves, likes, dislikes) = Plain(v);
+        if (Furnishings.AlwaysWanted(def.Id, v.Folk)) return Taste.Loves;
         // Their opinion of the very thing first, then of its kind, then what everyone thinks.
         foreach (var name in kinds.Prepend(def.Id))
         {

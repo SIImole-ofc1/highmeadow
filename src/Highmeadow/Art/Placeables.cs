@@ -30,6 +30,7 @@ public static partial class Sprites
             Icons[id] = Bake(IconOf(frames[0]), "icon_" + id);
         }
 
+        BuildFurnishings((id, frames) => Add(id, frames));
         Add("torch", MakeTorch(0), MakeTorch(1));
         HandTorch = new[] { 0, 1 }.Select(f =>
         {

@@ -75,6 +75,7 @@ public sealed partial class WorldRenderer
 
     public void Update(float dt, World w, Vector2 farmer)
     {
+        TurnSails(dt);
         // Shakes and rustles are keyed by tile index, which moves when the valley grows west.
         if (_keyedFor != w || _keyedGrowth != w.Growth)
         {
@@ -146,7 +147,7 @@ public sealed partial class WorldRenderer
         int lw = Math.Max(2, (int)MathF.Round(r.Width * MathF.Cos(k * 1.35f)));
         sb.Fill(new Rectangle(r.X + lw, r.Bottom - 2, Math.Max(0, (int)(r.Width * 0.6f * k)), 2), Color.Black * 0.4f);
         // The door, hinged on the left, seen more and more edge-on.
-        var src = new Rectangle(o.X - b.X * World.Tile, art.Height + (o.Y - (int)Doorways.WallFoot(b)), o.Width, o.Height);
+        var src = new Rectangle(o.X - b.X * World.Tile + Sprites.BuildingLeft(b.Kind), art.Height + (o.Y - (int)Doorways.WallFoot(b)), o.Width, o.Height);
         sb.Draw(art, new Rectangle(r.X, r.Y, lw, r.Height), src, Color.Lerp(Color.White, new Color(110, 100, 96), k));
         sb.Fill(new Rectangle(r.X + lw - 1, r.Y, 1, r.Height), Color.White * (0.12f * (1 - k)));
     }
@@ -420,13 +421,14 @@ public sealed partial class WorldRenderer
                         DrawDungeonWall(sb, w, tx, ty, pos);
                         break;
                     case Ground.Floor:
-                        sb.Draw(Sprites.Floor[Mod(tx + ty * 3, 2)], pos, Color.White);
+                        sb.Draw(w.IsGreenhouse ? Sprites.GlassFloor[(int)(Noise.Hash(tx, ty, 23) * 3) % 3] : Sprites.Floor[Mod(tx + ty * 3, 2)], pos, Color.White);
                         if (w.GroundAt(tx, ty - 1) == Ground.Wall) sb.Fill(pos.X, pos.Y, 16, 4, Color.Black * 0.22f);
                         if (w.GroundAt(tx - 1, ty) == Ground.Wall) sb.Fill(pos.X, pos.Y, 3, 16, Color.Black * 0.16f);
                         if (w.IsInterior && (tx, ty) == WorldGen.RoomExit(w)) sb.Draw(Sprites.DoorMat, pos, Color.White);
                         break;
                     case Ground.Wall:
-                        DrawWall(sb, w, tx, ty, pos);
+                        if (w.IsGreenhouse) DrawGlassWall(sb, w, tx, ty, pos, season);
+                        else DrawWall(sb, w, tx, ty, pos);
                         break;
                 }
                 if (g is not (Ground.Cliff or Ground.Wall)) DrawLedges(sb, w, tx, ty, pos);
@@ -888,10 +890,10 @@ public sealed partial class WorldRenderer
                 BuildingKind.Cabin => Sprites.CabinGlow,
                 BuildingKind.House => Sprites.HouseGlow,
                 BuildingKind.VillagerHouse => Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)],
-                _ => null,
+                _ => HomesteadGlow(b.Kind),
             };
             if (tex == null) continue;
-            sb.Draw(tex, new Vector2(left, bottom), null, Color.White * (0.85f * night * Flicker(time, b.Id * 13 + 5, false)), 0, Vector2.Zero, 1, SpriteEffects.FlipVertically, 0);
+            sb.Draw(tex, new Vector2(left - Sprites.BuildingLeft(b.Kind), bottom), null, Color.White * (0.85f * night * Flicker(time, b.Id * 13 + 5, false)), 0, Vector2.Zero, 1, SpriteEffects.FlipVertically, 0);
         }
     }
 
@@ -1129,8 +1131,8 @@ public sealed partial class WorldRenderer
                 Stand(sb, tex, new Vector2(bx + sh, by - tex.Height), 0, Color.White, by - 2);
                 break;
             }
-            case ObjType.Placed when o.Item == "fence":
-                Stand(sb, Sprites.FenceJoin[season][FenceMask(w, tx, ty)], new Vector2(bx, by - 16), 0, Color.White, by - 2);
+            case ObjType.Placed when Furnishings.IsFence(o.Item):
+                Stand(sb, Sprites.FenceLook(o.Item, season, FenceMask(w, tx, ty)), new Vector2(bx, by - 16), 0, Color.White, by - 2);
                 break;
             case ObjType.Placed when w.IsSomebodys && ShopRooms.Fitting(o.Item) is { } fitting:
                 DrawFitting(sb, w, fitting, tx, ty, bx, by, season, time);
@@ -1157,7 +1159,7 @@ public sealed partial class WorldRenderer
     static int FenceMask(World w, int tx, int ty)
     {
         static bool Joins(World w, int x, int y) => w.InBounds(x, y) && w.ObjectAt(x, y) is var o
-            && (o.Type == ObjType.Fence || o.Type == ObjType.Placed && o.Item is "fence" or "gate");
+            && (o.Type == ObjType.Fence || o.Type == ObjType.Placed && (Furnishings.IsFence(o.Item) || Furnishings.IsGate(o.Item)));
         int m = (Joins(w, tx, ty - 1) ? 1 : 0) | (Joins(w, tx + 1, ty) ? 2 : 0) | (Joins(w, tx, ty + 1) ? 4 : 0) | (Joins(w, tx - 1, ty) ? 8 : 0);
         // Only joined up and down: a plank line. Not joined across at all and alone: the usual rails.
         return m == 0 ? 10 : m;
@@ -1183,7 +1185,16 @@ public sealed partial class WorldRenderer
         }
         int frame = id switch
         {
-            "gate" or "snowman" => Math.Min(o.Variant, frames.Length - 1),
+            "gate" or "picket_gate" or "iron_gate" or "snowman" => Math.Min(o.Variant, frames.Length - 1),
+            "flower_arch" or "flower_barrow" or "flower_vase" => season,
+            "topiary" or "log_pile" => season == 3 ? 1 : 0,
+            "birdhouse" => (int)(time * 0.9f + bx * 0.031f) % 9 is 3 or 4 or 6 ? 1 : 0, // somebody looks out
+            "bird_bath" => (int)(time * 2.2f + bx * 0.05f) % frames.Length,
+            "pinwheel" => (int)(time * (3 + MathF.Abs(Breeze) * 0.35f) + bx * 0.05f) % frames.Length,
+            "paper_lanterns" or "wind_chimes" => (int)(time * (0.9f + MathF.Abs(Breeze) * 0.04f) + bx * 0.03f) % frames.Length,
+            "globe" => (int)(time * 0.8f) % frames.Length,
+            "grandfather_clock" => (int)(time * 2) % frames.Length,
+            "jack_o_lantern" or "stove" => (int)(time * 5 + bx * 0.02f) % frames.Length,
             Dungeons.TreasureChest => Math.Min(o.Variant, frames.Length - 1),
             // Now and then, for a second, the lid of a mimic chatters open a crack.
             Dungeons.Mimic => (int)(time + bx * 0.37f) % 7 == 0 && (int)(time * 9) % 2 == 0 ? 1 : 0,
@@ -1224,7 +1235,7 @@ public sealed partial class WorldRenderer
             sb.Draw(tex, new Vector2(bx, by - 16), Color.White);
             return;
         }
-        if (id is "painting" or Dungeons.Sconce || id != "old_bertha" && Bonds.Keepsakes.Contains(id))
+        if (id is "painting" or "tapestry" or "wall_mirror" or "wall_shelf" or "mounted_fish" or Dungeons.Sconce || id != "old_bertha" && Bonds.Keepsakes.Contains(id))
         {
             sb.Draw(tex, new Vector2(MathF.Round(x), by - 15), Color.White);
             return;
@@ -1313,6 +1324,15 @@ public sealed partial class WorldRenderer
                 if (b.Kind == BuildingKind.House && _smoky) DrawSmoke(sb, new Vector2(left, bottom - height) + Sprites.HouseChimney.ToVector2(), b.Id, time);
                 break;
             }
+            case BuildingKind.Greenhouse:
+            case BuildingKind.Workshop:
+            case BuildingKind.Treehouse:
+            case BuildingKind.Windmill:
+            case BuildingKind.FishPond:
+            case BuildingKind.HotSpring:
+            case BuildingKind.Watchtower:
+                DrawHomestead(sb, b, left, bottom, season, cam, time);
+                break;
             case BuildingKind.Stall:
                 DrawSeedStand(sb, left, bottom, season, time, brunoHere);
                 break;
@@ -1739,8 +1759,8 @@ public sealed partial class WorldRenderer
                     case ObjType.Placed when o.Item != null && ItemDb.Exists(o.Item) && ItemDb.Get(o.Item).Place is { Light: > 0 } place:
                     {
                         float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, "gem_lamp" => 17, "candelabra" => 18, "moon_lily" => 20, "star_globe" => 18, "aquarium" => 12, Dungeons.Sconce => 13,
-                            "bread_oven" or "shop_forge" => 22, "iron_stove" => 14, "home_night" => 24, "home_table" => 20, "home_lens" => 20, "boat_shelf" => 44, "lantern_stand" => 26, _ => 8 };
-                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier" or Dungeons.Sconce or "bread_oven" or "shop_forge" or "iron_stove";
+                            "bread_oven" or "shop_forge" => 22, "iron_stove" => 14, "home_night" => 24, "home_table" => 20, "home_lens" => 20, "boat_shelf" => 44, "lantern_stand" => 26, "paper_lanterns" => 20, "stove" => 7, "jack_o_lantern" => 6, _ => 8 };
+                        bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier" or Dungeons.Sconce or "bread_oven" or "shop_forge" or "iron_stove" or "stove" or "jack_o_lantern";
                         if (w.IsSomebodys && ShopRooms.Fitting(o.Item) is { } fitting) foot.X += (fitting.W - 1) * 8; // (from the middle of a wide one)
                         float fl = Flicker(time, tx * 31 + ty * 7, fire);
                         float r = place.Light * fl;
@@ -1751,7 +1771,9 @@ public sealed partial class WorldRenderer
                             : o.Item == "shadow_lamp" ? new Color(190, 120, 255)
                             : o.Item == "gem_lamp" ? new Color(215, 170, 255)
                             : o.Item is "moon_lily" or "star_globe" ? new Color(170, 195, 255)
-                            : o.Item == "aquarium" ? new Color(120, 205, 240) : Warm;
+                            : o.Item == "aquarium" ? new Color(120, 205, 240)
+                            : o.Item == "ice_wall" ? new Color(150, 215, 255)
+                            : o.Item == "obsidian_wall" ? new Color(200, 120, 255) : Warm;
                         if (Sprites.MagicGlow.TryGetValue(o.Item, out var magic)) (col, height) = (magic.Col, magic.Height);
                         if (o.Item == Heirlooms.Everbloom) (col, height) = (Sprites.BloomColor(time), 18);
                         if (o.Item == Heirlooms.Lighthouse)
@@ -1794,6 +1816,7 @@ public sealed partial class WorldRenderer
                 lights.Add(lamp, 66 * fl, Warm * (0.95f * night * fl), 0.55f * night * fl, Sprites.SeedStandH - Sprites.SeedStandLamp.Y);
                 continue;
             }
+            if (HomesteadLights(lights, b, cam, night, time)) continue;
             if (b.Kind is not (BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse)) continue;
             float left = b.X * 16 - cam.X, top = (b.Y + b.H) * 16 - 64 - cam.Y;
             if (left < -120 || left > HighmeadowGame.ViewW + 60 || top < -120 || top > HighmeadowGame.ViewH + 40) continue;
@@ -1834,6 +1857,7 @@ public sealed partial class WorldRenderer
             var glow = Color.White * (night * Flicker(time, b.Id * 13 + 5, false));
             if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - Sprites.CabinGlow.Height), glow);
             else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - Sprites.HouseGlow.Height), glow);
+            else if (HomesteadGlow(b.Kind) is { } lit) sb.Draw(lit, new Vector2(left - Sprites.BuildingLeft(b.Kind), bottom - lit.Height), glow);
             else if (b.Kind == BuildingKind.VillagerHouse)
             {
                 var g = Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)];

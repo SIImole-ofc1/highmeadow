@@ -242,6 +242,7 @@ public sealed partial class PlayScene
         "summons" => new[] { BotSummons() },
         "girls" => new[] { BotGirls() },
         "music" => new[] { BotMusic() },
+        "homestead" => new[] { BotHomestead() },
         "onthego" => new[] { BotOnTheGo() },   // (by itself; it's part of "brews" too)
         _ => Array.Empty<IEnumerable<float>>(),
     };

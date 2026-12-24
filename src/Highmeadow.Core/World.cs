@@ -34,7 +34,8 @@ public struct WorldObject
 /// What a building is. ShippingBin is the market stand in the home village (a box by the cabin in
 /// worlds from before the village); Fountain stands in the village square.
 /// </summary>
-public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt, WitchHut, Fountain }
+public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt, WitchHut, Fountain,
+    Greenhouse, Workshop, Treehouse, Windmill, FishPond, HotSpring, Watchtower }
 
 /// <summary>What grows along each stretch of the valley.</summary>
 public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield, Marsh, MapleWood, BlossomGrove }
@@ -137,7 +138,7 @@ public sealed class Building
     /// <summary>Which look a villager house has: roof colour and trim.</summary>
     public int Style { get; set; }
 
-    /// <summary>Eggs, wool and milk waiting to be collected from a coop or barn.</summary>
+    /// <summary>What's in it: eggs, wool and milk waiting in a coop or barn, wheat and flour in a mill, fish in a pond.</summary>
     public List<ItemStack> Produce { get; set; } = new();
 
     public Building() { }
@@ -153,7 +154,8 @@ public sealed class Building
 
     public bool Contains(int x, int y) => x >= X && x < X + W && y >= Y && y < Y + H;
 
-    public bool HasInterior => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.Castle or BuildingKind.Crypt;
+    public bool HasInterior => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.Castle or BuildingKind.Crypt
+        or BuildingKind.Greenhouse or BuildingKind.Workshop or BuildingKind.Treehouse;
     public bool IsHome => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse;
     public bool HoldsAnimals => Kind is BuildingKind.Coop or BuildingKind.Barn;
 
@@ -244,11 +246,14 @@ public sealed class World
 
     public bool IsInterior => BuildingId != 0;
 
-    /// <summary>How an inside looks: a home (0), a castle (1), a crypt (2), a village shop (from <see cref="ShopRooms.ThemeBase"/>), or somebody else's home (from <see cref="HomeRooms.ThemeBase"/>).</summary>
+    /// <summary>How an inside looks: a home (0), a castle (1), a crypt (2), a greenhouse (3), a village shop (from <see cref="ShopRooms.ThemeBase"/>), or somebody else's home (from <see cref="HomeRooms.ThemeBase"/>).</summary>
     public int Theme { get; init; }
 
     /// <summary>Inside a castle or crypt, which is dark and has monsters lying in wait.</summary>
     public bool IsDungeon => Theme is Dungeons.CastleTheme or Dungeons.CryptTheme;
+
+    /// <summary>Under the glass of a greenhouse: there's soil in here, it's never winter, and the light is the day's own.</summary>
+    public bool IsGreenhouse => Theme == Dungeons.GreenhouseTheme;
 
     /// <summary>Inside a village shop, where everything belongs to its keeper.</summary>
     public bool IsShop => Theme is >= ShopRooms.ThemeBase and < HomeRooms.ThemeBase;
@@ -356,9 +361,10 @@ public sealed class World
         return false;
     }
 
-    /// <summary>True near the everbloom: whatever is sown there grows, any time of year.</summary>
+    /// <summary>True near the everbloom, and anywhere in a greenhouse: whatever is sown there grows, any time of year.</summary>
     public bool EverBlooms(int x, int y)
     {
+        if (IsGreenhouse) return true;
         const int r = Heirlooms.BloomReach;
         for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx++)

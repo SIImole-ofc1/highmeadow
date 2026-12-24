@@ -285,7 +285,7 @@ public static class RecipeDb
         R("shadow_lamp", 1, Station.Workbench, ("shadow_essence", 2), ("stone", 4)),
         R("gem_lamp", 1, Station.Workbench, ("bronze_bar", 1), ("quartz", 2), ("amethyst", 1)),
         R("candelabra", 1, Station.Workbench, ("silver_bar", 2), ("wood", 2)),
-    }.Concat(Summons.Recipes()).ToArray();
+    }.Concat(Summons.Recipes()).Concat(Furnishings.Recipes()).ToArray();
 
     /// <summary>Tools, furniture, smelting and cooking: the Craft tab.</summary>
     public static readonly IReadOnlyList<Recipe> Crafting = All.Where(r => r.Def.Place is not { Decor: true }).ToArray();
@@ -354,7 +354,7 @@ public static class RecipeDb
         "loom" => Station.Loom,
         "keg" => Station.Keg,
         Witchcraft.Cauldron => Station.Cauldron,
-        "campfire" or "fireplace" => Station.Campfire,
+        "campfire" or "fireplace" or "stove" => Station.Campfire,
         _ => Station.Hand,
     };
 }
@@ -372,6 +372,20 @@ public static class BlueprintDb
             "Home for up to 4 chickens."),
         new(BuildingKind.Barn, "Barn", 4, 3, 800, new[] { new Need("wood", 120), new Need("stone", 40) },
             "Home for up to 4 sheep or cows."),
+        new(BuildingKind.Greenhouse, "Greenhouse", 5, 3, 2500, new[] { new Need("wood", 60), new Need("stone", 80), new Need("iron_bar", 5), new Need("quartz", 10) },
+            "Two beds under glass where any crop grows in any season."),
+        new(BuildingKind.Workshop, "Workshop", 5, 3, 1800, new[] { new Need("wood", 160), new Need("stone", 90), new Need("iron_bar", 4) },
+            "The biggest room there is, with a workbench and a furnace in it."),
+        new(BuildingKind.Treehouse, "Treehouse", 3, 3, 900, new[] { new Need("wood", 140), new Need("fiber", 40) },
+            "A snug little room in the top of an oak, with a bed and a rope ladder."),
+        new(BuildingKind.Windmill, "Windmill", 3, 3, 1400, new[] { new Need("wood", 120), new Need("stone", 80), new Need("wool", 4) },
+            $"Wheat in, flour out: {Homestead.FlourEach} for every ear, and {Homestead.MillGrinds} ears a night."),
+        new(BuildingKind.FishPond, "Fish Pond", 4, 3, 900, new[] { new Need("stone", 60), new Need("wood", 20), new Need("fiber", 20) },
+            $"Let two fish of a kind go in it, and there'll be more: up to {Homestead.PondHolds}."),
+        new(BuildingKind.HotSpring, "Hot Spring", 4, 3, 1600, new[] { new Need("stone", 120), new Need("quartz", 4), new Need("coal", 15) },
+            "A hot bath under the sky. Once a day it mends every heart and most tiredness."),
+        new(BuildingKind.Watchtower, "Watchtower", 2, 2, 1200, new[] { new Need("wood", 120), new Need("stone", 40), new Need("iron_bar", 3) },
+            "An archer made of wood keeps the night monsters off, ten paces round."),
     };
 
     public static Blueprint Get(BuildingKind kind) => All.First(b => b.Kind == kind);

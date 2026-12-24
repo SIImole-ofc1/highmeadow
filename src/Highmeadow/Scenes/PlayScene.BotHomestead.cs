@@ -1,0 +1,230 @@
+using Highmeadow.Core;
+using Highmeadow.Engine;
+using Highmeadow.Play;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
+namespace Highmeadow.Scenes;
+
+/// <summary>The bot builds a greenhouse and the rest, and tries what they do; and it swings each of the new swords.</summary>
+public sealed partial class PlayScene
+{
+    IEnumerable<float> BotHomestead()
+    {
+        _monsters.Clear();
+        ClearHostile();
+        var w = _s.Outdoors;
+        var f = w.Farm;
+        int x0 = f.X, y0 = f.Y + 1;
+        _s.Weather = Weather.Sunny;
+        _s.Clock.Minutes = 10 * 60;
+        ClearLand(x0 - 2, y0 - 2, 34, 18);
+        _s.Gold = Math.Max(_s.Gold, 30000);
+        void Give(string id, int n = 1)
+        {
+            if (!_s.Inventory.CanAdd(id, n))
+                for (int i = Inventory.HotbarSize; i < _s.Inventory.Slots.Length; i++) _s.Inventory.Slots[i] = null;
+            _s.Inventory.Add(id, n);
+        }
+
+        // Choosing the spot with the keys, and up it goes.
+        var bp = BlueprintDb.Get(BuildingKind.Greenhouse);
+        foreach (var n in bp.Needs) Give(n.Item, n.Count);
+        _player.PlaceAt(x0 + 6, y0 + 7, 0);
+        SnapCamera();
+        yield return 0.3f;
+        int before = w.Buildings.Count;
+        StartBuilding(bp);
+        yield return 0.3f;
+        BotPicture("ghost");
+        for (int i = 0; i < 2; i++) foreach (var x in BotPress(Keys.Left)) yield return x;
+        foreach (var x in BotPress(Keys.Enter)) yield return x;
+        yield return 0.4f;
+        var glass = w.Buildings.LastOrDefault(b => b.Kind == BuildingKind.Greenhouse);
+        BotCheck(w.Buildings.Count == before + 1 && glass != null, $"a greenhouse built with the keys ({_s.CantBuild(bp, _ghost.X, _ghost.Y) ?? "it fits"})");
+        if (glass == null) yield break;
+
+        // Winter outside, and tomatoes inside. (Straight there: what winter does to the valley is the days' business.)
+        var season = _s.Clock.Season;
+        _s.Clock.Season = Season.Winter;
+        BotCheck(!_s.GrowsHere(CropDb.Get("tomato"), x0 + 8, y0 + 9), "nobody could grow tomatoes out here now");
+        EnterBuilding(glass);
+        for (float t = 0; t < 6 && !(_s.World.IsGreenhouse && _mode == Mode.Playing); t += 0.1f) yield return 0.1f;
+        BotCheck(_s.World.IsGreenhouse, "in at the glass door");
+        var room = _s.World;
+        Give("tomato_seeds", 4);
+        BotCheck(BotSelect("tomato_seeds"), "tomato seeds in hand");
+        for (int i = 0; i < 4; i++) _s.UseSelected(2 + i, 4, _ev);
+        HandleEvents();
+        int sown = Enumerable.Range(2, 4).Count(x => room.CropAt(x, 4) != null);
+        BotCheck(sown == 4, $"four tomato plants in the middle of winter ({sown})");
+        for (int day = 0; day < 40 && room.CropAt(2, 4) is { IsMature: false }; day++)
+        {
+            for (int x = 2; x < 6; x++) room.Watered[room.Idx(x, 4)] = true;
+            DayCycle.EndDay(_s, passedOut: false);
+        }
+        BotCheck(room.CropAt(2, 4) is { IsMature: true, Dead: false }, "watered every day, they're ripe");
+        _player.PlaceAt(4, 9, 3);
+        SnapCamera();
+        yield return 0.5f;
+        BotPicture("glasshouse");
+        _s.Clock.Season = season;
+        _s.Clock.Minutes = 10 * 60;
+        ExitBuilding();
+        for (float t = 0; t < 6 && !(!_s.World.IsInterior && _mode == Mode.Playing); t += 0.1f) yield return 0.1f;
+        BotCheck(!_s.World.IsInterior, "and out again");
+
+        // The other two with a room in them.
+        foreach (var (kind, along) in new[] { (BuildingKind.Treehouse, 9), (BuildingKind.Workshop, 14) })
+        {
+            var b = Raise(kind, x0 + along, y0 + 2);
+            _player.PlaceAt(b.DoorFront.X, b.DoorFront.Y, 1);
+            SnapCamera();
+            yield return 0.2f;
+            BotInteract(new Point(b.Door.X, b.Door.Y));
+            for (float t = 0; t < 6 && !(_s.World.BuildingId == b.Id && _s.World.IsInterior && _mode == Mode.Playing); t += 0.1f) yield return 0.1f;
+            BotCheck(_s.World.IsInterior && _s.World.BuildingId == b.Id, $"in at the {kind.ToString().ToLowerInvariant()}'s door");
+            yield return 0.4f;
+            BotPicture(kind.ToString().ToLowerInvariant());
+            ExitBuilding();
+            for (float t = 0; t < 6 && !(!_s.World.IsInterior && _mode == Mode.Playing); t += 0.1f) yield return 0.1f;
+        }
+
+        // Wheat into the mill, and flour in the morning.
+        _s.Clock.Minutes = 10 * 60;
+        var mill = Raise(BuildingKind.Windmill, x0 + 21, y0 + 2);
+        _player.PlaceAt(mill.DoorFront.X, mill.DoorFront.Y, 1);
+        SnapCamera();
+        Give("wheat", 10);
+        BotSelect("wheat");
+        yield return 0.2f;
+        BotInteract(new Point(mill.Door.X, mill.Door.Y));
+        yield return 0.4f;
+        BotCheck(Homestead.Holds(mill, "wheat")?.Count == 10, "ten wheat in the hopper");
+        DayCycle.EndDay(_s, passedOut: false);
+        int flour = _s.Inventory.Count("flour");
+        BotInteract(new Point(mill.Door.X, mill.Door.Y));
+        yield return 0.3f;
+        BotCheck(_s.Inventory.Count("flour") == flour + 20, $"twenty flour the morning after ({_s.Inventory.Count("flour") - flour})");
+
+        // A fish into the pond.
+        _s.Clock.Minutes = 10 * 60;
+        var pond = Raise(BuildingKind.FishPond, x0 + 2, y0 + 8);
+        _player.PlaceAt(pond.DoorFront.X, pond.DoorFront.Y, 1);
+        SnapCamera();
+        Give("trout", 2);
+        BotSelect("trout");
+        for (int i = 0; i < 2; i++) { BotInteract(new Point(pond.Door.X, pond.Door.Y)); yield return 0.3f; }
+        BotCheck(Homestead.Fish(pond) is { Id: "trout", Count: 2 }, "two trout in the pond");
+        yield return 0.4f;
+        BotPicture("pond");
+
+        // Into the hot spring, tired, and out again as good as new.
+        var spring = Raise(BuildingKind.HotSpring, x0 + 8, y0 + 8);
+        _player.PlaceAt(spring.DoorFront.X, spring.DoorFront.Y, 1);
+        SnapCamera();
+        _s.Energy = 10;
+        _s.Health = 20;
+        BotInteract(new Point(spring.Door.X, spring.Door.Y));
+        yield return 1.6f;
+        BotCheck(Soaking && !_actors.Contains(_player), "up to the neck in hot water");
+        BotCheck(_s.Health == _s.MaxHealth && _s.Energy > 60, $"every heart's back, and energy too ({_s.Energy:0})");
+        BotPicture("soak");
+        for (float t = 0; t < 5 && Soaking; t += 0.1f) yield return 0.1f;
+        yield return 0.3f;
+        BotCheck(!Soaking && _actors.Contains(_player), "out again");
+
+        // Night: the wooden archer deals with a wolf by itself.
+        _s.Clock.Minutes = 22 * 60;
+        var tower = Raise(BuildingKind.Watchtower, x0 + 16, y0 + 8);
+        _player.PlaceAt(tower.X + 1, tower.Y + 4, 0);
+        SnapCamera();
+        var wolf = MakeMonster(MonsterKind.Wolf, new Vector2(tower.X * 16 + 100, tower.Y * 16 + 20), forceChampion: false);
+        wolf.ShowNow();
+        _monsters.Add(wolf);
+        int whole = wolf.Hp;
+        for (float t = 0; t < 5 && wolf.Hp == whole; t += 0.1f)
+        {
+            _s.Health = _s.MaxHealth;
+            if (_bolts.Count > 0 && t > 0.3f && _botPics < 90) BotPicture("archer");
+            yield return 0.1f;
+        }
+        BotCheck(wolf.Hp < whole, $"the archer hit a wolf ({whole} to {wolf.Hp})");
+        _monsters.Clear();
+        _bolts.Clear();
+
+        // The swords' tricks, each on something that can take a blow.
+        StandAtFightSpot();
+        _s.Health = _s.MaxHealth;
+        yield return 0.2f;
+        Monster Foe(MonsterKind kind, float dx)
+        {
+            _monsters.Clear();
+            var m = MakeMonster(kind, _player.Pos + new Vector2(dx, 0), forceChampion: false);
+            m.ShowNow();
+            m.Hp = 500;
+            m.Freeze(9);
+            _monsters.Add(m);
+            return m;
+        }
+        void Cut(string sword)
+        {
+            _player.FaceTile(new Point(_player.Tile.X + 1, _player.Tile.Y));
+            Slash(ItemDb.Get(sword));
+            _player.FaceTile(new Point(_player.Tile.X + 1, _player.Tile.Y));
+        }
+        var cold = Foe(MonsterKind.Wolf, 18);
+        Cut("frost_sword");
+        yield return 0.4f;
+        BotCheck(cold.Hp < 500 && cold.Chill > 0, "Frostbite chills what it hits");
+        var lit = Foe(MonsterKind.Wolf, 18);
+        Cut("ember_sword");
+        yield return 0.4f;
+        int cut = lit.Hp;
+        yield return 2.4f;
+        BotCheck(cut < 500 && lit.Hp <= cut - 4, $"and an Emberblade's cut goes on burning ({cut} to {lit.Hp})");
+        var plain = Foe(MonsterKind.Wolf, 18);
+        Cut("sun_sword");
+        yield return 0.4f;
+        int onWolf = 500 - plain.Hp;
+        var dark = Foe(MonsterKind.Ghost, 18);
+        Cut("sun_sword");
+        yield return 0.4f;
+        BotCheck(onWolf > 0 && 500 - dark.Hp > onWolf, $"the Sunblade does {onWolf} to a wolf and {500 - dark.Hp} to a ghost");
+        var away = Foe(MonsterKind.Wolf, 38);
+        Cut("candy_sword");
+        yield return 0.4f;
+        bool missed = away.Hp == 500;
+        Cut("great_sword");
+        yield return 0.6f;
+        BotCheck(missed && away.Hp < 500, "a greatsword reaches what a candy cane can't");
+        Foe(MonsterKind.Wolf, 18);
+        Cut("rapier_sword");
+        yield return 0.17f;
+        BotCheck(!_player.Busy, "a rapier's drawn back in no time");
+        _monsters.Clear();
+        _burning.Clear();
+
+        // Something to try out, and a seat.
+        _s.Clock.Minutes = 12 * 60;
+        var at = _player.Tile;
+        w.ObjectAt(at.X + 1, at.Y) = WorldObject.Placed("wind_chimes");
+        BotInteract(new Point(at.X + 1, at.Y));
+        BotCheck(w.ObjectAt(at.X + 1, at.Y).Item == "wind_chimes", "the chimes ring, and stay where they are");
+        w.ObjectAt(at.X + 1, at.Y) = WorldObject.Placed("garden_gnome");
+        BotInteract(new Point(at.X + 1, at.Y));
+        yield return 0.2f;
+        BotCheck(_hud.Noticing, "the gnome has an opinion");
+        w.ObjectAt(at.X + 1, at.Y) = default;
+
+        // Every building on its page, down to the last.
+        OpenBackpack(Backpack.Tab.Build, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
+        yield return 0.8f;
+        for (int i = 1; i < BlueprintDb.All.Count; i++) foreach (var x in BotPress(Keys.Down)) yield return x;
+        yield return 0.4f;
+        BotPicture("buildpage");
+        foreach (var x in BotPress(Keys.Escape)) yield return x;
+        yield return 0.5f;
+        BotCheck(_mode == Mode.Playing, "and closed again");
+    }
+}

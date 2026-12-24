@@ -13,6 +13,12 @@ public enum Fx
     Bloom,
     /// <summary>The farmer stops at something a friend gave them (ItemId).</summary>
     Keepsake,
+    /// <summary>Wheat goes into the windmill's hopper.</summary>
+    Mill,
+    /// <summary>A fish is let go in a pond.</summary>
+    Splash,
+    /// <summary>The farmer gets into the hot spring.</summary>
+    Soak,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
@@ -447,6 +453,8 @@ public sealed partial class GameState
             case ToolType.WateringCan when tool.Enchant == Enchant.Rain: RainOn(x, y, 1, ev, fromCan: true); break;
             case ToolType.Hoe: UseHoe(tool, x, y, ev); break;
             case ToolType.WateringCan: UseWateringCan(tool.Tier, x, y, ev); break;
+            case ToolType.Axe or ToolType.Pickaxe when tool.Enchant == Enchant.Twin: BothSides(tool, x, y, ev); break;
+            case ToolType.Scythe when tool.Enchant == Enchant.Reap: Reap(x, y, ev); break;
             case ToolType.Axe: UseAxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow); break;
             case ToolType.Pickaxe when tool.Enchant == Enchant.Ring: BreakRound(tool.Tier, x, y, ev); break;
             case ToolType.Pickaxe: UsePickaxe(tool.Tier, x, y, ev, tool.Enchant == Enchant.OneBlow, gems: tool.Enchant == Enchant.OneBlow); break;
@@ -604,14 +612,14 @@ public sealed partial class GameState
     {
         if (!World.InBounds(x, y)) return;
         var g = World.GroundAt(x, y);
-        if (World.IsInterior || !World.IsClear(x, y) || (g != Ground.Grass && g != Ground.Path)) return;
-        if (!World.Layout.Owns(x, y))
+        if (World.IsInterior && !World.IsGreenhouse || !World.IsClear(x, y) || g is not (Ground.Grass or Ground.Path) && !(World.IsGreenhouse && g == Ground.Floor && (x, y) != WorldGen.RoomExit(World))) return;
+        if (!World.IsGreenhouse && !World.Layout.Owns(x, y))
         {
             ev.Add(new(Fx.Fail, x, y, "This isn't your land. A village elder can sell you a plot."));
             return;
         }
         World.SetGround(x, y, Ground.Tilled);
-        if (Weather == Weather.Rain || hoe.Enchant == Enchant.Dew) World.Watered[World.Idx(x, y)] = true;
+        if (Weather == Weather.Rain && !World.IsInterior || hoe.Enchant == Enchant.Dew) World.Watered[World.Idx(x, y)] = true;
         Spend(HoeEnergy(hoe));
         ev.Add(new(Fx.Till, x, y));
     }
@@ -659,7 +667,7 @@ public sealed partial class GameState
 
     /// <summary>Dry tilled soil (or a thirsty golden turnip): the only ground the watering can pours on.</summary>
     public bool NeedsWater(int x, int y) =>
-        !World.IsInterior && World.InBounds(x, y) && World.Drinks(World.Idx(x, y)) && !World.Watered[World.Idx(x, y)];
+        (!World.IsInterior || World.IsGreenhouse) && World.InBounds(x, y) && World.Drinks(World.Idx(x, y)) && !World.Watered[World.Idx(x, y)];
 
     /// <summary>Water or the well, where the watering can fills up.</summary>
     public bool CanRefillAt(int x, int y) =>
@@ -1023,14 +1031,14 @@ public sealed partial class GameState
         if (place.Where == PlaceWhere.Wall)
             return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "That hangs on the back wall of a room.";
         if (place.Where == PlaceWhere.Indoors && !World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs inside a house.";
-        if (place.Where == PlaceWhere.Outdoors && World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
+        if (place.Where == PlaceWhere.Outdoors && World.IsInterior && !(World.IsGreenhouse && (place.Decor || Irrigation.IsPart(def.Id) || def.Id is "scarecrow" or "fence"))) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
         if (place.Where == PlaceWhere.Water)
             return g == Ground.Water && World.IsClear(x, y) ? null : $"A {def.Name.ToLowerInvariant()} goes on water: a lake, a pond or a river.";
         // Channels and sprinklers can also go on tilled soil, among the crops, and so can what grows there.
         bool soilOk = g == Ground.Tilled && (Irrigation.IsPart(def.Id) || Heirlooms.Grows(def.Id) || def.Id == Heirlooms.Everbloom);
         if (g is not (Ground.Grass or Ground.Path or Ground.Sand or Ground.Floor) && !soilOk) return "";
         if (!World.IsClear(x, y)) return "";
-        if (def.Id == Irrigation.Pump && !Irrigation.HasSource(World, x, y)) return "A pump has to stand right beside a lake, a stream or the well.";
+        if (def.Id == Irrigation.Pump && !Irrigation.HasSource(World, x, y)) return World.IsGreenhouse ? "A pump in here has to stand right beside the rain barrel." : "A pump has to stand right beside a lake, a stream or the well.";
         if (World.IsInterior && (x, y) == WorldGen.RoomExit(World)) return "";
         return null;
     }
@@ -1187,7 +1195,7 @@ public sealed partial class GameState
     /// <summary>Whether there's something to sit on at a tile: a bench, a chair, a throne.</summary>
     public static bool IsSeat(World w, int x, int y) => w.InBounds(x, y) && w.ObjectAt(x, y) is var o
         && (o.Type == ObjType.Bench
-            || o.Type == ObjType.Placed && o.Item is "chair" or "rocking_chair" or ShopRooms.ChairRight or ShopRooms.ChairLeft or Dungeons.Throne);
+            || o.Type == ObjType.Placed && o.Item is "chair" or "rocking_chair" or "armchair" or ShopRooms.ChairRight or ShopRooms.ChairLeft or Dungeons.Throne);
 
     public InteractResult Interact(int x, int y, List<GameEvent> ev)
     {
@@ -1202,7 +1210,16 @@ public sealed partial class GameState
                 case BuildingKind.House:
                 case BuildingKind.Castle:
                 case BuildingKind.Crypt:
+                case BuildingKind.Greenhouse:
+                case BuildingKind.Workshop:
+                case BuildingKind.Treehouse:
                     return InteractResult.Enter;
+                case BuildingKind.Windmill:
+                case BuildingKind.FishPond:
+                case BuildingKind.HotSpring:
+                case BuildingKind.Watchtower:
+                    Homestead.Use(this, b, x, y, ev);
+                    return InteractResult.Handled;
                 case BuildingKind.VillagerHouse:
                     // (A shop's door opens; at anybody else's you can only knock.)
                     if (CanGoInto(b)) return InteractResult.Enter;
@@ -1263,10 +1280,11 @@ public sealed partial class GameState
                 case "campfire":
                 case "loom":
                 case Witchcraft.Cauldron:
+                case "stove":
                 case "fireplace": return InteractResult.OpenCrafting;
                 case "bed": return InteractResult.AskSleep;
                 case "wardrobe": return InteractResult.OpenWardrobe;
-                case "gate":
+                case "gate" or "picket_gate" or "iron_gate":
                     obj.Variant = (byte)(obj.Variant == 0 ? 1 : 0);
                     ev.Add(new(Fx.Gate, x, y, Amount: obj.Variant));
                     return InteractResult.Handled;
@@ -1296,6 +1314,9 @@ public sealed partial class GameState
                     ev.Add(new(Fx.Keepsake, x, y, null, ShopGrowth.MusicBox));
                     return InteractResult.Handled;
                 case ShopRooms.Cat: return InteractResult.PetCat;
+                case { } nice when Furnishings.Word(this, nice) is { } word:
+                    ev.Add(new(Fx.Twinkle, x, y, word, nice));
+                    return InteractResult.Handled;
                 case Dungeons.TreasureChest:
                     OpenTreasure(ref obj, x, y, ev);
                     return InteractResult.OpenChest;
@@ -1408,11 +1429,11 @@ public sealed partial class GameState
         var o = World.ObjectAt(x, y);
         if (o.Type is ObjType.Forage or ObjType.SnowPile || IsSeat(World, x, y)) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
-        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
+        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "stove" or "bed" or "wardrobe" or "gate" or "picket_gate" or "iron_gate"
             or ShopGrowth.MusicBox or ShopGrowth.Telescope or "snowman" or "winter_tree" or "crystal_ball" or "bee_house" or "rain_barrel" or Core.Waystones.Id
             or Heirlooms.Turnip or Heirlooms.Bean or Heirlooms.Crate or Heirlooms.Everbloom or Heirlooms.Lighthouse
             or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile
-            || o.Type == ObjType.Placed && o.Item != null && Bonds.Keepsakes.Contains(o.Item);
+            || o.Type == ObjType.Placed && o.Item != null && (Bonds.Keepsakes.Contains(o.Item) || Furnishings.Talks(o.Item));
     }
 
     /// <summary>Picks a ripe crop. False when there's no room for it in the bag.</summary>

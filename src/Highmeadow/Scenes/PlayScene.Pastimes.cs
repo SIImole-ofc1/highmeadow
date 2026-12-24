@@ -416,7 +416,7 @@ public sealed partial class PlayScene
                 int x = tx + dx, y = ty + dy;
                 if (!w.InBounds(x, y)) continue;
                 var o = w.ObjectAt(x, y);
-                if (o.Type != ObjType.Placed || o.Item is not ("campfire" or "fireplace" or "brazier")) continue;
+                if (o.Type != ObjType.Placed || o.Item is not ("campfire" or "fireplace" or "brazier" or "stove")) continue;
                 var fire = new Vector2(x * World.Tile + 8, y * World.Tile + 6);
                 if (Vector2.Distance(fire, p) < 20) return true;
             }

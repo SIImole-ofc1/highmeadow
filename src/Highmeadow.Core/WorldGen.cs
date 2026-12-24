@@ -1525,6 +1525,9 @@ public static partial class WorldGen
     public static World CreateInterior(Building b)
     {
         if (Dungeons.IsDungeon(b.Kind)) return Dungeons.CreateInterior(b);
+        if (b.Kind == BuildingKind.Greenhouse) return Homestead.CreateGreenhouse(b);
+        if (b.Kind == BuildingKind.Workshop) return Homestead.CreateWorkshop(b);
+        if (b.Kind == BuildingKind.Treehouse) return Homestead.CreateTreehouse(b);
         int width = b.Kind == BuildingKind.House ? 14 : 12;
         var room = new World(width, RoomHeight, 0) { BuildingId = b.Id };
         for (int y = 0; y < RoomHeight; y++)

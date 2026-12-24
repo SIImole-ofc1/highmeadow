@@ -88,13 +88,7 @@ public static class DayCycle
             var crop = w.Crops[i];
             // In winter only frost kale grows in the cold; everything else needs a fire nearby.
             if (crop != null && w.Watered[i] && (season != Season.Winter || crop.Def.GrowsIn(Season.Winter) || w.IsHeated(w.XOf(i), w.YOf(i)) || w.EverBlooms(w.XOf(i), w.YOf(i))))
-            {
-                // The world's crop speed: on Slow a night is sometimes lost, on Fast there's often a second step.
-                if (s.Rules.CropGrowth != Growth.Slow || rng.NextDouble() >= 0.3) crop.Grow();
-                double twice = (s.Has("rich_soil") ? 0.15 : 0) + s.Bonus(Boost.CropGrowth);
-                if (twice > 0 && rng.NextDouble() < twice) crop.Grow();
-                if (s.Rules.CropGrowth == Growth.Fast && rng.NextDouble() < 0.4) crop.Grow();
-            }
+                GrowOne(s, crop, rng);
             if (crop == null && w.Ground[i] == Ground.Tilled && !w.Watered[i] && rng.NextDouble() < 0.08)
             {
                 int x = w.XOf(i), y = w.YOf(i);
@@ -104,7 +98,9 @@ public static class DayCycle
             w.Watered[i] = false;
         }
 
+        UnderGlass(s, rng);
         produce = AnimalsOvernight(s);
+        Homestead.Night(s);
         BeesOvernight(s);
         RacksOvernight(s);
 
@@ -118,6 +114,11 @@ public static class DayCycle
         Irrigation.Refresh(w);
         Irrigation.WaterSoil(w);
         DewRoundTheEverbloom(w);
+        foreach (var glass in s.Interiors.Values.Where(r => r.IsGreenhouse))
+        {
+            Irrigation.Refresh(glass);
+            Irrigation.WaterSoil(glass);
+        }
 
         SpawnOvernight(s, rng);
 
@@ -154,6 +155,28 @@ public static class DayCycle
             StayedUp = stayedUp,
             Friends = friends,
         };
+    }
+
+    /// <summary>A night's growth for a crop that was watered.</summary>
+    static void GrowOne(GameState s, Crop crop, Random rng)
+    {
+        // The world's crop speed: on Slow a night is sometimes lost, on Fast there's often a second step.
+        if (s.Rules.CropGrowth != Growth.Slow || rng.NextDouble() >= 0.3) crop.Grow();
+        double twice = (s.Has("rich_soil") ? 0.15 : 0) + s.Bonus(Boost.CropGrowth);
+        if (twice > 0 && rng.NextDouble() < twice) crop.Grow();
+        if (s.Rules.CropGrowth == Growth.Fast && rng.NextDouble() < 0.4) crop.Grow();
+    }
+
+    /// <summary>In the greenhouses everything that was watered grows, whatever the season, and the beds stay beds.</summary>
+    static void UnderGlass(GameState s, Random rng)
+    {
+        foreach (var w in s.Interiors.Values.Where(r => r.IsGreenhouse).OrderBy(r => r.BuildingId))
+            for (int i = 0; i < w.Ground.Length; i++)
+            {
+                if (w.Watered[i] && w.Crops[i] is { } crop) GrowOne(s, crop, rng);
+                Heirlooms.Night(ref w.Objects[i], w.Watered[i]);
+                w.Watered[i] = false;
+            }
     }
 
     /// <summary>Bee houses fill a little more with honey each night, outside of winter.</summary>

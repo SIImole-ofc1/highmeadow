@@ -111,12 +111,12 @@ public static partial class Sprites
         BuildWilds(); yield return "the wilds";
         BuildLand(); yield return "cliffs";
         BuildBuildings(); yield return "houses";
-        BuildFarmhouses(); yield return "barns";
+        BuildFarmhouses(); BuildHomestead(); BuildGlassRoom(); yield return "barns";
         BuildDungeons(); BuildWitch(); yield return "castles";
         BuildCharacters(); yield return "people";
         BuildCreatures(); yield return "animals";
         BuildItems(); yield return "tools";
-        BuildMoreItems(); BuildWitchcraftIcons(); BuildHeirloomIcons(); BuildHeirloomFigures(); BuildPowerArt(); BuildQuestIcon(); yield return "food";
+        BuildMoreItems(); BuildWitchcraftIcons(); BuildHeirloomIcons(); BuildHeirloomFigures(); BuildPowerArt(); BuildQuestIcon(); BuildFurnishingIcons(); yield return "food";
         BuildVarietyItems(); BuildTreasures(); BuildFineWares(); yield return "sweets";
         BuildHuntItems(); BuildPastimes(); BuildMusic(); yield return "hunt";
         BuildMagicItems(); BuildSpiderIcons(); BuildSummonIcons(); yield return "magic";

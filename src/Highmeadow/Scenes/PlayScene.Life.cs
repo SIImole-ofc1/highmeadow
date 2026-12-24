@@ -107,6 +107,7 @@ public sealed partial class PlayScene
             UpdateMonsters(dt, minutes, inside);
             UpdateFights(dt);
             UpdateMagic(dt);
+            UpdateHomestead(dt);
             UpdateHostile(dt);
         }
         UpdateBossBar(dt);
@@ -167,7 +168,7 @@ public sealed partial class PlayScene
                 if (light > 0) _safeLights.Add((new Vector2(x * 16 + 8, y * 16 + 8), o.Item == Heirlooms.Lighthouse ? Heirlooms.LighthouseReach : light * 0.55f));
             }
         foreach (var b in w.Buildings)
-            if (b.Kind is BuildingKind.Cabin or BuildingKind.House)
+            if (b.Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.Greenhouse or BuildingKind.Workshop or BuildingKind.Treehouse or BuildingKind.HotSpring)
                 _safeLights.Add((new Vector2((b.X + b.W / 2f) * 16, (b.Y + b.H) * 16), 52));
         if (StepLamp is { } step) _safeLights.Add((step, 76));
     }
@@ -177,7 +178,7 @@ public sealed partial class PlayScene
     void CollectActors()
     {
         _actors.Clear();
-        _actors.Add(_player);
+        if (!Soaking) _actors.Add(_player);
         AddFarmerActors();
         AddCompanions();
         if (_s.World.IsDungeon) _actors.AddRange(_monsters);
@@ -466,6 +467,25 @@ public sealed partial class PlayScene
                     if (e.ItemId == Heirlooms.Whistle) _player.Reach(0.55f);
                     if (e.Text != null) _hud.Notice(e.Text, 3.2f);
                     break;
+                case Fx.Mill:
+                    Sfx("mill", 0.6f, 0.05f);
+                    Parts.Puff(at, 6, 8, new Color(238, 226, 196), 20, vary: true);
+                    if (e.Text != null) _hud.Notice(e.Text, 3.5f);
+                    break;
+                case Fx.Splash:
+                    SfxAt("splash", at, 0.6f);
+                    Parts.Splash(at - new Vector2(0, 10), 14);
+                    if (e.Text != null) _hud.Notice(e.Text, 3.5f);
+                    break;
+                case Fx.Soak:
+                    StartSoak(e);
+                    break;
+                case Fx.Twinkle when e.ItemId != null && Furnishings.Talks(e.ItemId):
+                    // Something that stands about, tried out: the chimes, the piano, the gnome's opinion.
+                    Sfx(e.ItemId switch { "wind_chimes" => "windchimes", "piano" => "pianobars", "grandfather_clock" => "chime", "teddy_bear" => "pet", _ => "select" }, 0.55f);
+                    if (e.ItemId is "wind_chimes" or "piano") Parts.Sparkle(at - new Vector2(0, 14), new Color(255, 236, 170), 4);
+                    if (!string.IsNullOrEmpty(e.Text)) _hud.Notice(e.Text, 4.5f);
+                    break;
                 case Fx.Twinkle when e.ItemId == Heirlooms.Fiddle:
                     Sfx("sparkle", 0.6f);
                     Parts.Hearts(_player.Pos - new Vector2(0, 22), 5);
@@ -619,7 +639,7 @@ public sealed partial class PlayScene
             for (int y = me.Y - 5; y <= me.Y + 5; y++)
                 for (int x = me.X - 5; x <= me.X + 5; x++)
                 {
-                    if (!w.InBounds(x, y) || w.ObjectAt(x, y) is not { Type: ObjType.Placed, Item: "campfire" or "fireplace" or "torch" or "bread_oven" or "shop_forge" or "iron_stove" } o) continue;
+                    if (!w.InBounds(x, y) || w.ObjectAt(x, y) is not { Type: ObjType.Placed, Item: "campfire" or "fireplace" or "torch" or "bread_oven" or "shop_forge" or "iron_stove" or "stove" } o) continue;
                     float d = Vector2.Distance(TileCenter(new Point(x, y)), _player.Pos);
                     float v = Math.Clamp(1 - d / 90f, 0, 1) * (o.Item == "torch" ? 0.4f : 1f);
                     best = Math.Max(best, v);

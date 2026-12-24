@@ -54,12 +54,14 @@ public sealed class FishingGame
     /// <summary>Is a fish fighting on the line?</summary>
     public bool Fighting => State is Stage.Hooked or Stage.Reeling;
 
-    /// <summary>Cast with the silver rod: bites come a quarter sooner, and the green bar is a quarter longer.</summary>
-    public bool Fine { get; private set; }
+    /// <summary>How good the rod is: with the silver one (1) bites come a quarter sooner and the green bar is a quarter longer, with the gold one (2) it's four tenths.</summary>
+    public int Rod { get; private set; }
+    public bool Fine => Rod > 0;
+    float Better => Rod >= 2 ? 0.4f : Rod == 1 ? 0.25f : 0;
 
-    public void Cast(Vector2 rodTip, Vector2 water, string bait, bool fine = false)
+    public void Cast(Vector2 rodTip, Vector2 water, string bait, int rod = 0)
     {
-        Fine = fine;
+        Rod = rod;
         State = Stage.Casting;
         _from = rodTip;
         Bobber = water;
@@ -111,7 +113,7 @@ public sealed class FishingGame
                     if (s.Has("quick_bite")) _wait *= 0.5f;   // the Quick Bite perk: bites come twice as soon
                     _wait *= 1 - Math.Min(0.6f, s.Bonus(Boost.FishBite));
                     _wait *= 1 - Bait.Lure(BaitId);
-                    if (Fine) _wait *= 0.75f;
+                    _wait *= 1 - Better;
                     // A nibble or two first, to catch out the hasty.
                     int n = _rng.Next(3);
                     for (int i = 0; i < n && _wait > 1.6f; i++) _nibbles.Add(0.6f + (float)_rng.NextDouble() * (_wait - 1.2f));
@@ -158,7 +160,7 @@ public sealed class FishingGame
                     _fishVel = 0;
                     _zonePos = 0.35f;
                     _zoneVel = 0;
-                    _zoneSize = Math.Min(0.6f, Math.Max(0.13f, 0.3f - _fish!.Difficulty * 0.17f) * (1 + s.Bonus(Boost.FishZone)) * (Fine ? 1.25f : 1));
+                    _zoneSize = Math.Min(0.6f, Math.Max(0.13f, 0.3f - _fish!.Difficulty * 0.17f) * (1 + s.Bonus(Boost.FishZone)) * (1 + Better));
                     _t = 0;
                     sound("fishhit", 1f);
                     Splash = 10;

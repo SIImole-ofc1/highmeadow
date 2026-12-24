@@ -22,7 +22,7 @@ public static class Irrigation
 
     public static bool IsWet(in WorldObject o) => IsPart(o) && (o.Variant & Wet) != 0;
 
-    /// <summary>A pump draws water only from a lake, a stream or the well right beside it.</summary>
+    /// <summary>A pump draws water only from a lake, a stream or the well right beside it; in a greenhouse, from its rain barrel.</summary>
     public static bool HasSource(World w, int x, int y)
     {
         foreach (var (dx, dy, _) in Sides)
@@ -30,6 +30,7 @@ public static class Irrigation
             int nx = x + dx, ny = y + dy;
             if (!w.InBounds(nx, ny)) continue;
             if (w.GroundAt(nx, ny) == Ground.Water || w.BuildingAt(nx, ny)?.Kind == BuildingKind.Well) return true;
+            if (w.IsGreenhouse && w.ObjectAt(nx, ny) is { Type: ObjType.Placed, Item: "rain_barrel" }) return true;
         }
         return false;
     }
@@ -41,7 +42,7 @@ public static class Irrigation
     public static List<(int X, int Y)> Refresh(World w)
     {
         var fresh = new List<(int X, int Y)>();
-        if (w.IsInterior) return fresh;
+        if (w.IsInterior && !w.IsGreenhouse) return fresh;
         var wasWet = new HashSet<int>();
         var queue = new Queue<int>();
         var reached = new bool[w.Objects.Length];
@@ -95,7 +96,7 @@ public static class Irrigation
     /// <summary>Every sprinkler with water waters the soil around it. Returns how many patches got wet.</summary>
     public static int WaterSoil(World w)
     {
-        if (w.IsInterior) return 0;
+        if (w.IsInterior && !w.IsGreenhouse) return 0;
         int n = 0;
         for (int i = 0; i < w.Objects.Length; i++)
         {

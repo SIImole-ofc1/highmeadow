@@ -1038,6 +1038,14 @@ public sealed partial class Backpack
         }
     }
 
+    /// <summary>For screenshots: the Nth in the list, with the list scrolled to it.</summary>
+    public void DevChoose(int n)
+    {
+        _listSel = n;
+        _listScroll = Math.Max(0, n - ListRows + 1);
+        _listScrollF = _listScroll;
+    }
+
     bool UpdateBuild(GameState s)
     {
         var list = BlueprintDb.All;
@@ -1500,17 +1508,30 @@ public sealed partial class Backpack
         var list = BlueprintDb.All;
         var inside = Inside;
         f.Draw(sb, "Buildings", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
-        string[] icons = { "bed", "egg", "milk" };
-        for (int i = 0; i < list.Count; i++)
-            DrawListRow(sb, i, icons[Math.Min(i, icons.Length - 1)], list[i].Name, s.CanAfford(list[i]), i == _listSel, time);
+        var top = ListRow(0);
+        Scroller.BeginClip(sb, new Rectangle(top.X - 1, top.Y - 1, top.Width + 2, ListRows * 18 + 1), _xf, _within);
+        int from = Math.Max(0, (int)MathF.Floor(_listScrollF));
+        for (int i = from; i < Math.Min(list.Count, from + ListRows + 1); i++)
+            DrawListRow(sb, 0, list[i].Kind switch
+            {
+                BuildingKind.Coop => "egg", BuildingKind.Barn => "milk", BuildingKind.Greenhouse => "tomato", BuildingKind.Workshop => "sledgehammer", BuildingKind.Treehouse => "pine_cone",
+                BuildingKind.Windmill => "flour", BuildingKind.FishPond => "fishing_rod", BuildingKind.HotSpring => "moon_jar", BuildingKind.Watchtower => Heirlooms.Bow, _ => "bed",
+            }, list[i].Name, s.CanAfford(list[i]), i == _listSel, time, (int)MathF.Round((i - _listScrollF) * 18));
+        Scroller.EndClip(sb, _xf, _within);
+        Scroller.Bar(sb, new Rectangle(top.Right + 1, top.Y, 3, ListRows * 18 - 1), _listScrollF, ListRows, list.Count);
 
         var bp = list[Math.Clamp(_listSel, 0, list.Count - 1)];
         int x = inside.X + 132, y = inside.Y + 6;
         sb.Fill(new Rectangle(x - 6, inside.Y + 4, 1, inside.Height - 8), LiningDark);
         var (tex, height) = Sprites.BuildingSprite(bp.Kind, (int)s.Clock.Season);
-        float scale = Math.Min(1f, 64f / Math.Max(tex.Width, height));
+        float scale = Math.Min(1f, Math.Min(54f / tex.Width, 64f / height));
         int pw = (int)(tex.Width * scale), ph = (int)(tex.Height * scale);
         sb.Draw(tex, new Rectangle(x, y, pw, ph), Color.White);
+        if (bp.Kind == BuildingKind.Windmill)
+        {
+            int sail = (int)(Sprites.SailSize * scale);
+            sb.Draw(Sprites.MillSails[(int)(time * 5) % Sprites.SailFrames], new Rectangle(x + (int)(Sprites.MillHub.X * scale) - sail / 2, y + (int)(Sprites.MillHub.Y * scale) - sail / 2, sail, sail), Color.White);
+        }
         int tx = x + pw + 8;
         f.Draw(sb, bp.Name, new Vector2(tx, y + 2), Gfx.TextDark);
         string size = $"{bp.W} x {bp.H} tiles";
@@ -1518,13 +1539,12 @@ public sealed partial class Backpack
         // The description gets the whole width of the pane, under the picture.
         int dy = y + Math.Max(ph, 26) + 4;
         var lines = f.Wrap(bp.Description, inside.Right - x - 8);
-        for (int i = 0; i < lines.Count && i < 3; i++) f.Draw(sb, lines[i], new Vector2(x, dy + i * 10), Gfx.TextMid);
-        int ny = dy + Math.Min(lines.Count, 3) * 10 + 8;
-        sb.Draw(Sprites.Coin, new Vector2(x + 3, ny), Color.White);
-        f.Draw(sb, "Gold", new Vector2(x + 18, ny), Gfx.TextDark);
-        string g = $"{s.Gold}/{bp.Gold}";
-        f.Draw(sb, g, new Vector2(inside.Right - 10 - f.Measure(g), ny), s.Gold >= bp.Gold ? Hex(0x3F8236) : Hex(0xB5452F));
-        DrawNeeds(sb, s, bp.Needs, x, ny + 16);
+        for (int i = 0; i < lines.Count && i < 4; i++) f.Draw(sb, lines[i], new Vector2(x, dy + i * 10), Gfx.TextMid);
+        int ny = dy + Math.Min(lines.Count, 4) * 10 + 6;
+        // The price beside the picture; what else it takes, under the words.
+        sb.Draw(Sprites.Coin, new Vector2(tx, y + 32), Color.White);
+        f.Draw(sb, $"{bp.Gold}g", new Vector2(tx + 14, y + 32), s.Gold >= bp.Gold ? Hex(0x3F8236) : Hex(0xB5452F));
+        DrawNeeds(sb, s, bp.Needs, x, ny);
         if (!_canBuild) f.Draw(sb, "Build outside, on the farm.", new Vector2(x, inside.Bottom - 34), Hex(0xB5452F));
         DrawButton(sb, "Place", _canBuild && s.CanAfford(bp), time);
     }

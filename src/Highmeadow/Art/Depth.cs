@@ -78,7 +78,7 @@ public static partial class Sprites
         All(Cottage.SelectMany(x => x));
         All(Castle.SelectMany(x => x));
         All(Crypt.SelectMany(x => x));
-        foreach (var k in new[] { Core.BuildingKind.House, Core.BuildingKind.Coop, Core.BuildingKind.Barn })
+        foreach (var k in new[] { Core.BuildingKind.House, Core.BuildingKind.Coop, Core.BuildingKind.Barn, Core.BuildingKind.Greenhouse, Core.BuildingKind.Workshop })
             for (int season = 0; season < 4; season++)
                 Faces(BuildingSprite(k, season).Tex);
         // The copies of the pages are big: let them go.

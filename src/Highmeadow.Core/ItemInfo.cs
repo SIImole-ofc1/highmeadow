@@ -56,6 +56,16 @@ public static class ItemInfo
                 lines.Add(bonus > 0 ? $"Damage {dmg} a hit, +{bonus} from your level-ups = {dmg + bonus}" : $"Damage {dmg} a hit");
                 if (s?.Knows(Power.Fire) == true) lines.Add($"Fire Whirl: {(int)MathF.Round((Math.Max(6, dmg * 2) + bonus) * Powers.Might(Power.Fire, s.Strength(Power.Fire)))} to everything close by");
                 if (d.Id == Heirlooms.Dawn) lines.Add($"First light: {s?.SpellDamage(Spells.Dawn) ?? Spells.Dawn.Damage} to everything in a row, with every swing");
+                if (d.Enchant switch
+                    {
+                        Enchant.Quick => "Strikes nearly twice as fast as other swords",
+                        Enchant.Wide => "Sweeps nearly twice as far, but swings slower",
+                        Enchant.Frost => $"Whatever it hits moves at half speed for {Spells.ChillSeconds:0} seconds",
+                        Enchant.Ember => "Whatever it hits burns for 3 seconds",
+                        Enchant.Thorn => "One hit in four gives you back half a heart",
+                        Enchant.Sun => "Half as much again to skeletons, ghosts, shadows and kings of the dark",
+                        _ => null,
+                    } is { } trick) lines.Add(trick);
                 if (bonus == 0) lines.Add("Swordplay and the Warrior path add to every hit");
                 break;
             }
@@ -108,7 +118,7 @@ public static class ItemInfo
             lines.Add(tier == 0 ? "Found in rocks all over the valley" : "Found on the high ground and in the quarry");
         }
         if (d.Edible && d.Kind != ItemKind.Food && d.Energy > 0) lines.Add($"Restores {d.Energy} energy");
-        if (d.Tool == ToolType.FishingRod && d.Tier > 0) lines.Add("Bites come a quarter sooner, and the green part is a quarter bigger");
+        if (d.Tool == ToolType.FishingRod && d.Tier > 0) lines.Add(d.Tier > 1 ? "Bites come four tenths sooner, and the green part is four tenths bigger" : "Bites come a quarter sooner, and the green part is a quarter bigger");
         if (d.Place is { } p)
         {
             if (p.Light > 0) lines.Add("Gives off light: monsters keep away");

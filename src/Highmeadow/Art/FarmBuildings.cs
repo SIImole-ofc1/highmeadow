@@ -170,7 +170,22 @@ public static partial class Sprites
         BuildingKind.Barn => (Barn[season], Barn[season].Height),
         BuildingKind.Cabin => (Cabin[season], Cabin[season].Height),
         BuildingKind.VillagerHouse => (Cottage[0][season], Cottage[0][season].Height),
+        BuildingKind.Greenhouse => (Greenhouse[season], Greenhouse[season].Height),
+        BuildingKind.Workshop => (Workshop[season], Workshop[season].Height),
+        BuildingKind.Treehouse => (Treehouse[season], Treehouse[season].Height),
+        BuildingKind.Windmill => (Windmill[season], Windmill[season].Height),
+        BuildingKind.Watchtower => (Watchtower[season], Watchtower[season].Height),
+        BuildingKind.FishPond => (FishPond[season][0], FishPond[season][0].Height),
+        BuildingKind.HotSpring => (HotSpring[season][0], HotSpring[season][0].Height),
         _ => (Cabin[season], Cabin[season].Height),
+    };
+
+    /// <summary>How far left of its footprint a building's picture begins: a crown or a pair of eaves hangs over the edge.</summary>
+    public static int BuildingLeft(BuildingKind kind) => kind switch
+    {
+        BuildingKind.Treehouse => 12,
+        BuildingKind.Windmill or BuildingKind.Watchtower => 4,
+        _ => 0,
     };
 
     /// <summary>

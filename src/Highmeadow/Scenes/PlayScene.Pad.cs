@@ -89,7 +89,7 @@ public sealed partial class PlayScene
     /// <summary>The wheels, the torch and the chat have no key of their own: only a controller has a button for them.</summary>
     bool UpdatePadKeys()
     {
-        bool free = !_player.Busy && !_fishing.Active && !_player.Riding && !Ambushed && !Webbed;
+        bool free = !_player.Busy && !_fishing.Active && !_player.Riding && !Ambushed && !Webbed && !Soaking;
         if (free && In.Pressed(PadMap.ActionsKey)) { OpenPadWheel(pages: false); return true; }
         if (free && In.Pressed(PadMap.PagesKey)) { OpenPadWheel(pages: true); return true; }
         if (In.Pressed(PadMap.ChatKey)) { ChatOrSay(); return true; }

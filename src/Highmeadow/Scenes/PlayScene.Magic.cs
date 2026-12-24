@@ -23,6 +23,10 @@ public sealed partial class PlayScene
         public float Life, Age;
         public int Damage;
         public bool Done;
+        /// <summary>Only to be seen: a wooden archer's arrow in a friend's valley, where the friend's own game does the hitting.</summary>
+        public bool ForShow;
+        /// <summary>Shot from high up: over walls and treetops.</summary>
+        public bool Over;
         /// <summary>Whoever a piercing one has been through already.</summary>
         public HashSet<object>? Through;
     }
@@ -201,7 +205,7 @@ public sealed partial class PlayScene
                 var prey = hit == null ? CritterAt(air) : null;
                 int tx = (int)MathF.Floor(b.Pos.X / 16), ty = (int)MathF.Floor(b.Pos.Y / 16);
                 // Spells fly over anything low enough to jump (fences, rocks, bushes, chests) and over water.
-                bool wall = w == null || Physics.StopsMissile(w, tx, ty);
+                bool wall = w == null || !b.Over && Physics.StopsMissile(w, tx, ty);
                 if (hit != null || prey != null || wall) Burst(b, hit != null || prey != null);
             }
             if (b.Spell.Pierces && (b.Done || b.Age >= b.Life))
@@ -244,7 +248,7 @@ public sealed partial class PlayScene
         if (b.Spell == Spells.Arrow)
         {
             // Home, or into a tree, or down in the grass at the end of its way.
-            if (onMonster)
+            if (onMonster && !b.ForShow)
             {
                 HitMonsters(b.Damage, air, 4, 90, from);
                 HitCritters(b.Damage, air, 4, from);

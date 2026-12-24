@@ -48,6 +48,51 @@ public sealed partial class GameState
             }
     }
 
+    /// <summary>The great axe and the sledgehammer: what's aimed at, and what stands on either side of it, for the effort of one blow.</summary>
+    void BothSides(ItemDef tool, int x, int y, List<GameEvent> ev)
+    {
+        bool axe = tool.Tool == ToolType.Axe;
+        bool Fits(in WorldObject o) => axe
+            ? o.Type is ObjType.Pine or ObjType.Birch or ObjType.Oak or ObjType.Stump or ObjType.Log or ObjType.Twig
+            : o.Type is ObjType.Rock or ObjType.Boulder || o.Type == ObjType.Ore && WorldGen.OreTier(o.Item ?? "coal") <= tool.Tier;
+        void Hit(int tx, int ty)
+        {
+            if (axe) UseAxe(tool.Tier, tx, ty, ev);
+            else UsePickaxe(tool.Tier, tx, ty, ev);
+        }
+        bool sides = Fits(World.ObjectAt(x, y));
+        Hit(x, y);
+        if (!sides) return;
+        float left = Energy;
+        var (ax, ay) = Ahead;
+        foreach (int side in new[] { -1, 1 })
+        {
+            int tx = x + ay * side, ty = y + ax * side;
+            if (World.InBounds(tx, ty) && Fits(World.ObjectAt(tx, ty))) Hit(tx, ty);
+        }
+        Energy = left;
+    }
+
+    /// <summary>The harvest sickle: whatever is ripe two paces round, and the same again in the ground if there's seed for it in the bag.</summary>
+    void Reap(int x, int y, List<GameEvent> ev)
+    {
+        CutOne(x, y, ev);
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                int tx = x + dx, ty = y + dy;
+                if (World.CropAt(tx, ty) is not { IsMature: true, Dead: false } crop) continue;
+                string id = crop.Def.Id;
+                if (!Harvest(tx, ty, ev)) return;
+                if (World.CropAt(tx, ty) != null || !GrowsHere(CropDb.Get(id), tx, ty)) continue;
+                int slot = Array.FindIndex(Inventory.Slots, st => st?.Def is { Kind: ItemKind.Seed } seed && seed.CropId == id);
+                if (slot < 0) continue;
+                Inventory.RemoveFromSlot(slot, 1);
+                World.Crops[World.Idx(tx, ty)] = new Crop(id);
+                ev.Add(new(Fx.Plant, tx, ty, ItemId: id));
+            }
+    }
+
     /// <summary>The golden turnip and the golden beans, when they're ready.</summary>
     void PickGolden(int x, int y, List<GameEvent> ev)
     {

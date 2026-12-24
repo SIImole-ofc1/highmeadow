@@ -14,8 +14,8 @@ public static partial class Sprites
     /// <summary>How far a wall stands up above its tile, in pixels.</summary>
     public const int WallHeight = 12;
 
-    enum WallLook { Stone, Brick, Timber, Hedge, SnowHedge, Moonstone }
-    enum FloorLook { Cobble, Brick, Planks, Runes }
+    enum WallLook { Stone, Brick, Timber, Hedge, SnowHedge, Moonstone, Log, Plaster, Sandstone, Mossy, Marble, Glass, Ice, Obsidian }
+    enum FloorLook { Cobble, Brick, Planks, Runes, Flags, Gravel, Steps, Parquet, Marble, Mosaic, Petals }
 
     static readonly Color BrickDark = Hex(0x7E3329), Brick = Hex(0xA8483A), BrickLight = Hex(0xC2604A), BrickHi = Hex(0xD98266);
     static readonly Color Mortar = Hex(0xD6C8B0), MortarDark = Hex(0xA89A84);
@@ -93,6 +93,7 @@ public static partial class Sprites
             WallLook.Timber => (Outline, WoodHi),
             WallLook.Moonstone => (Outline, Hex(0xEEE8FF)),
             WallLook.SnowHedge => (Hex(0x1C3A2A), Snow),
+            >= WallLook.Log => BlockLip(look),
             _ => (Hex(0x1C3A2A), HedgeHi),
         };
         // The open sides of the top catch the light; the outline runs round the outside of the run.
@@ -124,6 +125,7 @@ public static partial class Sprites
 
     static Color BuiltWallTop(WallLook look, int x, int y)
     {
+        if (look >= WallLook.Log) return BlockTop(look, x, y);
         float r = H(x, y, 31 + (int)look);
         switch (look)
         {
@@ -164,6 +166,7 @@ public static partial class Sprites
 
     static Color BuiltWallFace(WallLook look, int x, int y)
     {
+        if (look >= WallLook.Log) return BlockFace(look, x, y);
         float r = H(x, y, 41 + (int)look);
         float dusk = 1 - y * 0.012f; // a touch darker toward the ground
         switch (look)

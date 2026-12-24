@@ -27,7 +27,7 @@ public static class Dungeons
     public const int CastleW = 9, CastleH = 5, CryptW = 5, CryptH = 3;
 
     /// <summary>The look of a map: a home, a castle or a crypt.</summary>
-    public const int HomeTheme = 0, CastleTheme = 1, CryptTheme = 2;
+    public const int HomeTheme = 0, CastleTheme = 1, CryptTheme = 2, GreenhouseTheme = 3;
 
     /// <summary>How likely an ordinary chest in a ruin is to be a mimic, by the ruin's tier.</summary>
     public static double MimicChance(int tier) => 0.25 + 0.05 * Math.Clamp(tier, 0, 2);

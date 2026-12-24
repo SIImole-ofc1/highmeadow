@@ -79,6 +79,7 @@ public sealed partial class PlayScene
         var w = _s.World;
         if (Ambushed) return;   // a mimic has the farmer in its jaws
         if (Webbed) return;     // stuck fast in a weaver's web
+        if (Soaking) return;    // up to the neck in hot water
         if (_player.Riding)
         {
             UpdateRiding(dt);
@@ -377,7 +378,7 @@ public sealed partial class PlayScene
         {
             if (pressed)
             {
-                _hud.Notice(_s.World.IsInterior ? "Nothing in here needs water." : "Every patch of soil in reach is watered.", 1.6f);
+                _hud.Notice(_s.World.IsInterior && !_s.World.IsGreenhouse ? "Nothing in here needs water." : "Every patch of soil in reach is watered.", 1.6f);
                 _useCooldown = 0.4f;
             }
             return;
@@ -464,7 +465,7 @@ public sealed partial class PlayScene
         _player.FaceTile(water.Value);
         _player.StartSwing(rod.Id, ToolType.FishingRod);
         _player.Holding = rod.Id;
-        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9), bait, fine: rod.Id == ShopGrowth.SilverRod);
+        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9), bait, rod.Id == ShopGrowth.SilverRod ? 1 : rod.Tier);
         Sfx("swing", 0.4f, 0.1f);
         int left = _s.Inventory.Count(bait);
         _hud.Notice($"Baited with {ItemDb.Get(bait).Name.ToLowerInvariant()}{(left > 0 ? $" ({left} left)" : ", the last of it")}.", 1.6f);
@@ -525,8 +526,10 @@ public sealed partial class PlayScene
         if (_mouseAim) _player.FaceTile(_target);
         else if (move.LengthSquared() > 0.1f) _player.FaceMove(move);
         else if (NearestMonster(_player.Pos, 36) is { } m) _player.FaceToward(m.Center);
-        _player.StartSlash(sword.Id);
-        _slash = 0.08f;
+        float slow = sword.Enchant switch { Enchant.Quick => 0.55f, Enchant.Wide => 1.6f, _ => 1 };
+        _player.StartSlash(sword.Id, slow);
+        _slash = 0.08f * slow;
+        _blade = sword.Enchant;
         _slashDamage = Math.Max(1, sword.Damage) + (_s.Has("swordplay") ? 1 : 0) + (int)_s.Bonus(Boost.MeleeDamage);
         Sfx("swing", 0.5f, 0.15f);
     }
@@ -536,8 +539,28 @@ public sealed partial class PlayScene
     {
         var d = Player.DirOffset(_player.Dir);
         var center = _player.Pos + new Vector2(d.X * 13, d.Y * 13 - 6);
-        HitMonsters(_slashDamage, center, 13, 130, sword: true);
-        HitCritters(_slashDamage, center, 13, _player.Pos);
+        // A greatsword reaches further round, and shoves harder.
+        float reach = _blade == Enchant.Wide ? 24 : 13, push = _blade == Enchant.Wide ? 190 : 130;
+        int hits;
+        if (_blade == Enchant.Sun)
+        {
+            // Whatever belongs to the dark takes half as much again.
+            var once = new HashSet<object>();
+            hits = HitMonsters(_slashDamage + (_slashDamage + 1) / 2, center, reach, push, sword: true, once: once, only: m => HatesTheSun(m.Kind), also: m => Parts.Sparkle(m.Center, new Color(255, 236, 150), 5));
+            hits += HitMonsters(_slashDamage, center, reach, push, sword: true, once: once);
+        }
+        else hits = HitMonsters(_slashDamage, center, reach, push, sword: true, also: _blade switch
+        {
+            Enchant.Frost => m => { m.Chill = Spells.ChillSeconds; Parts.Burst(m.Center, new Color(215, 240, 255), 4, 30, 40, 1); },
+            Enchant.Ember => m => SetAlight(m),
+            _ => null,
+        });
+        if (_blade == Enchant.Thorn && hits > 0 && _s.Health < _s.MaxHealth && _rng.NextDouble() < 0.25)
+        {
+            _s.Health = Math.Min(_s.MaxHealth, _s.Health + GameState.HeartHp / 2);
+            for (int i = 0; i < 5; i++) Parts.Mote(_player.Pos + new Vector2(_rng.Next(11) - 5, 0), new Color(140, 235, 130), true);
+        }
+        HitCritters(_slashDamage, center, reach, _player.Pos);
         if (_player.SwingItem == Heirlooms.Dawn) DawnGoesOut();
     }
 
@@ -725,7 +748,7 @@ public sealed partial class PlayScene
 
     void DrawTarget(SpriteBatch sb, Vector2 cam, float t)
     {
-        if (MakingMusic) return;   // (the hands are full, and E puts it away)
+        if (MakingMusic || Soaking) return;   // (the hands are full, and E puts it away)
         var tile = new Vector2(_target.X * 16 - cam.X, _target.Y * 16 - cam.Y);
         bool canInteract = _s.CanInteract(_target.X, _target.Y);
         var item = _s.SelectedItem;
@@ -846,8 +869,10 @@ public sealed partial class PlayScene
                 sb.Fill(new Rectangle(r.X, r.Y, 1, 16), tint * 0.6f);
             }
         var (tex, height) = Sprites.BuildingSprite(bp.Kind, (int)_s.Clock.Season);
-        var at = new Vector2(_ghost.X * 16 - cam.X, (_ghost.Y + bp.H) * 16 - height - cam.Y);
-        sb.Draw(tex, at, Color.Lerp(Color.White, tint, 0.35f) * pulse);
+        var at = new Vector2(_ghost.X * 16 - Sprites.BuildingLeft(bp.Kind) - cam.X, (_ghost.Y + bp.H) * 16 - height - cam.Y);
+        var see = Color.Lerp(Color.White, tint, 0.35f) * pulse;
+        sb.Draw(tex, at, see);
+        if (bp.Kind == BuildingKind.Windmill) sb.Draw(Sprites.MillSails[2], at + Sprites.MillHub.ToVector2() - new Vector2(Sprites.SailSize / 2), see);
     }
 
     void DrawBuildingBanner(SpriteBatch sb, float t)

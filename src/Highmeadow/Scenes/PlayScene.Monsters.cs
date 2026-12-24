@@ -416,13 +416,13 @@ public sealed partial class PlayScene
     /// Hits the monsters within reach of a spot (in front of the farmer for the sword, around a tile for the
     /// scythe). Each is pushed back and flashes; beaten ones leave their loot. Returns how many were hit.
     /// </summary>
-    int HitMonsters(int damage, Vector2 center, float reach, float push, Vector2? from = null, Action<Monster>? also = null, bool sword = false, HashSet<object>? once = null)
+    int HitMonsters(int damage, Vector2 center, float reach, float push, Vector2? from = null, Action<Monster>? also = null, bool sword = false, HashSet<object>? once = null, Func<Monster, bool>? only = null)
     {
         int hits = 0, kills = 0, dealt = damage;
         foreach (var m in _monsters)
         {
             if (!m.Active || Vector2.Distance(m.Center, center) > reach + m.Radius * m.Size) continue;
-            if (once != null && !once.Add(m)) continue;
+            if (only != null && !only(m) || once != null && !once.Add(m)) continue;
             hits++;
             var mid = m.Center;
             var over = m.Pos - new Vector2((_rng.Next(5) - 2) * 2, m.Height * m.Size + 17);

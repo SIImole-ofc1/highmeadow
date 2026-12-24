@@ -821,15 +821,15 @@ public sealed class Player : IActor
     public float RollRestScale { get; set; } = 1;
 
     /// <summary>Starts a sword swing: the same arc as a tool, quicker, and back the other way each time.</summary>
-    public void StartSlash(string itemId)
+    public void StartSlash(string itemId, float slow = 1)
     {
         Swallow();
         if (Sitting) StandUp();
         _swingItem = itemId;
         _swingTool = ToolType.Sword;
         _slashFlip = !_slashFlip;
-        _swingTotal = SlashDuration;
-        SwingTimer = SlashDuration;
+        _swingTotal = SlashDuration * slow;
+        SwingTimer = _swingTotal;
     }
 
     /// <summary>Raises the wand or staff and points it: a spell going off. The farmer can walk meanwhile.</summary>

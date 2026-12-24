@@ -69,8 +69,9 @@ public sealed class MeadowView
         // Castles and crypts are dark at any hour: only their wall torches and yours light the way.
         // Shops keep their lamps lit for their customers: on a dark winter's afternoon they only turn cosier.
         float indoorNight = w.IsSomebodys ? light.Night * 0.45f : light.Night;
-        var ambient = w.IsDungeon ? DungeonGloom : inside ? Color.Lerp(IndoorDay, IndoorNight, indoorNight) : light.Ambient;
-        float dark = w.IsDungeon ? 0.85f : inside ? Math.Max(indoorNight, 0.25f) : light.Night;
+        // (Under glass it's as light as it is outside, and never quite as dark.)
+        var ambient = w.IsDungeon ? DungeonGloom : w.IsGreenhouse ? Color.Lerp(light.Ambient, IndoorDay, 0.3f) : inside ? Color.Lerp(IndoorDay, IndoorNight, indoorNight) : light.Ambient;
+        float dark = w.IsDungeon ? 0.85f : w.IsGreenhouse ? light.Night * 0.8f : inside ? Math.Max(indoorNight, 0.25f) : light.Night;
         // Brighter nights and rooms, if asked in Settings.
         float lift = Settings.Current.NightLight switch { 1 => 0.22f, 2 => 0.42f, _ => 0f };
         if (lift > 0)

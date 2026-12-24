@@ -105,6 +105,13 @@ public sealed class Minimap
                 BuildingKind.Castle => Hex(0xB8B4C2),
                 BuildingKind.Crypt => Hex(0x6E6A62),
                 BuildingKind.WitchHut => Hex(0x7A4A9A),
+                BuildingKind.Greenhouse => Hex(0xB8E0E0),
+                BuildingKind.Workshop => Hex(0x6E7E8A),
+                BuildingKind.Treehouse => Hex(0x4E8A44),
+                BuildingKind.Windmill => Hex(0xE8DCC0),
+                BuildingKind.FishPond => Hex(0x4A8CC0),
+                BuildingKind.HotSpring => Hex(0x7CC8C8),
+                BuildingKind.Watchtower => Hex(0xA87A48),
                 _ => Hex(0x8B6A3E),
             };
             for (int y = b.Y; y < b.Y + b.H; y++)
