@@ -66,6 +66,29 @@ public class ShopGrowthTests
         return days;
     }
 
+    [Fact]
+    public void Nobody_without_a_trade_ever_gets_on_in_one()
+    {
+        for (int seed = 1; seed <= 12; seed++)
+        {
+            var s = GameState.NewGame(seed);
+            s.Clock.Minutes = 10 * 60;
+            for (int level = 1; level <= 40; level++)
+            {
+                s.Level = level;
+                foreach (var v in ShopGrowth.LevelUp(s, level, out var far).Concat(far))
+                {
+                    Assert.False(v.Folk is "ilse" or "vesna", $"{v.Name} at level {level}");
+                    Assert.True(ShopGrowth.SignOf(v).Length > 6 && ShopGrowth.SignOf(v) == ShopGrowth.SignOf(v).Trim(), $"\"{ShopGrowth.SignOf(v)}\"");
+                }
+                s.Clock.NextDay();
+            }
+            // Somebody whose world has already hung a board out for them is what they always were.
+            Who(s, "vesna").Standing.Rank = 3;
+            Assert.Equal(("Fiddler", "Lamplighter"), (Who(s, "vesna").Title, Who(s, "ilse").Title));
+        }
+    }
+
     [Theory]
     [InlineData(42)]
     [InlineData(7)]

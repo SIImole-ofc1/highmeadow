@@ -39,8 +39,8 @@ public static class ShopGrowth
     /// <summary>A shop that grows after this opens again the day after: today there's hardly anybody left to see it.</summary>
     const int LateMinutes = VillagerDb.ShopCloses - 60;
 
-    /// <summary>Whether somebody has a trade to get on in.</summary>
-    public static bool Has(Villager v) => !v.Passing && (v.KeepsShop || v.KeepsStand || v.Folk != null);
+    /// <summary>Whether somebody has a trade to get on in. (Ilse has her lamps and Vesna her fiddle, and neither wants a board over the door.)</summary>
+    public static bool Has(Villager v) => !v.Passing && (v.KeepsShop || v.KeepsStand || v.Folk != null && Titles.ContainsKey(v.Folk));
 
     /// <summary>Whether somebody's shop grows with the farmer's levels. The elder, Ysolde and the shops of the other villages get on in their own time.</summary>
     public static bool TakesTurns(Villager v) => v.Folk != null && Turns.Contains(v.Folk);
