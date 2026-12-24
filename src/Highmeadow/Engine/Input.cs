@@ -64,6 +64,10 @@ public sealed class Input
         AnyKeyPressed = _k.GetPressedKeyCount() > 0 && _pk.GetPressedKeyCount() == 0;
         bool touched = _k.GetPressedKeyCount() > 0 || _m.Position != _pm.Position || _m.LeftButton == ButtonState.Pressed
             || _m.RightButton == ButtonState.Pressed || Wheel != 0;
+        // Alt by itself, down and up again: not on its way to another window, or to fullscreen.
+        bool alt = _k.IsKeyDown(Keys.LeftAlt) || _k.IsKeyDown(Keys.RightAlt), other = _k.IsKeyDown(Keys.Tab) || _k.IsKeyDown(Keys.Enter) || _k.IsKeyDown(Keys.F4) || _k.IsKeyDown(Keys.Escape);
+        WhistlePressed = !alt && _alt is >= 0 and < 0.5f && (active || Script != null);
+        _alt = !alt ? -1 : other ? 9 : _alt < 0 ? 0 : _alt + dt;
         _typed.Clear();   // (first: the board of letters types into it, too)
         Pads.Shake(dt);
         UpdatePad(dt, PadScript ?? (active ? Pads.Read(dt) : default), touched);
@@ -315,6 +319,9 @@ public sealed class Input
     public bool Cancel => Pressed(Keys.Escape);
 
     // In-game actions
+    /// <summary>Two fingers to the mouth: a tap on Alt (or Option).</summary>
+    public bool WhistlePressed { get; private set; }
+    float _alt = -1;
     public bool UseHeld => Down(Keys.C);
     public bool UsePressed => Pressed(Keys.C);
     public bool JumpPressed => Pressed(Keys.Space);

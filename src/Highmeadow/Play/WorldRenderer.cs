@@ -916,6 +916,7 @@ public sealed partial class WorldRenderer
         if (_yardWorld != w) Lanterns.Clear();
         _yardWorld = w;
         _minutes = s.Clock.Minutes;
+        _day = s.Clock.TotalDays;
         _farmer = player?.Pos;
         if (_shopCount != s.Villagers.Count || _shopRoles != s.Villagers.Count(v => v.Role == VillagerRole.Baker))
         {
@@ -1375,6 +1376,9 @@ public sealed partial class WorldRenderer
             case BuildingKind.Stall:
                 DrawSeedStand(sb, left, bottom, season, time, brunoHere);
                 break;
+            case BuildingKind.HorseStand:
+                DrawStables(sb, b, left, bottom, season, time);
+                break;
             case BuildingKind.WitchHut:
                 DrawWitchHut(sb, b, left, bottom, season, time);
                 break;
@@ -1418,7 +1422,7 @@ public sealed partial class WorldRenderer
 
     bool _smoky;
     World? _yardWorld;
-    int _minutes, _shopCount = -1, _shopRoles = -1;
+    int _minutes, _day, _shopCount = -1, _shopRoles = -1;
     Vector2? _farmer;
     Vector2 _camNow;
     readonly Dictionary<int, Villager> _shops = new();
@@ -1452,6 +1456,33 @@ public sealed partial class WorldRenderer
         }
         sb.Draw(front, at, Color.White);
         TrimStand(sb, _bruno, 0, left, bottom, 48, 48, Sprites.SeedStandH - 2, season, time);
+    }
+
+    /// <summary>The horse stand: the shed, two horses at the rail (others every few days), and what's in front of them. Close by, what's chalked on the board.</summary>
+    void DrawStables(SpriteBatch sb, Building b, float left, float bottom, int season, float time)
+    {
+        var at = new Vector2(left - Sprites.StableLeft, bottom - Sprites.StableH + 3);
+        sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, 108, 16), Color.Black * 0.3f);
+        Sun.Cast(sb, Sprites.StableBack[season], at, bottom - 2, 1);
+        sb.Draw(Sprites.StableBack[season], at, Color.White);
+        var (a, c) = Stables.Tied(b, _day);
+        int Pose(float off)
+        {
+            float t = (time + off + b.Id * 3) % 13;
+            return t is > 4 and < 9.5f ? Sprites.SteedGraze + (int)(t * 1.7f) % 2 : t is > 1 and < 1.4f or > 11 and < 11.4f ? Sprites.SteedSwish : 0;
+        }
+        HorseActor.DrawAt(sb, Sprites.SteedSheet(a.Id, null), Pose(0), new Vector2(left + 31, bottom - 8), left: false);
+        HorseActor.DrawAt(sb, Sprites.SteedSheet(c.Id, null), Pose(6), new Vector2(left + 66, bottom - 8), left: true);
+        sb.Draw(Sprites.StableFront[season], at, Color.White);
+        if (_farmer is not { } f || Vector2.Distance(f, new Vector2(left + 48, bottom) + _camNow) > 70) return;
+        string name = Stables.Name, board = Stables.Board(_day);
+        var font = Gfx.Font;
+        int wN = font.Measure(name), wH = font.Measure(board), wBox = Math.Max(wN, wH) + 8;
+        var box = new Rectangle((int)(left + 48 - wBox / 2), (int)at.Y - 24, wBox, 22);
+        sb.Fill(new Rectangle(box.X + 1, box.Y, box.Width - 2, box.Height), Hex(0x2A1E22) * 0.82f);
+        sb.Fill(new Rectangle(box.X, box.Y + 1, box.Width, box.Height - 2), Hex(0x2A1E22) * 0.82f);
+        font.Draw(sb, name, new Vector2(box.X + (wBox - wN) / 2, box.Y + 2), Hex(0xFFF3D6));
+        font.Draw(sb, board, new Vector2(box.X + (wBox - wH) / 2, box.Y + 12), Hex(0xC8DCD0));
     }
 
     /// <summary>
@@ -1854,6 +1885,13 @@ public sealed partial class WorldRenderer
                 float fl = Flicker(time, b.Id * 11 + 3, true);
                 var lamp = new Vector2(b.X * 16 - Sprites.SeedStandLeft + Sprites.SeedStandLamp.X, (b.Y + b.H) * 16 - Sprites.SeedStandH + Sprites.SeedStandLamp.Y) - cam;
                 lights.Add(lamp, 66 * fl, Warm * (0.95f * night * fl), 0.55f * night * fl, Sprites.SeedStandH - Sprites.SeedStandLamp.Y);
+                continue;
+            }
+            if (b.Kind == BuildingKind.HorseStand)
+            {
+                float fl = Flicker(time, b.Id * 11 + 3, true);
+                var lamp = new Vector2(b.X * 16 - Sprites.StableLeft + Sprites.StableLamp.X, (b.Y + b.H) * 16 - Sprites.StableH + 3 + Sprites.StableLamp.Y) - cam;
+                lights.Add(lamp, 74 * fl, Warm * (0.95f * night * fl), 0.55f * night * fl, Sprites.StableH - Sprites.StableLamp.Y);
                 continue;
             }
             if (HomesteadLights(lights, b, cam, night, time)) continue;

@@ -62,6 +62,9 @@ public sealed class SaveData
     public List<string> OwnedClothes { get; set; } = new();
     public List<string> Favourites { get; set; } = new();
     public List<Animal> Animals { get; set; } = new();
+    public List<Pet>? Pets { get; set; }
+    public List<Steed>? Steeds { get; set; }
+    public int SteedNow { get; set; }
     public MerchantVisit? Merchant { get; set; }
     public int DaysSinceMerchant { get; set; }
     public int FishCaught { get; set; }
@@ -202,6 +205,9 @@ public static class SaveSystem
             OwnedClothes = s.OwnedClothes.ToList(),
             Favourites = s.Favourites.ToList(),
             Animals = s.Animals.ToList(),
+            Pets = s.Pets.Count > 0 ? s.Pets.ToList() : null,
+            Steeds = s.Steeds.Count > 0 ? s.Steeds.ToList() : null,
+            SteedNow = s.SteedNow,
             Merchant = s.Merchant,
             DaysSinceMerchant = s.DaysSinceMerchant,
             FishCaught = s.FishCaught,
@@ -421,6 +427,9 @@ public static class SaveSystem
             if (!Enum.IsDefined(s.Rules.Difficulty)) s.Rules.Difficulty = Difficulty.Normal;
         }
         s.Animals.AddRange(d.Animals.Where(a => s.Outdoors.BuildingById(a.Home) != null));
+        if (d.Pets != null) s.Pets.AddRange(d.Pets.Where(p => Pets.Exists(p.Breed)));
+        if (d.Steeds != null) s.Steeds.AddRange(d.Steeds);
+        s.SteedNow = d.SteedNow;
         s.Villagers.AddRange(d.Villagers.Where(v => s.Outdoors.BuildingById(v.HomeId) != null));
         // Every town has had a bakery since version 1.0.55: one opens in any town that hadn't.
         VillagerDb.OpenBakeries(s.Villagers, s.Outdoors.Layout);
@@ -486,6 +495,12 @@ public static class SaveSystem
             int? standing = d.Location == 0 && d.PlayerX >= 0 ? (int)MathF.Floor(d.PlayerX / World.Tile) : null;
             WitchHut.Place(outdoors, s.Seed, outdoors.MinX, outdoors.Width, intoOldWorld: true, anyWoods: true, keepClear: standing);
             outdoors.Layout.Witch = true;
+        }
+        if (!outdoors.Layout.Stables && GameState.CanGrow(outdoors))
+        {
+            // A world from before the horses: every village puts up a stand, clear of the farmer.
+            Stables.Place(outdoors, keepClear: d.Location == 0 && d.PlayerX >= 0 ? (int)MathF.Floor(d.PlayerX / World.Tile) : null);
+            outdoors.Layout.Stables = true;
         }
         Irrigation.Refresh(s.Outdoors);
         if (d.Waystones == null) Waystones.PlaceHome(s);

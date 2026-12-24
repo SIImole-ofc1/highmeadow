@@ -314,6 +314,8 @@ public sealed partial class PlayScene
         Emote = (byte)(_player.Plays != null ? Emote.Play : _player.Posing == Player.Pose.Emote ? _player.Emoting : _player.Mouth),
         EmoteCount = _player.EmoteCount,
         Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0) | (_moon.Awake > 0.5f ? 4 : 0) | (_player.Riding ? 8 : 0) | (_badger != null ? 16 : 0) | (_grewT > 0 ? GrewBit : 0)),
+        Horse = HorseLine(),
+        Pets = PetLine(),
     };
 
     float _devT;

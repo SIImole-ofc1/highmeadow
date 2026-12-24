@@ -16,7 +16,7 @@ namespace Highmeadow.Play;
 public sealed class ActionWheel
 {
     public enum Act { None, Interact, Bag, Craft, Build, Clothes, Sit, Wave, Menu, Item, Emotes, Emote,
-        Quests, LevelUps, Journey, People, Friends, Chat, Songs, SetTorch, DropOne, DropAll, Tips, Mic, Cheats, Powers, Calendar }
+        Quests, LevelUps, Journey, People, Friends, Chat, Songs, SetTorch, DropOne, DropAll, Tips, Mic, Cheats, Powers, Calendar, Horse, Animals }
 
     static readonly (Act Act, string Name)[] Ring =
     {
@@ -69,18 +69,20 @@ public sealed class ActionWheel
     }
 
     /// <summary>All the pages of the game, and what else has no button of its own.</summary>
-    public void OpenPages(Vector2 at, bool mic, bool muted, bool cheats, bool tips)
+    public void OpenPages(Vector2 at, bool mic, bool muted, bool cheats, bool tips, string? horse = null, bool animals = false)
     {
         Open(at, Array.Empty<string>(), sitting: false, stays: true);
         OnPages = true;
         _more.Clear();
         _more.Add((Act.Powers, "Superpowers"));
+        if (horse != null) _more.Add((Act.Horse, horse));
         _more.Add((Act.SetTorch, "Set a torch down"));
         _more.Add((Act.DropOne, "Drop one"));
         _more.Add((Act.DropAll, "Drop them all"));
         _more.Add((Act.Tips, tips ? "Hide the tips" : "Show the tips"));
         if (mic) _more.Add((Act.Mic, muted ? "Microphone on" : "Microphone off"));
         if (cheats) _more.Add((Act.Cheats, "Cheats"));
+        if (animals && _more.Count < 8) _more.Add((Act.Animals, "Your animals"));
     }
 
     int OuterCount => _emotes ? 8 : OnPages ? _more.Count : _favs.Count;

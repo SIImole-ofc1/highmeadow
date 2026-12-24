@@ -358,6 +358,12 @@ public sealed class ValleyMap
                 c.Rect(x - 1, foot - 2, 3, 3, Hex(0x9A968E));
                 c.Set(x, foot - 2, Hex(0x74AEC4));
                 break;
+            case BuildingKind.HorseStand:
+                c.Rect(x - 4, foot - 2, 9, 3, Hex(0x8B5A33));
+                c.HLine(x - 5, x + 5, foot - 4, Hex(0xE2BC6A));
+                c.HLine(x - 4, x + 4, foot - 5, Hex(0xF0D48A));
+                c.HLine(x - 5, x + 5, foot - 3, Hex(0xB98A40));
+                break;
             case BuildingKind.ShippingBin:
                 c.Rect(x - 1, foot - 1, 3, 2, Hex(0x8B6A3E));
                 break;

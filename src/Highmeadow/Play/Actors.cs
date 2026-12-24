@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>The farmer: walking, running, jumping, climbing stairs, and swinging tools.</summary>
-public sealed class Player : IActor
+public sealed partial class Player : IActor
 {
     public const float Speed = 80f;
     public const float RunSpeed = 124f;
@@ -690,12 +690,12 @@ public sealed class Player : IActor
         }
 
         // The feet have momentum: speed builds up and runs down rather than switching on and off.
-        float speed = (run ? RunSpeed : Speed) * (slashing ? 0.6f : 1) * (Wading ? WadeSpeed : 1) * (Swimming ? SwimSpeed : 1) * SpeedBoost;
+        float speed = (run ? RunSpeed * (OnHorse ? Core.Steeds.Gallops : 1) : Speed * (OnHorse ? Core.Steeds.Walks : 1)) * (slashing ? 0.6f : 1) * (Wading ? WadeSpeed : 1) * (Swimming ? SwimSpeed : 1) * SpeedBoost;
         var want = walking ? move * speed : Vector2.Zero;
         bool ice = WaterFrozen && !InAir && w.GroundAt(feet.X, feet.Y) == Ground.Water;
         OnIce = ice;
         // How quickly the feet catch up: grippy on grass, slow on ice, sluggish in deep water, loose in the air.
-        float grip = ice ? 2.2f : Swimming ? 4f : InAir ? 8f : Wading ? 10f : walking ? 20f : 28f;
+        float grip = ice ? 2.2f : Swimming ? 4f : OnHorse && !InAir ? 7f : InAir ? 8f : Wading ? 10f : walking ? 20f : 28f;
         // Turning hard at a run: the heels dig in, with a skid of dust.
         Skidded = false;
         _skidRest = Math.Max(0, _skidRest - dt);
@@ -1096,6 +1096,11 @@ public sealed class Player : IActor
         if (Riding)
         {
             DrawRiding(sb, feet, look);
+            return;
+        }
+        if (OnHorse)
+        {
+            DrawOnHorse(sb, feet, look);
             return;
         }
 

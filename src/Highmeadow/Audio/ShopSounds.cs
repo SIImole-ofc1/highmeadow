@@ -85,7 +85,7 @@ public static class ShopSounds
         }
     }
 
-    static double Resonate(double x, ref double y1, ref double y2, double x2, double f, double q)
+    internal static double Resonate(double x, ref double y1, ref double y2, double x2, double f, double q)
     {
         double w = Math.Tau * f / Rate, alpha = Math.Sin(w) / (2 * q), a0 = 1 + alpha;
         double y = alpha / a0 * (x - x2) + 2 * Math.Cos(w) / a0 * y1 - (1 - alpha) / a0 * y2;

@@ -308,6 +308,9 @@ public sealed partial class PlayScene
         _moon.Update(dt, _player, _s.MoonShines && !asleep);
         FriendsCompanions(dt);
         UpdateBadger(dt);
+        UpdateHorse(dt);
+        UpdatePets(dt);
+        UpdateFriendsAnimals(dt);
     }
 
     void UpdateBadger(float dt)
@@ -386,6 +389,7 @@ public sealed partial class PlayScene
     void AddCompanions()
     {
         foreach (var m in Moons) _actors.Add(m);
+        AddAnimalActors();
         if (_s.World.IsInterior) return;
         if (_badger != null) _actors.Add(_badger);
         foreach (var b in _friendBadgers.Values) _actors.Add(b);

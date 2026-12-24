@@ -188,6 +188,7 @@ public static class SoundBank
         HeartSounds.Add(d);
         PowerSounds.Add(d);
         HomesteadSounds.Add(d);
+        StableSounds.Add(d);
         return d;
     }
 

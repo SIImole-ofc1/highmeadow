@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo, Fitting, LoftConfirm, Furnace, Calendar }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo, Fitting, LoftConfirm, Furnace, Calendar, Stables }
 
     const float ImpactDelay = 0.13f;
 
@@ -974,6 +974,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 if (gd.Split(':') is [_, var chapter, ..]) scene._backpack.ShowGuide(chapter);
                 scene._devGuide = gd.Split(':') is [_, _, var rows] ? int.Parse(rows) : 0;
                 break;
+            case string st when st.Split(':')[0] is "stables" or "animals" or "riding": scene.DevAnimals(st.Split(':')); break;
             case string cd when cd.Split(':')[0] == "calendar": // calendar[:SHEETS ON[:DAY]]
                 scene.OpenCalendar();
                 scene._calendar.DevShow(cd.Split(':') is [_, var on, ..] ? int.Parse(on) : 0, cd.Split(':') is [_, _, var dayOf] ? int.Parse(dayOf) : 0);
@@ -1311,6 +1312,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 Idle(dt);
                 if (!_calendar.Update(dt, (name, volume) => Sfx(name, volume))) _mode = Mode.Playing;
                 break;
+            case Mode.Stables:
+                Idle(dt);
+                if (!StableWin.Update(dt, In, (name, volume) => Sfx(name, volume))) _mode = Mode.Playing;
+                break;
             case Mode.Songs:
                 Idle(dt);
                 if (!SongsWin.Update(dt)) _mode = Mode.Playing;
@@ -1399,6 +1404,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             OpenCalendar();
             return true;
         }
+        if (In.WhistlePressed) WhistleOrMount();
         if (In.Pressed(Keys.H)) ToggleTips();
         if (UpdatePadKeys()) return true;
         if (In.Pressed(Keys.K) && !_player.Busy)
@@ -1456,7 +1462,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         UpdateActions(dt);
         HandleEvents();
         // Standing about for a while, the farmer sits down to rest: on the grass outdoors, on the floor at home.
-        if (_player.IdleTime > 25 && !_fishing.Active && _bot == null && !InDoorway && !_player.Riding) _player.SitDown();
+        if (_player.IdleTime > 25 && !_fishing.Active && _bot == null && !InDoorway && !_player.Riding && !_player.OnHorse) _player.SitDown();
     }
 
     void ToggleTips()
@@ -1502,6 +1508,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     void EnterBuilding(Building b)
     {
         if (!_s.CanGoInto(b) || !DoorOpens(b)) return;
+        GetOffTheHorse(stay: true);
         var hostess = HomeBehind(b);
         AskForRoom(b);
         DoorTransition(() =>
@@ -2255,6 +2262,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Calendar:
                 _calendar.Draw(sb, _s, t);
                 break;
+            case Mode.Stables:
+                StableWin.Draw(sb, t);
+                break;
             case Mode.Songs:
                 SongsWin.Draw(sb, t);
                 break;
@@ -2294,7 +2304,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Fitting or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Calendar or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo || SongScene;
+    bool HudHidden => _mode is Mode.Summary or Mode.Fitting or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Calendar or Mode.Stables or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo || SongScene;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,

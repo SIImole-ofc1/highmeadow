@@ -400,6 +400,7 @@ public static class ItemDb
         ShopGrowth.AddItems(Add);
         Minstrel.Register(Add);
         Furnishings.AddItems(Add);
+        foreach (var b in Steeds.Bardings) Resource(b.Id, b.Name, b.Price / 4, b.About);
 
         foreach (var c in ClothingDb.All)
             Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, c.Earned ? 0 : Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));

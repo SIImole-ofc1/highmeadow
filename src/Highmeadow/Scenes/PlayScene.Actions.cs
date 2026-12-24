@@ -115,6 +115,7 @@ public sealed partial class PlayScene
         bool jump = (In.JumpPressed || _botJump) && !still;
         _botJump = false;
         _player.CanDouble = _s.Has("light_feet");
+        if (_player.OnHorse) _player.CanDouble = false;
         if (jump && !_fishing.Active && !Spinning && _player.Jump())
         {
             _s.Signal("jumped");
@@ -135,7 +136,7 @@ public sealed partial class PlayScene
         }
         bool roll = (In.RollPressed || _botRoll) && !still && !MakingMusic;
         _botRoll = false;
-        if (roll && !_fishing.Active && _player.Roll(move))
+        if (roll && !_fishing.Active && !_player.OnHorse && _player.Roll(move))
         {
             _s.Signal("rolled");
             Sfx("swing", 0.5f, 0.1f);
@@ -146,7 +147,7 @@ public sealed partial class PlayScene
         PowerKeys(still);
         if (Spinning || _dash != null) move = Vector2.Zero;
         _player.JumpHeld = _bot != null || _devHoldJump || In.JumpHeld;
-        _player.Update(dt, move, In.RunHeld || _devRun != null, w, OnStep, OnLand);
+        _player.Update(dt, move, In.RunHeld || _devRun != null || _devGallop, w, OnStep, OnLand);
         if (_player.Skidded)
         {
             // Heels dug in: a spray of dust (or ice chips) thrown back the way they were going.
@@ -282,6 +283,15 @@ public sealed partial class PlayScene
             return;
         }
 
+        if (UseBarding(item, pressed)) return;
+        // Eating and drinking are done in the saddle; for everything else it's down on one's feet.
+        if (_player.OnHorse && pressed && item.Kind != ItemKind.Food)
+        {
+            GetOffTheHorse();
+            _useCooldown = 0.12f;
+            return;
+        }
+        if (_player.OnHorse && item.Kind != ItemKind.Food) return;
         if (UsePastime(item, pressed) || UseSummon(item, pressed) || UseHeirloom(item, pressed)) return;
         switch (item)
         {
@@ -692,6 +702,16 @@ public sealed partial class PlayScene
                 return true;
             }
         }
+        if (PetInReach() is { } pet)
+        {
+            StrokePet(pet);
+            return true;
+        }
+        if (!_player.OnHorse && HorseInReach() && !_s.CanInteract(_target.X, _target.Y))
+        {
+            GetOnTheHorse();
+            return true;
+        }
 
         // E at a pond with a rod in hand does what C does.
         if (_s.SelectedItem is { Tool: ToolType.FishingRod } line && !_player.InAir && !w.IsInterior && w.BuildingAt(_target.X, _target.Y) is { Kind: BuildingKind.FishPond })
@@ -704,7 +724,10 @@ public sealed partial class PlayScene
         switch (result)
         {
             case InteractResult.None:
-                return _found.Next();
+                if (_found.Next()) return true;
+                if (!_player.OnHorse) return false;
+                GetOffTheHorse();
+                return true;
             case InteractResult.OpenShop:
                 TalkToBruno();
                 break;
@@ -742,6 +765,9 @@ public sealed partial class PlayScene
                 break;
             case InteractResult.OpenWaystones:
                 OpenWaystones(_target);
+                break;
+            case InteractResult.OpenStables:
+                OpenStables(shop: true);
                 break;
             case InteractResult.DoUp:
                 OpenFitter();
@@ -851,6 +877,10 @@ public sealed partial class PlayScene
             Hud.DrawPrompt(sb, new Vector2(_goat.Pos.X - cam.X, _goat.Pos.Y - cam.Y - 16), t);
         else if (AnimalInReach() is { } a)
             Hud.DrawPrompt(sb, new Vector2(a.Pos.X - cam.X, a.Pos.Y - cam.Y - 20), t);
+        else if (PetInReach() is { } pet)
+            Hud.DrawPrompt(sb, new Vector2(pet.Pos.X - cam.X, pet.Pos.Y - cam.Y - 20), t);
+        else if (!canInteract && !_player.OnHorse && _horse is { Coming: false } horse && HorseInReach())
+            Hud.DrawPrompt(sb, new Vector2(horse.Pos.X - cam.X, horse.Pos.Y - cam.Y - 38), t);
         else if (canInteract)
             Hud.DrawPrompt(sb, new Vector2(tile.X + 8, tile.Y - 6), t);
     }

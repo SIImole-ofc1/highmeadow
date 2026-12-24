@@ -32,6 +32,7 @@ public static partial class Sprites
         CabinGlow = Bake(Raised(() => MakeCabin(0, glowOnly: true), glow: true), "cabinglow");
         BuildMarket();
         BuildSeedStand();
+        BuildStables();
     }
 
     static bool InTri(float x, float y, float ax, float ay, float bx, float by, float cx, float cy)

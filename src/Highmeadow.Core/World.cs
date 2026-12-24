@@ -35,7 +35,7 @@ public struct WorldObject
 /// worlds from before the village); Fountain stands in the village square.
 /// </summary>
 public enum BuildingKind { Cabin, Stall, ShippingBin, Well, House, Coop, Barn, VillagerHouse, Castle, Crypt, WitchHut, Fountain,
-    Greenhouse, Workshop, Treehouse, Windmill, FishPond, HotSpring, Watchtower }
+    Greenhouse, Workshop, Treehouse, Windmill, FishPond, HotSpring, Watchtower, HorseStand }
 
 /// <summary>What grows along each stretch of the valley.</summary>
 public enum Biome : byte { Meadow, PineForest, BirchGrove, OakWood, Lakeland, Highlands, Quarry, Flowerfield, Marsh, MapleWood, BlossomGrove }
@@ -87,6 +87,8 @@ public sealed class WorldLayout
 
     /// <summary>Whether the witch's hut has been looked for a place in this valley (older worlds get one when loaded).</summary>
     public bool Witch { get; set; }
+    /// <summary>Every village has its horse stand (since 1.1.43).</summary>
+    public bool Stables { get; set; }
 
     /// <summary>Whether the home village has been built by the farm (older worlds get it when loaded).</summary>
     public bool HomeVillage { get; set; }

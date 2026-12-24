@@ -53,6 +53,7 @@ public static partial class Guide
             K("T", "Torch up or down. G sets one down."),
             K("O", "Your friends, and messages to them."),
             K("U", "This guide."),
+            K("Alt", "Your horse: whistle, get on, get off."),
             K("Esc", "Pause, settings and friends."),
             T("Hold the right mouse button for the action wheel: sit down, wave, dance, or take out a starred thing.")),
 
@@ -83,6 +84,15 @@ public static partial class Guide
             N("In the morning press E at the coop or the barn to collect what they've given."),
             P("Four fit in at first. Press E at the coop or barn when there's nothing to collect, and you can build two lofts on, for four more each.")),
 
+        new("stables", "The farm", "Horses and pets", "barding_quilt", "Where they come from, and riding",
+            P("In the villages along the road there's a horse stand, with two horses tied up at it. Nobody's there: choose, and the gold goes in the tin."),
+            N("Press E at the stand. There are sixteen colours of horse, sixteen sorts of armour, and twenty kinds each of cat and dog. Q and E turn the pages."),
+            N("Out of doors, tap Alt and your horse comes. Tap Alt beside it, or press E, and you're in the saddle."),
+            N("Ride as you'd walk. Shift is a gallop and Space jumps a fence. Alt takes you down again, and so does any tool."),
+            P("Armour keeps off part of every blow while you ride, and at a gallop it knocks small monsters about. Buy it at the stand, or make it at the workbench or the loom: then hold it and press C."),
+            P("Up to three cats and dogs come along with you. The others are round your cabin, and indoors at night and in the rain."),
+            P("Turn to one and press E to stroke it. The first stroke of a day counts, and from three hearts on it brings you something now and then."),
+            P("Press E again for the page with all your animals: along or at home, another name, which horse comes, armour off. Indoors, Alt opens it too.")),
         new("money", "The farm", "Making money", "gold_bar", "What sells, and to whom",
             P("Tobiah at the market stand buys everything. The others pay more for what they need."),
             P("Bakers pay well for crops, the smith for ore and bars, the butcher for raw meat, the florist for wild flowers and fishers for fish."),

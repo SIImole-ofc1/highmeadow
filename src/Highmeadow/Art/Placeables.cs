@@ -50,6 +50,7 @@ public static partial class Sprites
         Canvas.Roomy(0, () => Add("gate", MakeGate(false), MakeGate(true)));
         Add("bed", MakeBed());
         BuildBeds();
+        BuildBardingIcons();
         Add("table", MakeTable());
         Add("chair", MakeChair());
         Add("bookshelf", MakeBookshelf());

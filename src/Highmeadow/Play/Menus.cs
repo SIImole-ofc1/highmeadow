@@ -735,6 +735,7 @@ public static class ControlsPanel
         ("L", "Your quests"),
         ("U", "The guide: how to play"),
         ("X", "The calendar"),
+        ("Alt", "Whistle for your horse, on, off"),
         ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),
         ("Q / Wheel", "Previous / next slot"),

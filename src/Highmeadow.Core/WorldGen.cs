@@ -58,6 +58,8 @@ public static partial class WorldGen
         w.Layout.Ruins = true;
         WitchHut.Place(w, seed, 0, Width, anyWoods: true);
         w.Layout.Witch = true;
+        Stables.Place(w);
+        w.Layout.Stables = true;
         return w;
     }
 
@@ -1073,6 +1075,9 @@ public static partial class WorldGen
             }
         return true;
     }
+
+    internal static bool IsFree(World w, TileRect r) => AreaFree(w, r, cliffs: true);
+    internal static void ClearFor(World w, TileRect r) => Clear(w, r.X, r.Y, r.W, r.H);
 
     static void Clear(World w, int x, int y, int width, int height)
     {

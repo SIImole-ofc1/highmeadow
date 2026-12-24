@@ -130,6 +130,16 @@ public static partial class Sprites
             "............", "..k..kk..k..", ".rkrrkkrrkr.", ".rrrrrrrrrr.", ".cccccccccc.", ".ckckckckcc.",
             ".cccccccccc.", ".ckckcrrrcc.", ".cccccrkrcc.", ".ckckcrrrcc.", ".cccccccccc.", "............",
         },
+        new[] // the horse: a head with a white star
+        {
+            "............", "....w.w.....", "...lwww.....", "..llwwww....", "..lwkwcww...", "..llwwwwww..",
+            "..llwwwwwww.", "...llwww.ww.", "...llwww....", "..llwwwww...", "..lwwwwww...", "............",
+        },
+        new[] // the animals: a paw
+        {
+            "............", "....w..w....", "...ww..ww...", "...ww..ww...", ".w........w.", ".ww.wwww.ww.",
+            ".ww.wwww.ww.", "...wwwwww...", "..wwwwwwww..", "..wwwwwwww..", "...ww..ww...", "............",
+        },
     };
 
     static void BuildWheel()

@@ -24,7 +24,7 @@ public enum Fx
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
 /// <summary>What pressing E did. Mimic: a mimic chest was opened, and is now a monster for the scene to bring to life.</summary>
-public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic, PetCat, DoUp, AskLoft, OpenFurnace }
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic, PetCat, DoUp, AskLoft, OpenFurnace, OpenStables }
 
 /// <summary>
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
@@ -120,6 +120,12 @@ public sealed partial class GameState
         return true;
     }
     public List<Animal> Animals { get; } = new();
+    /// <summary>This farmer's cats and dogs, and their horses; and which horse comes when it's whistled for.</summary>
+    public List<Pet> Pets { get; } = new();
+    public List<Steed> Steeds { get; } = new();
+    public int SteedNow { get; set; }
+    /// <summary>The horse the farmer's on just now: what it wears keeps off some of a blow.</summary>
+    public Steed? Mounted { get; set; }
 
     /// <summary>In a friend's world: whose farm the animals belong to (only they buy more). Null at home.</summary>
     public string? AnimalsKeptBy { get; set; }
@@ -1246,6 +1252,8 @@ public sealed partial class GameState
                 case BuildingKind.WitchHut:
                     ev.Add(new(Fx.Message, x, y, "The hut creaks and shifts on its chicken legs. Baba Yaga keeps her wares out by the cauldron."));
                     return InteractResult.Handled;
+                case BuildingKind.HorseStand:
+                    return InteractResult.OpenStables;
                 case BuildingKind.Stall:
                     if (StallOpen) return InteractResult.OpenShop;
                     ev.Add(new(Fx.Message, x, y, Clock.Minutes < StallOpens
@@ -1970,6 +1978,7 @@ public sealed partial class GameState
     public bool Hurt(int damage)
     {
         if (IsCreative && Cheats.Unhurt) return false;
+        damage = Core.Steeds.Through(Mounted, damage);
         int felt = Math.Max(1, (int)MathF.Ceiling(damage * Rules.MonsterDamage * (1 - Capped(Boost.Armor, 0.5f))));
         Health = Math.Max(0, Health - felt);
         Quests.Hurt(this);

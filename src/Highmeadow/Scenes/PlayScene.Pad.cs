@@ -36,6 +36,7 @@ public sealed partial class PlayScene
         Mode.Friends => _friendsMade?.Pad ?? PadPage.Menu,
         Mode.Songs => MusicPanel.Pad,
         Mode.Calendar => CalendarPage.Pad,
+        Mode.Stables => StableMenu.Pad,
         Mode.Skills => _onPowers ? PowersPage.Pad : TreePad,
         Mode.Settings => _settings.Pad,
         _ => PadPage.Menu,
@@ -108,7 +109,7 @@ public sealed partial class PlayScene
     void OpenPadWheel(bool pages)
     {
         _wheelTarget = _target;
-        if (pages) _wheel.OpenPages(In.AimFrom, mic: VoiceWanted, muted: _g.Settings.MicMuted, cheats: CheatsOn, tips: _hud.ShowTips);
+        if (pages) _wheel.OpenPages(In.AimFrom, mic: VoiceWanted, muted: _g.Settings.MicMuted, cheats: CheatsOn, tips: _hud.ShowTips, horse: _s.Steeds.Count == 0 ? null : _player.OnHorse ? "Get off the horse" : "Whistle for the horse", animals: _s.Steeds.Count + _s.Pets.Count > 0);
         else _wheel.Open(In.AimFrom, _s.Favourites, _player.Sitting, stays: true);
         _mode = Mode.Wheel;
         Sfx("open", 0.35f);
@@ -132,6 +133,8 @@ public sealed partial class PlayScene
                 _mode = Mode.Songs;
                 break;
             case ActionWheel.Act.Calendar: OpenCalendar(); break;
+            case ActionWheel.Act.Horse: WhistleOrMount(); break;
+            case ActionWheel.Act.Animals: OpenStables(shop: false); break;
             case ActionWheel.Act.Chat: ChatOrSay(); break;
             case ActionWheel.Act.SetTorch: SetTorchDown(); break;
             case ActionWheel.Act.DropOne: DropHeld(all: false); break;

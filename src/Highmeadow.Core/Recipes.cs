@@ -289,7 +289,7 @@ public static class RecipeDb
         R("shadow_lamp", 1, Station.Workbench, ("shadow_essence", 2), ("stone", 4)),
         R("gem_lamp", 1, Station.Workbench, ("bronze_bar", 1), ("quartz", 2), ("amethyst", 1)),
         R("candelabra", 1, Station.Workbench, ("silver_bar", 2), ("wood", 2)),
-    }.Concat(Summons.Recipes()).Concat(Furnishings.Recipes()).ToArray();
+    }.Concat(Summons.Recipes()).Concat(Furnishings.Recipes()).Concat(Steeds.Recipes()).ToArray();
 
     /// <summary>Tools, furniture, smelting and cooking: the Craft tab.</summary>
     public static readonly IReadOnlyList<Recipe> Crafting = All.Where(r => r.Def.Place is not { Decor: true }).ToArray();
