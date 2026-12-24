@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter }
 
     const float ImpactDelay = 0.13f;
 
@@ -476,6 +476,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene._tree.Dev = sk.Split(':') is [_, var act] ? act : null;
                 break;
             case string sm when sm.StartsWith("shopin:"): scene.DevShop(sm, d.Hour == null); break;
+            case string hh when hh.StartsWith("herhome:"): scene.DevHerHome(hh, d.Hour == null); break;
+            case string ct when ct.StartsWith("court:"): scene.DevCourt(ct); break;
             case string sf when sf.StartsWith("shopfront:"): scene.DevShopfront(sf[10..]); break;
             case string sn when sn.StartsWith("shopnews"): scene.DevShopNews(sn); break;
             case "song": scene._hud.SongStarted(Audio.Music.Library.Tracks[0].Name); break;
@@ -1050,6 +1052,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_mode == Mode.Playing) Bounce.Clock += dt;
         if (_mode != Mode.Door && _player.Doorway != null) _player.Doorway = null; // a door cut short (a new day, a faint)
         _enterFade = Math.Max(0, _enterFade - dt * 2);
+        UpdateVeil(dt);
         if (_devDead is { } far && --_devDeadIn <= 0)
         {
             StartFaint();
@@ -1118,6 +1121,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         UpdateDrops(dt);
         UpdateAchievements(real);
         UpdateHeartToast(real);
+        UpdateCourtToast(real);
         UpdateQuests(dt);
         UpdateHunts(dt, real);
         UpdateAudio(real, sky);
@@ -1172,6 +1176,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Works:
                 UpdateWorks(dt);
                 break;
+            case Mode.Letter:
+                UpdateLetter(dt);
+                break;
             case Mode.Teleport:
                 UpdateTeleport(dt);
                 break;
@@ -1189,6 +1196,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 }
                 _player.Look = _s.Look;
                 HandleEvents();
+                if (_backpack.WantsLetter is { } again)
+                {
+                    _backpack.WantsLetter = null;
+                    if (_mode == Mode.Backpack) OpenLetter(again.From, again.Id, sealedYet: false);
+                }
                 break;
             case Mode.Building:
                 Idle(dt);
@@ -1392,11 +1404,13 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     void EnterBuilding(Building b)
     {
         if (!_s.CanGoInto(b) || !DoorOpens(b)) return;
+        var hostess = HomeBehind(b);
         AskForRoom(b);
         DoorTransition(() =>
         {
             _view.Renderer.SwingDoor(b.Id, false, instantly: true);
-            _s.Enter(b);
+            if (hostess != null) _s.Visit(b, hostess);
+            else _s.Enter(b);
             var e = WorldGen.RoomEntry(_s.World);
             _player.PlaceAt(e.X, e.Y, 1);
             SnapCamera();
@@ -1413,6 +1427,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         {
             BuildingKind.Cabin => "Your cabin",
             BuildingKind.Castle or BuildingKind.Crypt => Dungeons.Name(b),
+            BuildingKind.VillagerHouse when hostess != null => $"At {hostess.Name}'s",
             BuildingKind.VillagerHouse when _s.ShopKeeperOf(b) is { } keeper => ShopSign(keeper),
             _ => "Your house",
         }, b, goingIn: true);
@@ -1793,6 +1808,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _fade = 1;
         Sfx("morning", 0.8f);
         MorningNotice();
+        FetchPost();
         if (_dozed) _hud.Notice("You nodded off out there. A neighbour found you dozing and walked you home to bed.", 5f);
         _dozed = false;
         SatchelNotice();
@@ -2048,6 +2064,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Works:
                 _worksMenu.Draw(sb, t);
                 break;
+            case Mode.Letter:
+                DrawLetter(sb, t);
+                break;
             case Mode.Land:
                 DrawLandBanner(sb);
                 break;
@@ -2093,10 +2112,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawOnGlass(sb, vw, vh);
         DrawBossIntro(sb, vw, vh, t);
         DrawFallOver(sb, vw, vh);
+        DrawOutcry(sb, vw, vh);
+        DrawRace(sb, vw, vh);
         DrawTalk(sb, vw, vh);
         DrawTeleportFlash(sb);
         DrawHeartToast(sb, vh, t);
-        float fade = Math.Max(_fade, _enterFade);
+        float fade = Math.Max(Math.Max(_fade, _enterFade), Smooth(_veil));
         if (_mode == Mode.Heart && _chapter is { Step: ChapterStep.Dark } dim) fade = Math.Max(fade, Smooth(Math.Clamp(dim.T / (ChapterDark - 0.05f), 0, 1)));
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);
         DoorWipe();
@@ -2110,7 +2131,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
@@ -2120,6 +2141,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 _prints.Draw(b, _s.World, cam);
                 DrawGroundLeaves(b, cam);
                 DrawDropsGround(b, cam);
+                DrawRaceGround(b, cam, t);
+                DrawStepLamp(b, cam, t);
                 DrawSpinBack(b, cam);
                 DrawGrowthGround(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);
@@ -2135,6 +2158,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawWebbed(sb, cam, t);
         DrawTalkMood(sb, cam);
         DrawFriendSigns(sb, cam, t);
+        foreach (var a in PeopleHere) if (a.Telling) a.DrawWords(sb, cam);
         DrawHanded(sb, cam);
         DrawSearch(sb, cam);
         if (_mode == Mode.Building)
@@ -2155,6 +2179,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         {
             DrawFlying(sb, cam, t);
             DrawBolts(sb, cam, t);
+            DrawBellRings(sb, cam);
             DrawMonsterBars(sb, cam);
         }
     }

@@ -72,6 +72,14 @@ public class VillagerActor : IActor
         if (data.KeepsStand) (_outAt, _inAt) = (VillagerDb.StandOpens - 20, VillagerDb.StandCloses);
         // (Somebody passing through goes in at one of the shops for the last time before it shuts.)
         if (data.Passing) (_outAt, _inAt) = (VillagerDb.ShopOpens + 10 + _rng.Next(0, 90), VillagerDb.ShopCloses - 80 + _rng.Next(0, 60));
+        // (Those who can be courted keep the hours at which they're at home to visitors.)
+        switch (data.Folk)
+        {
+            case "marigold": _inAt = 18 * 60; break;
+            case "hanne": _inAt = 17 * 60 + 25; break;
+            case "ilse": (_outAt, _inAt) = (18 * 60, 23 * 60 + 30); break;
+            case "vesna": (_outAt, _inAt) = (10 * 60, 18 * 60 + 55); break;
+        }
         _around = home;
         var door = home.DoorFront;
         Pos = _target = new Vector2(door.X * 16 + 8, door.Y * 16 + 10);
@@ -182,6 +190,102 @@ public class VillagerActor : IActor
 
     float _actDelay;
 
+    // ───────────────────────── Led by the scene ─────────────────────────
+
+    /// <summary>On a walk with the farmer, or in a race: where they go is up to that, and not to them.</summary>
+    public bool Led { get; private set; }
+
+    /// <summary>They've turned to the farmer to talk.</summary>
+    public bool Chatting => _talk > 0;
+
+    /// <summary>A place they've something to do at just now, which way they stand there, and whether they've got there.</summary>
+    public Vector2? Post;
+    public int PostDir;
+    public bool AtPost { get; private set; }
+
+    /// <summary>Playing the fiddle.</summary>
+    public bool Fiddling;
+
+    public void Lead()
+    {
+        Led = true;
+        Indoors = AtCounter = AtPost = Fiddling = false;
+        (_in, _trip, _roadHome, _goingHome, _viaDoor, _talk) = (null, null, false, false, false, 0);
+        Post = null;
+    }
+
+    /// <summary>A step to a spot. (<paramref name="legs"/>: how fast their feet go.)</summary>
+    public void LedTo(Vector2 at, float dt, float legs = 1)
+    {
+        var d = at - Pos;
+        _moving = d.LengthSquared() > 0.0004f;
+        if (_moving) _dir = Math.Abs(d.X) >= Math.Abs(d.Y) ? (d.X < 0 ? 2 : 3) : (d.Y < 0 ? 1 : 0);
+        _anim += dt * (Math.Max(legs, d.Length() / Math.Max(dt, 0.001f) / 60) - 1);
+        Pos = at;
+    }
+
+    /// <summary>Standing, and looking at something if there's anything to look at.</summary>
+    public void LedStand(Vector2? at)
+    {
+        _moving = false;
+        if (at is { } a && Acting == Play.Emote.None) Face(a);
+    }
+
+    /// <summary>They go their own way again; from far off that's down the road, and home once out of sight.</summary>
+    public void LetGo()
+    {
+        if (!Led) return;
+        Led = false;
+        _moving = false;
+        _target = Pos;
+        _around = Home;
+        _wait = 3.5f;
+        _strolls = 1;
+        _roadHome = Math.Abs(Home.DoorFront.X * 16 + 8 - Pos.X) > 26 * 16;
+    }
+
+    // What they're saying in whole sentences, and for how much longer.
+    List<string>? _tell;
+    int _tellLen;
+    float _tellT, _tellFor;
+
+    public bool Telling => _tell != null;
+
+    /// <summary>Says a sentence or two in a bubble big enough for it (see <see cref="DrawWords"/>).</summary>
+    public void Tell(string words)
+    {
+        _tell = Gfx.Font.Wrap(words, 150);
+        _tellLen = words.Length;
+        (_tellT, _tellFor) = (0, 2.4f + words.Length * 0.055f);
+        _emote = null;
+    }
+
+    public void DrawWords(SpriteBatch sb, Vector2 cam)
+    {
+        if (_tell is not { } rows || Indoors) return;
+        var f = Gfx.Font;
+        float a = Math.Clamp(Math.Min(_tellT * 6, (_tellFor - _tellT) * 3), 0, 1);
+        int w = rows.Max(r => f.Measure(r)) + 14, h = rows.Count * 10 + 9;
+        int x = Math.Clamp((int)MathF.Round(Pos.X - cam.X) - w / 2, 3, Math.Max(3, HighmeadowGame.ViewW - w - 3)), feet = (int)MathF.Round(Pos.X - cam.X);
+        int y = Math.Max(3, (int)MathF.Round(Pos.Y - cam.Y) - Sprites.FarmerH - 11 - h);
+        Color ink = Hex(0x4A2E1A) * a, paper = Hex(0xFFF6DE) * a;
+        sb.Fill(new Rectangle(x + 1, y + 2, w, h), Color.Black * (0.2f * a));
+        sb.Fill(new Rectangle(x + 1, y, w - 2, h), ink);
+        sb.Fill(new Rectangle(x, y + 1, w, h - 2), ink);
+        sb.Fill(new Rectangle(x + 1, y + 1, w - 2, h - 2), paper);
+        int tail = Math.Clamp(feet, x + 6, x + w - 7);
+        sb.Fill(new Rectangle(tail - 2, y + h - 1, 5, 2), ink);
+        sb.Fill(new Rectangle(tail - 1, y + h - 2, 3, 3), paper);
+        sb.Fill(new Rectangle(tail - 1, y + h + 1, 3, 1), ink);
+        sb.Fill(new Rectangle(tail, y + h + 2, 1, 1), ink);
+        int left = (int)(_tellT * 48);
+        for (int i = 0; i < rows.Count && left > 0; i++)
+        {
+            f.Draw(sb, left >= rows[i].Length ? rows[i] : rows[i][..left], new Vector2(x + 7, y + 5 + i * 10), Gfx.TextDark * a);
+            left -= rows[i].Length + 1;
+        }
+    }
+
     /// <summary>The passing of time for what they act out and say.</summary>
     protected void Tick(float dt)
     {
@@ -198,12 +302,18 @@ public class VillagerActor : IActor
         _emoteT -= dt;
         _callT -= dt;
         if (_emoteT <= 0) _emote = null;
+        if (_tell != null && (_tellT += dt) > _tellFor) _tell = null;
     }
 
     public void Update(float dt, World w, int minutes, Weather weather)
     {
         Tick(dt);
-        bool rainyDay = weather != Weather.Sunny && Data.Id % 3 != 0; // only the hardy go out in the rain
+        if (Led)
+        {
+            _talk = Math.Max(0, _talk - dt);
+            return;
+        }
+        bool rainyDay = weather != Weather.Sunny && Data.Id % 3 != 0 && !Courting.IsOne(Data); // only the hardy go out in the rain
         int outAt = rainyDay ? 10 * 60 + Data.Id % 3 * 40 : _outAt;
         int inAt = rainyDay ? 15 * 60 : _inAt;
         // A shopkeeper is in the shop from opening to closing time; Tobiah keeps the stand's longer hours, rain or shine.
@@ -306,6 +416,21 @@ public class VillagerActor : IActor
             _wait = 0;
         }
         else if (_goingHome && ByRoad) _target = Leg(doorPos, w);
+        else if (Post is { } post && !_goingHome && !_roadHome)
+        {
+            AtPost = Vector2.Distance(Pos, post) < 2;
+            _trip = null;
+            _wait = 0;
+            if (AtPost)
+            {
+                Pos = post;
+                _moving = false;
+                if (Acting == Play.Emote.None) _dir = PostDir;
+                return;
+            }
+            _target = Leg(post, w);
+        }
+        if (Post == null) AtPost = false;
         if (_wait > 0)
         {
             _wait -= dt;
@@ -349,7 +474,7 @@ public class VillagerActor : IActor
             return;
         }
         d.Normalize();
-        float speed = _goingHome ? 30 : 22;
+        float speed = _goingHome ? 30 : Post != null ? 36 : 22;
         var before = Pos;
         (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, d.X * speed * dt, d.Y * speed * dt);
         if (Vector2.Distance(before, Pos) < 0.01f)
@@ -447,10 +572,18 @@ public class VillagerActor : IActor
         DrawFigure(sb, cam, Sitting ? Sprites.PoseSit : WalkFrame, Sitting ? 4 : 0, 1);
     }
 
+    /// <summary>The fiddle under her chin and the bow going back and forth over it, and what comes out of it.</summary>
+    void DrawFiddle(SpriteBatch sb, Vector2 feet, float alpha)
+    {
+        Emotes.DrawFiddle(sb, feet, 0, _anim, alpha);
+        Emotes.DrawOver(sb, Play.Emote.Guitar, _anim % 60, new Vector2(feet.X, feet.Y + 1 - Sprites.FarmerH + 4), _dir, Data.Id);
+    }
+
     /// <summary>Them in a frame of their sheet, lift pixels up off their feet (0: on the ground, with a shadow), and whatever they're saying.</summary>
     protected void DrawFigure(SpriteBatch sb, Vector2 cam, int frame, int lift, float alpha)
     {
         if (Acting != Play.Emote.None && !_moving) frame = Emotes.FrameOf(_act, _actT) is int ef and > 0 ? ef : frame;
+        else if (Fiddling) frame = Sprites.PoseHold;
         var feet = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - cam.Y));
         if (lift == 0)
         {
@@ -463,6 +596,7 @@ public class VillagerActor : IActor
         var hop = Acting != Play.Emote.None ? Emotes.Offset(_act, _actT) : Vector2.Zero;
         _bounce.Draw(sb, Sprites.FarmerSheet(Look), new Vector2(MathF.Round(feet.X + hop.X), MathF.Round(feet.Y + hop.Y) + 1), Sprites.FarmerFrame(_dir, frame),
             new Vector2(Sprites.FarmerW / 2f, Sprites.FarmerH), Color.White * alpha, fx);
+        if (Fiddling && Acting == Play.Emote.None) DrawFiddle(sb, feet, alpha);
         if (Acting != Play.Emote.None) Emotes.DrawOver(sb, _act, _actT, new Vector2(feet.X + hop.X, feet.Y + hop.Y + 1 - Sprites.FarmerH + 4), _dir, Data.Id);
         if (_emote != null && !WorldRenderer.Mirroring)
         {

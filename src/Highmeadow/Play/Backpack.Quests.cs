@@ -9,7 +9,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>
-/// The Quests tab. Down the left the nine who ask, each with how many of their fifty are done; and over the pack lies a
+/// The Quests tab. Down the left the eleven who ask, each with how many of their fifty are done; and over the pack lies a
 /// letter from whoever is picked out: their seal on it, what's to be earned with every tenth, what they want just now with
 /// boxes to tick, and all fifty of their quests, grey until they're done. Any of them opens, and then the letter tells all
 /// there is to know about it: the story, where to look, how it's done, what lives there and how to beat it, and the pay.
@@ -88,7 +88,7 @@ public sealed partial class Backpack
             if (In.MenuDown) _listSel = (_listSel + 1) % _givers.Count;
         }
         for (int i = 0; i < _givers.Count; i++)
-            if (In.LeftPressed && JourneyRow(i).Contains(In.Mouse) && !LetterBox.Contains(In.Mouse)) _listSel = i;
+            if (In.LeftPressed && GiverRow(i).Contains(In.Mouse) && !LetterBox.Contains(In.Mouse)) _listSel = i;
         _listSel = Math.Clamp(_listSel, 0, _givers.Count - 1);
         var who = _givers[_listSel];
         if (_letterOf != who.Id)
@@ -203,15 +203,22 @@ public sealed partial class Backpack
         return true;
     }
 
+    /// <summary>Eleven have to fit down the side of the page, so their lines lie closer than the Journey's.</summary>
+    Rectangle GiverRow(int i)
+    {
+        var r = JourneyRow(0);
+        return new Rectangle(r.X, r.Y - 1 + i * 16, r.Width, 16);
+    }
+
     void DrawQuests(SpriteBatch sb, GameState s, float time)
     {
         var f = Ui.Font;
         var inside = Inside;
-        f.Draw(sb, "Who wants what", new Vector2(inside.X + 6, inside.Y + 4), Gfx.TextMid);
+        f.Draw(sb, $"{_givers.Sum(Quests.Done)} of {Quests.Each * Quests.Folk.Length} done", new Vector2(inside.X + 6, inside.Y + 3), Gfx.TextMid);
         for (int i = 0; i < _givers.Count; i++)
         {
             var v = _givers[i];
-            var r = JourneyRow(i);
+            var r = GiverRow(i);
             bool met = Met(s, v);
             if (i == _listSel)
             {
@@ -219,8 +226,8 @@ public sealed partial class Backpack
                 sb.Border(r, _questRow < 0 && _reading == null ? Hex(0xD9A441) : Hex(0xB59C74));
             }
             else if (r.Contains(In.Mouse)) sb.Fill(r, PageShade * 0.6f);
-            sb.Draw(Sprites.FarmerSheet(VillagerDb.LookOf(v)), new Vector2(r.X + 1, r.Y), new Rectangle(0, 0, Sprites.FarmerW, 17), met ? Color.White : Hex(0x5A4A3C));
-            f.Draw(sb, Short(v.Name, JourneyListW - 32), new Vector2(r.X + 20, r.Y), met ? Gfx.TextDark : InkFaint);
+            sb.Draw(Sprites.FarmerSheet(VillagerDb.LookOf(v)), new Vector2(r.X + 1, r.Y), new Rectangle(0, 0, Sprites.FarmerW, 16), met ? Color.White : Hex(0x5A4A3C));
+            f.Draw(sb, Short(v.Name, JourneyListW - 32), new Vector2(r.X + 20, r.Y - 1), met ? Gfx.TextDark : InkFaint);
             // How many of the fifty, in their wax.
             int done = Quests.Done(v), wide = 42;
             var bar = new Rectangle(r.X + 20, r.Y + 11, wide, 3);
@@ -228,7 +235,7 @@ public sealed partial class Backpack
             sb.Fill(new Rectangle(bar.X, bar.Y, wide * done / Quests.Each, 3), Sprites.WaxOf(v.Folk!));
             sb.Fill(new Rectangle(bar.X, bar.Y, wide * done / Quests.Each, 1), Color.White * 0.35f);
             string n = done.ToString();
-            f.Draw(sb, n, new Vector2(bar.Right + 4, r.Y + 9), done == Quests.Each ? BossRed : InkFaint);
+            f.Draw(sb, n, new Vector2(bar.Right + 4, r.Y + 7), done == Quests.Each ? BossRed : InkFaint);
             var sign = Quests.Ready(s, v) ? QuestSign.Ready : Quests.Errands(s, v).Count > 0 ? QuestSign.Errand : Quests.Offer(s, v) != null ? QuestSign.Offer : QuestSign.None;
             if (sign != QuestSign.None)
             {
@@ -238,8 +245,6 @@ public sealed partial class Backpack
             }
             else if (v.Bond.Quest != null) f.Draw(sb, "...", new Vector2(r.Right - 12, r.Y + 1), InkFaint);
         }
-        int all = _givers.Sum(Quests.Done);
-        f.Draw(sb, $"{all} of {Quests.Each * Quests.Folk.Length} done", new Vector2(inside.X + 6, inside.Bottom - 12), InkFaint);
     }
 
     /// <summary>The letter, over the pack and out past its side.</summary>

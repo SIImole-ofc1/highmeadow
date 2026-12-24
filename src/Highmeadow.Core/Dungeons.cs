@@ -440,7 +440,15 @@ public static class Dungeons
         foreach (var r in spots.Take(chests))
         {
             int x = r.X + rng.Next(r.W);
-            if (!Free(w, x, r.Y)) continue;
+            var dice = rng;
+            if (!Free(w, x, r.Y))
+            {
+                // Something stands there: another place along the same wall. (Its own dice again.)
+                var free = Enumerable.Range(r.X, r.W).Where(fx => Free(w, fx, r.Y)).ToList();
+                if (free.Count == 0) continue;
+                dice = new Random(Seeds.Mix(w.BuildingId, r.X, r.Y * 11 + 3));
+                x = free[dice.Next(free.Count)];
+            }
             // Some of them are mimics, more of them in the grander ruins. Its own dice, so the rest of the ruin comes out the same.
             if (new Random(Seeds.Mix(w.BuildingId, x, r.Y * 7 + 5)).NextDouble() < MimicChance(tier))
             {
@@ -448,7 +456,7 @@ public static class Dungeons
                 continue;
             }
             Put(w, x, r.Y, TreasureChest, 0);
-            Fill(w.ChestAt(x, r.Y), Loot(rng, castle, big: false, tier));
+            Fill(w.ChestAt(x, r.Y), Loot(dice, castle, big: false, tier));
         }
         int piles = 2 + rng.Next(2) + tier / 2;
         for (int i = 0, tries = 0; i < piles && tries < 60; tries++)

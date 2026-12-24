@@ -407,38 +407,8 @@ public sealed class ShopFolk
         return look.Count > 0 ? Any(look) : chairs.Count > 0 ? Any(chairs) : null;
     }
 
-    bool Walkable(int x, int y) => Room!.InBounds(x, y) && y > ShopRooms.CounterRow && Room.CanStand(x, y, 0)
-        && Room.ObjectAt(x, y).Item is not (ShopRooms.ChairRight or ShopRooms.ChairLeft);
-
     /// <summary>Sends somebody round the furniture to a tile, and then to the very spot. False if there's no way.</summary>
-    bool Send(ShopPerson c, Point goal, Vector2 last)
-    {
-        c.GetUp();
-        c.Way.Clear();
-        var from = new Point((int)(c.Pos.X / 16), Math.Clamp((int)(c.Pos.Y / 16), ShopRooms.CounterRow + 1, ShopRooms.Height - 1));
-        var came = new Dictionary<Point, Point> { [goal] = goal };
-        var next = new Queue<Point>();
-        next.Enqueue(goal);
-        // From the goal outward, so each tile knows the way on.
-        while (next.Count > 0 && !came.ContainsKey(from))
-        {
-            var p = next.Dequeue();
-            foreach (var d in Steps)
-            {
-                var q = p + d;
-                if (came.ContainsKey(q) || q != from && !Walkable(q.X, q.Y)) continue;
-                came[q] = p;
-                next.Enqueue(q);
-            }
-        }
-        if (!came.ContainsKey(from)) return false;
-        for (var p = from; p != goal; p = came[p])
-            if (p != from) c.Way.Enqueue(new Vector2(p.X * 16 + 8, p.Y * 16 + 11));
-        c.Way.Enqueue(last);
-        return true;
-    }
-
-    static readonly Point[] Steps = { new(0, 1), new(1, 0), new(-1, 0), new(0, -1) };
+    bool Send(ShopPerson c, Point goal, Vector2 last) => RoomPaths.Send(c, Room!, ShopRooms.CounterRow + 1, goal, last);
 
     // ───────────────────────── Each frame ─────────────────────────
 

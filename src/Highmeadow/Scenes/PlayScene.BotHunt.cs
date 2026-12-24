@@ -71,10 +71,11 @@ public sealed partial class PlayScene
         }
         var asked = _wild.BoarWanted;
         _wild.BoarWanted = null;
-        int woods = Boars(Wildlife.Woods), open = Boars(b => b is Biome.Meadow or Biome.Flowerfield or Biome.Highlands);
+        // (In the open, five times two minutes: whether one turns up is a matter of luck.)
+        int InTheOpen() => Enumerable.Range(0, 5).Sum(_ => Boars(b => b is Biome.Meadow or Biome.Flowerfield or Biome.Highlands)) / 5;
+        int woods = Boars(Wildlife.Woods), open = InTheOpen();
         _wild.BoarWanted = () => true;
-        // (Three times two minutes: whether one turns up is a matter of luck.)
-        int hunted = Enumerable.Range(0, 3).Sum(_ => Boars(b => b is Biome.Meadow or Biome.Flowerfield or Biome.Highlands)) / 3;
+        int hunted = InTheOpen();
         _wild.BoarWanted = asked;
         BotCheck(woods >= 60 && open >= 5 && hunted >= 20, $"boar about: {woods}% of the time in the woods, {open}% out in the open, and {hunted}% there for somebody who's been asked to hunt them");
 

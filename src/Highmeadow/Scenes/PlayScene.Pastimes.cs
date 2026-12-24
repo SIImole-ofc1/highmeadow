@@ -71,7 +71,7 @@ public sealed partial class PlayScene
             {
                 Emote.Dance => Emote.Dance, Emote.Cheer => Emote.Clap, Emote.Clap => Emote.Clap, Emote.Bow => Emote.Bow,
                 Emote.Laugh => Emote.Laugh, Emote.Happy => Emote.Clap, Emote.Love => Emote.Happy, Emote.Salute => Emote.Salute,
-                Emote.Flex => Emote.Clap, Emote.Cry => Emote.Shrug, Emote.Angry => Emote.Shrug, Emote.Guitar => Emote.Dance,
+                Emote.Flex => Emote.Clap, Emote.Cry => Emote.Shrug, Emote.Angry => Emote.Shrug, Emote.Guitar or Emote.Fiddle => Emote.Dance,
                 _ => Emote.None,
             };
             if (answer == Emote.None) continue;
@@ -82,6 +82,7 @@ public sealed partial class PlayScene
     /// <summary>Who's near enough to have seen it: some quests want a dance with somebody, or a song for them.</summary>
     void TellQuests(Emote e)
     {
+        if (e == Emote.Fiddle) e = Emote.Guitar;   // (a song's a song)
         _s.Signal("emote:" + e);
         float reach = e == Emote.HighFive ? HighFiveReach : JoinInReach;
         foreach (var v in PeopleHere)
@@ -244,7 +245,7 @@ public sealed partial class PlayScene
         else if (move.LengthSquared() > 0.3f && _songHintT <= 0)
         {
             _songHintT = 5;
-            _hud.Notice("You're playing. Press E to put the guitar down.", 2.2f);
+            _hud.Notice($"You're playing. Press E to put the {(_player.Emoting == Emote.Fiddle ? "fiddle" : "guitar")} down.", 2.2f);
         }
         return true;
     }

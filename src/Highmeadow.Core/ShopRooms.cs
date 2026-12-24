@@ -129,6 +129,24 @@ public static class ShopRooms
         new("seedling_table", "Seedlings", 2, true, 0, "Tiny green things in rows, every one of them leaning at the window."),
         new("wheelbarrow", "Wheelbarrow", 2, true, 0, "Full of earth and pansies. It hasn't gone anywhere in years."),
         new("shop_scarecrow", "Retired Scarecrow", 1, true, 0, "Retired. He gets a new hat every spring."),
+
+        // Somebody's home (see HomeRooms, which has more to say about most of these).
+        new("home_bed", "Bed", 2, true, 0, "A bed with a quilt. It's rude to bounce on it."),
+        new("home_night", "Bedside Lamp", 1, true, 58, "A lamp to read by."),
+        new("home_kitchen", "Kitchen", 3, true, 0, "Pots, pans, and a drawer that sticks."),
+        new("home_shelf", "Bookshelf", 2, true, 0, "You can tell a lot about people from their shelves."),
+        new("home_table", "Table for Two", 1, true, 40, "A table for two."),
+        new("home_chair", "Armchair", 1, true, 0, "It looks very comfortable."),
+        new("home_packets", "Seed Packets", 2, true, 0, "Two hundred packets for next season. Sixty-one have got names, and one marrow has a nose."),
+        new("home_bean", "The Bean", 1, true, 0, "He was on the third stair last time. He's in a growing phase."),
+        new("home_plates", "Plate Rack", 2, true, 0, "No two of them match. The blue one with the wonky rim is yours."),
+        new("home_bertha", "Old Bertha", 1, true, 0, "Sixty-one years old, and never a day off. She bubbles.", "\"Good evening, Bertha.\" You're almost sure that she heard."),
+        new("home_lens", "Lens Bench", 2, true, 44, "Eleven nights' work, on a piece of velvet. You keep your sleeves well away.", "Look through it, and there's the whole room, upside down."),
+        new("home_telescope", "Telescope", 1, true, 0, "It's pointing at the one corner of the sky that she hasn't drawn yet."),
+        new("home_band", "Shelf of Instruments", 2, true, 0, "A drum, a flute, a squeeze box and a pair of spoons. All of them get a turn."),
+        new("home_fiddle", "The Fiddle", 1, true, 0, "You don't touch it. You touch it a little. It hums."),
+        new("home_mice", "Bag of Mice", 1, true, 0, "Mrs Pavle looks out at you. Behind her there are seven more pairs of eyes.", "\"Shh,\" says a red scarf, more or less."),
+        new("home_trunk", "Travelling Trunk", 1, true, 0, "Labels from all over, one on top of the other."),
     };
 
     static readonly Dictionary<string, ShopFitting> ById = All.ToDictionary(f => f.Id);
@@ -299,22 +317,28 @@ public static class ShopRooms
     public static World Create(Building b, VillagerRole role, int rank = 1)
     {
         var room = new World(Width, Height, 0) { BuildingId = b.Id, Theme = ThemeBase + (int)role, ShopRank = rank };
-        for (int y = 0; y < Height; y++)
-            for (int x = 0; x < Width; x++)
-                room.SetGround(x, y, y < FloorTop || x == 0 || x == Width - 1 || y == Height - 1 ? Ground.Wall : Ground.Floor);
-        var exit = WorldGen.RoomExit(room);
-        room.SetGround(exit.X, exit.Y, Ground.Floor);
-        foreach (var (id, x, y) in PlanFor(room).Things)
-        {
-            room.ObjectAt(x, y) = WorldObject.Placed(id);
-            for (int i = 1; i < (Fitting(id)?.W ?? 1); i++) room.ObjectAt(x + i, y) = WorldObject.Placed(Filler);
-        }
+        Furnish(room, PlanFor(room));
         for (int i = 0; i < CaseSpots.Length && 3 + i <= rank; i++)
         {
             var (x, y) = CaseSpots[i];
             room.ObjectAt(Mirrored(b.Id) ? Width - 1 - x : x, y) = WorldObject.Placed(Showcase) with { Variant = (byte)(3 + i) };
         }
         return room;
+    }
+
+    /// <summary>Walls and a floor with a way out, and everything where the plan has it.</summary>
+    internal static void Furnish(World room, ShopPlan plan)
+    {
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                room.SetGround(x, y, y < FloorTop || x == 0 || x == Width - 1 || y == Height - 1 ? Ground.Wall : Ground.Floor);
+        var exit = WorldGen.RoomExit(room);
+        room.SetGround(exit.X, exit.Y, Ground.Floor);
+        foreach (var (id, x, y) in plan.Things)
+        {
+            room.ObjectAt(x, y) = WorldObject.Placed(id);
+            for (int i = 1; i < (Fitting(id)?.W ?? 1); i++) room.ObjectAt(x + i, y) = WorldObject.Placed(Filler);
+        }
     }
 
     /// <summary>The piece of furniture on a tile, whichever part of it that is.</summary>

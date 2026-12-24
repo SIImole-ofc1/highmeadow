@@ -7,7 +7,7 @@ using Highmeadow.Core.Net;
 namespace Highmeadow.Core.Tests;
 
 /// <summary>
-/// Friendships: the home village's seven people each have a nature of their own, presents they love and can't stand,
+/// Friendships: the home village's nine people each have a nature of their own, presents they love and can't stand,
 /// a birthday, things they do for a friend and a story in three chapters; and every farmer has their own.
 /// </summary>
 public class BondTests
@@ -33,10 +33,10 @@ public class BondTests
     public void Everybody_of_the_home_village_has_a_nature_of_their_own()
     {
         Assert.Equal(VillagerDb.Folk.Select(f => f.Key).OrderBy(k => k), Bonds.All.Select(n => n.Key).OrderBy(k => k));
-        Assert.Equal(7, Bonds.All.Select(n => (n.Season, n.Day)).Distinct().Count());
-        Assert.Equal(7, Bonds.All.Select(n => n.Way).Distinct().Count());
-        Assert.Equal(7, Bonds.All.Select(n => string.Join(",", n.Loves)).Distinct().Count());
-        Assert.Equal(7, Bonds.All.Select(n => string.Join(",", n.Stages.Skip(1))).Distinct().Count());
+        Assert.Equal(9, Bonds.All.Select(n => (n.Season, n.Day)).Distinct().Count());
+        Assert.Equal(9, Bonds.All.Select(n => n.Way).Distinct().Count());
+        Assert.Equal(9, Bonds.All.Select(n => string.Join(",", n.Loves)).Distinct().Count());
+        Assert.Equal(9, Bonds.All.Select(n => string.Join(",", n.Stages.Skip(1))).Distinct().Count());
         foreach (var n in Bonds.All)
         {
             Assert.InRange(n.Day, 1, GameClock.DaysPerSeason);
@@ -50,8 +50,8 @@ public class BondTests
             // The last chapter ends with a keepsake.
             Assert.Contains(n.Scenes[2].Gift!, Bonds.Keepsakes);
         }
-        Assert.Equal(21, Bonds.All.SelectMany(n => n.Scenes).Select(c => c.Id).Distinct().Count());
-        Assert.Equal(7, Bonds.All.Select(n => n.Scenes[2].Gift).Distinct().Count());
+        Assert.Equal(27, Bonds.All.SelectMany(n => n.Scenes).Select(c => c.Id).Distinct().Count());
+        Assert.Equal(9, Bonds.All.Select(n => n.Scenes[2].Gift).Distinct().Count());
     }
 
     [Fact]

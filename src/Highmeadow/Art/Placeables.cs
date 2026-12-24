@@ -65,6 +65,7 @@ public static partial class Sprites
         BuildDungeonThings((id, frames) => Add(id, frames));
         BuildTreasurePlaceables((id, frames) => Add(id, frames));
         BuildShopFittings((id, frames) => Add(id, frames));
+        BuildHomeFittings((id, frames) => Add(id, frames));
         BuildKeepsakes((id, frames) => Add(id, frames));
         BuildHeirloomPlaceables((id, frames) => Add(id, frames));
         BuildFineThings((id, frames) => Add(id, frames));

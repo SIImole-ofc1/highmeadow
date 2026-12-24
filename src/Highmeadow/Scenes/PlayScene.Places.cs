@@ -149,7 +149,7 @@ public sealed partial class PlayScene
     void UpdatePlaceTitle(float dt)
     {
         if (_s.World.IsInterior && !_s.World.IsDungeon || _bossBar > 0.05f || _mode is not (Mode.Playing or Mode.Chat)) { if (_placeTitle.Busy) _placeTitle.Drop(); return; }
-        _placeTitle.Update(dt, _heartToast.Busy || _levelUp.Busy || _shopNews.Busy || _enterFade > 0, (n, v) => Sfx(n, v));
+        _placeTitle.Update(dt, _heartToast.Busy || _courtToast.Busy || _levelUp.Busy || _shopNews.Busy || _enterFade > 0, (n, v) => Sfx(n, v));
     }
 
     void DrawPlaceName(SpriteBatch sb)

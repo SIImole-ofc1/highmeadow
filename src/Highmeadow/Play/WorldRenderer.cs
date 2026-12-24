@@ -331,6 +331,11 @@ public sealed partial class WorldRenderer
             DrawShopRoom(sb, w, season, cam, time); // (its floor and walls are one picture)
             return;
         }
+        if (w.IsHome)
+        {
+            DrawHomeRoom(sb, w, season, cam, time);
+            return;
+        }
         var (x0, y0, x1, y1) = Range(w, cam, 1);
         int waterFrame = (int)(time * 2.5f) % 4;
         bool winter = season == 3;
@@ -1097,6 +1102,13 @@ public sealed partial class WorldRenderer
             case ObjType.Lantern:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx + 2, (int)by - 5, 12, 6), Color.Black * 0.3f);
                 Stand(sb, Sprites.Lantern[season], new Vector2(bx, by - 32), 0, Color.White, by - 2);
+                if (Unlit is { Count: > 0 } && !w.IsInterior && Unlit.Contains(w.Idx(tx, ty)))
+                    for (int side = 0; side < 2; side++)
+                    {
+                        // Nobody has been round yet: dark glass, with a bit of sky in it.
+                        sb.Fill(new Rectangle((int)bx + 5 + side * 4, (int)by - 27, 2, 7), ColorX.Hex(0x4A5468));
+                        sb.Fill(new Rectangle((int)bx + 5 + side * 4, (int)by - 27, 1, 3), ColorX.Hex(0x7C8AA4));
+                    }
                 break;
             case ObjType.Bench:
                 Stand(sb, Sprites.Bench[season], new Vector2(bx, by - 16), 0, Color.White, by - 2);
@@ -1120,7 +1132,7 @@ public sealed partial class WorldRenderer
             case ObjType.Placed when o.Item == "fence":
                 Stand(sb, Sprites.FenceJoin[season][FenceMask(w, tx, ty)], new Vector2(bx, by - 16), 0, Color.White, by - 2);
                 break;
-            case ObjType.Placed when w.IsShop && ShopRooms.Fitting(o.Item) is { } fitting:
+            case ObjType.Placed when w.IsSomebodys && ShopRooms.Fitting(o.Item) is { } fitting:
                 DrawFitting(sb, w, fitting, tx, ty, bx, by, season, time);
                 break;
             case ObjType.Placed:
@@ -1197,6 +1209,7 @@ public sealed partial class WorldRenderer
             Heirlooms.Turnip => (o.Variant >= Heirlooms.TurnipNights ? 4 : (o.Variant + 1) / 2) * 2 + (wet ? 1 : 0),
             Heirlooms.Bean => (Heirlooms.Ripe(o) ? 4 : Math.Min((int)o.Variant, 3)) * 2 + ((int)(time * 0.9f + bx * 0.02f) % 2),
             Heirlooms.Everbloom => (int)(time / 0.55f) % frames.Length,
+            Heirlooms.Lighthouse => (int)(LighthouseAngle(time) / MathF.Tau * frames.Length) % frames.Length,
             "cuckoo_clock" => (int)(time * 2.5f) % frames.Length,
             "old_bertha" => (int)(time * 1.6f) % frames.Length, // she bubbles
             "waystone" => (int)(time * 2.2f + bx * 0.013f) % frames.Length, // the rune breathes slowly
@@ -1677,6 +1690,29 @@ public sealed partial class WorldRenderer
 
     // ───────────────────────── Light ─────────────────────────
 
+    /// <summary>Lamps out in the valley that haven't been lit yet this evening, by their tile.</summary>
+    public static HashSet<int>? Unlit;
+
+    /// <summary>Which way a small lighthouse's light looks at a moment (0 to the right, a quarter turn towards the viewer): they all go round together.</summary>
+    public static float LighthouseAngle(float time) => time / Heirlooms.LighthouseTurn % 1 * MathF.Tau;
+
+    /// <summary>The small lighthouse at night: a lit lamp room, a soft light round its foot, and one long soft beam that goes round over the fields.</summary>
+    static void LighthouseBeam(Lights lights, Vector2 foot, float night, float time)
+    {
+        var lamp = foot - new Vector2(0, Sprites.LighthouseLight);
+        float a = LighthouseAngle(time);
+        lights.Add(lamp, 34, new Color(255, 236, 190) * Math.Max(night, 0.1f), 0.22f * night, Sprites.LighthouseLight);
+        if (night < 0.05f) return;
+        lights.Add(foot - new Vector2(0, 8), 74, new Color(255, 226, 170) * (0.95f * night), 0, 8);
+        // Out along the ground, wider and fainter the further it gets. (The ground lies at a slant, so up and down it's shorter.)
+        var way = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.62f);
+        for (int i = 1; i <= 11; i++)
+        {
+            float far = i / 11f;
+            lights.Add(foot + way * (10 + far * 190), 22 + far * 34, new Color(255, 240, 200) * (night * (1.05f - far * 0.6f)));
+        }
+    }
+
     /// <summary>Lamps, torches, fires, lit windows and glowing mushrooms on this map.</summary>
     public static void AddLights(Lights lights, World w, Vector2 cam, float night, float time)
     {
@@ -1688,6 +1724,7 @@ public sealed partial class WorldRenderer
             {
                 var o = w.ObjectAt(tx, ty);
                 var foot = new Vector2(tx * 16 + 8 - cam.X, (ty + 1) * 16 - cam.Y);
+                if (Unlit is { Count: > 0 } && !w.IsInterior && Unlit.Contains(w.Idx(tx, ty))) continue;
                 switch (o.Type)
                 {
                     case ObjType.Lantern:
@@ -1702,9 +1739,9 @@ public sealed partial class WorldRenderer
                     case ObjType.Placed when o.Item != null && ItemDb.Exists(o.Item) && ItemDb.Get(o.Item).Place is { Light: > 0 } place:
                     {
                         float height = o.Item switch { "torch" => 20, "lamp_post" => 28, "floor_lamp" => 24, "fireplace" => 10, "furnace" => 6, "brazier" => 14, "winter_tree" => 20, "bone_lantern" => 9, "shadow_lamp" => 17, "gem_lamp" => 17, "candelabra" => 18, "moon_lily" => 20, "star_globe" => 18, "aquarium" => 12, Dungeons.Sconce => 13,
-                            "bread_oven" or "shop_forge" => 22, "iron_stove" => 14, "boat_shelf" => 44, "lantern_stand" => 26, _ => 8 };
+                            "bread_oven" or "shop_forge" => 22, "iron_stove" => 14, "home_night" => 24, "home_table" => 20, "home_lens" => 20, "boat_shelf" => 44, "lantern_stand" => 26, _ => 8 };
                         bool fire = o.Item is "torch" or "campfire" or "fireplace" or "furnace" or "brazier" or Dungeons.Sconce or "bread_oven" or "shop_forge" or "iron_stove";
-                        if (w.IsShop && ShopRooms.Fitting(o.Item) is { } fitting) foot.X += (fitting.W - 1) * 8; // (from the middle of a wide one)
+                        if (w.IsSomebodys && ShopRooms.Fitting(o.Item) is { } fitting) foot.X += (fitting.W - 1) * 8; // (from the middle of a wide one)
                         float fl = Flicker(time, tx * 31 + ty * 7, fire);
                         float r = place.Light * fl;
                         if (o.Item == "waystone") height = 16;
@@ -1717,6 +1754,11 @@ public sealed partial class WorldRenderer
                             : o.Item == "aquarium" ? new Color(120, 205, 240) : Warm;
                         if (Sprites.MagicGlow.TryGetValue(o.Item, out var magic)) (col, height) = (magic.Col, magic.Height);
                         if (o.Item == Heirlooms.Everbloom) (col, height) = (Sprites.BloomColor(time), 18);
+                        if (o.Item == Heirlooms.Lighthouse)
+                        {
+                            LighthouseBeam(lights, foot, night, time);
+                            break;
+                        }
                         // Indoors the lights burn all day; outside they only matter after dark.
                         float k = (w.IsInterior ? 1 : Math.Max(night, 0.15f)) * fl;
                         lights.Add(foot - new Vector2(0, height), r, col * k, (fire ? 0.7f : 0.5f) * k, height);

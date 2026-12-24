@@ -109,7 +109,7 @@ public sealed partial class PlayScene
             StopFishing();
         if (_fishing.Active) move = Vector2.Zero;
         // A song on the guitar: the feet stay where they are. (Eating, drinking and smoking go on the run.)
-        bool still = HoldStill(dt, move);
+        bool still = HoldStill(dt, move) || AtTheLine;
         if (still) move = Vector2.Zero;
         bool jump = (In.JumpPressed || _botJump) && !still;
         _botJump = false;
@@ -644,7 +644,7 @@ public sealed partial class PlayScene
     /// <summary>Sits down on the bench or chair at a tile, with the hips on its seat.</summary>
     void SitOn(Point t)
     {
-        if (FriendOnSeat(t) != null || _s.World.IsShop && _shopFolk.SeatTaken(t))
+        if (FriendOnSeat(t) != null || _s.World.IsShop && _shopFolk.SeatTaken(t) || _s.World.IsHome && _homeLife.SeatTaken(t))
         {
             _hud.Notice("That seat's taken.", 1.8f);
             return;
@@ -662,7 +662,7 @@ public sealed partial class PlayScene
     }
 
     /// <summary>Where somebody on the seat at a tile comes in the drawing order: just in front of it (and behind the table, in a shop).</summary>
-    float SeatFront(Point t) => (t.Y + 1) * World.Tile + (_s.World.IsShop ? 0.25f : 0.5f);
+    float SeatFront(Point t) => (t.Y + 1) * World.Tile + (_s.World.IsSomebodys ? 0.25f : 0.5f);
 
     /// <summary>Standing in a room's doorway, where sitting would block the way out.</summary>
     bool InDoorway

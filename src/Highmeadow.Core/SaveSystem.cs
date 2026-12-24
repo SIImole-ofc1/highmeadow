@@ -227,7 +227,7 @@ public static class SaveSystem
             ShopGoal = s.ShopGoal,
             Bonds = s.Everybody.Concat(s.RoadFolk).Where(v => v.Bond.Any).DistinctBy(v => v.BondKey).ToDictionary(v => v.BondKey, v => v.Bond),
             Outdoors = ToMap(s.Outdoors),
-            Interiors = s.Interiors.Values.Where(r => !r.IsShop).Select(ToMap).ToList(), // (shops are always as they were)
+            Interiors = s.Interiors.Values.Where(r => !r.IsSomebodys).Select(ToMap).ToList(), // (shops are always as they were)
             BossesBeaten = s.BossesBeaten.ToList(),
             SummonLocks = s.SummonLocks.Values.ToList(),
         };
@@ -422,6 +422,9 @@ public static class SaveSystem
         // Since 1.1.15 the farmer's house stands in the village, across the road from the fountain, and Bruno by it.
         var doorstep = GameState.CanGrow(s.Outdoors) ? WorldGen.MoveIntoVillage(s.Outdoors) : null;
         s.MovedIn = doorstep != null;
+        // Since 1.1.27 Ilse and Vesna live there too.
+        if (GameState.CanGrow(s.Outdoors) && WorldGen.JoinHomeVillage(s.Outdoors, s.Seed)) WorldGen.TidyHomeVillage(s.Outdoors, s.Seed);
+        VillagerDb.Join(s.Villagers, s.Outdoors.Layout);
         // Everybody's friendships with this farmer.
         if (d.Bonds != null)
             foreach (var v in s.Everybody.Concat(s.RoadFolk)) v.Bond = d.Bonds.TryGetValue(v.BondKey, out var bond) && bond != null ? bond : new Bond();

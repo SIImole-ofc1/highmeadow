@@ -7,7 +7,8 @@ public sealed record FolkDef(string Key, string Name, VillagerRole Role, string?
 /// <summary>
 /// The people of the farm's own village. They are the same in every world, each with their own look and
 /// their own things to say: Tobiah at the market stand, Marigold's garden shop, Hanne's bakery, Brannock the
-/// butcher, Dorran the smith, Aldous who keeps the land records, and Ysolde, who used to clear crypts.
+/// butcher, Dorran the smith, Aldous who keeps the land records, Ysolde, who used to clear crypts, Ilse, who
+/// lights the lamps, and Vesna with her fiddle.
 /// </summary>
 public static partial class VillagerDb
 {
@@ -109,6 +110,34 @@ public static partial class VillagerDb
                 "Light keeps the night things away. A torch by your door and you'll sleep sound.",
                 "Tomatoes don't bite. I find that very restful.",
             }),
+        new("ilse", "Ilse", VillagerRole.Neighbor, "Lamplighter", -0.04f,
+            new Appearance { Body = 1, Skin = 0, HairStyle = 12, HairColor = 0, Eyes = 1, Hat = "beret_navy", Top = "robe_night",
+                Bottom = "trousers_black", Shoes = "boots_fur", Neck = "scarf_wool", Glasses = "glasses_round" },
+            "{calm}Hello. {thinking}You're the farm. {shy}I'm the lamps. {calm}Ilse. I light them when it gets dark, and I put them out when it's light. That's the whole of it, really.",
+            "The light at your place was on when I came up the road. I like it when it's on.",
+            new[]
+            {
+                "It's quicker to light a lamp than to be cross about the dark.",
+                "Tobiah says that I've got a cat's eyes. I haven't. I've got a map.",
+                "If you look a little to one side of a faint star, you see it better. It works with people, too.",
+                "I sleep till noon. Then somebody drops an anvil.",
+                "When the clouds go, come up to the hill. You needn't bring anything.",
+                "Vesna plays at sundown. That's how I know that it's time to get up.",
+            }),
+        new("vesna", "Vesna", VillagerRole.Neighbor, "Fiddler", 0.2f,
+            new Appearance { Body = 1, Skin = 3, HairStyle = 11, HairColor = 1, Eyes = 2, Lips = 1, Blush = 1, Hat = "", Top = "bodice_red",
+                Bottom = "long_skirt_black", Shoes = "boots_red", Neck = "beads_wood", Wrist = "bangles" },
+            "{happy}Oh, a new face! And feet! Have you brought both of them? {laugh}Vesna! I play the fiddle, and I'm only here till Thursday, so don't get attached!",
+            "I kept you a place at the front. It's the dog's, really, but I talked to him.",
+            new[]
+            {
+                "There's a tune in that fountain. I've nearly got it.",
+                "Never trust a village where nobody whistles.",
+                "I've got everything I own in one bag. And there's still room for a cheese!",
+                "Dorran's hammer is in four-four. Hanne's rolling pin is in three. When the wind's right, it's a waltz with a limp.",
+                "I'm off on Thursday. Did I say?",
+                "If you've got nothing nice to say, sing it. They'll never notice.",
+            }),
     };
 
     public static FolkDef? FolkByKey(string? key) => key == null ? null : Folk.FirstOrDefault(f => f.Key == key) ?? Loners.FirstOrDefault(f => f.Key == key);
@@ -155,6 +184,18 @@ public static partial class VillagerDb
             else lost.Add(v);
         }
         foreach (var v in lost) villagers.Remove(v);
+    }
+
+    /// <summary>Everybody who has a house in the home village and isn't about yet moves into it.</summary>
+    public static void Join(List<Villager> villagers, WorldLayout layout)
+    {
+        if (layout.Villages.FirstOrDefault(v => v.Home) is not { } site) return;
+        foreach (var v in ForHomeVillage(site, villagers))
+            if (villagers.All(o => o.Folk != v.Folk))
+            {
+                v.Id = villagers.Count == 0 ? 1 : villagers.Max(o => o.Id) + 1;
+                villagers.Add(v);
+            }
     }
 
     /// <summary>For a world from before the home village: its people, numbered after everyone already living in the valley.</summary>

@@ -59,6 +59,14 @@ public static class Prepaint
         Task.Run(() => Finish(Kind.Room, key, () => Sprites.PaintShopRoom(role, mirrored, look, rank)));
     }
 
+    /// <summary>The home of one of the four who can be courted.</summary>
+    public static void HomeRoom(int who)
+    {
+        var key = Sprites.HomeKey(who);
+        if (Sprites.HasShopRoom(key) || !Ask("r" + key)) return;
+        Task.Run(() => Finish(Kind.Room, key, () => Sprites.PaintHomeRoom(who)));
+    }
+
     static bool Ask(string key) => Asked.Count < MaxAsked && Asked.Add(key);
 
     static void Finish(Kind kind, string key, Func<Canvas> paint)

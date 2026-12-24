@@ -114,9 +114,31 @@ public sealed class Bond
     public int QuestTurn { get; set; }
     public int QuestHad { get; set; }
 
+    // (Only with those the farmer can fall in love with: see Courting.)
+    /// <summary>What has been done of the things that matter to her: how often, by step, and which ones they were.</summary>
+    public Dictionary<string, int> Court { get; set; } = new();
+    public List<string> CourtSeen { get; set; } = new();
+    /// <summary>Steps she has yet to say something about.</summary>
+    public List<string> CourtNews { get; set; } = new();
+    /// <summary>The day the two of them got together, or parted in peace, counted from 1; 0 if they aren't, or never did.</summary>
+    public int Since { get; set; }
+    public int Parted { get; set; }
+    /// <summary>How hurt she is, from 100 down to 0, over whom, and that it's only just been mended.</summary>
+    public int Hurt { get; set; }
+    public string? HurtOver { get; set; }
+    public bool MadeUp { get; set; }
+    public int LastSorry { get; set; } = -1;
+    /// <summary>The day something was last done with her ("hello", "hug", "sorry"...), counted from 1.</summary>
+    public Dictionary<string, int> Days { get; set; } = new();
+    /// <summary>The evenings spent with her, the latest last; her letters; and the one that's on its way.</summary>
+    public List<string> Evenings { get; set; } = new();
+    public List<string> Letters { get; set; } = new();
+    public string? Post { get; set; }
+
     /// <summary>Whether there's anything in it worth keeping.</summary>
     public bool Any => Friendship != 0 || TalkedToday || GivenToday || GiftWeek >= 0 || Known.Count > 0 || Scenes.Count > 0 || Holding.Count > 0 || Told.Count > 0
-        || Quest != null || QuestsDone.Count > 0 || QuestsDropped.Count > 0;
+        || Quest != null || QuestsDone.Count > 0 || QuestsDropped.Count > 0
+        || Court.Count > 0 || Since > 0 || Parted > 0 || Hurt > 0 || Days.Count > 0 || Letters.Count > 0 || Post != null;
 }
 
 /// <summary>How a present went.</summary>
@@ -298,6 +320,9 @@ public static partial class Bonds
         if (again) points = Math.Max(1, points / 2);
         if (birthday && points > 0) points *= 3;
         if (points > 0) points += (int)s.Bonus(Boost.Friendship);
+        // (Ilse isn't used to being given things. One a week is lovely.)
+        bool heaped = v.Folk == "ilse" && !birthday && b.GiftWeek == WeekOf(s.Clock) && b.GiftsThisWeek > 0 && b.Hurt == 0;
+        if (heaped) points = Math.Min(points, -2);
         int week = WeekOf(s.Clock);
         if (b.GiftWeek != week) (b.GiftWeek, b.GiftsThisWeek) = (week, 0);
         b.GiftsThisWeek++;
@@ -306,10 +331,15 @@ public static partial class Bonds
         if (!b.Known.Contains(itemId)) b.Known.Add(itemId);
         s.Befriend(v, points);
         s.Bump(Achievements.Given, 1, v.BondKey);
+        bool hurt = b.Hurt > 0;
+        if (hurt && taste >= Taste.Likes) Courting.Soothe(s, v, taste == Taste.Loves ? Courting.ByLovedGift : Courting.ByGift);
+        else if (!hurt) Courting.Given(s, v, def);
         if (taste == Taste.Loves) s.Bump(Achievements.LovedGifts);
         s.GainXp(taste >= Taste.Likes ? 6 : 3, 0, 0, ev);
         var n = Of(v);
-        string line = birthday && points > 0 ? n?.OnBirthday ?? "{surprised}For my birthday? {happy}You remembered! Oh, you've made my whole day."
+        string line = hurt && Courting.Of(v) is { } c ? taste >= Taste.Likes ? c.Peace : c.NoPeace
+            : heaped ? "{shy}That's two this week. {thinking}I've only got the one shelf. {calm}...I like it better when you just come by."
+            : birthday && points > 0 ? n?.OnBirthday ?? "{surprised}For my birthday? {happy}You remembered! Oh, you've made my whole day."
             : again ? n?.Again ?? "{wink}Another {item}? {happy}You do know what you like. Thank you."
             : (n?.Thanks ?? CommonThanks)[(int)taste];
         return new GiftResult(taste, points, birthday, Named(line, def));
@@ -345,6 +375,8 @@ public static partial class Bonds
         [Achievements.Monsters] = ("ysolde", 4),
         [Achievements.Planted] = ("bruno", 8),
         [Achievements.Spells] = ("witch", 6),
+        [Achievements.Lights] = ("ilse", 1),
+        [Achievements.Tunes] = ("vesna", 1),
     };
 
     /// <summary>The farmer did something worth counting: somebody may think the better of them for it.</summary>
@@ -352,7 +384,7 @@ public static partial class Bonds
     {
         if (by <= 0 || !Ways.TryGetValue(key, out var way)) return;
         var v = s.Somebody(way.Who);
-        if (v == null || v.Friendship == 0) return;
+        if (v == null || v.Friendship == 0 || v.Bond.Hurt > 0) return;
         var b = v.Bond;
         b.Deeds += by;
         while (b.Deeds >= way.Each)
@@ -374,7 +406,7 @@ public static partial class Bonds
     }
 
     /// <summary>Points for the day's first chat: Tobiah counts visits, Brannock doesn't think much of talk.</summary>
-    public static int ForTalking(Villager v) => v.Folk switch { "tobiah" => 5, "brannock" => 2, _ => 3 };
+    public static int ForTalking(Villager v) => v.Bond.Hurt > 0 ? 0 : v.Folk switch { "tobiah" => 5, "brannock" => 2, _ => 3 };
 
     // ───────────────────────── What friends do for you ─────────────────────────
 
@@ -388,15 +420,17 @@ public static partial class Bonds
     public static IReadOnlyList<Favour> FavoursOf(Villager v) => Of(v)?.Favours ?? (v.KeepsShop ? ShopFavours : NoShopFavours);
 
     /// <summary>How much less their shop charges this farmer, and how much more they pay.</summary>
-    public static float Cheaper(Villager v) => FavoursOf(v).Where(f => v.Hearts >= f.Hearts).Select(f => f.Cheaper).DefaultIfEmpty(0).Max();
-    public static float Pays(Villager v) => FavoursOf(v).Where(f => v.Hearts >= f.Hearts).Select(f => f.Pays).DefaultIfEmpty(0).Max();
+    /// <remarks>(And whoever the farmer has hurt charges more, and pays less.)</remarks>
+    /// <param name="cross">With what's added while she's hurt; without, it's what she'd take if all were well.</param>
+    public static float Cheaper(Villager v, bool cross = true) => cross && v.Bond.Hurt > 0 ? -Courting.Dearer(v) : FavoursOf(v).Where(f => v.Hearts >= f.Hearts).Select(f => f.Cheaper).DefaultIfEmpty(0).Max();
+    public static float Pays(Villager v, bool cross = true) => cross && v.Bond.Hurt > 0 ? -Courting.PaysLess(v) : FavoursOf(v).Where(f => v.Hearts >= f.Hearts).Select(f => f.Pays).DefaultIfEmpty(0).Max();
 
     /// <summary>Everything the home village's friends add to what the farmer can do.</summary>
     internal static Dictionary<Boost, float> Gains(GameState s)
     {
         var sum = new Dictionary<Boost, float>();
         foreach (var v in s.Everybody)
-            if (Of(v) is { } n)
+            if (Of(v) is { } n && v.Bond.Hurt == 0)
                 foreach (var f in n.Favours)
                     if (f.Boost is { } b && v.Hearts >= f.Hearts) sum[b] = sum.GetValueOrDefault(b) + f.Amount;
         // The further Ysolde has come as a teacher, the harder the farmer hits.
@@ -411,7 +445,7 @@ public static partial class Bonds
     // ───────────────────────── The chapters ─────────────────────────
 
     /// <summary>The next chapter there is to have with somebody, or null.</summary>
-    public static HeartScene? Due(Villager v) => Of(v)?.Scenes.FirstOrDefault(c => v.Hearts >= c.Hearts && !v.Bond.Scenes.Contains(c.Id));
+    public static HeartScene? Due(Villager v) => v.Bond.Hurt > 0 ? null : Of(v)?.Scenes.FirstOrDefault(c => v.Hearts >= c.Hearts && !v.Bond.Scenes.Contains(c.Id));
 
     /// <summary>
     /// The end of a chapter: it's remembered, the reply counts, and what they give goes into the bag (or they hold on
@@ -468,7 +502,7 @@ public static partial class Bonds
             if (Of(v) is not { } n) continue;
             if (IsBirthday(v, s.Clock)) said.Insert(0, $"It's {v.Name}'s birthday today.");
             else if (v.Friendship > 0 && DaysToBirthday(v, s.Clock) == 1) said.Add($"{v.Name}'s birthday is tomorrow.");
-            if (left || v.Hearts < 5 || rng.NextDouble() >= 0.05) continue;
+            if (left || v.Hearts < 5 || b.Hurt > 0 || rng.NextDouble() >= 0.05) continue;
             string gift = n.Leaves[rng.Next(n.Leaves.Length)];
             if (!ItemDb.Exists(gift) || s.Inventory.Add(gift, 1) != 0) continue;
             left = true;

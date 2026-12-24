@@ -93,6 +93,7 @@ public static class Achievements
     public const string Built = "built", Snowmen = "snowmen", Shipped = "shipped", Talks = "talks", Sold = "sold";
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
     /// <summary>Presents given, presents somebody loved, and heart scenes had with the home village's people.</summary>
+    public const string Lights = "lights", Tunes = "tunes", Sweetheart = "sweetheart", TwoAtOnce = "two_at_once";
     public const string Given = "given", LovedGifts = "loved_gifts", HeartScenes = "heart_scenes";
     /// <summary>Stories and answers heard: things talked about with somebody for the first time.</summary>
     public const string Heard = "heard";
@@ -159,7 +160,7 @@ public static class Achievements
         new("what_the_valley_keeps", "What the Valley Keeps", "Find 60 hidden places out in the valley.", "crystal", s => (s.Counter(HiddenFound), 60)),
         new("three_hundred_turns", "Three Hundred Good Turns", "Do 300 quests.", "gold_bar", s => (s.Counter(QuestsDone), 300)),
         new("every_last_one", "Every Last One", "Do all 50 of somebody's quests.", "gold_ring", s => (Quests.Givers(s).Select(Quests.Done).DefaultIfEmpty(0).Max(), Quests.Each)),
-        new("pillar_of_valley", "Pillar of the Valley", "Do every quest there is: all 450.", "highmeadow_crown", s => (Quests.DoneInAll(s), Quests.Each * Quests.Folk.Length)),
+        new("pillar_of_valley", "Pillar of the Valley", "Do every quest there is: all 550.", "highmeadow_crown", s => (Quests.DoneInAll(s), Quests.Each * Quests.Folk.Length)),
         new("neighbourly", "Neighbourly", "Make friends with 5 villagers.", "berry_tart", s => (s.Villagers.Count(v => v.Hearts >= 1), 5)),
         new("kindred", "Kindred Spirits", "Reach the tenth heart or clover leaf with somebody.", "hot_cocoa",
             s => (s.Villagers.Count == 0 ? 0 : s.Villagers.Max(v => v.Hearts), 10)),
@@ -276,6 +277,11 @@ public static class Achievements
                 case Fx.Place when e.ItemId != null && e.Text == null: // (a fish hung up to dry has something to say, and isn't something set up)
                     if (e.ItemId == "snowman") s.Bump(Snowmen);
                     s.Signal("placed:" + e.ItemId);
+                    if (ItemDb.Exists(e.ItemId) && ItemDb.Get(e.ItemId).Place is { Light: >= 50 } && !s.World.IsInterior)
+                    {
+                        s.Bump(Lights);
+                        Courting.LightAt(s, e.X, e.Y);
+                    }
                     break;
                 case Fx.Catch when e.ItemId != null:
                     s.Bump("fish:" + e.ItemId, Math.Max(1, e.Amount));

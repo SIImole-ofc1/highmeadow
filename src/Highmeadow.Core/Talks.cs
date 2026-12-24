@@ -38,7 +38,7 @@ public sealed record Topic(string Id, Subject About, string Say, params string[]
 public readonly record struct Heard(string[] Lines, int Points, string? Gift = null);
 
 /// <summary>
-/// What there is to talk about with everybody in the valley. Each of the nine people of the farmer's village has far
+/// What there is to talk about with everybody in the valley. Each of the people of the farmer's village has far
 /// more than thirty things of their own to say; everyone else has what their trade and their village give them.
 /// </summary>
 public static partial class Talks
@@ -87,11 +87,13 @@ public static partial class Talks
         "ysolde" => Ysolde,
         "bruno" => Bruno,
         "witch" => BabaYaga,
+        "ilse" => Ilse,
+        "vesna" => Vesna,
         _ => null,
     };
 
-    /// <summary>The nine people of the farmer's village, by key.</summary>
-    public static readonly string[] Everybody = { "tobiah", "marigold", "hanne", "brannock", "dorran", "aldous", "ysolde", "bruno", "witch" };
+    /// <summary>The people of the farmer's village, by key.</summary>
+    public static readonly string[] Everybody = { "tobiah", "marigold", "hanne", "brannock", "dorran", "aldous", "ysolde", "bruno", "witch", "ilse", "vesna" };
 
     /// <summary>What somebody makes of the others, as things to ask.</summary>
     static IEnumerable<Topic> About(string folk) => Opinions.TryGetValue(folk, out var of)
@@ -268,6 +270,14 @@ public sealed class Conversation
     /// <summary>The farmer says it. Gives what they answer.</summary>
     public Heard Say(Topic t, List<GameEvent> ev)
     {
+        // (Somebody who has been hurt hasn't much to say, and it isn't counted as heard.)
+        if (Courting.Shortly(_v, _rng) is { } curt)
+        {
+            _had.Add(t.Id);
+            Asked = null;
+            Deal();
+            return new Heard(new[] { curt }, 0, null);
+        }
         var words = t.Now?.Invoke(_s, _v, _rng);
         if (words is not { Length: > 0 }) words = t.Answer;
         bool first = IsNew(t);

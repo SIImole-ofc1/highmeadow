@@ -188,6 +188,11 @@ public sealed class ShopMenu
         Start(face, v.Voice);
         _villager = v;
         _selling = selling;
+        if (Courting.AtTheTill(v, selling) is { } cross)
+        {
+            Say(cross);
+            return;
+        }
         if (selling && ShopGrowth.Wanted(v, s.Clock.Season, s.Clock.TotalDays) is { Count: > 0 } wanted)
         {
             string what = string.Join(" and ", wanted.Select(id => ItemDb.Get(id).Name.ToLowerInvariant()));
@@ -328,7 +333,9 @@ public sealed class ShopMenu
     /// <summary>What the keeper makes of that: pleased with a sale, sorry when the purse is too light.</summary>
     void Mind(ItemDef def, GameState s, int before)
     {
-        if (s.Gold > before) React(Mood.Happy, Keepers.Bought);
+        // (Somebody who's cross takes the money, and that's all.)
+        if (_villager is { } sour && Courting.IsHurt(sour)) _face.React(s.Gold != before ? Mood.Cross : Mood.Sad);
+        else if (s.Gold > before) React(Mood.Happy, Keepers.Bought);
         else if (s.Gold < before) React(before - s.Gold >= 500 ? Mood.Laugh : Mood.Happy, Keepers.Sold);
         else if (def.Kind == ItemKind.Clothing && s.OwnedClothes.Contains(def.Id)) _face.React(Mood.Thinking);
         else if (SoldOut(s, def)) React(Mood.Sad, _ => _villager is { Role: VillagerRole.Seeds }
@@ -392,6 +399,21 @@ public sealed class ShopMenu
         }
 
         Ui.Rule(sb, Box.X + 8, RowTop - 5, Box.Width - 16);
+        bool cross = _villager != null && Courting.IsHurt(_villager);
+        if (cross)
+        {
+            // She's cross, and it's in the prices: a red slip pinned to the corner says by how much.
+            string how = _selling ? $"{_villager!.Name} is cross: -{Courting.PaysLess(_villager) * 100:0}%" : $"{_villager!.Name} is cross: +{Courting.Dearer(_villager) * 100:0}%";
+            int hw = f.Measure(how) + 22;
+            var slip = new Rectangle(Box.Right - hw - 9, Box.Y + 11, hw, 14);
+            sb.Fill(new Rectangle(slip.X + 1, slip.Y + 2, slip.Width, slip.Height), Color.Black * 0.22f);
+            sb.Fill(slip, Hex(0x8E2A20));
+            sb.Fill(new Rectangle(slip.X + 1, slip.Y + 1, slip.Width - 2, slip.Height - 2), Hex(0xB23A2C));
+            sb.Fill(new Rectangle(slip.X + 1, slip.Y + 1, slip.Width - 2, 1), Hex(0xD0604C));
+            HeartToast.DrawHalf(sb, slip.X + 8.5f - 1, slip.Y + 7, true);
+            HeartToast.DrawHalf(sb, slip.X + 8.5f + 1, slip.Y + 8, false);
+            f.Draw(sb, how, new Vector2(slip.X + 17, slip.Y + 4), Hex(0xFFE9D2));
+        }
 
         var stock = Stock(s);
         if (stock.Count == 0) return;
@@ -439,10 +461,19 @@ public sealed class ShopMenu
             bool full = _selling && _villager != null && s.MarketRate(_villager, def) < 0.995f;
             if (full)
                 for (int k = 0; k < 4; k++) sb.Fill(new Rectangle(r.Right - 25 - pw + k, r.Y + 8 + k, 7 - 2 * k, 1), Hex(0xB5652F));
-            f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), full ? Hex(0xA8562A) : afford ? Gfx.TextDark : there == 0 ? Ui.Muted : Hex(0xB5452F));
+            f.Draw(sb, price, new Vector2(r.Right - 6 - pw, r.Y + 5), cross && !owned && there != 0 ? Hex(0xC02A1C) : full ? Hex(0xA8562A) : afford ? Gfx.TextDark : there == 0 ? Ui.Muted : Hex(0xB5452F));
             if (there != 0) sb.Draw(Sprites.Coin, new Vector2(r.Right - 16 - pw, r.Y + 5), Color.White);
             int have = def.Kind == ItemKind.Animal ? 0 : s.Inventory.Count(def.Id);
             if (_selling) have = s.Inventory.Count(def.Id);
+            // What it used to cost, struck out.
+            if (cross && !_selling && !owned && there != 0 && s.Cost(VillagerDb.PriceAt(_villager!, def), _villager!, cross: false) is var usual && usual != priceValue)
+            {
+                string old = usual.ToString();
+                int ow = f.Measure(old), ox = r.Right - 21 - pw - ow;
+                f.Draw(sb, old, new Vector2(ox, r.Y + 5), Ui.Muted);
+                sb.Fill(new Rectangle(ox - 2, r.Y + 8, ow + 3, 1), Hex(0xC02A1C));
+                pw += ow + 6;
+            }
             if (have > 0)
             {
                 string h = $"have {have}";

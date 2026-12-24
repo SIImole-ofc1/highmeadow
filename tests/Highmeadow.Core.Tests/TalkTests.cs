@@ -5,7 +5,7 @@ using Highmeadow.Core;
 namespace Highmeadow.Core.Tests;
 
 /// <summary>
-/// Talking to people: every one of the nine of the farmer's village has far more than thirty things to say, all of
+/// Talking to people: every one of the eleven of the farmer's village has far more than thirty things to say, all of
 /// them can be reached, what they tell about the world is true, and what they were told they remember.
 /// </summary>
 public class TalkTests
@@ -46,7 +46,7 @@ public class TalkTests
         var all = Talks.For(s.Somebody(folk)!);
         // And something to say about every one of the others.
         foreach (var other in Talks.Everybody.Where(k => k != folk)) Assert.Contains(all, t => t.Id == "of:" + other);
-        Assert.Equal(own.Length + 8, all.Count);
+        Assert.Equal(own.Length + Talks.Everybody.Length - 1, all.Count);
         // Some of it's for anybody, some for friends, and there's something new at every step.
         Assert.True(own.Count(t => t.Hearts == 0) >= 12, folk);
         foreach (int hearts in new[] { 2, 4, 6, 8, 10 }) Assert.Contains(own, t => t.Hearts == hearts);
@@ -166,7 +166,7 @@ public class TalkTests
                     Assert.False(heard.TryGetValue(line, out var who), $"{folk} says what {who} said: {line}");
                     heard[line] = folk;
                 }
-        _out.WriteLine($"{heard.Count} different answers from the nine of them");
+        _out.WriteLine($"{heard.Count} different answers from the eleven of them");
         Assert.True(heard.Count > 600, heard.Count.ToString());
     }
 
@@ -413,7 +413,7 @@ public class TalkTests
         var s = Fresh();
         Assert.Equal(new[] { "bruno", "witch" }, s.Loners.Select(v => v.Folk));
         Assert.DoesNotContain(s.Villagers, VillagerDb.IsLoner);
-        Assert.Equal(9, Bonds.All.Concat(Bonds.Loners).Select(n => (n.Season, n.Day)).Distinct().Count());
+        Assert.Equal(11, Bonds.All.Concat(Bonds.Loners).Select(n => (n.Season, n.Day)).Distinct().Count());
         foreach (var v in s.Loners)
         {
             var n = Bonds.Of(v)!;

@@ -409,6 +409,9 @@ public static partial class Sprites
         (ClothingDb.ShortCape or ClothingDb.FurMantle, 0) => ShortCapeFront,
         (ClothingDb.ShortCape or ClothingDb.FurMantle, 1) => ShortCapeBack,
         (ClothingDb.ShortCape or ClothingDb.FurMantle, _) => ShortCapeSide,
+        (ClothingDb.NightCape, 0) => LongCapeFront,
+        (ClothingDb.NightCape, 1) => NightCapeBack,
+        (ClothingDb.NightCape, _) => NightCapeSide,
         (ClothingDb.LongCape, 0) => LongCapeFront,
         (ClothingDb.LongCape, 1) => LongCapeBack,
         (ClothingDb.LongCape, _) => LongCapeSide,
@@ -454,6 +457,19 @@ public static partial class Sprites
     {
         ".....nmm........", "....mmmm........", "...mmmmm........", "...mmmmm........", "..mmmmmm........", "..mmmmmm........",
         "..mmmmmm........", ".mmmmmmm........", ".mmmmmmm........", ".mmmmmmm........", ".Mmmmmmm........", "..nnnnnn........",
+    };
+
+    // The night cloak: the stars are in it, and a thin new moon.
+    static readonly string[] NightCapeBack =
+    {
+        "...nmmmmmmmmn...", "..mmmmmmmmmmmm..", "..mmnmmmmmmnmm..", "..mmmmmMmmmmmm..", "..mmmmmMmnnmmm..", ".mmnmmmMmmmnmmm.",
+        ".mmmmmmMmnnmmmm.", ".mmmmnMmMmmmmnm.", "mmnmmmMmMmmmmmmm", "mmmmmMmmmMmmnmmm", "MmmnmMmmnMmmmmmM", ".MMMMMMMMMMMMMM.",
+    };
+
+    static readonly string[] NightCapeSide =
+    {
+        ".....nmm........", "....mmmm........", "...mnmmm........", "...mmmmm........", "..mmmmnm........", "..mnmmmm........",
+        "..mmmmmm........", ".mmmmnmm........", ".mnmmmmm........", ".mmmmmmm........", ".MmmnmMm........", "..MMMMMM........",
     };
 
     static readonly string[] HoodedCapeBack =

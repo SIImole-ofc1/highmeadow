@@ -62,6 +62,8 @@ public static class Portraits
             "dorran" => b with { Beard = Beard.Short, Smudge = 2, Apron = 3 },
             "aldous" => b with { Beard = Beard.Long, Age = 2 },
             "ysolde" => b with { Scar = true, Age = 1 },
+            "ilse" => b with { Scene = BustScene.Evening },
+            "vesna" => b with { Scene = BustScene.Lane, Rosy = true },
             _ => Seeded(b, v),
         };
     }

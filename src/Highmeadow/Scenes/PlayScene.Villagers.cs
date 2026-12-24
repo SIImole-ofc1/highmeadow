@@ -134,7 +134,7 @@ public sealed partial class PlayScene
 
     /// <summary>Everyone there is to talk to where the farmer is: out in the valley, or in the shop they're in.</summary>
     IReadOnlyList<VillagerActor> PeopleHere =>
-        _s.World.IsShop ? _shopFolk.All : _s.World.IsInterior ? Array.Empty<VillagerActor>() : _villagerActors;
+        _s.World.IsShop ? _shopFolk.All : _s.World.IsHome ? _homeLife.All : _s.World.IsInterior ? Array.Empty<VillagerActor>() : _villagerActors;
 
     /// <summary>One syllable of a villager's voice, panned towards where they stand.</summary>
     void Voice(Villager v, float volume, Vector2? at = null)

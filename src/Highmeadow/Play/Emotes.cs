@@ -10,7 +10,7 @@ namespace Highmeadow.Play;
 public enum Emote : byte
 {
     None, Wave, Dance, Cheer, Happy, HighFive, Clap, Laugh, Love, Bow, Salute, Shrug, Think, Cry, Angry, Flex, Doze,
-    Drink, Puff, Guitar, Eat,
+    Drink, Puff, Guitar, Eat, Fiddle,
 }
 
 /// <summary>
@@ -37,7 +37,7 @@ public static class Emotes
     static readonly Def[] Pastimes =
     {
         new(Emote.Drink, "Drink", 1.9f), new(Emote.Puff, "Smoke", 1.6f), new(Emote.Guitar, "Play the guitar", 4f, Loops: true),
-        new(Emote.Eat, "Eat", 0.8f),
+        new(Emote.Eat, "Eat", 0.8f), new(Emote.Fiddle, "Play the fiddle", 4f, Loops: true),
     };
 
     /// <summary>A bite, a sip, a drag: one hand is at the mouth, and the feet go wherever they like meanwhile.</summary>
@@ -73,7 +73,7 @@ public static class Emotes
             Emote.Drink => t is > 0.25f and < 1.5f ? Sprites.PoseMouth : 0,
             Emote.Puff => t is > 0.15f and < 1.0f ? Sprites.PoseMouth : 0,
             Emote.Eat => t < 0.74f ? Sprites.PoseMouth : 0,
-            Emote.Guitar => Sprites.PoseHold,
+            Emote.Guitar or Emote.Fiddle => Sprites.PoseHold,
             _ => 0,
         };
     }
@@ -95,6 +95,7 @@ public static class Emotes
             Emote.Angry => new Vector2(t < 1.4f ? (int)(t * 16) % 2 * 2 - 1 : 0, 0),
             Emote.Doze => new Vector2(MathF.Round(MathF.Sin(t * 1.3f) * 1.2f), 0),
             Emote.Guitar => new Vector2(0, -((int)(t * 4) % 2)),
+            Emote.Fiddle => new Vector2(0, -((int)(t * 3.9f) % 3 == 0 ? 1 : 0)),
             Emote.Flex => new Vector2(0, (int)(t * 2.2f) % 2 == 0 ? 0 : -1),
             _ => Vector2.Zero,
         };
@@ -150,7 +151,7 @@ public static class Emotes
         float side = dir == 2 ? -1 : 1;
         switch (e)
         {
-            case Emote.Dance or Emote.Guitar:
+            case Emote.Dance or Emote.Guitar or Emote.Fiddle:
                 // A note rises every 0.6 seconds, swaying, from alternate sides.
                 for (int i = Math.Max(0, (int)(t / 0.6f) - 2); i <= (int)(t / 0.6f); i++)
                 {
@@ -374,6 +375,27 @@ public static class Emotes
         float rot = dir >= 2 ? side * -0.5f : -0.75f;
         sb.Draw(Sprites.Guitar, new Vector2(MathF.Round(center.X), MathF.Round(center.Y)), null, Color.White, rot,
             new Vector2(Sprites.Guitar.Width * 0.62f, Sprites.Guitar.Height * 0.5f), 1, fx, 0);
+    }
+
+    /// <summary>
+    /// A fiddle under the chin and the bow going back and forth over it. <paramref name="feet"/> is where they
+    /// stand on screen; from behind only the end of the neck and the tip of the bow show.
+    /// </summary>
+    public static void DrawFiddle(SpriteBatch sb, Vector2 feet, int dir, float t, float alpha = 1)
+    {
+        int x = (int)feet.X, y = (int)feet.Y - Sprites.FarmerH, m = dir == 2 ? -1 : 1;
+        void P(int px, int py, int w, int h, uint c) => sb.Fill(new Rectangle(m > 0 ? x + px : x - px - w, y + py, w, h), Hex(c) * alpha);
+        int bow = (int)MathF.Round(MathF.Sin(t * 9) * 4);
+        if (dir == 1)
+        {
+            P(6, 12, 3, 2, 0x2E1A10); P(9, 11, 2, 2, 0x6A3A1C);
+            P(-9 + bow / 2, 14 - bow / 3, 4, 1, 0xF2E6C8);
+            return;
+        }
+        // The body, the neck out to the side, the strings.
+        P(-1, 13, 5, 4, 0x4A1E0E); P(0, 13, 4, 3, 0xB4602A); P(1, 13, 2, 1, 0xD98A48); P(2, 15, 1, 1, 0x4A1E0E);
+        P(4, 13, 5, 2, 0x2E1A10); P(9, 12, 2, 2, 0x6A3A1C); P(1, 14, 8, 1, 0xE8DCC0);
+        for (int i = 0; i < 12; i++) P(-5 + bow / 2 + i, 18 - i / 2 + bow / 3, 1, 1, i is 0 or 11 ? 0x4A2E1Au : 0xF2E6C8u);
     }
 
     /// <summary>A lit cigarette at the lips: a glowing tip and a thin curl of smoke rising from it.</summary>

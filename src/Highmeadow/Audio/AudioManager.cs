@@ -162,6 +162,7 @@ public sealed class AudioManager
                 ("sprinkler", NatureSounds.SprinklerLoop(), 0.7f),
                 ("wind", SoundBank.WindLoop(), 1f),
                 ("crickets", SoundBank.CricketLoop(), 1f),
+                ("secondfiddle", HeartSounds.SecondFiddle(), 1f),
                 ("candles", NatureSounds.CandleLoop(), 0.9f),
                 ("castleair", DarkSounds.CastleLoop(), 0.9f),
                 ("cryptair", DarkSounds.CryptLoop(), 0.9f),

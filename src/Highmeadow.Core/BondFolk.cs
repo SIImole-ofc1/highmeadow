@@ -1,11 +1,11 @@
 namespace Highmeadow.Core;
 
-/// <summary>The seven people of the home village as friends: who they are when you get to know them.</summary>
+/// <summary>The people of the home village as friends: who they are when you get to know them. (The two who came later are in BondFolk.Newcomers.)</summary>
 public static partial class Bonds
 {
     /// <summary>The things friends give at the end of their story: they hang on a wall or stand in a room, and are never sold.</summary>
     public static readonly HashSet<string> Keepsakes = new()
-        { "marens_ribbon", "pressed_flower", "old_bertha", "hunters_knife", "hand_bell", "first_page", "wyns_sword" };
+        { "marens_ribbon", "pressed_flower", "old_bertha", "hunters_knife", "hand_bell", "first_page", "wyns_sword", "first_lens", "half_a_tune" };
 
     /// <summary>What comes to mind on stopping in front of one of them.</summary>
     static readonly Dictionary<string, string[]> Memories = new()
@@ -51,6 +51,18 @@ public static partial class Bonds
             "You count the notches. You always get a different number.",
             "The stick by the door is for lessons. This is for remembering.",
             "The shoulder always knows first.",
+        },
+        ["first_lens"] = new[]
+        {
+            "Scratched, and no use at all. Every star she ever saw has been through it.",
+            "You hold it up to the window. The window's upside down in it, and very far away, and quite happy.",
+            "Three weeks of sand. Neither of the two bits of glass meant to.",
+        },
+        ["half_a_tune"] = new[]
+        {
+            "There's jam on it. It's just where the tune turns round.",
+            "Two halves, in two hands, on one sheet of paper. You find that you're humming it.",
+            "At the very bottom she's written: 'And home.' It's underlined twice.",
         },
     };
 
@@ -856,5 +868,7 @@ public static partial class Bonds
                     }, "wyns_sword") { Yes = "Go on a lesson", Lesson = true },
             },
         },
+        Ilse(),
+        Vesna(),
     };
 }

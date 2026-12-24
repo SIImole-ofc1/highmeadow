@@ -1,5 +1,6 @@
 using Highmeadow.Art;
 using Highmeadow.Core;
+using Highmeadow.Core.Net;
 using Highmeadow.Engine;
 using Highmeadow.Play;
 using Microsoft.Xna.Framework;
@@ -47,6 +48,15 @@ public sealed partial class PlayScene
             case Heirlooms.Broom:
                 _useCooldown = 0.4f;
                 GetOnTheBroom();
+                return true;
+            case Heirlooms.Bells:
+                _useCooldown = 0.5f;
+                ShakeTheBells();
+                return true;
+            case Heirlooms.Fiddle:
+                _useCooldown = 0.3f;
+                if (_player.Rooted) _player.DoEmote(Emote.None);
+                else if (!_player.InAir && !_player.Swimming && !_player.Busy) DoEmote(Emote.Fiddle);
                 return true;
         }
         return false;
@@ -175,10 +185,142 @@ public sealed partial class PlayScene
         Sfx("dawnwave", 0.5f, 0.07f);
     }
 
+    // ───────────────────────── Vesna's: the bells, the boots and the fiddle ─────────────────────────
+
+    /// <summary>Everything near that came to eat somebody has to dance, and so does everybody who didn't.</summary>
+    void ShakeTheBells()
+    {
+        if (!_player.InAir && !_player.Swimming) _player.Reach(0.5f);
+        if (!_s.ShakeBells())
+        {
+            Sfx("bellsjingle", 0.5f, 0.05f);
+            _hud.Info($"Only a jingle: they want their breath back. ({(int)MathF.Ceiling(_s.BellsRest)} s)");
+            return;
+        }
+        BellsGo(_player.Pos);
+        if (_net == null) return;
+        if (IsHosting) _net.Broadcast(BellsWord(_player.Pos));
+        else _net.Send(BellsWord(_player.Pos));
+    }
+
+    byte[] BellsWord(Vector2 at) => Wire.Message(Op.Bells, w =>
+    {
+        w.Write(at.X);
+        w.Write(at.Y);
+        w.Write((short)_s.World.BuildingId);
+    });
+
+    /// <summary>The bells have gone somewhere: here, or where a friend is.</summary>
+    void BellsGo(Vector2 at)
+    {
+        SfxAt("elevenbells", at, 0.9f, 0);
+        for (int i = 0; i < 11; i++)
+        {
+            float a = i * MathF.Tau / 11;
+            Parts.Sparkle(at + new Vector2(MathF.Cos(a) * 26, MathF.Sin(a) * 15 - 10), i % 2 == 0 ? Hex(0xFFD86A) : Hex(0xFF9A8A), 2);
+        }
+        _bellRings.Add((at, 0));
+        foreach (var m in _monsters)
+            if (Vector2.DistanceSquared(m.Pos, at) < Heirlooms.BellsReach * Heirlooms.BellsReach && !m.Showing && !m.Lurking)
+                m.Dance(Monsters.IsBoss(m.Kind) ? Heirlooms.BellsBossDance : Heirlooms.BellsDance);
+        foreach (var v in PeopleHere)
+            if (v.Visible && !v.Sitting && Vector2.Distance(v.Pos, at) < Heirlooms.BellsReach) v.Act(Emote.Dance, at, 0.1f);
+    }
+
+    void TakeBells(byte from, System.IO.BinaryReader r)
+    {
+        var at = new Vector2(r.ReadSingle(), r.ReadSingle());
+        int where = r.ReadInt16();
+        if (IsHosting)
+        {
+            var on = Wire.Message(Op.Bells, w => { w.Write(at.X); w.Write(at.Y); w.Write((short)where); });
+            foreach (var f in ReadyFarmers) if (f.Id != from) _net!.SendTo(f.Id, on);
+        }
+        if (where == _s.World.BuildingId) BellsGo(at);
+        else if (where == 0 && _outdoorMonsters is { } outside)
+            foreach (var m in outside)
+                if (Vector2.DistanceSquared(m.Pos, at) < Heirlooms.BellsReach * Heirlooms.BellsReach) m.Dance(Heirlooms.BellsDance);
+    }
+
+    /// <summary>How far the sound of the bells has got: a thin ring going out over the ground.</summary>
+    readonly List<(Vector2 At, float T)> _bellRings = new();
+
+    void DrawBellRings(SpriteBatch sb, Vector2 cam)
+    {
+        foreach (var (at, t) in _bellRings)
+        {
+            float k = 1 - MathF.Pow(1 - t / 0.6f, 2), r = Heirlooms.BellsReach * k, a = 1 - t / 0.6f;
+            int n = 56;
+            for (int i = 0; i < n; i++)
+            {
+                float ang = i * MathF.Tau / n;
+                var p = at - cam + new Vector2(MathF.Cos(ang) * r, MathF.Sin(ang) * r * 0.62f);
+                sb.Fill(new Rectangle((int)p.X, (int)p.Y, 2, 1), (i % 5 == 0 ? Hex(0xFFF2C0) : Hex(0xFFC95A)) * (0.8f * a));
+            }
+        }
+    }
+
+    float _bootSpark, _cloakStar, _fiddled;
+
+    void UpdateDances(float dt)
+    {
+        for (int i = _bellRings.Count - 1; i >= 0; i--)
+        {
+            _bellRings[i] = (_bellRings[i].At, _bellRings[i].T + dt);
+            if (_bellRings[i].T >= 0.6f) _bellRings.RemoveAt(i);
+        }
+        if (_s.RestBells(dt))
+        {
+            Sfx("bellsjingle", 0.4f);
+            Parts.Sparkle(_player.Pos - new Vector2(0, 12), Hex(0xFFD86A), 6);
+        }
+        // The red boots: every few steps of a dance, a little less tired.
+        bool dancing = _player.Posing == Player.Pose.Emote && _player.Emoting == Emote.Dance;
+        if (dancing && _s.DanceOn(dt) is > 0 and var gives)
+        {
+            _popups.Add((_player.Pos - new Vector2(0, 30), $"+{gives}", Hex(0xFFE27A), 0));
+            Parts.Sparkle(_player.Pos - new Vector2(0, 3), Hex(0xFFD86A), 5);
+            Sfx("sparkle", 0.25f, 0.1f);
+        }
+        if (_s.Look.Shoes == Heirlooms.Boots && (dancing || _player.Moving && In.RunHeld) && !_player.InAir)
+        {
+            _bootSpark -= dt;
+            if (_bootSpark <= 0)
+            {
+                _bootSpark = dancing ? 0.14f : 0.3f;
+                Parts.Sparkle(_player.Pos + new Vector2(Rand(-4, 4), -1), _rng.Next(2) == 0 ? Hex(0xFF7A6A) : Hex(0xFFD86A), 1);
+            }
+        }
+        // A star comes loose from the night cloak now and then, after dark.
+        if (_s.Unseen && (_cloakStar -= dt) <= 0)
+        {
+            _cloakStar = _player.Moving ? 0.35f : 1.1f;
+            Parts.Sparkle(_player.Pos - new Vector2(Rand(-6, 6), 4 + Rand(0, 12)), Hex(0xDCE6FF), 1);
+        }
+        // The second fiddle: the tune goes on for as long as somebody plays, and a few bars in the first one of the day does its work.
+        bool fiddling = _player.Posing == Player.Pose.Emote && _player.Emoting == Emote.Fiddle;
+        if (fiddling)
+        {
+            _g.Audio.Loop("secondfiddle", 0.75f);
+            float before = _fiddled;
+            _fiddled += dt;
+            if (before < 3 && _fiddled >= 3)
+            {
+                var heard = PeopleHere.Where(v => v.Visible && Vector2.Distance(v.Pos, _player.Pos) < 110).ToList();
+                if (_s.PlayFiddle(heard.Select(v => v.Data).ToList(), _player.Tile.X, _player.Tile.Y, _ev)) HandleEvents();
+                foreach (var v in heard) if (!v.Fiddling) v.Act(Emote.Dance, _player.Pos, 0.1f);
+            }
+        }
+        else _fiddled = 0;
+        foreach (var f in _farmers.Values)
+            if (f.Ready && f.Placed && Here(f) && f.Actor.Posing == Player.Pose.Emote && f.Actor.Emoting == Emote.Fiddle) _g.Audio.Loop("secondfiddle", NearPlayer(f.Actor.Pos, 0.7f));
+    }
+
     // ───────────────────────── Each frame ─────────────────────────
 
     void UpdateHeirlooms(float dt)
     {
+        UpdateDances(dt);
         if (_s.RestShield(dt))
         {
             Sfx("shieldready", 0.5f);
@@ -290,7 +432,8 @@ public sealed partial class PlayScene
 {
     /// <summary>
     /// For pictures: --menu special:farm (what stands on the farm, at every size), special:broom[:N] (flying, facing N), special:bow,
-    /// special:dawn, special:shield, special:moon, special:badger, special:sit (a smoke and a bite, seated), special:bag.
+    /// special:dawn, special:shield, special:moon, special:badger, special:sit (a smoke and a bite, seated), special:bag,
+    /// special:lighthouse, special:bells, special:fiddle[:DIR], special:dressed[:DIR].
     /// </summary>
     void DevSpecial(string what)
     {
@@ -387,10 +530,38 @@ public sealed partial class PlayScene
                 _player.Smoking = 60;
                 _player.SinceDrag = part.Length > 1 ? 0.5f : 5;
                 break;
+            case "lighthouse":
+                Clear(me.X - 5, me.Y - 4, me.X + 5, me.Y + 1);
+                _s.World.ObjectAt(me.X + 3, me.Y - 1) = WorldObject.Placed(Heirlooms.Lighthouse);
+                break;
+            case "bells":
+            {
+                Hand(Heirlooms.Bells);
+                var kinds = new[] { MonsterKind.Skeleton, MonsterKind.Slime, MonsterKind.Gnome, MonsterKind.Wolf, MonsterKind.Spider, MonsterKind.Bat };
+                for (int i = 0; i < kinds.Length; i++)
+                {
+                    float a = i * MathF.Tau / kinds.Length + 0.3f;
+                    var m = MakeMonster(kinds[i], _player.Pos + new Vector2(MathF.Cos(a) * 62, MathF.Sin(a) * 34), forceChampion: false);
+                    m.ShowNow();
+                    _monsters.Add(m);
+                }
+                ShakeTheBells();
+                break;
+            }
+            case "fiddle":
+                Hand(Heirlooms.Fiddle);
+                _player.Dir = part.Length > 1 && int.TryParse(part[1], out int fd) ? fd : 0;
+                DoEmote(Emote.Fiddle);
+                break;
+            case "dressed":   // Ilse's hat and cloak and Vesna's boots, seen from each side
+                (_s.Look.Hat, _s.Look.Cloak, _s.Look.Shoes) = ("stargazer_hat", Heirlooms.Cloak, Heirlooms.Boots);
+                _player.Dir = part.Length > 1 && int.TryParse(part[1], out int dd) ? dd : 0;
+                break;
             case "bag":
                 for (int i = 0; i < _s.Inventory.Slots.Length; i++) _s.Inventory.Slots[i] = null;
                 foreach (var id in new[] { Heirlooms.Crate, Heirlooms.Turnip, Heirlooms.Gloves, Heirlooms.Everbloom, Heirlooms.Oven, Heirlooms.Loaf, Heirlooms.Bow, Heirlooms.Whistle, Heirlooms.Hammer, Heirlooms.Stone,
-                    Heirlooms.Shield, Heirlooms.Dawn, Heirlooms.Satchel, Heirlooms.Bean, Heirlooms.Moon, Heirlooms.Broom, Heirlooms.GoldenTurnip, Heirlooms.GoldenBean, "golden_beans" })
+                    Heirlooms.Shield, Heirlooms.Dawn, Heirlooms.Satchel, Heirlooms.Bean, Heirlooms.Moon, Heirlooms.Broom, Heirlooms.GoldenTurnip, Heirlooms.GoldenBean, "golden_beans",
+                    Heirlooms.Lighthouse, Heirlooms.Bells, Heirlooms.Fiddle })
                     _s.Inventory.Add(id, 1);
                 OpenBackpack(Backpack.Tab.Bag, new HashSet<Station>());
                 break;

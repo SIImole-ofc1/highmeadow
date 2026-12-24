@@ -204,7 +204,7 @@ public sealed partial class PlayScene
                 if (Monsters.IsBoss(m.Kind)) BossTurn(m);
                 CheckBossIntro(m);
                 if (m.Throw is { } launch) Launch(m, launch);
-                if (!m.Active || _mode is not (Mode.Playing or Mode.Chat)) continue;
+                if (!m.Active || m.Dancing > 0 || _mode is not (Mode.Playing or Mode.Chat)) continue;
                 if (!mine)
                 {
                     m.Strike(feet);
@@ -654,7 +654,11 @@ public sealed partial class PlayScene
     /// <summary>Health bars over hurt monsters, drawn in the world after everything else.</summary>
     void DrawMonsterBars(SpriteBatch sb, Vector2 cam)
     {
-        foreach (var m in _monsters) m.DrawBar(sb, cam);
+        foreach (var m in _monsters)
+        {
+            m.DrawNotes(sb, cam);
+            m.DrawBar(sb, cam);
+        }
     }
 
     /// <summary>A faint glow at each monster's eyes, so they can be seen coming in the dark.</summary>

@@ -186,6 +186,50 @@ public static partial class Quests
                 "{calm}Not everything comes up. {happy}You'd be surprised how nice the ground is afterwards, though.",
                 "{calm}Then that one's compost. {happy}And do you know what grows best on compost? {wink}The next one.",
             }),
+        ["ilse"] = new(
+            new[]
+            {
+                "{calm}Good. {thinking}I had two more reasons ready. {happy}I'll save them.",
+                "{shy}You will? {calm}...{happy}I'd only got as far as your saying no.",
+                "{calm}Thank you. {thinking}I'll leave a light on.",
+            },
+            new[]
+            {
+                "{calm}That's all right. {thinking}It's waited a hundred years. It's good at it.",
+                "{calm}Later, then. {happy}I'm up.",
+            },
+            new[]
+            {
+                "{calm}Evening. {thinking}...You've got something to tell me, or you haven't. {happy}Both are all right.",
+                "{thinking}I saw a light go by, a long way out. {calm}I thought, that'll be you. {shy}How far did you get?",
+            },
+            new[]
+            {
+                "{calm}Not every night's a clear one. {happy}There's always another one behind it.",
+                "{thinking}Then not. {calm}You did go and look. Most people don't go and look.",
+            }),
+        ["vesna"] = new(
+            new[]
+            {
+                "{happy}YES! {laugh}I knew it! I'd already told the dog!",
+                "{laugh}Look at you! You said yes before I'd finished! {happy}I do that! It's how I got the goat!",
+                "{happy}Ha! Off you go, then! {wink}I'll play you as far as the corner!",
+            },
+            new[]
+            {
+                "{happy}Later, then! {laugh}But it's got to be before Thursday!",
+                "{thinking}No? {happy}Never mind! I'll hum it at you till you change your mind!",
+            },
+            new[]
+            {
+                "{happy}Well? WELL? {laugh}Tell me from the beginning! And do the voices!",
+                "{surprised}There you are! {thinking}You're not done. You've got a half-done sort of walk. {happy}Go on, what's missing?",
+            },
+            new[]
+            {
+                "{laugh}Oh, leave it lying! {happy}I've left whole songs lying. Somebody'll trip over it, and be pleased.",
+                "{calm}Doesn't matter. {happy}Wrong tune, that's all! I've got plenty more!",
+            }),
         ["witch"] = new(
             new[]
             {

@@ -166,11 +166,19 @@ public sealed partial class GameState
     {
         Counters[key] = Counter(key) + by;
         Bonds.Deed(this, key, by); // somebody may be glad to hear of it
+        Courting.Deed(this, key, what);
         Quests.Note(this, key, by, what);
     }
 
     /// <summary>Something that only the quests count: a step walked, a somersault, a dish eaten.</summary>
-    public void Signal(string key, int by = 1, string? what = null) => Quests.Note(this, key, by, what);
+    public void Signal(string key, int by = 1, string? what = null)
+    {
+        Quests.Note(this, key, by, what);
+        Courting.Deed(this, key, what);
+    }
+
+    /// <summary>Things done that matter to somebody the farmer could fall in love with, and not been shown yet.</summary>
+    public Queue<(Villager Who, CourtStep Step)> CourtSteps { get; } = new();
 
     /// <summary>Quests that have come a step further (or been put back) and not been shown yet: whose, which, and which of its goals.</summary>
     public Queue<(Villager Who, Quest What, int Goal)> QuestSteps { get; } = new();
@@ -367,10 +375,26 @@ public sealed partial class GameState
     public Villager? ShopKeeperOf(Building b) =>
         b.Kind == BuildingKind.VillagerHouse ? Villagers.FirstOrDefault(v => v.HomeId == b.Id && v.KeepsShop) : null;
 
-    /// <summary>Whether a building has an inside to go into: the farm's own, a castle, a crypt or a village shop.</summary>
-    public bool CanGoInto(Building b) => b.HasInterior || ShopKeeperOf(b) != null;
+    /// <summary>Whether a building has an inside to go into: the farm's own, a castle, a crypt, a village shop or the home of somebody who can be courted.</summary>
+    public bool CanGoInto(Building b) => b.HasInterior || ShopKeeperOf(b) != null || HostessOf(b) != null;
 
     public void Enter(Building b) => World = InteriorOf(b);
+
+    readonly Dictionary<int, World> _homes = new();
+
+    /// <summary>Whose home a building is, if it's one of those the farmer may be asked into.</summary>
+    public Villager? HostessOf(Building b) =>
+        b.Kind == BuildingKind.VillagerHouse ? Villagers.FirstOrDefault(v => v.HomeId == b.Id && HomeRooms.Has(v)) : null;
+
+    /// <summary>In at the door of somebody's home, rather than of the shop under it.</summary>
+    public void Visit(Building b, Villager who)
+    {
+        if (!_homes.TryGetValue(b.Id, out var room)) _homes[b.Id] = room = HomeRooms.Create(b, who.Folk!);
+        World = room;
+    }
+
+    /// <summary>The pillow end of a bed: what's said about the bed.</summary>
+    string? FittingBelow(int x, int y) => World.InBounds(x, y + 1) && ShopRooms.FittingAt(World, x, y + 1) is { Id: "home_bed" } f ? HomeRooms.Look(World, f.Id, Rng) : null;
 
     public void GoOutside() => World = Outdoors;
 
@@ -993,6 +1017,7 @@ public sealed partial class GameState
     {
         var place = def.Place;
         if (place == null || !World.InBounds(x, y)) return "";
+        if (World.IsHome) return "This is her home. Your things go in yours.";
         if (World.IsShop) return "This is somebody's shop. Your things go at home.";
         var g = World.GroundAt(x, y);
         if (place.Where == PlaceWhere.Wall)
@@ -1077,9 +1102,9 @@ public sealed partial class GameState
     {
         ref var obj = ref World.ObjectAt(x, y);
         string item = obj.Item ?? "";
-        if (World.IsShop)
+        if (World.IsSomebodys)
         {
-            ev.Add(new(Fx.Fail, x, y, "That belongs to the shop."));
+            ev.Add(new(Fx.Fail, x, y, World.IsHome ? "That's hers." : "That belongs to the shop."));
             return;
         }
         if (!ItemDb.Exists(item))
@@ -1180,7 +1205,7 @@ public sealed partial class GameState
                     return InteractResult.Enter;
                 case BuildingKind.VillagerHouse:
                     // (A shop's door opens; at anybody else's you can only knock.)
-                    if (ShopKeeperOf(b) != null) return InteractResult.Enter;
+                    if (CanGoInto(b)) return InteractResult.Enter;
                     string whose = Villagers.FirstOrDefault(v => v.HomeId == b.Id)?.Name is { } n ? $"{n}'s door" : "the door";
                     string[] knocks =
                     {
@@ -1301,15 +1326,24 @@ public sealed partial class GameState
                         ? "On the side that goes against the pot, very small: 'Us'."
                         : $"On the side that goes against the pot, very small: '{FarmerName} and me'."));
                     return InteractResult.Handled;
+                case Heirlooms.Lighthouse:
+                    ev.Add(new(Fx.Twinkle, x, y, Clock.IsNight ? "There's somebody up." : "Over the door, about as high as your knee: 'Number fifteen'."));
+                    return InteractResult.Handled;
                 case Core.Waystones.Id when !World.IsInterior: return InteractResult.OpenWaystones;
                 case { } kept when Bonds.Remember(kept, Rng) is { } memory:
                     ev.Add(new(Fx.Keepsake, x, y, memory, kept));
                     return InteractResult.Handled;
             }
             // Something in a shop: a word or two about it.
-            if (World.IsShop && ShopRooms.FittingAt(World, x, y) is { Looks.Length: > 0 } thing)
+            if (World.IsSomebodys && ShopRooms.FittingAt(World, x, y) is { Looks.Length: > 0 } thing)
             {
-                ev.Add(new(Fx.Message, x, y, thing.Looks[Rng.Next(thing.Looks.Length)]));
+                string say = World.IsHome ? HomeRooms.Look(World, thing.Id, Rng)! : thing.Looks[Rng.Next(thing.Looks.Length)];
+                ev.Add(new(Fx.Message, x, y, say.Replace("{village}", Outdoors.Layout.Villages.FirstOrDefault(v => v.Home)?.Name ?? "Home")));
+                return InteractResult.Handled;
+            }
+            if (World.IsHome && obj.Type == ObjType.Placed && FittingBelow(x, y) is { } bed)
+            {
+                ev.Add(new(Fx.Message, x, y, bed));
                 return InteractResult.Handled;
             }
         }
@@ -1376,7 +1410,7 @@ public sealed partial class GameState
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
         return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "bed" or "wardrobe" or "gate"
             or ShopGrowth.MusicBox or ShopGrowth.Telescope or "snowman" or "winter_tree" or "crystal_ball" or "bee_house" or "rain_barrel" or Core.Waystones.Id
-            or Heirlooms.Turnip or Heirlooms.Bean or Heirlooms.Crate or Heirlooms.Everbloom
+            or Heirlooms.Turnip or Heirlooms.Bean or Heirlooms.Crate or Heirlooms.Everbloom or Heirlooms.Lighthouse
             or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile
             || o.Type == ObjType.Placed && o.Item != null && Bonds.Keepsakes.Contains(o.Item);
     }
@@ -1670,6 +1704,7 @@ public sealed partial class GameState
         if (Monsters.IsBoss(kind))
         {
             Bonds.BossDown(this);
+            Counters["bossday"] = Clock.TotalDays + 1;
             Signal("boss", 1, kind.ToString());
             if (Monsters.IsVaultBoss(kind)) Signal("vault", 1, kind.ToString());
             if (Summons.IsSummoned(kind)) Signal("summoned", 1, kind.ToString());
@@ -2415,17 +2450,22 @@ public sealed partial class GameState
     /// <summary>Says hello. The first chat each day makes you better friends, and good friends sometimes have a gift.</summary>
     public string TalkTo(Villager v, List<GameEvent> ev)
     {
+        Courting.Talked(this, v);
         string line = Bonds.HandOver(this, v, ev) ?? VillagerDb.Greeting(v, this, Rng);
+        Courting.Greeted(this, v);
+        // Ilse reads tomorrow's weather off tonight's sky, for a friend.
+        if (Courting.SkyTonight(this, v) is { } sky) line += sky;
+        bool hurt = Courting.IsHurt(v);
         // (Every hello counts for who was talked with, not only the day's first.)
         Signal(Achievements.Talks, 1, v.BondKey);
         if (!v.TalkedToday)
         {
             GainXp(2, 0, 0, ev);
             v.TalkedToday = true;
-            Befriend(v, Bonds.ForTalking(v) + (int)Bonus(Boost.Friendship));
+            Befriend(v, hurt ? 0 : Bonds.ForTalking(v) + (int)Bonus(Boost.Friendship));
             ev.Add(new(Fx.Talk, 0, 0, ItemId: v.Name, Amount: v.Id));
             // Hanne has a bun ready for a friend, every morning, and Bruno's drawers leak.
-            if (!v.GiftToday && Bonds.FavoursOf(v).FirstOrDefault(f => f.Daily != null && v.Hearts >= f.Hearts) is { Daily: { } daily })
+            if (!hurt && !v.GiftToday && Bonds.FavoursOf(v).FirstOrDefault(f => f.Daily != null && v.Hearts >= f.Hearts) is { Daily: { } daily })
             {
                 bool seeds = daily == "#seeds";
                 int count = seeds ? 3 : 1;
@@ -2440,7 +2480,7 @@ public sealed partial class GameState
                     ev.Add(new(Fx.Pickup, 0, 0, $"+{count} {name}", daily, count));
                 }
             }
-            if (v.Hearts >= 2 && !v.GiftToday && Rng.NextDouble() < 0.25)
+            if (!hurt && v.Hearts >= 2 && !v.GiftToday && Rng.NextDouble() < 0.25)
             {
                 v.GiftToday = true;
                 string[] gifts = v.Folk == "witch" ? new[] { "mana_tonic", "dumplings", "heal_draught" } : v.Role switch
@@ -2552,7 +2592,7 @@ public sealed partial class GameState
     public int Cost(int price) => price <= 0 ? price : Math.Max(1, (int)MathF.Round(price * (1 - Capped(Boost.Discount, 0.5f))));
 
     /// <summary>What the farmer pays in somebody's shop: good friends charge less.</summary>
-    public int Cost(int price, Villager v) => Cost((int)MathF.Round(price * (1 - Bonds.Cheaper(v)) * (ShopGrowth.OpensAgain(v, Clock.TotalDays) ? 1 - ShopGrowth.OpeningOff : 1)));
+    public int Cost(int price, Villager v, bool cross = true) => Cost((int)MathF.Round(price * (1 - Bonds.Cheaper(v, cross)) * (ShopGrowth.OpensAgain(v, Clock.TotalDays) ? 1 - ShopGrowth.OpeningOff : 1)));
 
     /// <summary>How many of something a villager still has today: what's picked in the morning runs out (see <see cref="VillagerDb.Picked"/>).</summary>
     public int LeftAt(Villager v, ItemDef def)

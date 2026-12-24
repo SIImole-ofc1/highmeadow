@@ -15,6 +15,7 @@ public sealed partial class PlayScene
     /// <summary>Whether a door lets the farmer in just now: a shop's is locked outside its hours, and says so.</summary>
     bool DoorOpens(Building b)
     {
+        if (HomeBehind(b) is { } her) return LetIn(her);
         if (_s.ShopKeeperOf(b) is not { } keeper || VillagerDb.ShopOpen(_s.Clock.Minutes)) return true;
         if (_shutNoticeT <= 0)
         {
@@ -92,7 +93,7 @@ public sealed partial class PlayScene
         _player.SitOn(TileCenter(t), SeatFront(t), _s.World.ObjectAt(t.X, t.Y).Item == ShopRooms.ChairRight ? 3 : 2);
         Sfx("place", 0.3f, 0.1f);
         _s.Bump(Achievements.Sat);
-        _shopFolk.FarmerSat(_player.Pos);
+        if (_s.World.IsShop) _shopFolk.FarmerSat(_player.Pos);
     }
 
     static Point? CatTile(World room)
@@ -132,6 +133,10 @@ public sealed partial class PlayScene
         foreach (var a in _villagerActors)
             if (a.Data.KeepsShop && Vector2.Distance(TileCenter(new Point(a.Home.DoorFront.X, a.Home.DoorFront.Y)), _player.Pos) < 200)
                 Art.Prepaint.ShopRoom(a.Data.Role, ShopRooms.Mirrored(a.Home.Id), WorldRenderer.ShopLook(a.Home.Id), ShopGrowth.Rank(a.Data));
+        // (And a home, when she'd let the farmer in.)
+        foreach (var a in _villagerActors)
+            if (HomeRooms.Has(a.Data) && Courting.Receives(_s, a.Data) && Vector2.Distance(TileCenter(new Point(a.Home.DoorFront.X, a.Home.DoorFront.Y)), _player.Pos) < 200)
+                Art.Prepaint.HomeRoom(HomeRooms.Index(a.Data.Folk));
     }
 
     // ───────────────────────── For screenshots ─────────────────────────

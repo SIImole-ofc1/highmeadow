@@ -58,6 +58,11 @@ public static class Tips
         "The village shops are open from 8 am to 5 pm. Walk in, look round and sit down for a while.",
         "Stand at a shop's counter and the keeper comes over. Press E to talk, buy and sell.",
         "Some shops have a cat asleep in a basket. Press E to pet it.",
+        "Marigold, Hanne, Ilse and Vesna can each be won, and each in a way of her own. Her page under People says how.",
+        "Ilse looks at the stars and lights the village lamps at dusk. She likes quiet company, after dark.",
+        "Vesna plays the fiddle by the fountain in the evening. Dance with her, or race her down the road.",
+        "Going out with somebody? Ask another one out without a word about it, and you'll have two people to say sorry to.",
+        "Whoever you've hurt has a cloud over her head and charges you more, until you've made it good again.",
         "The first word of the day with a villager earns you a little XP, and so does everything new they tell you.",
         "You can till and build only on your own land. Buy more from a village elder.",
         // Getting about

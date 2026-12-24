@@ -5,7 +5,7 @@ using Highmeadow.Core;
 namespace Highmeadow.Core.Tests;
 
 /// <summary>
-/// The quests: fifty for each of the nine, all of them in order, all of them possible. Taking one on, doing it, handing
+/// The quests: fifty for each of the eleven, all of them in order, all of them possible. Taking one on, doing it, handing
 /// it in, giving it up; what counts and when; and that nothing of it is lost when the game is saved.
 /// </summary>
 public class QuestTests
@@ -29,7 +29,7 @@ public class QuestTests
         return s;
     }
 
-    public static IEnumerable<object[]> Nine => Quests.Folk.Select(k => new object[] { k });
+    public static IEnumerable<object[]> Eleven => Quests.Folk.Select(k => new object[] { k });
 
     // ───────────────────────── What's written ─────────────────────────
 
@@ -37,7 +37,7 @@ public class QuestTests
     public void Everybody_has_exactly_fifty_and_no_two_are_the_same()
     {
         var s = Fresh();
-        Assert.Equal(9, Quests.Givers(s).Count());
+        Assert.Equal(11, Quests.Givers(s).Count());
         foreach (var folk in Quests.Folk)
         {
             var own = Quests.Of(folk);
@@ -46,10 +46,10 @@ public class QuestTests
             Assert.All(own, q => Assert.Equal(folk, q.Folk));
         }
         var all = Quests.All.ToList();
-        Assert.Equal(450, all.Count);
-        Assert.Equal(450, all.Select(q => q.Id).Distinct().Count());
-        Assert.Equal(450, all.Select(q => q.Title).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(450, all.Select(q => q.Ask).Distinct().Count());
+        Assert.Equal(550, all.Count);
+        Assert.Equal(550, all.Select(q => q.Id).Distinct().Count());
+        Assert.Equal(550, all.Select(q => q.Title).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(550, all.Select(q => q.Ask).Distinct().Count());
     }
 
     static readonly Regex Tag = new(@"\{([^}]*)\}");
@@ -66,7 +66,7 @@ public class QuestTests
     }
 
     [Theory]
-    [MemberData(nameof(Nine))]
+    [MemberData(nameof(Eleven))]
     public void What_they_say_fits_and_reads_well(string folk)
     {
         var bad = new List<string>();
@@ -167,8 +167,8 @@ public class QuestTests
         // Harder ones pay better, all the way up.
         foreach (var folk in Quests.Folk)
             Assert.Equal(Quests.Of(folk).Select(q => Quests.PayFor(q).Gold).OrderBy(g => g), Quests.Of(folk).Select(q => Quests.PayFor(q).Gold));
-        // Nine things to wear, nine to use and nine to tell of, and nobody has the same.
-        Assert.Equal(27, Quests.Unique.Count);
+        // A thing to wear and two more from each of the eleven, and nobody has the same.
+        Assert.Equal(33, Quests.Unique.Count);
         Assert.All(Quests.Treasures.Values, t =>
         {
             Assert.NotNull(ClothingDb.Get(t.Wear));
@@ -233,7 +233,7 @@ public class QuestTests
     }
 
     [Theory]
-    [MemberData(nameof(Nine))]
+    [MemberData(nameof(Eleven))]
     public void All_fifty_can_be_done_one_after_the_other(string folk)
     {
         var s = Fresh();
@@ -393,7 +393,7 @@ public class QuestTests
     {
         var s = Fresh();
         foreach (var v in Quests.Givers(s)) Quests.Accept(s, v, Quests.Wants(s, v)!, Ev);
-        Assert.Equal(9, Quests.Active(s).Count);
+        Assert.Equal(11, Quests.Active(s).Count);
         Assert.Equal(Quests.FollowedAtOnce, Quests.Active(s).Count(a => a.Run.Followed));
         Assert.True(Quests.Active(s).Take(Quests.FollowedAtOnce).All(a => a.Run.Followed));
     }
@@ -606,7 +606,7 @@ public class QuestTests
     // ───────────────────────── Looking for things ─────────────────────────
 
     [Theory]
-    [MemberData(nameof(Nine))]
+    [MemberData(nameof(Eleven))]
     public void Everybody_sends_the_farmer_out_to_look_and_to_fight(string folk)
     {
         var own = Quests.Of(folk);

@@ -204,6 +204,7 @@ public sealed partial class PlayScene
     {
         var a = c.With;
         bool handed = Bonds.Finish(_s, a.Data, c.Scene, c.Reply, _ev);
+        if (IsAsking(c.Scene)) NowTogether(a.Data);
         if (!handed && c.Scene.Gift != null) _hud.Notice($"Your bag is full. {a.Data.Name} keeps it for you until there's room.", 5);
         _chapterPic.Drop();
         _chapter = null;
@@ -255,7 +256,7 @@ public sealed partial class PlayScene
         var f = Gfx.Font;
         float a = Math.Clamp((TitleTime - 0.1f - c.T) / 0.45f, 0, 1), write = Math.Clamp((c.T - 0.35f) / 1.1f, 0, 1), late = Math.Clamp((c.T - 1.3f) / 0.5f, 0, 1);
         int px = Lettering.Fit(c.Scene.Title, vw - 60, Math.Clamp(vh / 11, 20, 44)), mid = vw / 2, line = (int)(vh * 0.47f);
-        string over = $"{c.With.Data.Name}  ·  {Numbers[Math.Clamp(c.Number, 0, 3)]}";
+        string over = c.Number == 0 ? $"{c.With.Data.Name} and {(string.IsNullOrWhiteSpace(_s.FarmerName) ? "you" : _s.FarmerName)}" : $"{c.With.Data.Name}  ·  {Numbers[Math.Clamp(c.Number, 0, 3)]}";
         f.DrawOutlined(sb, over, new Vector2(mid - f.Measure(over) / 2, line - px - 24), Hex(0xF2D49A) * (a * Math.Clamp(c.T * 2, 0, 1)), Hex(0x1A0E10) * (0.85f * a));
         Lettering.Middle(sb, c.Scene.Title, mid, line, px, Lettering.Cream, a, write);
         // A pen's flourish under it, growing out from a heart (or a clover leaf) in the middle.
@@ -321,7 +322,7 @@ public sealed partial class PlayScene
     void UpdateHeartToast(float dt)
     {
         if (!HeartToastShows) return;
-        if (!_heartToast.Busy && _placeTitle.Shown == null && _s.NewHearts.Count > 0 && _enterFade <= 0 && _fade <= 0)
+        if (!_heartToast.Busy && !_courtToast.Busy && _placeTitle.Shown == null && _s.NewHearts.Count > 0 && _enterFade <= 0 && _fade <= 0)
         {
             var (who, hearts) = _s.NewHearts.Dequeue();
             // (Several at once, from a birthday present: only the last of them.)
@@ -336,7 +337,10 @@ public sealed partial class PlayScene
     void DrawHeartToast(SpriteBatch sb, int vh, float t)
     {
         // In a talk it hangs from under the black bar.
-        if (HeartToastShows) _heartToast.Draw(sb, _bars > 0 ? (int)(BarH(vh) * Smooth(_bars)) + 5 : 6, t);
+        if (!HeartToastShows) return;
+        int top = _bars > 0 ? (int)(BarH(vh) * Smooth(_bars)) + 5 : 6;
+        _heartToast.Draw(sb, top, t);
+        if (!Conversing) _courtToast.Draw(sb, top, t);
     }
 
     /// <summary>
@@ -345,7 +349,7 @@ public sealed partial class PlayScene
     /// </summary>
     void DrawFriendSigns(SpriteBatch sb, Vector2 cam, float t)
     {
-        if (_mode is not (Mode.Playing or Mode.Dialogue or Mode.Chat) || _s.World.IsInterior && !_s.World.IsShop) return;
+        if (_mode is not (Mode.Playing or Mode.Dialogue or Mode.Chat) || _s.World.IsInterior && !_s.World.IsSomebodys) return;
         // (Whoever is close enough to talk to has the key to press over their head: the sign goes above it.)
         var near = _mode == Mode.Playing && !_fishing.Active && !_player.Riding ? VillagerInReach()?.Data : null;
         if (!_s.World.IsInterior)
@@ -367,8 +371,14 @@ public sealed partial class PlayScene
         {
             var quest = SignOf(v);
             if (v == near) at.Y -= 14;
+            if (v.Bond.Hurt > 0)
+            {
+                StormCloud.Draw(sb, at - cam, v.Bond.Hurt, t, v.Id);
+                return;
+            }
             if (quest == QuestSign.Ready) QuestBubble(sb, at - cam, t, beat, quest);
-            else if (Bonds.Due(v) != null) HeadSign(sb, at - cam, t, beat, MarkOf(v));
+            // (Whoever is going out with somebody isn't beckoned by the others.)
+            else if ((Bonds.Due(v) != null || Courting.CanAsk(_s, v)) && Courting.Behind(_s, v) == null) HeadSign(sb, at - cam, t, beat, MarkOf(v));
             else if (Bonds.IsBirthday(v, _s.Clock)) HeadSign(sb, at - cam, t, beat, null);
             else if (quest != QuestSign.None) QuestBubble(sb, at - cam, t, beat, quest);
         }

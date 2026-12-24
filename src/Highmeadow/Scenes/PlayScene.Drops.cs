@@ -21,8 +21,8 @@ public partial class PlayScene
         foreach (var st in _backpack.Dropped)
         {
             // Not on a shop's floor: back into the bag (or, with no room for it, outside the door).
-            int left = _s.World.IsShop ? _s.Inventory.Add(st.Id, st.Count) : st.Count;
-            if (_s.World.IsShop) _hud.Info(NoLitter);
+            int left = _s.World.IsSomebodys ? _s.Inventory.Add(st.Id, st.Count) : st.Count;
+            if (_s.World.IsSomebodys) _hud.Info(NoLitter);
             if (left > 0) DropStack(st.Id, left);
         }
         _backpack.Dropped.Clear();
@@ -45,7 +45,7 @@ public partial class PlayScene
             Parts.Puff(at, 2, 3, new Color(225, 215, 195), 8, vary: true);
     }
 
-    const string NoLitter = "Not on the shop floor!";
+    string NoLitter => _s.World.IsHome ? "Not on her floor!" : "Not on the shop floor!";
 
     /// <summary>Puts down what's in the farmer's hand: one of it, or all of it.</summary>
     void DropHeld(bool all)
@@ -54,7 +54,7 @@ public partial class PlayScene
         // A summoning item stays in the bag until it's used.
         if (held.Def.Bound) _hud.Info($"The {held.Def.Name} stays in your bag. Lift it up out in the valley to call its boss.");
         else if (ItemDb.IsUnique(held.Id)) _hud.Info($"There's only one of those: {held.Def.Name} stays with you. (It may go in a chest.)");
-        else if (_s.World.IsShop) _hud.Info(NoLitter);
+        else if (_s.World.IsSomebodys) _hud.Info(NoLitter);
         else
         {
             int n = all ? held.Count : 1;
@@ -73,7 +73,7 @@ public partial class PlayScene
         if (dir == Vector2.Zero) dir = new Vector2(0, 1);
         var from = _player.Pos + dir * 4;
         var drop = _s.Drop(id, count, from.X, from.Y);
-        if (_s.World.IsShop) return; // (it's waiting outside the door)
+        if (_s.World.IsSomebodys) return; // (it's waiting outside the door)
         float spread = ((float)Random.Shared.NextDouble() - 0.5f) * 30;
         _ground.Toss(drop, dir * 46 + new Vector2(-dir.Y, dir.X) * spread, mine: true);
         Sfx("swing", 0.4f, 0.15f);

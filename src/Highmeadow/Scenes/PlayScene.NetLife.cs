@@ -30,17 +30,36 @@ public sealed partial class PlayScene
     /// <summary>Where a monster heads: the nearest farmer in the valley (on the host), this game's farmer otherwise.</summary>
     Vector2 Chase(Monster m, Vector2? me)
     {
-        var best = me ?? m.Pos;
-        float bestD = me.HasValue ? Vector2.DistanceSquared(m.Pos, me.Value) : float.MaxValue;
+        // Whoever's in the night cloak after dark isn't seen until it's nearly on their toes.
+        bool hidden = me.HasValue && _s.Unseen && !Sees(m, me.Value);
+        var best = hidden ? Astray(m) : me ?? m.Pos;
+        float bestD = me.HasValue && !hidden ? Vector2.DistanceSquared(m.Pos, me.Value) : float.MaxValue;
         if (!IsHosting) return best;
         foreach (var f in ReadyFarmers)
         {
             if (f.State.Location != 0) continue;
             var p = new Vector2(f.State.X, f.State.Y);
             float d = Vector2.DistanceSquared(m.Pos, p);
-            if (d < bestD) (best, bestD) = (p, d);
+            if (d >= bestD) continue;
+            if (f.Look.Cloak == Heirlooms.Cloak && _s.Clock.IsNight && !Sees(m, p))
+            {
+                if (bestD == float.MaxValue) best = Astray(m);
+                continue;
+            }
+            (best, bestD) = (p, d);
         }
         return best;
+    }
+
+    /// <summary>A boss sees through the night cloak, and so does anything that's just been hit, or that's right there.</summary>
+    static bool Sees(Monster m, Vector2 farmer) =>
+        Monsters.IsBoss(m.Kind) || m.SinceHit < 8 || Vector2.DistanceSquared(m.Pos, farmer) < Heirlooms.CloakSight * Heirlooms.CloakSight;
+
+    /// <summary>Nobody there, as far as it can see: it wanders off, this way for a while and then that way.</summary>
+    Vector2 Astray(Monster m)
+    {
+        float a = ((m.Seed & 1023) * 0.37f + MathF.Floor((_g.Time + (m.Seed & 7)) / 3.5f) * 2.4f) % MathF.Tau;
+        return m.Pos + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.5f) * 420;
     }
 
     /// <summary>Monsters come in around a farmer in the valley, any of them.</summary>

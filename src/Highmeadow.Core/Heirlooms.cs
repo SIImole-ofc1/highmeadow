@@ -15,6 +15,8 @@ public static class Heirlooms
     // Brannock, Ysolde and Baba Yaga: for the woods and the night.
     public const string Bow = "grandfathers_bow", Whistle = "badger_whistle", Shield = "wyns_shield", Dawn = "dawnbreaker",
         Moon = "little_moon", Broom = "flying_broom";
+    // Ilse and Vesna: for the dark, and for everybody who can't sit still.
+    public const string Lighthouse = "small_lighthouse", Cloak = "night_cloak", Boots = "dancing_boots", Bells = "eleven_bells", Fiddle = "second_fiddle";
 
     /// <summary>What the golden turnip and the beanstalk give.</summary>
     public const string GoldenTurnip = "golden_turnip", GoldenBean = "golden_bean";
@@ -29,6 +31,14 @@ public static class Heirlooms
     public const float ShieldSeconds = 12;
     /// <summary>What the badger digs up in a day at most.</summary>
     public const int DigsADay = 8;
+    /// <summary>How far the small lighthouse keeps everything with teeth away, in pixels, and the seconds its light takes to go round.</summary>
+    public const float LighthouseReach = 190, LighthouseTurn = 5.2f;
+    /// <summary>At night and under the night cloak: how near a monster must be to see who's in it, in pixels.</summary>
+    public const float CloakSight = 58;
+    /// <summary>What a dance in the red boots gives back, and how often.</summary>
+    public const int DanceEnergy = 6, DanceSeconds = 4;
+    /// <summary>The eleven bells: how far off they're heard, how long everything dances (a boss can stop sooner), and how long until they'll do it again.</summary>
+    public const float BellsReach = 130, BellsDance = 6, BellsBossDance = 2.5f, BellsRest = 45;
 
     /// <summary>One of the two that grow by themselves, a night at a time (counted in the thing's Variant).</summary>
     public static bool Grows(string? item) => item is Turnip or Bean;

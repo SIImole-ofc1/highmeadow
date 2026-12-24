@@ -369,6 +369,8 @@ public static class ItemDb
         Placeable("first_page", "The First Page", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "'Came over the pass. Valley green. Will stay.' From Aldous. Hangs on a wall.");
         Placeable(VillageWorks.StatueItem, "Golden Statue", 0, new PlaceInfo(true, 40), "Somebody the village owes a good deal.");
         Placeable("wyns_sword", "Wyn's Sword", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Notched to bits, and home at last. From Ysolde. Hangs on a wall.");
+        Placeable("first_lens", "Ilse's First Lens", 0, new PlaceInfo(false, 60, PlaceWhere.Wall), "The first one she ever ground, with her thumbprint in it. It keeps a little of whatever light it's shown. Hangs on a wall.");
+        Placeable("half_a_tune", "Half a Tune", 0, new PlaceInfo(false, 0, PlaceWhere.Wall), "Nine bars in Vesna's grandmother's hand, and the rest in Vesna's. Hangs on a wall.");
 
         // Decorations.
         Decor("stone_wall", "Stone Wall", 4, Wall(), "Grey stone. Joins up into walls monsters can't get past.");
@@ -516,6 +518,11 @@ public static class ItemDb
             "It shines as if somebody had left a door open. Every swing sends a bit of the morning through a whole row of them.") { Tier = 5, Damage = 20 });
         Carried(Heirlooms.Moon, "The Little Moon", "It floats along by your shoulder and gives a good light, and outdoors the ones with teeth won't come into it. Use it to send it to bed, or to wake it.");
         Carried(Heirlooms.Broom, "The Broom", "It read your references, and it said yes. Use it outdoors to get on: over water, over fences, over the marsh. Use it again to get off.");
+
+        Stands(Heirlooms.Lighthouse, "The Small Lighthouse", new PlaceInfo(true, 60, PlaceWhere.Outdoors),
+            "Ninety-one stones, and a gold ball on top that isn't for anything. It lights itself, it goes round, and everything with teeth stays a long way off.");
+        Carried(Heirlooms.Bells, "Eleven Bells", $"One for every village. Shake it, and whatever's come to eat you has to dance for {(int)Heirlooms.BellsDance} seconds. Then it wants {(int)Heirlooms.BellsRest} to get its breath back.");
+        Carried(Heirlooms.Fiddle, "The Second Fiddle", "Three-quarter size, with teeth marks. The first tune of the day fills you right up, and puts you in high spirits: quicker on your feet, quicker to learn and easy to like for twelve hours.");
     }
 
     static PlaceInfo Wall() => new(true, 0, PlaceWhere.Outdoors) { Joins = true };

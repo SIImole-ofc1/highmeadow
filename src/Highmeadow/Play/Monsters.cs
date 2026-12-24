@@ -96,6 +96,27 @@ public abstract partial class Monster : IActor
     /// <summary>Seconds left of a frost shard's chill: it moves at half speed while it lasts.</summary>
     public float Chill;
 
+    /// <summary>Seconds left of a dance: the eleven bells have gone, and nobody can stand still. It neither comes nor bites meanwhile.</summary>
+    public float Dancing;
+    /// <summary>How far into the dance it is.</summary>
+    float _danceT;
+
+    /// <summary>The bells: off it goes, each on a foot of its own.</summary>
+    public void Dance(float seconds)
+    {
+        if (Dead || Leaving) return;
+        if (Dancing <= 0) _danceT = Seed % 7 * 0.05f;
+        Dancing = Math.Max(Dancing, seconds);
+        Shove = Vector2.Zero;
+    }
+
+    /// <summary>The notes that go up over a dancing one.</summary>
+    public void DrawNotes(SpriteBatch sb, Vector2 cam)
+    {
+        if (Dancing <= 0 || Fade <= 0) return;
+        Emotes.DrawOver(sb, Emote.Dance, _danceT, new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - Height * Size - 4 - cam.Y)), 0, Seed);
+    }
+
     /// <summary>How big it's drawn and how wide it is to hit: champions are a third bigger.</summary>
     public virtual float Size => Champion ? 1.3f : 1;
 
@@ -210,6 +231,13 @@ public abstract partial class Monster : IActor
             if (HurtTimer <= 0 && Vector2.DistanceSquared(Pos, farmer) > WakeRange * WakeRange) return;
             WakeRange = 0;
             Say = Kind switch { MonsterKind.IronGolem => "forgeroar", MonsterKind.Skeleton => "rattle", MonsterKind.Gnome => "gnome", MonsterKind.Golem => "golemwake", MonsterKind.King => "kingwake", MonsterKind.Bat => "bat", MonsterKind.Wolf => "growl", MonsterKind.Ghost => "ghost", MonsterKind.Mage => "magecast", MonsterKind.Spider or MonsterKind.Weaver => "spiderskitter", _ => "slime" };
+        }
+
+        if (Dancing > 0)
+        {
+            Dancing = Math.Max(0, Dancing - dt);
+            _danceT += dt;
+            return;
         }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.
@@ -356,9 +384,18 @@ public abstract partial class Monster : IActor
     /// <summary>Draws one frame of a sheet, standing on <see cref="Pos"/>, flipped when facing left, with the hit flash.</summary>
     protected void DrawFrame(SpriteBatch sb, Vector2 cam, Sprite sheet, int frame, int w, int h, int feetX, float lift = 0)
     {
+        bool faced = FaceLeft;
+        float sway = 0;
+        if (Dancing > 0)
+        {
+            // Hop, hop, turn round.
+            lift += MathF.Abs(MathF.Sin(_danceT * MathF.PI * 3)) * 6;
+            sway = MathF.Round(MathF.Sin(_danceT * MathF.PI * 1.5f) * 2);
+            FaceLeft = (int)(_danceT * 1.5f) % 2 == 0;
+        }
         int fx = FaceLeft ? w - 1 - feetX : feetX;
         // Anchored at the feet, so a champion grows upwards and outwards from where it stands.
-        var at = new Vector2(MathF.Round(Pos.X - cam.X), MathF.Round(Pos.Y - lift * Size - cam.Y));
+        var at = new Vector2(MathF.Round(Pos.X - cam.X) + sway, MathF.Round(Pos.Y - lift * Size - cam.Y));
         var origin = new Vector2(fx, h - 1);
         var src = new Rectangle(frame * w, 0, w, h);
         if (Held)
@@ -384,6 +421,7 @@ public abstract partial class Monster : IActor
         if (Held && Blaze > 0) sb.Draw(sheet, at, src, new Color(BlazeColor.R, BlazeColor.G, BlazeColor.B, (byte)0) * (Blaze * Fade), 0, origin, scale, effects, 0);
         // A brute's warning: it blazes red, on and off, before it throws.
         if (warnOn) sb.Draw(sheet, at, src, new Color(WarnGlow.R, WarnGlow.G, WarnGlow.B, (byte)0) * (WarnShine * Fade * Opacity), 0, origin, scale, effects, 0);
+        FaceLeft = faced;
     }
 
     /// <summary>How it looks while it warns of something coming: tinted, then blazing on and off in a colour.</summary>

@@ -8,7 +8,7 @@ namespace Highmeadow.Core.Tests;
 /// </summary>
 public class HomeVillageTests
 {
-    static readonly string[] Everyone = { "tobiah", "marigold", "hanne", "brannock", "dorran", "aldous", "ysolde" };
+    static readonly string[] Everyone = { "tobiah", "marigold", "hanne", "brannock", "dorran", "aldous", "ysolde", "ilse", "vesna" };
 
     [Theory]
     [InlineData(1)]
@@ -29,7 +29,7 @@ public class HomeVillageTests
         Assert.Equal((WorldGen.StandW, WorldGen.StandH), (stand.W, stand.H));
         var cabin = w.FindBuilding(BuildingKind.Cabin)!;
         Assert.InRange(cabin.X - stand.X, 4, 8);
-        foreach (int id in home.Houses) Assert.InRange(cabin.X - w.BuildingById(id)!.X, 8, 40);
+        foreach (int id in home.Houses) Assert.InRange(cabin.X - w.BuildingById(id)!.X, 8, 44);
         var fountain = w.FindBuilding(BuildingKind.Fountain)!;
         Assert.InRange(fountain.X - cabin.X, 0, 4);
         Assert.True(fountain.Y > w.Layout.RoadAt(fountain.X) && fountain.Y < w.Layout.RoadAt(fountain.X) + 6);
@@ -320,6 +320,63 @@ public class HomeVillageTests
         Assert.Equal(loaded.Villagers.Count, again.Villagers.Count);
     }
 
+    [Theory]
+    [InlineData(21, false)]
+    [InlineData(99, false)]
+    [InlineData(1234, true)]
+    public void Ilse_and_Vesna_move_into_an_older_village_and_nothing_of_the_farmers_is_touched(int seed, bool built)
+    {
+        var s = GameState.NewGame(seed);
+        var w = s.Outdoors;
+        var site = w.Layout.Villages.Single(v => v.Home);
+        // Back to seven: their houses gone, and the friendships of the others as they were.
+        foreach (var who in new[] { "ilse", "vesna" })
+        {
+            int i = site.Folk.IndexOf(who);
+            var b = w.BuildingById(site.Houses[i])!;
+            w.Buildings.Remove(b);
+            w.SetBuildings(w.Buildings.ToList());
+            // (In one of them the farmer has built where the houses would go.)
+            if (built) for (int x = b.X; x < b.X + 4; x += 2) w.ObjectAt(x, b.Y + 1) = WorldObject.Placed("chest");
+            site.Folk.RemoveAt(i);
+            site.Houses.RemoveAt(i);
+            s.Villagers.RemoveAll(v => v.Folk == who);
+        }
+        s.Villagers.Single(v => v.Folk == "hanne").Friendship = 55;
+        int chests = Count(w), before = s.Villagers.Count;
+
+        var back = SaveSystem.FromData(SaveSystem.ToData(s));
+        var home = back.Outdoors.Layout.Villages.Single(v => v.Home);
+        Assert.Equal(Everyone.OrderBy(k => k), home.Folk.OrderBy(k => k));
+        Assert.Equal(before + 2, back.Villagers.Count);
+        Assert.Equal(back.Villagers.Count, back.Villagers.Select(v => v.Id).Distinct().Count());
+        Assert.Equal(55, back.Villagers.Single(v => v.Folk == "hanne").Friendship);
+        Assert.Equal(chests, Count(back.Outdoors));
+        int stand = back.Outdoors.Buildings.Single(b => b.Kind == BuildingKind.ShippingBin).X;
+        foreach (var who in new[] { "ilse", "vesna" })
+        {
+            var house = back.Outdoors.BuildingById(back.Villagers.Single(v => v.Folk == who).HomeId)!;
+            Assert.Equal(BuildingKind.VillagerHouse, house.Kind);
+            Assert.InRange(Math.Abs(house.X - stand), 5, 80);
+            // The path runs from the door to the road.
+            for (int y = house.Y + house.H; y < back.Outdoors.Layout.RoadAt(house.X + 2); y++)
+                Assert.True(back.Outdoors.GroundAt(house.X + 2, y) is Ground.Path or Ground.Water);
+        }
+        // And only once.
+        var again = SaveSystem.FromData(SaveSystem.ToData(back));
+        Assert.Equal(back.Villagers.Count, again.Villagers.Count);
+        Assert.Equal(9, again.Outdoors.Layout.Villages.Single(v => v.Home).Houses.Count);
+
+        static int Count(World w)
+        {
+            int n = 0;
+            for (int y = 0; y < w.Height; y++)
+                for (int x = w.MinX; x < w.Width; x++)
+                    if (w.ObjectAt(x, y) is { Type: ObjType.Placed, Item: "chest" }) n++;
+            return n;
+        }
+    }
+
     [Fact]
     public void A_village_built_down_the_road_moves_to_the_cabin_with_its_people()
     {
@@ -356,7 +413,7 @@ public class HomeVillageTests
         var stand = Assert.Single(lw.Buildings, b => b.Kind == BuildingKind.ShippingBin);
         Assert.InRange(cabin.X - stand.X, 4, 8);
         Assert.Single(lw.Buildings, b => b.Kind == BuildingKind.Fountain);
-        Assert.Equal(7, home.Houses.Count);
+        Assert.Equal(9, home.Houses.Count);
         // The same people, each in their new house, friendships kept.
         Assert.Equal(people, loaded.Villagers.Count);
         foreach (var key in Everyone)

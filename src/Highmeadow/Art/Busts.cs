@@ -699,6 +699,7 @@ public static partial class Sprites
                     for (int x = 13; x <= 26; x++) Set(x, 31, t.Mul(0.8f));
                     break;
                 case ClothingDb.LongCape:
+                case ClothingDb.NightCape:
                 case ClothingDb.FurMantle:
                     // A high collar standing up behind the neck.
                     for (int y = 30; y <= 38; y++)
@@ -751,6 +752,14 @@ public static partial class Sprites
             }
             else if (!shortCape && !torn)
             {
+                if (ck.Style == ClothingDb.NightCape)
+                    // The stars in it, each with a bit of light round it.
+                    foreach (var (sx, sy) in new[] { (7, 45), (4, 52), (9, 56), (33, 44), (36, 50), (31, 54), (34, 58), (6, 60) })
+                        if (sy < H - 1)
+                        {
+                            Set(sx, sy, t);
+                            foreach (var (ox, oy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) if ((sx + sy) % 2 == 0) Set(sx + ox, sy + oy, Color.Lerp(m, t, 0.4f));
+                        }
                 // A clasp at the throat.
                 Set(15, BodyTop + 2, Gold);
                 Set(24, BodyTop + 2, Gold.Mul(0.85f));
@@ -1877,6 +1886,19 @@ public static partial class Sprites
                         int fx = 26 + i / 2, fy = 9 - i;
                         Set(fx, fy, t);
                         Set(fx + 1, fy, t.Mul(0.82f));
+                    }
+                    break;
+
+                case ClothingDb.NightCap:
+                    BrimShadow(14, 14);
+                    HatBlob(m, 20, 8.5f, 14, 7.5f);
+                    for (int x = 8; x <= 31; x++) { Set(x, 13, m.Mul(0.72f)); Set(x, 14, t.Mul(0.8f)); }
+                    // The Plough, in silver.
+                    foreach (var (sx, sy) in new[] { (10, 5), (14, 4), (18, 5), (22, 7), (22, 11), (28, 11), (29, 6) })
+                    {
+                        Set(sx, sy, Color.White);
+                        Set(sx + 1, sy, Color.Lerp(m, t, 0.6f));
+                        Set(sx, sy + 1, Color.Lerp(m, t, 0.35f));
                     }
                     break;
 

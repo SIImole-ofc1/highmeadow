@@ -3,7 +3,7 @@ using Highmeadow.Core;
 
 namespace Highmeadow.Core.Tests;
 
-/// <summary>The twenty-seven things there's only one of, which the hardest quests pay: what each does, and that none of them can get lost.</summary>
+/// <summary>The thirty-three things there's only one of, which the hardest quests pay: what each does, and that none of them can get lost.</summary>
 public class HeirloomTests
 {
     static readonly List<GameEvent> Ev = new();
@@ -49,7 +49,7 @@ public class HeirloomTests
     {
         var s = Fresh();
         var things = Quests.Unique.Where(id => ClothingDb.Get(id) == null).ToList();
-        Assert.Equal(16, things.Count); // (the other eleven are worn)
+        Assert.Equal(19, things.Count); // (the other fourteen are worn)
         foreach (var id in things)
         {
             var d = ItemDb.Get(id);
@@ -329,5 +329,78 @@ public class HeirloomTests
             Assert.True(c.Powers.Length > 0, t.Wear);
             foreach (var (boost, amount) in c.Powers) Assert.True(s.Gear(boost) >= amount - 0.0001f, t.Wear);
         }
+    }
+
+    // ───────────────────────── Ilse's and Vesna's ─────────────────────────
+
+    [Fact]
+    public void The_small_lighthouse_can_be_stood_in_a_field_and_taken_along_again()
+    {
+        var s = Fresh();
+        var (x, y) = Meadow(s);
+        Hold(s, Heirlooms.Lighthouse);
+        s.UseSelected(x, y, Ev);
+        Assert.Equal(Heirlooms.Lighthouse, s.World.ObjectAt(x, y).Item);
+        Assert.True(s.CanInteract(x, y));
+        Assert.True(ItemDb.Get(Heirlooms.Lighthouse).Place!.Light > 0);
+        Assert.Equal(Heirlooms.Lighthouse, Reloaded(s).Outdoors.ObjectAt(x, y).Item);
+    }
+
+    [Fact]
+    public void The_eleven_bells_want_their_breath_back()
+    {
+        var s = Fresh();
+        Assert.False(s.ShakeBells()); // (there aren't any)
+        Hold(s, Heirlooms.Bells);
+        Assert.True(s.ShakeBells());
+        Assert.False(s.ShakeBells());
+        Assert.False(s.RestBells(Heirlooms.BellsRest - 1));
+        Assert.True(s.RestBells(2));
+        Assert.True(s.ShakeBells());
+        Assert.True(Heirlooms.BellsRest > Heirlooms.BellsDance * 4, "nobody should be able to keep them dancing for ever");
+    }
+
+    [Fact]
+    public void The_first_tune_of_the_day_fills_you_up_and_pleases_whoever_hears_it()
+    {
+        var s = Fresh();
+        var hanne = s.Villagers.First(v => v.Folk == "hanne");
+        Assert.False(s.PlayFiddle(new[] { hanne }, 0, 0, Ev));
+        Hold(s, Heirlooms.Fiddle);
+        (s.Energy, s.Health, s.Mana) = (5, 1, 0);
+        int fond = hanne.Friendship;
+        Assert.True(s.PlayFiddle(new[] { hanne }, 0, 0, Ev));
+        Assert.Equal((s.MaxEnergy, s.MaxHealth, s.MaxMana), (s.Energy, s.Health, s.Mana));
+        Assert.Equal(fond + 2, hanne.Friendship);
+        Assert.True(s.Bonus(Boost.XpGain) > 0 && s.BrewLeft(Heirlooms.Fiddle) > 0);
+        // Once a day, and saving the game doesn't change that.
+        s.Energy = 5;
+        Assert.False(s.PlayFiddle(new[] { hanne }, 0, 0, Ev));
+        Assert.False(Reloaded(s).FiddleFresh);
+        Assert.Equal(fond + 2, hanne.Friendship);
+        DayCycle.EndDay(s, false);
+        Assert.True(s.FiddleFresh);
+    }
+
+    [Fact]
+    public void A_dance_in_the_red_boots_gives_some_energy_back_and_the_night_cloak_only_hides_at_night()
+    {
+        var s = Fresh();
+        s.Energy = 20;
+        Assert.Equal(0, s.DanceOn(60));
+        s.Look.Shoes = Heirlooms.Boots;
+        Assert.Equal(0, s.DanceOn(Heirlooms.DanceSeconds - 0.5f));
+        Assert.Equal(Heirlooms.DanceEnergy, s.DanceOn(1));
+        Assert.Equal(20 + Heirlooms.DanceEnergy, s.Energy);
+        s.Energy = s.MaxEnergy;
+        Assert.Equal(0, s.DanceOn(60));
+
+        s.Look.Cloak = Heirlooms.Cloak;
+        s.Clock.Minutes = 12 * 60;
+        Assert.False(s.Unseen);
+        s.Clock.Minutes = 23 * 60;
+        Assert.True(s.Unseen);
+        s.Look.Cloak = "";
+        Assert.False(s.Unseen);
     }
 }

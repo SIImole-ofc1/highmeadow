@@ -427,6 +427,7 @@ public static class ShopGrowth
         new("harvest_basket", new[] { (Boost.ForageYield, 0.25f), (Boost.CropYield, 0.1f) }, 480, "Find and harvest more for eight hours."),
         new("golden_pear", new[] { (Boost.CropYield, 0.25f), (Boost.LootLuck, 0.2f) }, 720, "Fuller harvests and better luck for twelve hours."),
         new("emberfruit", new[] { (Boost.FireWard, 0.3f), (Boost.SpellPower, 2f) }, 360, "Fire hardly hurts you and your spells burn brighter for six hours."),
+        new(Heirlooms.Fiddle, new[] { (Boost.MoveSpeed, 0.1f), (Boost.XpGain, 0.1f), (Boost.Friendship, 1f) }, 720, "In high spirits: quicker on your feet, quicker to learn and easy to like for twelve hours."),
     };
 
     public static PotionDef? Treat(string? id) => id == null ? null : Array.Find(Treats, t => t.Id == id);

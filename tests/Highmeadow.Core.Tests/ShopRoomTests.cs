@@ -153,8 +153,9 @@ public class ShopRoomTests
         Assert.All(ShopRooms.Fittings, f => Assert.True(ItemDb.Get(f.Id).Place is { Fixture: true }));
         Assert.DoesNotContain(Creative.Items(0, ""), d => d.Place is { Fixture: true });
         Assert.DoesNotContain(RecipeDb.All, r => ShopRooms.Fitting(r.Output) != null);
-        // Every one of them is in some shop.
-        var used = Shops().SelectMany(a => ShopRooms.PlanFor((VillagerRole)a[0], (bool)a[1]).Things).Select(t => t.Id).ToHashSet();
+        // Every one of them is in some shop, or at the home of one of the four.
+        var used = Shops().SelectMany(a => ShopRooms.PlanFor((VillagerRole)a[0], (bool)a[1]).Things)
+            .Concat(HomeRooms.Keys.SelectMany(k => HomeRooms.PlanFor(k).Things)).Select(t => t.Id).ToHashSet();
         Assert.All(ShopRooms.Fittings, f => Assert.True(f.Id is ShopRooms.Filler or ShopRooms.Showcase || used.Contains(f.Id), $"{f.Id} isn't used"));
         // Both ways round turn up.
         Assert.Contains(Enumerable.Range(1, 40), i => ShopRooms.Mirrored(i));

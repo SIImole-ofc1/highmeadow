@@ -8,10 +8,10 @@ public class AccessoryTests
     static IEnumerable<ClothingDef> Accessories => ClothingDb.All.Where(c => c.Accessory);
 
     [Fact]
-    public void There_are_seventy_accessories_and_four_only_friends_can_give_with_their_own_names()
+    public void There_are_seventy_accessories_and_five_only_friends_can_give_with_their_own_names()
     {
         Assert.Equal(70, Accessories.Count(c => !Quests.Unique.Contains(c.Id)));
-        Assert.Equal(4, Accessories.Count(c => Quests.Unique.Contains(c.Id)));
+        Assert.Equal(5, Accessories.Count(c => Quests.Unique.Contains(c.Id)));
         Assert.Equal(ClothingDb.All.Count, ClothingDb.All.Select(c => c.Id).Distinct().Count());
         foreach (var slot in new[] { ClothingSlot.Glasses, ClothingSlot.Neck, ClothingSlot.Wrist, ClothingSlot.Back, ClothingSlot.Cloak })
             Assert.True(Accessories.Count(c => c.Slot == slot) >= 12, $"{slot} has a good choice");

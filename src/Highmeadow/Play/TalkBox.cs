@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>What there is to do with somebody you're talking to.</summary>
-public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson, Quest, Asked, Done, Errand, Works }
+public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson, Quest, Asked, Done, Errand, Works, AskHer, Us, Evening, Sorry, Pastime }
 
 /// <summary>Somebody talking: their name and what they are, their voice, their face, and (for a villager) how good a friend they are.</summary>
 public sealed class Speaker
@@ -498,6 +498,31 @@ public sealed partial class TalkBox
                 // A little fountain.
                 P(1, 6, 8, 3, 0x5A5560); P(2, 6, 6, 1, 0x7CC4F0); P(2, 7, 6, 1, 0xB4AEB4); P(4, 2, 1, 4, 0xD8D3D2); P(5, 2, 1, 4, 0x8C8590);
                 P(4, 0, 2, 1, 0xDFF4FF); P(2, 2, 1, 3, 0x9AD4F6); P(7, 2, 1, 3, 0x9AD4F6); P(3, 1, 1, 1, 0xDFF4FF); P(6, 1, 1, 1, 0xDFF4FF);
+                break;
+            case TalkChoice.AskHer:
+                // A red rose.
+                P(2, 0, 5, 1, 0x6A1412); P(1, 1, 7, 3, 0x6A1412); P(2, 4, 5, 1, 0x6A1412); P(2, 1, 5, 3, 0xD9402F); P(3, 1, 3, 1, 0xF07A60); P(4, 2, 2, 1, 0x8E1E1A); P(3, 3, 1, 1, 0x8E1E1A);
+                P(4, 5, 1, 4, 0x2F6A2A); P(5, 6, 3, 1, 0x4FA334); P(1, 7, 3, 1, 0x4FA334); P(6, 5, 1, 1, 0x4FA334);
+                break;
+            case TalkChoice.Us:
+                // Two hearts, one leaning on the other.
+                P(0, 2, 6, 3, 0x6A1412); P(1, 5, 4, 1, 0x6A1412); P(2, 6, 2, 1, 0x6A1412); P(1, 2, 1, 2, 0xF07A60); P(2, 3, 3, 2, 0xD9402F); P(4, 2, 1, 1, 0xD9402F); P(3, 2, 1, 1, 0x6A1412);
+                P(4, 3, 5, 3, 0x6A1412); P(5, 6, 3, 1, 0x6A1412); P(6, 7, 1, 1, 0x6A1412); P(5, 4, 3, 2, 0xF2935C); P(6, 6, 1, 1, 0xF2935C); P(6, 3, 1, 1, 0x4A0E0C); P(5, 4, 1, 1, 0xFFD0A8);
+                break;
+            case TalkChoice.Evening:
+                // A candle, burning.
+                P(2, 4, 5, 4, 0x8A7A5A); P(3, 4, 3, 4, 0xFFF3D6); P(1, 8, 7, 1, 0x5A3A20); P(4, 0, 1, 1, 0xFFC860); P(3, 1, 3, 2, 0xFFA83A); P(4, 1, 1, 2, 0xFFF3B0); P(4, 3, 1, 1, 0x3A2010);
+                break;
+            case TalkChoice.Sorry:
+                // A heart with a plaster on it.
+                P(1, 0, 3, 1, 0x6A1412); P(5, 0, 3, 1, 0x6A1412); P(0, 1, 9, 4, 0x6A1412); P(1, 5, 7, 1, 0x6A1412); P(2, 6, 5, 1, 0x6A1412); P(3, 7, 3, 1, 0x6A1412); P(4, 8, 1, 1, 0x6A1412);
+                P(1, 1, 3, 3, 0xB8686A); P(5, 1, 3, 3, 0xB8686A); P(4, 2, 1, 4, 0xA85658); P(2, 4, 5, 1, 0xA85658); P(3, 5, 3, 1, 0x984A4C);
+                P(1, 3, 7, 2, 0xF2DDB4); P(3, 3, 3, 2, 0xFFF3DC); P(4, 3, 1, 1, 0xC9A878);
+                break;
+            case TalkChoice.Pastime:
+                // An hourglass.
+                P(1, 0, 7, 1, 0x5A3A20); P(1, 8, 7, 1, 0x5A3A20); P(2, 1, 5, 2, 0xBFE0EE); P(3, 3, 3, 1, 0xBFE0EE); P(4, 4, 1, 1, 0xF2C14E); P(3, 5, 3, 1, 0xBFE0EE); P(2, 6, 5, 2, 0xBFE0EE);
+                P(3, 2, 3, 1, 0xF2C14E); P(4, 3, 1, 1, 0xF2C14E); P(2, 7, 5, 1, 0xF2C14E); P(3, 6, 3, 1, 0xF2C14E);
                 break;
             case TalkChoice.Land:
                 P(1, 0, 7, 9, 0x6A4224); P(2, 1, 5, 7, 0xFFF3D6); P(3, 2, 3, 1, 0xA8875A); P(3, 4, 3, 1, 0xA8875A);

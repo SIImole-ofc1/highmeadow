@@ -91,8 +91,8 @@ public sealed class Player : IActor
         Bounce.Kick(1.8f);
     }
 
-    /// <summary>A song on the guitar: the feet stay where they are meanwhile.</summary>
-    public bool Rooted => Posing == Pose.Emote && Emoting == Play.Emote.Guitar;
+    /// <summary>A song on the guitar or the fiddle: the feet stay where they are meanwhile.</summary>
+    public bool Rooted => Posing == Pose.Emote && Emoting is Play.Emote.Guitar or Play.Emote.Fiddle;
 
     /// <summary>
     /// What's at the mouth: a bite to eat, a drink or a drag on a cigarette (else None), the seconds since it
@@ -1105,6 +1105,7 @@ public sealed class Player : IActor
         if (emoting)
         {
             if (Emoting == Play.Emote.Guitar) Play.Emotes.DrawGuitar(sb, head, Dir, EmoteT);
+            if (Emoting == Play.Emote.Fiddle) Play.Emotes.DrawFiddle(sb, new Vector2(feet.X, at.Y + Sprites.FarmerH), Dir, EmoteT);
             Play.Emotes.DrawOver(sb, Emoting, EmoteT, head, Dir, EmoteCount);
         }
         if (Mouth == Play.Emote.Drink && Treat is null or "beer")

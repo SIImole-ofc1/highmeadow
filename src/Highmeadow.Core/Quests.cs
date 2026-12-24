@@ -116,7 +116,7 @@ public sealed record QuestPay(int Gold, int Xp, int Friendship)
 /// </summary>
 public static partial class Quests
 {
-    /// <summary>How many each of the nine has.</summary>
+    /// <summary>How many each of them has.</summary>
     public const int Each = 50;
     /// <summary>How many of somebody's quests can be handed in on one day.</summary>
     public const int ADay = 2;
@@ -127,20 +127,21 @@ public static partial class Quests
     /// <summary>How many days they wait before they ask again for something that was given up.</summary>
     const int AskAgain = 4;
 
-    /// <summary>The nine who ask, in the order of the Quests page.</summary>
-    public static readonly string[] Folk = { "tobiah", "marigold", "hanne", "brannock", "dorran", "aldous", "ysolde", "bruno", "witch" };
+    /// <summary>The eleven who ask, in the order of the Quests page.</summary>
+    public static readonly string[] Folk = { "tobiah", "marigold", "hanne", "brannock", "dorran", "aldous", "ysolde", "bruno", "witch", "ilse", "vesna" };
 
     static readonly Dictionary<string, Quest[]> Lists = new Dictionary<string, Quest[]>
     {
         ["tobiah"] = Tobiah(), ["marigold"] = Marigold(), ["hanne"] = Hanne(), ["brannock"] = Brannock(), ["dorran"] = Dorran(),
         ["aldous"] = Aldous(), ["ysolde"] = Ysolde(), ["bruno"] = Bruno(), ["witch"] = BabaYaga(),
+        ["ilse"] = Ilse(), ["vesna"] = Vesna(),
     }.ToDictionary(p => p.Key, p => Weave(p.Value, More(p.Key)).Select((q, i) => q with { Folk = p.Key, Number = i + 1, Id = p.Key + "." + q.Id }).ToArray());
 
     /// <summary>The twenty that came later, by whose they are: most of them lead out into the valley.</summary>
     static Quest[] More(string folk) => folk switch
     {
         "tobiah" => MoreTobiah(), "marigold" => MoreMarigold(), "hanne" => MoreHanne(), "brannock" => MoreBrannock(), "dorran" => MoreDorran(),
-        "aldous" => MoreAldous(), "ysolde" => MoreYsolde(), "bruno" => MoreBruno(), _ => MoreBabaYaga(),
+        "aldous" => MoreAldous(), "ysolde" => MoreYsolde(), "bruno" => MoreBruno(), "ilse" => MoreIlse(), "vesna" => MoreVesna(), _ => MoreBabaYaga(),
     };
 
     /// <summary>
@@ -200,6 +201,8 @@ public static partial class Quests
             ["ysolde"] = ("captains_cape", "wyns_shield", "dawnbreaker", "Shield of Highmeadow"),
             ["bruno"] = ("finch_hat", "seed_satchel", "last_bean", "Sower of Highmeadow"),
             ["witch"] = ("moth_shawl", "little_moon", "flying_broom", "Friend of the Night"),
+            ["ilse"] = ("stargazer_hat", "small_lighthouse", "night_cloak", "Keeper of the Light"),
+            ["vesna"] = ("dancing_boots", "eleven_bells", "second_fiddle", "Life of the Party"),
         };
 
     /// <summary>Only had for a quest: it can't be sold, given away or lost.</summary>
@@ -218,7 +221,7 @@ public static partial class Quests
     /// <summary>Quests done for everybody.</summary>
     public static int DoneInAll(GameState s) => Givers(s).Sum(Done);
 
-    /// <summary>The nine as they live in this valley, in the order of the Quests page.</summary>
+    /// <summary>Those who ask, as they live in this valley, in the order of the Quests page.</summary>
     public static IEnumerable<Villager> Givers(GameState s)
     {
         foreach (var folk in Folk)
@@ -358,6 +361,7 @@ public static partial class Quests
         if (pay.Point) s.SkillPoints++;
         if (pay.Treasure is { } t) Pays(s, v, t, 1, ev);
         s.Befriend(v, pay.Friendship);
+        Courting.Soothe(s, v, Courting.ByQuest);
         s.Bump(Achievements.QuestsDone);
         s.GainXp(pay.Xp, 0, 0, ev);
         if (pay.Level) s.GainXp(Skills.XpToNext(s.Level), 0, 0, ev);

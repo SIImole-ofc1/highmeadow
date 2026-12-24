@@ -128,6 +128,78 @@ public sealed partial class GameState
         }
     }
 
+    // ───────────────────────── Vesna's three ─────────────────────────
+
+    /// <summary>Seconds until the eleven bells will make anybody dance again.</summary>
+    public float BellsRest { get; private set; }
+
+    /// <summary>Shakes the eleven bells: true if everything near has to dance now. False if they only jingle, and want their breath back.</summary>
+    public bool ShakeBells()
+    {
+        if (BellsRest > 0 || !Carries(Heirlooms.Bells)) return false;
+        BellsRest = Heirlooms.BellsRest;
+        return true;
+    }
+
+    /// <summary>Time goes by for the bells. True at the moment they're ready again.</summary>
+    public bool RestBells(float seconds)
+    {
+        if (BellsRest <= 0) return false;
+        BellsRest = Math.Max(0, BellsRest - seconds);
+        return BellsRest <= 0 && Carries(Heirlooms.Bells);
+    }
+
+    const string FiddleDay = "fiddle_day";
+
+    /// <summary>The first tune of the day hasn't been played yet.</summary>
+    public bool FiddleFresh => Counter(FiddleDay) != Clock.TotalDays + 1;
+
+    /// <summary>
+    /// The first tune of the day on the second fiddle: hearts, energy and mana are full, it's a good day, and everybody
+    /// who heard it is a bit fonder of the farmer. False if today's has been played (it's still nice to listen to).
+    /// </summary>
+    public bool PlayFiddle(IEnumerable<Villager> listeners, int x, int y, List<GameEvent> ev)
+    {
+        if (!FiddleFresh || !Carries(Heirlooms.Fiddle)) return false;
+        Counters[FiddleDay] = Clock.TotalDays + 1;
+        (Health, Energy, Mana) = (MaxHealth, MaxEnergy, MaxMana);
+        Brewing(ShopGrowth.Treat(Heirlooms.Fiddle)!);
+        int heard = 0;
+        foreach (var v in listeners.Where(v => v.Bond.Hurt == 0))
+        {
+            Befriend(v, 2);
+            heard++;
+        }
+        ev.Add(new(Fx.Twinkle, x, y, heard switch
+        {
+            0 => "On four! You feel as if you'd slept for a week.",
+            1 => "On four! You feel as if you'd slept for a week, and you're not the only one tapping a foot.",
+            _ => $"On four! You feel as if you'd slept for a week. {heard} pairs of feet are tapping.",
+        }, Heirlooms.Fiddle));
+        return true;
+    }
+
+    /// <summary>Dancing in the red boots: a little less tired than before, every few seconds. Returns the energy it gave.</summary>
+    public int DanceOn(float seconds)
+    {
+        if (Look.Shoes != Heirlooms.Boots || Energy >= MaxEnergy)
+        {
+            _danced = 0;
+            return 0;
+        }
+        _danced += seconds;
+        if (_danced < Heirlooms.DanceSeconds) return 0;
+        _danced -= Heirlooms.DanceSeconds;
+        int gives = (int)MathF.Ceiling(Math.Min(Heirlooms.DanceEnergy, MaxEnergy - Energy));
+        Energy = Math.Min(MaxEnergy, Energy + gives);
+        return gives;
+    }
+
+    float _danced;
+
+    /// <summary>The night cloak is on and it's dark out: whoever's in it is hard to see (see <see cref="Heirlooms.CloakSight"/>).</summary>
+    public bool Unseen => Clock.IsNight && !World.IsInterior && Look.Cloak == Heirlooms.Cloak;
+
     // ───────────────────────── In a fight ─────────────────────────
 
     /// <summary>Seconds until Wyn's shield has its breath back.</summary>

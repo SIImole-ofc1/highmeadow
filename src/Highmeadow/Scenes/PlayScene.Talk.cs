@@ -54,6 +54,7 @@ public sealed partial class PlayScene
         _with = p;
         _talking = p.Villager;
         _talk = null;
+        _tender = null;
         DropAsk();
         _box.Open(p.Who, OptionsFor(p));
         PrepaintMe();
@@ -109,6 +110,11 @@ public sealed partial class PlayScene
             UpdateTopics(p, talk);
             return;
         }
+        if (_tender is { } tender)
+        {
+            UpdateTender(p, tender);
+            return;
+        }
         if (In.Cancel)
         {
             Sfx("menu");
@@ -148,7 +154,12 @@ public sealed partial class PlayScene
                 OfferGift(p);
                 break;
             case TalkChoice.Along or TalkChoice.Visit or TalkChoice.Lesson when p.Villager is { } friend && Bonds.Due(friend.Data) is { } chapter:
-                StartChapter(friend, chapter);
+                // (With a heart to it, it's worth a thought whether there's somebody else.)
+                if (what == TalkChoice.Along) Carefully(p, () => StartChapter(friend, chapter));
+                else StartChapter(friend, chapter);
+                break;
+            case TalkChoice.AskHer or TalkChoice.Us or TalkChoice.Evening or TalkChoice.Sorry or TalkChoice.Pastime:
+                StartCourting(p, what);
                 break;
             case TalkChoice.Quest or TalkChoice.Asked or TalkChoice.Done or TalkChoice.Errand:
                 StartQuest(p, what);
@@ -168,6 +179,7 @@ public sealed partial class PlayScene
         _with = null;
         _talking = null;
         _talk = null;
+        _tender = null;
         DropAsk();
         _box.Apart();
     }
@@ -190,6 +202,13 @@ public sealed partial class PlayScene
     /// <summary>"Talk": the farmer's face comes in, with what there is to say beside it.</summary>
     void StartTopics(Partner p)
     {
+        // (Not a word, while it's this bad.)
+        if (Courting.Refuses(p.Person) && Courting.Of(p.Person) is { } hers)
+        {
+            _box.Say(hers.Refuses);
+            p.Villager?.Act(Emote.Angry, _player.Pos);
+            return;
+        }
         _talk = new Conversation(_s, p.Person, _rng);
         _box.Together(FaceOf(MyBust), MyVoice);
         PutLines();
@@ -352,6 +371,11 @@ public sealed partial class PlayScene
     {
         if (_mode is not (Mode.Cutscene or Mode.Villager) || _with is not { } p) return;
         var head = p.Face() - cam - new Vector2(0, 8);
+        if (p.Person.Bond.Hurt > 0)
+        {
+            StormCloud.Draw(sb, p.Face() - cam + new Vector2(0, 27), p.Person.Bond.Hurt, _g.Time, p.Person.Id);
+            return;
+        }
         if (p.Villager is not { Acting: not Emote.None }) Emotes.DrawMood(sb, _box.Mood, _box.MoodT, new Vector2(MathF.Round(head.X), MathF.Round(head.Y)));
     }
 

@@ -198,46 +198,60 @@ public static partial class Sprites
 
         // ───────────────────────── Rugs ─────────────────────────
 
+        /// <summary>A woven rug: a border, and lozenges along its middle.</summary>
+        static void WovenRug(Canvas c, int cx, int cy, int w, int h, Color edge, Color main, Color band, Color dot, bool fringe)
+        {
+            int x0 = cx - w / 2, y0 = cy - h / 2;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int e = Math.Min(Math.Min(x, w - 1 - x), Math.Min(y, h - 1 - y));
+                    int dx = Math.Abs(x - w / 2), dy = Math.Abs(y - h / 2);
+                    var col = e < 2 ? edge : e < 5 ? band : e == 5 ? edge : main;
+                    if (e is 3 && (x + y) % 4 == 0) col = main;
+                    if (e > 6)
+                    {
+                        // Lozenges along the middle.
+                        int lx = (dx + 10) % 20 - 10, l = Math.Abs(lx) + dy;
+                        if (l is 6 or 7) col = band;
+                        else if (l < 3) col = dot;
+                        else if (l == 4) col = edge;
+                        else if ((x + y * 3) % 13 == 0) col = Color.Lerp(main, band, 0.35f);
+                    }
+                    c.Set(x0 + x, y0 + y, (x + y) % 2 == 0 ? col : Lit(col, 0.95f));
+                }
+            if (fringe) for (int y = 0; y < h; y += 2) { c.Set(x0 - 1, y0 + y, band); c.Set(x0 - 2, y0 + y, Lit(band, 0.9f)); c.Set(x0 + w, y0 + y, band); c.Set(x0 + w + 1, y0 + y, Lit(band, 0.86f)); }
+            for (int x = 0; x < w; x++) Shade(c, x0 + x, y0 + h, 0.76f);
+        }
+
+        /// <summary>A round rug, plaited in rings from the middle out.</summary>
+        static void RoundRug(Canvas c, int cx, int cy, float rx, float ry, params Color[] rings)
+        {
+            for (int y = (int)(cy - ry); y <= cy + ry; y++)
+                for (int x = (int)(cx - rx); x <= cx + rx; x++)
+                {
+                    float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry, d = MathF.Sqrt(dx * dx + dy * dy);
+                    if (d > 1) continue;
+                    var col = rings[Math.Min(rings.Length - 1, (int)(d * rings.Length))];
+                    float turn = MathF.Atan2(dy, dx) * 14 + d * 20;
+                    c.Set(x, y, (int)MathF.Floor(turn) % 2 == 0 ? col : Lit(col, 0.92f));
+                }
+            for (int x = (int)(cx - rx * 0.86f); x <= cx + rx * 0.86f; x++) { float dx = (x + 0.5f - cx) / rx; Shade(c, x, (int)(cy + ry * MathF.Sqrt(1 - dx * dx)) + 1, 0.8f); }
+        }
+
+        /// <summary>The mat at the door.</summary>
+        static void DoorMat(Canvas c, Color mat)
+        {
+            for (int y = 161; y < 173; y++)
+                for (int x = DoorL + 1; x < DoorR - 1; x++)
+                    c.Set(x, y, y is 161 or 172 || x == DoorL + 1 || x == DoorR - 2 ? Lit(mat, 0.62f) : (x + y) % 2 == 0 ? mat : Lit(mat, 1.16f));
+        }
+
         internal static void PaintRug(Canvas c, VillagerRole role, int look)
         {
             const int cx = 136, cy = 128;
-            void Woven(int w, int h, Color edge, Color main, Color band, Color dot, bool fringe)
-            {
-                int x0 = cx - w / 2, y0 = cy - h / 2;
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++)
-                    {
-                        int e = Math.Min(Math.Min(x, w - 1 - x), Math.Min(y, h - 1 - y));
-                        int dx = Math.Abs(x - w / 2 + (x < w / 2 ? 0 : -1 + 1)), dy = Math.Abs(y - h / 2);
-                        var col = e < 2 ? edge : e < 5 ? band : e == 5 ? edge : main;
-                        if (e is 3 && (x + y) % 4 == 0) col = main;
-                        if (e > 6)
-                        {
-                            // Lozenges along the middle.
-                            int lx = (dx + 10) % 20 - 10, l = Math.Abs(lx) + dy * 2 / 2;
-                            if (l is 6 or 7) col = band;
-                            else if (l < 3) col = dot;
-                            else if (l == 4) col = edge;
-                            else if ((x + y * 3) % 13 == 0) col = Color.Lerp(main, band, 0.35f);
-                        }
-                        c.Set(x0 + x, y0 + y, (x + y) % 2 == 0 ? col : Lit(col, 0.95f));
-                    }
-                if (fringe) for (int y = 0; y < h; y += 2) { c.Set(x0 - 1, y0 + y, band); c.Set(x0 - 2, y0 + y, Lit(band, 0.9f)); c.Set(x0 + w, y0 + y, band); c.Set(x0 + w + 1, y0 + y, Lit(band, 0.86f)); }
-                for (int x = 0; x < w; x++) Shade(c, x0 + x, y0 + h, 0.76f);
-            }
-            void Round(float rx, float ry, params Color[] rings)
-            {
-                for (int y = (int)(cy - ry); y <= cy + ry; y++)
-                    for (int x = (int)(cx - rx); x <= cx + rx; x++)
-                    {
-                        float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry, d = MathF.Sqrt(dx * dx + dy * dy);
-                        if (d > 1) continue;
-                        var col = rings[Math.Min(rings.Length - 1, (int)(d * rings.Length))];
-                        float turn = MathF.Atan2(dy, dx) * 14 + d * 20;
-                        c.Set(x, y, (int)MathF.Floor(turn) % 2 == 0 ? col : Lit(col, 0.92f));
-                    }
-                for (int x = (int)(cx - rx * 0.86f); x <= cx + rx * 0.86f; x++) { float dx = (x + 0.5f - cx) / rx; Shade(c, x, (int)(cy + ry * MathF.Sqrt(1 - dx * dx)) + 1, 0.8f); }
-            }
+            void Woven(int w, int h, Color edge, Color main, Color band, Color dot, bool fringe) => WovenRug(c, cx, cy, w, h, edge, main, band, dot, fringe);
+            void Round(float rx, float ry, params Color[] rings) => RoundRug(c, cx, cy, rx, ry, rings);
             switch (role)
             {
                 case VillagerRole.Baker:
@@ -265,11 +279,7 @@ public static partial class Sprites
                     else Woven(92, 36, Hex(0x24405E), Hex(0x3A648C), Hex(0xE4C880), Hex(0xB8443C), true);
                     break;
             }
-            // The mat at the door.
-            var mat = role switch { VillagerRole.Florist => Hex(0x6E8E62), VillagerRole.Butcher => Hex(0x7A3230), VillagerRole.Fisher => Hex(0x4A6888), _ => Hex(0x8A6A42) };
-            for (int y = 161; y < 173; y++)
-                for (int x = DoorL + 1; x < DoorR - 1; x++)
-                    c.Set(x, y, y is 161 or 172 || x == DoorL + 1 || x == DoorR - 2 ? Lit(mat, 0.62f) : (x + y) % 2 == 0 ? mat : Lit(mat, 1.16f));
+            DoorMat(c, role switch { VillagerRole.Florist => Hex(0x6E8E62), VillagerRole.Butcher => Hex(0x7A3230), VillagerRole.Fisher => Hex(0x4A6888), _ => Hex(0x8A6A42) });
         }
 
         // ───────────────────────── Walls ─────────────────────────
@@ -307,9 +317,14 @@ public static partial class Sprites
                     break;
                 }
             }
-            // The skirting, the shadow under the beam, and where the wall meets the floor.
             var (top, front) = Beam(role);
-            var skirt = role is VillagerRole.Florist or VillagerRole.Fisher ? Hex(0xD8D4C4) : Lit(front, 0.8f);
+            Enclose(c, top, front, role is VillagerRole.Florist or VillagerRole.Fisher ? Hex(0xD8D4C4) : Lit(front, 0.8f));
+        }
+
+        /// <summary>What every room has, whatever its walls are like: a skirting, the beam along the top, and the other walls seen from above.</summary>
+        static void Enclose(Canvas c, Color top, Color front, Color skirt)
+        {
+            // The skirting, the shadow under the beam, and where the wall meets the floor.
             c.HLine(InL, InR - 1, FloorY - 3, Lit(skirt, 1.2f)); c.HLine(InL, InR - 1, FloorY - 2, skirt); c.HLine(InL, InR - 1, FloorY - 1, Lit(skirt, 0.5f));
             for (int x = InL; x < InR; x++)
             {
@@ -421,13 +436,28 @@ public static partial class Sprites
                 for (int i = 0; i < 5; i++) c.Set((int)cx - 4 + i, (int)cy + 1 - i, new Color(255, 255, 255, 90));
                 return;
             }
-            // The frame, the panes left clear with the bars across them, and a ledge with something on it.
+            // Curtains, tied back, in the cosier shops; flower pots on the ledge at the florist's.
+            var cloth = role switch
+            {
+                VillagerRole.Baker => look == 0 ? Hex(0xC8503E) : Hex(0x4E7EA4), VillagerRole.Seeds => look == 0 ? Hex(0x7EA050) : Hex(0xD8823E),
+                VillagerRole.Trader => look == 0 ? Hex(0xA8343A) : Hex(0x3A648C), VillagerRole.Florist => Hex(0xFBF6EC), _ => default,
+            };
+            Window(c, r, frame, cloth, role == VillagerRole.Baker, role == VillagerRole.Smith);
+            if (role == VillagerRole.Florist)
+                for (int i = 0; i < r.Width / 9; i++) Potted(c, r.X + 2 + i * 9, r.Bottom + 1, 6, i % 2 == 0 ? Terra : Hex(0x6A9AC0), Blooms(i % 3)[(i * 2 + look) % 5], 671 + i, 3);
+            else if (role is VillagerRole.Baker or VillagerRole.Seeds && r.Height > 14)
+                Potted(c, r.Center.X - 3, r.Bottom + 1, 6, Terra, role == VillagerRole.Baker ? Hex(0xE8584E) : Hex(0xF6D64A), 675, 3);
+        }
+
+        /// <summary>The frame, the panes left clear with the bars across them, a ledge, and curtains if there's cloth for them.</summary>
+        static void Window(Canvas c, Rectangle r, Color frame, Color cloth, bool gingham = false, bool iron = false)
+        {
             c.Rect(r.X - 3, r.Y - 3, r.Width + 6, r.Height + 5, Lit(frame, 0.62f));
             c.Rect(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4, frame);
             c.HLine(r.X - 2, r.Right + 1, r.Y - 2, Lit(frame, 1.22f)); c.VLine(r.X - 2, r.Y - 2, r.Bottom + 1, Lit(frame, 1.12f)); c.VLine(r.Right + 1, r.Y - 1, r.Bottom + 1, Lit(frame, 0.76f));
             c.Rect(r.X, r.Y, r.Width, r.Height, Color.Transparent);
             int bars = r.Width > 18 ? 2 : 1;
-            if (role == VillagerRole.Smith)
+            if (iron)
                 for (int x = r.X + 4; x < r.Right - 1; x += 5) { c.VLine(x, r.Y, r.Bottom - 1, IronLo); c.VLine(x + 1, r.Y, r.Bottom - 1, Iron); }
             else
             {
@@ -445,12 +475,6 @@ public static partial class Sprites
                 }
             Ledge(c, r.X - 4, r.Right + 3, r.Bottom + 1, frame, Lit(frame, 0.8f), 1);
 
-            // Curtains, tied back, in the cosier shops; flower pots on the ledge at the florist's.
-            var cloth = role switch
-            {
-                VillagerRole.Baker => look == 0 ? Hex(0xC8503E) : Hex(0x4E7EA4), VillagerRole.Seeds => look == 0 ? Hex(0x7EA050) : Hex(0xD8823E),
-                VillagerRole.Trader => look == 0 ? Hex(0xA8343A) : Hex(0x3A648C), VillagerRole.Florist => Hex(0xFBF6EC), _ => default,
-            };
             if (cloth != default)
             {
                 for (int side = 0; side < 2; side++)
@@ -462,17 +486,13 @@ public static partial class Sprites
                         {
                             int x = side == 0 ? r.X - 2 + i : r.Right + 1 - i;
                             var col = i % 3 == 2 ? Lit(cloth, 0.78f) : i % 3 == 0 ? Lit(cloth, 1.14f) : cloth;
-                            if (role == VillagerRole.Baker && (y / 2 + i / 2) % 2 == 0) col = Color.Lerp(col, Cream, 0.6f);
+                            if (gingham && (y / 2 + i / 2) % 2 == 0) col = Color.Lerp(col, Cream, 0.6f);
                             if (Math.Abs(t - 0.62f) < 0.035f) col = BrassHi;
                             c.Set(x, y, col);
                         }
                     }
                 c.HLine(r.X - 4, r.Right + 3, r.Y - 3, Brass); c.HLine(r.X - 4, r.Right + 3, r.Y - 2, BrassLo); c.Set(r.X - 5, r.Y - 3, BrassHi); c.Set(r.Right + 4, r.Y - 3, BrassHi);
             }
-            if (role == VillagerRole.Florist)
-                for (int i = 0; i < r.Width / 9; i++) Potted(c, r.X + 2 + i * 9, r.Bottom + 1, 6, i % 2 == 0 ? Terra : Hex(0x6A9AC0), Blooms(i % 3)[(i * 2 + look) % 5], 671 + i, 3);
-            else if (role is VillagerRole.Baker or VillagerRole.Seeds && r.Height > 14)
-                Potted(c, r.Center.X - 3, r.Bottom + 1, 6, Terra, role == VillagerRole.Baker ? Hex(0xE8584E) : Hex(0xF6D64A), 675, 3);
         }
 
         /// <summary>The clock's case and face; its hands are drawn over it, showing the time.</summary>

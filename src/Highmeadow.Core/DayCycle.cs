@@ -141,6 +141,7 @@ public static class DayCycle
         s.ReseedRng();
         Quests.Morning(s);
         var friends = Bonds.Morning(s, s.Rng).ToList();
+        friends.AddRange(Courting.Morning(s, s.Rng, host == null));
         if (s.FreshFromTheOven() is { } fresh) friends.Add($"In the little oven, still warm: {fresh.Name}.");
 
         return new DayReport(day, season, year, sales, earned, passedOut, lost, newSeason, s.Weather)

@@ -19,6 +19,46 @@ public static partial class Sprites
         add("hand_bell", new[] { MakeHandBell() });
         add("first_page", new[] { MakeFirstPage() });
         add("wyns_sword", new[] { MakeWynsSword() });
+        add("first_lens", new[] { MakeFirstLens() });
+        add("half_a_tune", new[] { MakeHalfATune() });
+    }
+
+    /// <summary>A round lens in a brass ring on a hook, thick in the middle, with a star of light caught in it and a thumbprint at the edge.</summary>
+    static Canvas MakeFirstLens()
+    {
+        var c = new Canvas(15, 19);
+        c.Set(7, 0, GoldD); c.Set(6, 1, GoldD); c.Set(8, 1, GoldD); c.Set(7, 2, GoldM);
+        c.Ellipse(7, 10.5f, 7.2f, 7.4f, GoldD);
+        c.Ellipse(7, 10.3f, 6.6f, 6.8f, GoldM);
+        Color deep = Hex(0x2C4A78), mid = Hex(0x5484B8), light = Hex(0x94C4E4), pale = Hex(0xE4F6FF);
+        c.Ellipse(7, 10.5f, 5.4f, 5.6f, deep);
+        c.Ellipse(7.4f, 10.9f, 4.6f, 4.8f, mid);
+        c.Ellipse(8, 11.8f, 3.1f, 3.1f, light);
+        c.Line(3, 9, 5, 6, pale);
+        c.Set(4, 10, light);
+        // The thumbprint, and the star.
+        foreach (var (x, y) in new[] { (9, 6), (10, 7), (11, 8), (9, 8), (10, 9) }) c.Set(x, y, light.Mul(0.85f));
+        c.Set(7, 12, Color.White);
+        c.HLine(5, 9, 12, pale); c.VLine(7, 10, 14, pale); c.Set(7, 12, Color.White);
+        c.Set(4, 4, GoldL); c.Set(5, 4, GoldL); c.Set(1, 8, GoldL); c.Set(1, 9, GoldL);
+        return c;
+    }
+
+    /// <summary>A yellow page of music in a frame: the first lines in brown ink, small and upright, and the last ones in blue, leaning and in a hurry.</summary>
+    static Canvas MakeHalfATune()
+    {
+        var c = new Canvas(16, 18);
+        c.Rect(0, 0, 16, 18, WoodDark);
+        c.Rect(1, 1, 14, 16, Hex(0x8A2E3A));
+        c.HLine(1, 14, 1, Hex(0xC0525C));
+        c.Rect(2, 2, 12, 14, Hex(0xF2E2BC));
+        c.HLine(2, 13, 15, Hex(0xD8BE8C));
+        c.Poly(Hex(0xD8BE8C), new Vector2(11, 2), new Vector2(14, 2), new Vector2(14, 5));
+        Color line = Hex(0xC8AE84), old = Hex(0x5A3620), young = Hex(0x2A4AA0);
+        for (int r = 0; r < 4; r++) c.HLine(3, 12, 4 + r * 3, line);
+        foreach (var (x, y) in new[] { (4, 4), (6, 3), (8, 4), (4, 7), (6, 6), (8, 7), (9, 6) }) { c.Set(x, y, old); c.Set(x, y - 1, old.Mix(line, 0.45f)); }
+        foreach (var (x, y) in new[] { (11, 6), (4, 10), (6, 9), (7, 9), (9, 10), (11, 9), (4, 13), (6, 12), (8, 13), (10, 11), (11, 12) }) { c.Set(x, y, young); c.Set(x + 1, y - 1, young.Mix(line, 0.45f)); }
+        return c;
     }
 
     /// <summary>A rosette of pleated blue ribbon with a gold middle, and two tails cut in a V.</summary>

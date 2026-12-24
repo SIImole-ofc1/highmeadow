@@ -186,6 +186,41 @@ public static partial class Sprites
             c.Line(5, 6, 9, 10, Hex(0xB39AE0)); c.Line(6, 6, 9, 9, Hex(0x8A6CC8)); c.Set(5, 6, Hex(0xE4D8FF)); c.Set(6, 7, Hex(0xE4D8FF));
         });
 
+        // Eleven bells round a red hoop, no two the same, and silk stretched over it.
+        Add(Heirlooms.Bells, c =>
+        {
+            Color red = Hex(0xC23A34), redL = Hex(0xE8685A), redD = Hex(0x7E1E22);
+            c.Ellipse(7.5f, 7.5f, 6.4f, 6.4f, red);
+            c.Ellipse(7.5f, 7.5f, 4.9f, 4.9f, Hex(0xF4E8CE));
+            c.Ellipse(6.6f, 6.4f, 2.6f, 2.2f, Hex(0xFFF8E8));
+            for (int i = 0; i < 40; i++)
+            {
+                float a = i * MathF.Tau / 40, up = MathF.Sin(a);
+                c.Set((int)(7.5f + MathF.Cos(a) * 5.7f), (int)(7.5f + up * 5.7f), up < -0.4f ? redL : up > 0.5f ? redD : red);
+            }
+            for (int i = 0; i < 11; i++)
+            {
+                float a = i * MathF.Tau / 11 - 1.2f;
+                int x = (int)(7.5f + MathF.Cos(a) * 6.4f), y = (int)(7.5f + MathF.Sin(a) * 6.4f);
+                c.Set(x, y, i % 3 == 0 ? GoldL : i % 3 == 1 ? GoldM : Hex(0xE8EEF4));
+                if (i % 2 == 0) c.Set(x, Math.Min(15, y + 1), GoldD);
+            }
+            c.Line(3, 13, 1, 15, Hex(0x3E78C0)); c.Line(5, 14, 5, 15, Hex(0xF2C14E));
+        });
+
+        // The second fiddle: three-quarter size, dark at the edges, with its bow, and teeth marks by the scroll.
+        Add(Heirlooms.Fiddle, c =>
+        {
+            Color l = Hex(0xE09A54), m = Hex(0xB4602A), d = Hex(0x6E3216), ebony = Hex(0x2E1A10);
+            c.Line(1, 3, 12, 14, Hex(0xF2E6C8)); c.Line(2, 3, 13, 14, Hex(0x6A3A1C));
+            c.Ellipse(5, 11, 3.6f, 3.4f, d); c.Ellipse(8, 7.6f, 2.8f, 2.7f, d);
+            c.Ellipse(4.8f, 10.8f, 2.9f, 2.7f, m); c.Ellipse(7.8f, 7.4f, 2.1f, 2, m);
+            c.Set(3, 10, l); c.Set(4, 9, l); c.Set(7, 6, l); c.Set(4, 10, l);
+            c.Line(7, 9, 12, 4, ebony, 2); c.Line(4, 12, 12, 4, Hex(0xE8DCC0));
+            c.Set(13, 3, d); c.Set(14, 2, m); c.Set(13, 2, m); c.Set(14, 3, d); c.Set(12, 2, ebony); c.Set(14, 4, ebony);
+            c.Set(5, 8, ebony); c.Set(7, 10, ebony);
+        });
+
         // What grows on two of them.
         Add(Heirlooms.GoldenTurnip, c =>
         {
@@ -257,6 +292,7 @@ public static partial class Sprites
         add(Heirlooms.Turnip, Enumerable.Range(0, TurnipLooks * 2).Select(i => MakeTurnipPlant(i / 2, i % 2 == 1)).ToArray());
         add(Heirlooms.Everbloom, Enumerable.Range(0, BloomFrames).Select(MakeEverbloom).ToArray());
         add(Heirlooms.Bean, Enumerable.Range(0, StalkLooks * 2).Select(i => MakeBeanstalk(i / 2, i % 2)).ToArray());
+        add(Heirlooms.Lighthouse, Enumerable.Range(0, LighthouseFrames).Select(MakeLighthouse).ToArray());
 
         // For the bag: a gold seed on a fold of paper, and a bean that's leaning.
         void Icon(string id, Action<Canvas> paint)
@@ -281,6 +317,16 @@ public static partial class Sprites
             c.Line(9, 7, 11, 3, gl); c.Set(12, 2, gl); c.Set(13, 3, g); c.Set(10, 4, g); c.Set(12, 5, gl);
         });
 
+        Icon(Heirlooms.Lighthouse, c =>
+        {
+            Color w = Hex(0xF0EADC), ws = Hex(0xB8B4B8), b = Hex(0x3E6CA8), bs = Hex(0x274874);
+            c.Poly(w, new Vector2(5.5f, 6), new Vector2(10.5f, 6), new Vector2(12, 15), new Vector2(4, 15));
+            c.Rect(5, 8, 6, 2, b); c.Rect(4, 12, 8, 2, b); c.VLine(10, 7, 14, ws); c.VLine(10, 8, 9, bs); c.VLine(11, 12, 13, bs);
+            c.Rect(5, 3, 6, 3, Hex(0xFFE9A0)); c.Set(7, 4, Color.White); c.Set(8, 4, Color.White); c.HLine(4, 11, 6, Hex(0x3A4254));
+            c.HLine(5, 10, 2, b); c.HLine(6, 9, 1, b); c.Set(7, 0, GoldL); c.Set(8, 0, GoldM); c.Set(5, 3, Hex(0x3A4254)); c.Set(10, 3, Hex(0x3A4254));
+            c.Set(7, 14, Hex(0x5A3A22)); c.Set(8, 14, Hex(0x5A3A22));
+        });
+
         LittleMoon = Enumerable.Range(0, 3).Select(i =>
         {
             var c = new Canvas(14, 14);
@@ -288,6 +334,69 @@ public static partial class Sprites
             c.Outline(Hex(0x8A6E3A));
             return Bake(c, $"little_moon{i}");
         }).ToArray();
+    }
+
+    /// <summary>How many steps the lighthouse's lens goes round in, and how high up its light is, over the foot of it.</summary>
+    public const int LighthouseFrames = 16, LighthouseLight = 62;
+
+    /// <summary>The small lighthouse: ninety-one stones, whitewashed, with two blue bands, and a gold ball that isn't for anything.</summary>
+    static Canvas MakeLighthouse(int turn)
+    {
+        const int w = 32, h = 78;
+        var c = new Canvas(w, h);
+        Color wall = Hex(0xECE6DA), wallL = Hex(0xFFFDF4), wallD = Hex(0xBDB6B8), wallDD = Hex(0x8C8896);
+        Color blue = Hex(0x3E6CA8), blueL = Hex(0x6C98CE), blueD = Hex(0x284A78), iron = Hex(0x3A4254), ironL = Hex(0x66708A);
+        const float mid = 16;
+        // Rough stones at its foot, with grass between them.
+        foreach (var (x, y, rx, ry) in new[] { (6f, 74f, 4.5f, 3f), (26f, 74f, 4.5f, 3f), (11f, 75.5f, 5f, 2.4f), (21f, 75.5f, 5f, 2.4f) })
+        {
+            c.Ellipse(x, y, rx, ry, Hex(0x6E6E7E)); c.Ellipse(x - 0.5f, y - 0.8f, rx - 1, ry - 1, Hex(0x9696A4)); c.Set((int)x - 2, (int)y - 2, Hex(0xBCBCC8));
+        }
+        // The tower, narrower the higher it goes.
+        for (int y = 24; y <= 74; y++)
+        {
+            float half = 5.4f + (y - 24) * 0.082f;
+            bool band = y is >= 34 and <= 42 or >= 54 and <= 62;
+            for (int x = (int)MathF.Ceiling(mid - half); x < mid + half; x++)
+            {
+                float s = (x + 0.5f - mid) / half;
+                var col = band ? (s < -0.55f ? blueL : s > 0.45f ? blueD : blue) : s < -0.6f ? wallL : s > 0.72f ? wallDD : s > 0.35f ? wallD : wall;
+                // The courses of stone, seen a little through the wash.
+                if ((y - 24) % 5 == 4) col = col.Mul(0.9f);
+                else if (((int)(x + (y - 24) / 5 * 3) % 6) == 0 && Noise.Hash(x, y / 5, 9) > 0.45f) col = col.Mul(0.93f);
+                c.Set(x, y, col);
+            }
+        }
+        // Moss on the shaded side of its foot, a door with a lintel, and two small windows.
+        foreach (var (x, y) in new[] { (9, 72), (10, 73), (22, 70), (23, 72), (21, 73), (22, 73) }) c.Set(x, y, Hex(0x6E9A54));
+        c.Rect(13, 65, 6, 10, Hex(0x5A3A22)); c.VLine(15, 66, 74, Hex(0x7A5232)); c.VLine(17, 66, 74, Hex(0x432A18));
+        c.HLine(12, 19, 64, wallDD); c.HLine(13, 18, 63, wallD); c.Set(17, 70, GoldL);
+        foreach (int y in new[] { 47, 29 }) { c.Rect(15, y, 3, 4, Hex(0xFFD98A)); c.HLine(14, 18, y - 1, wallDD); c.VLine(16, y, y + 3, Hex(0x8A6A3A)); c.HLine(14, 18, y + 4, wallL); }
+        // The gallery: a ledge on brackets, with a railing.
+        c.Rect(8, 22, 16, 2, iron); c.HLine(8, 23, 22, ironL); c.Set(10, 24, iron); c.Set(21, 24, iron); c.Set(11, 25, iron); c.Set(20, 25, iron);
+        c.HLine(8, 23, 18, ironL);
+        // The lamp room: glass all round, and the lens in it, going round.
+        c.Rect(11, 11, 10, 11, Hex(0xBFD8E4));
+        float a = turn * MathF.Tau / LighthouseFrames, front = MathF.Sin(a), side = MathF.Cos(a);
+        var glow = Color.Lerp(Hex(0xF2C870), Color.White, Math.Max(0, front));
+        c.Rect(12, 12, 8, 9, Color.Lerp(Hex(0xD8B878), Hex(0xFFF2C0), 0.5f + 0.5f * front));
+        float lx = mid + side * 2.6f, wide = 1.2f + 1.9f * MathF.Abs(front);
+        c.Ellipse(lx, 16.5f, wide, 3.6f, front > -0.35f ? glow : Hex(0xE0A850));
+        if (front > 0) c.Ellipse(lx, 16.5f, wide * 0.5f, 2.2f, Color.White);
+        foreach (int x in new[] { 11, 20 }) c.VLine(x, 11, 21, iron);
+        c.Set(14, 11, iron); c.Set(17, 11, iron); c.HLine(11, 20, 11, iron);
+        for (int x = 8; x <= 23; x += 3) c.VLine(x, 18, 21, ironL);
+        // The dome, and the ball he polished every Sunday.
+        for (int y = 4; y <= 10; y++)
+        {
+            float half = 6.6f * MathF.Sqrt(Math.Max(0, 1 - MathF.Pow((10.5f - y) / 7.2f, 2)));
+            for (int x = (int)MathF.Ceiling(mid - half); x < mid + half; x++) c.Set(x, y, x < mid - half * 0.4f ? blueL : x > mid + half * 0.4f ? blueD : blue);
+        }
+        c.HLine(9, 22, 10, blueD);
+        c.Ball(16, 2.4f, 2.1f, 2.1f, GoldL, GoldM, GoldD);
+        c.Set(15, 1, Color.White);
+        c.Outline(Outline);
+        return c;
     }
 
     /// <summary>A crate for the yard: dovetailed corners, brass hinges, and a turnip painted on its front.</summary>

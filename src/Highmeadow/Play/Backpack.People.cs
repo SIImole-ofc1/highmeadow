@@ -74,6 +74,9 @@ public sealed partial class Backpack
             _personFace.Feel(v.Hearts >= 6 ? Mood.Happy : Mood.Calm);
         }
         _personFace.Update(dt);
+        // Their letters are read again with a click, or (the newest) with Enter.
+        if (v.Bond.Letters.Count > 0 && (_letterOver != null && In.LeftPressed && PersonText.Contains(In.Mouse) || In.Confirm && !In.LeftPressed))
+            WantsLetter = (v, _letterOver ?? v.Bond.Letters[^1]);
         int most = Math.Max(0, _pageLines - PersonText.Height / JourneyLine);
         if (In.Wheel != 0 && overPage) _pageScroll = Math.Clamp(_pageScroll - In.Wheel * 2, 0, most);
         if (In.Pressed(Keys.PageDown)) _pageScroll = Math.Min(most, _pageScroll + 4);
@@ -82,7 +85,12 @@ public sealed partial class Backpack
     }
 
     /// <summary>One line of the writing on a page: words, or a row of things with what somebody thinks of them.</summary>
-    readonly record struct Written(string Text, Color Color, List<(ItemDef Item, Taste Taste)>? Things = null, int Hearts = -1, bool Shut = false, int Indent = 0, bool Dot = false, Villager? Rank = null);
+    readonly record struct Written(string Text, Color Color, List<(ItemDef Item, Taste Taste)>? Things = null, int Hearts = -1, bool Shut = false, int Indent = 0, bool Dot = false, Villager? Rank = null,
+        bool? Tick = null, float Bar = -1, string? Letter = null);
+
+    /// <summary>A letter of theirs was picked to be read again: whose, and which.</summary>
+    public (Villager From, string Id)? WantsLetter;
+    string? _letterOver;
 
     void DrawPeople(SpriteBatch sb, GameState s, float time)
     {
@@ -182,6 +190,7 @@ public sealed partial class Backpack
         _pageLines = rows;
         Scroller.BeginClip(sb, new Rectangle(text.X - 1, text.Y - 1, text.Width + 2, text.Height + 2), _xf, _within);
         float ly = text.Y + 1 - _pageScrollF * JourneyLine;
+        _letterOver = null;
         foreach (var l in lines)
         {
             float step = l.Things != null ? JourneyLine * 2 : JourneyLine;
@@ -210,6 +219,29 @@ public sealed partial class Backpack
                     {
                         sb.Fill(new Rectangle(at + 1, yy + 3, 3, 1), BossRed);
                         sb.Fill(new Rectangle(at + 2, yy + 2, 1, 3), BossRed);
+                    }
+                    if (l.Tick is { } ticked) QuestPaper.Box(sb, at, yy, ticked);
+                    if (l.Bar >= 0)
+                    {
+                        // How cross they still are.
+                        sb.Fill(new Rectangle(at, yy + 1, 100, 6), Hex(0x6A4A2E));
+                        sb.Fill(new Rectangle(at + 1, yy + 2, 98, 4), Hex(0xEBDDB8));
+                        sb.Fill(new Rectangle(at + 1, yy + 2, (int)(98 * l.Bar), 4), BossRed);
+                        sb.Fill(new Rectangle(at + 1, yy + 2, (int)(98 * l.Bar), 1), Hex(0xE07A62));
+                    }
+                    if (l.Letter is { } letter)
+                    {
+                        var row = new Rectangle(at - 1, yy - 1, text.Width - 6, JourneyLine);
+                        if (row.Contains(In.Mouse) && text.Contains(In.Mouse))
+                        {
+                            sb.Fill(row, PageShade);
+                            _letterOver = letter;
+                        }
+                        var wax = LetterArt.Of(who.Folk ?? "").Wax;
+                        sb.Fill(new Rectangle(at, yy, 12, 8), Hex(0x8A6A44));
+                        sb.Fill(new Rectangle(at + 1, yy + 1, 10, 6), Hex(0xFFF8E6));
+                        for (int k = 0; k < 5; k++) { sb.Fill(new Rectangle(at + 1 + k, yy + 1 + k * 3 / 4, 1, 1), Hex(0xB79A6C)); sb.Fill(new Rectangle(at + 10 - k, yy + 1 + k * 3 / 4, 1, 1), Hex(0xB79A6C)); }
+                        sb.Fill(new Rectangle(at + 5, yy + 3, 2, 2), wax);
                     }
                     if (l.Rank is { } r)
                     {
@@ -248,13 +280,13 @@ public sealed partial class Backpack
             if (page.Count > 0) page.Add(new("", Ink));
             page.Add(new(text, BossRed));
         }
-        void Body(string text, Color c, int hearts = -1, bool shut = false, bool dot = false)
+        void Body(string text, Color c, int hearts = -1, bool shut = false, bool dot = false, bool? tick = null)
         {
             bool first = true;
-            int indent = hearts >= 0 ? 22 : dot ? 8 : 0;
+            int indent = hearts >= 0 ? 22 : tick != null ? 11 : dot ? 8 : 0;
             foreach (var l in f.Wrap(text, width - indent))
             {
-                page.Add(new(l, c, null, first ? hearts : -1, shut, indent, dot && first));
+                page.Add(new(l, c, null, first ? hearts : -1, shut, indent, dot && first, Tick: first ? tick : null));
                 first = false;
             }
         }
@@ -265,8 +297,47 @@ public sealed partial class Backpack
             Body(due.Lesson ? $"{v.Name} has a lesson for you. Go and see them." : $"{v.Name} would like a word with you. Go and see them.", Ink);
         }
 
-        Head("What wins them over");
-        Body(n?.Way ?? "A word every day, and a present now and then.", Ink);
+        if (Courting.Of(v) is { } court)
+        {
+            // One of the four: how things stand between the two of them, what she's like to win, and what she has written.
+            if (Courting.IsHurt(v))
+            {
+                Head($"{v.Name} is hurt");
+                Body($"You went out with {v.Bond.HurtOver ?? "somebody else"} as well. {(v.KeepsShop ? $"She charges you {Courting.Dearer(v) * 100:0}% more, and pays {Courting.PaysLess(v) * 100:0}% less. " : "")}It gets better with every night, with a present she likes, with a quest done for her, and when you say sorry and mean it.", Ink);
+                page.Add(new("", Ink, Bar: v.Bond.Hurt / (float)Courting.Hurts));
+            }
+            else if (Courting.Together(v))
+            {
+                Head("You and her");
+                int days = Courting.DaysTogether(s, v);
+                Body(days == 0 ? "Since today!" : days == 1 ? "Since yesterday." : $"For {days} days.", Ink);
+                Body("Hold her, or go for a walk: it's under \"Us\" when you talk to her. In the evening she'll have you to supper.", InkFaint);
+            }
+            Head("What wins her over");
+            Body(court.Manner, Ink);
+            foreach (var step in court.Steps)
+            {
+                int have = Courting.Count(v, step);
+                bool done = have >= step.Count;
+                Body(step.Text + (done || step.Count == 1 ? "" : $" ({have} of {step.Count})"), done ? InkFaint : Ink, tick: done);
+            }
+            if (Courting.Missing(v) is { } missing) Body(missing, Courting.CanAsk(s, v) ? BossRed : InkFaint);
+            if (v.Bond.Letters.Count > 0)
+            {
+                Head("Her letters");
+                foreach (string id in v.Bond.Letters)
+                {
+                    string first = (Courting.LetterText(v, id) ?? "").Split('\n').Where(p => p.Length > 0).Skip(1).FirstOrDefault() ?? "";
+                    string shown = f.Wrap(first, width - 32)[0];
+                    page.Add(new(shown + (shown.Length < first.Length ? "..." : ""), Ink, Indent: 17, Letter: id));
+                }
+            }
+        }
+        else
+        {
+            Head("What wins them over");
+            Body(n?.Way ?? "A word every day, and a present now and then.", Ink);
+        }
 
         if (ShopGrowth.Has(v))
         {

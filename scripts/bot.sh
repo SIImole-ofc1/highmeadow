@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/.."
 dotnet build src/Highmeadow -c Release -v q -nologo | grep -E "error|Error" | sort -u
 mkdir -p build/bot
-PARTS="days fights ruins summons:1/2 summons:2/2 bosses victories growth pad ranks works brews shops friends talks quests"
+PARTS="days fights ruins summons:1/2 summons:2/2 bosses victories growth pad ranks works brews shops friends talks quests girls"
 
 play() {
     local part=$1 log

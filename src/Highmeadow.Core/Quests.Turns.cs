@@ -1,7 +1,7 @@
 namespace Highmeadow.Core;
 
 /// <summary>
-/// Whose turn it is to ask. The nine don't all come at once: at most two of them have a quest for the farmer at a time,
+/// Whose turn it is to ask. They don't all come at once: at most two of them have a quest for the farmer at a time,
 /// counting those that are under way. When one is done (or given up, or nobody has come to hear it for a couple of days)
 /// it's the turn of whoever has been waiting longest.
 /// </summary>
@@ -25,7 +25,8 @@ public static partial class Quests
     public static List<Villager> Asking(GameState s) => Givers(s).Where(v => Offer(s, v) != null).ToList();
 
     /// <summary>Whether the farmer could go and hear what they want. (Nobody is sent to the witch before they've found her.)</summary>
-    static bool Around(GameState s, Villager v) => v.Folk != "witch" || v.Bond.Any || s.Counter("met:witch") > 0;
+    /// <remarks>(And somebody who won't even speak to the farmer doesn't ask them for anything.)</remarks>
+    static bool Around(GameState s, Villager v) => !Courting.Refuses(v) && (v.Folk != "witch" || v.Bond.Any || s.Counter("met:witch") > 0);
 
     /// <summary>Their turn is over: they go to the end of the line.</summary>
     static void EndTurn(GameState s, Villager v) => (v.Bond.QuestTurn, v.Bond.QuestHad) = (0, s.Clock.TotalDays + 1);

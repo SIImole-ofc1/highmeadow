@@ -67,7 +67,7 @@ public sealed class MeadowView
         float horizonY = w.Horizon * World.Tile;
         // Castles and crypts are dark at any hour: only their wall torches and yours light the way.
         // Shops keep their lamps lit for their customers: on a dark winter's afternoon they only turn cosier.
-        float indoorNight = w.IsShop ? light.Night * 0.45f : light.Night;
+        float indoorNight = w.IsSomebodys ? light.Night * 0.45f : light.Night;
         var ambient = w.IsDungeon ? DungeonGloom : inside ? Color.Lerp(IndoorDay, IndoorNight, indoorNight) : light.Ambient;
         float dark = w.IsDungeon ? 0.85f : inside ? Math.Max(indoorNight, 0.25f) : light.Night;
         // Brighter nights and rooms, if asked in Settings.

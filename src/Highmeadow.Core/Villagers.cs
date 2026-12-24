@@ -87,7 +87,7 @@ public static partial class VillagerDb
 {
     static readonly string[] Names =
     {
-        "Agna", "Bertil", "Cora", "Dagny", "Edvin", "Frida", "Gunnar", "Hedda", "Ilse", "Jorun", "Kasimir", "Liesl",
+        "Agna", "Bertil", "Cora", "Dagny", "Edvin", "Frida", "Gunnar", "Hedda", "Ilka", "Jorun", "Kasimir", "Liesl",
         "Magnus", "Nils", "Oda", "Petra", "Quill", "Ragna", "Sigrid", "Tobin", "Ulla", "Vidar", "Wenna", "Ylva",
         "Alois", "Brina", "Corwin", "Dorit", "Elsa", "Fenna", "Greta", "Hamish", "Ivo", "Jutta", "Kjell", "Lotte",
         "Mira", "Norbert", "Ottilie", "Pim", "Rosalind", "Stellan", "Tilda", "Ueli", "Valborg", "Wim", "Xaver", "Zenzi",
@@ -234,6 +234,10 @@ public static partial class VillagerDb
         var bakes = BakeryBakes.Where(b => b.Only == null || b.Only == season).Select(b => b.Id).OrderBy(_ => rng.Next()).Take(Math.Max(5, 3 + rank));
         return rank > 1 ? bakes : bakes.OrderBy(id => PriceOf(ItemDb.Get(id))).Take(2);
     }
+
+    /// <summary>Everything to eat that ever comes out of a baker's oven.</summary>
+    public static IEnumerable<string> Bakes(Villager v) => BakeryStaples.Concat(BakeryBakes.Select(b => b.Id)).Concat(ShopGrowth.OffersOf(v).Select(o => o.Id))
+        .Where(id => id != "beer" && ItemDb.Exists(id) && ItemDb.Get(id).Kind == ItemKind.Food).Distinct();
 
     /// <summary>
     /// What a villager sells. A baker's day's bakes change with <paramref name="day"/>. A shop that has only just begun
@@ -397,12 +401,15 @@ public static partial class VillagerDb
         var folk = FolkOf(v);
         if (folk != null)
         {
+            // (What's between the two of them comes before anything else: a hurt before their birthday, even.)
+            if (Courting.IsHurt(v) && Courting.Hello(s, v, rng) is { } cold) return cold;
             // (Someone who has already said hello in their first-meeting scene goes straight on to chatting.)
-            if (!IsLoner(v) && !v.TalkedToday && v.Friendship == 0 && s.Counter("met:v" + v.Id) == 0) return folk.Hello.Replace("{village}", v.Village);
+            if (!IsLoner(v) && !v.TalkedToday && v.Friendship == 0 && v.Bond.Days.Count == 0 && s.Counter("met:v" + v.Id) == 0) return folk.Hello.Replace("{village}", v.Village);
             var nature = Bonds.Of(v);
             if (nature != null)
             {
                 if (!v.TalkedToday && Bonds.IsBirthday(v, s.Clock)) return nature.Birthday;
+                if (Courting.Hello(s, v, rng) is { } heart) return heart;
                 if (v.Bond.News)
                 {
                     v.Bond.News = false;

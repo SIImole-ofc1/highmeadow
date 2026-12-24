@@ -1,6 +1,6 @@
 namespace Highmeadow.Core;
 
-/// <summary>What the nine of them make of one another.</summary>
+/// <summary>What they all make of one another.</summary>
 public static partial class Talks
 {
     sealed record Opinion(string Whom, int Hearts, string[] Says);
@@ -21,6 +21,8 @@ public static partial class Talks
             O(2, "hanne", "{calm}The year Maren died there was a loaf on my step every morning. A whole year. {thinking}I said thank you to her once. {happy}She said, 'What loaf?'"),
             O(2, "ysolde", "{calm}She came with one bag, and she slept sitting up for a month. Maren took her a tomato plant. 'She wants something to look after,' she said.", "{happy}Have you seen it now, over there?"),
             O(4, "witch", "{calm}I walked out there once, when Maren was ill. In the rain. She gave me a bottle, and she told me it wouldn't mend anything. {thinking}And she wouldn't take my gold.", "{calm}But Maren slept, that night. {shy}I send her turnips, every fall."),
+            O("ilse", "{calm}She goes by at dusk, and she says, 'Evening.' And at dawn she says, 'Morning.' {happy}It's the best conversation I have all day. It's got a beginning and an end."),
+            O("vesna", "{cross}She's written a tune about my CHAIR! {thinking}It's got the creak in it and everything. {happy}I've had to ask her to play it eleven times, to make sure."),
         },
         ["marigold"] = new[]
         {
@@ -32,6 +34,8 @@ public static partial class Talks
             O("ysolde", "{thinking}She ties up her tomatoes with real climbing knots. {surprised}I tried to pick one, and I couldn't get it out!"),
             O("aldous", "{shy}He asks me how you spell the flowers. {thinking}He knows how you spell the flowers! {happy}He just thinks I ought to sit down for a bit."),
             O("witch", "{happy}She's lovely! {thinking}She gave me a frog to hold while she looked for her glasses. {surprised}She doesn't wear glasses."),
+            O("ilse", "{shy}She put a lamp by my gate. I'd never told her that I don't like the dark. {happy}She just said that the hedge looked as if it could do with one."),
+            O("vesna", "{surprised}She played to my beans! {happy}They've gone up twice round the pole, and they're leaning over the fence towards the square!"),
         },
         ["hanne"] = new[]
         {
@@ -43,6 +47,8 @@ public static partial class Talks
             O("bruno", "{cross}That soup! He's lived on it since I've known him. {shy}I tasted it once, when he wasn't looking. {thinking}It only wanted a bit of pepper."),
             O(2, "ysolde", "{calm}She says thank you for every single thing, as if it might be the last one. {thinking}She keeps the crust in her pocket. In case. {happy}So I bake hers with rather a lot of crust."),
             O("witch", "{shy}She sends a frog with her order. {surprised}I'm not joking! It sits there on the counter, with a note round its neck. {laugh}And it waits for the change!"),
+            O("ilse", "{calm}She's my last customer, and my first. She's going to bed when I'm getting up. {happy}We have a cup of something at the back door, and we don't say a word. I say one or two."),
+            O("vesna", "{laugh}She pays in songs! {thinking}I've got a waltz for a week's bread, and a polka for the plum cake. {happy}Don't tell anybody, but I think that I'm the one who's cheating."),
         },
         ["brannock"] = new[]
         {
@@ -54,6 +60,8 @@ public static partial class Talks
             O("ysolde", "{thinking}Quiet feet. {calm}We met in the woods once, at night. Neither of us had heard the other one. {shy}We don't talk about it."),
             O(2, "bruno", "{surprised}Why? {cross}What's he said? {thinking}...Nothing. {calm}Good seeds."),
             O("witch", "{calm}Buys bones. Doesn't say what for. {thinking}I don't ask. {shy}She doesn't ask about the dog."),
+            O("ilse", "{calm}Good. {thinking}She knows about the loaves. {calm}She's never said."),
+            O("vesna", "{thinking}Noise. {calm}...{shy}Left, right, and turn. {surprised}What? {cross}I didn't say anything."),
         },
         ["dorran"] = new[]
         {
@@ -65,6 +73,8 @@ public static partial class Talks
             O("ysolde", "{laugh}She had me make a watering can out of her HELMET! {happy}It's the only one in the valley with a visor."),
             O("bruno", "{thinking}I offered to oil his letter slot. It squeaks like a pig! {calm}He wouldn't have it. He says that's how he knows there's post."),
             O("witch", "{surprised}She had me out there to shoe the HUT! {thinking}Well, it's got claws. What do you do with claws? So I filed them. {laugh}IT PURRED!"),
+            O("ilse", "{surprised}I THOUGHT SHE DIDN'T LIKE ME! {thinking}Because she always goes past last. {surprised}And then I found out that I blow her lamp out. {laugh}WHEN I LAUGH!"),
+            O("vesna", "{happy}There's something wrong with my roof! It's got a TUNE in it! {thinking}I went up to look, and there was only a hairpin. {laugh}Best week's work I ever did!"),
         },
         ["aldous"] = new[]
         {
@@ -76,6 +86,8 @@ public static partial class Talks
             O("bruno", "{happy}'One washtub, one man, one chest, one hen. Staying.' {calm}It's my favourite line in all these books. I've never been able to improve on 'staying'."),
             O(2, "ysolde", "{calm}She asked me not to write down what she used to be. So I put, 'Grower of tomatoes.' {thinking}She stood and looked at that for quite some time."),
             O("witch", "{thinking}I went out there to put her in the register. 'Date of birth?' I said. {surprised}And she said, 'Which one?' {calm}I've left it blank. It seemed safest."),
+            O("ilse", "{thinking}She tells me that there are thirteen lamps in the village. {calm}I've counted fourteen. {wink}I'm waiting to see how long it takes her to mention it."),
+            O("vesna", "{shy}I danced. {thinking}I looked it up. It had been twenty-six years, four months and a Sunday. {happy}I've underlined it."),
         },
         ["ysolde"] = new[]
         {
@@ -87,6 +99,8 @@ public static partial class Talks
             O("aldous", "{calm}He's the bravest of the lot. {thinking}He writes things down the way they were. I've known people who'd walk up to a dragon and couldn't do that."),
             O("bruno", "{thinking}Fountain at his back, two ways out, and a clear view of the road on both sides. {wink}For a man who says he's only selling radishes, that's a very good position."),
             O(2, "witch", "{calm}Wyn asked her the way once, on the marsh road. She sent us round in a circle three times, and home. {cross}We were furious! {thinking}...We'd have walked straight into something. She never said."),
+            O("ilse", "{calm}I used to sit up and keep watch, the first winter. And I'd see her go round, and every light would come on. {thinking}One night I thought, 'She's got it', and I went to bed."),
+            O("vesna", "{calm}She's got her back to the wall, and one eye on the road, and her bag packed. {thinking}I know that. I did that for years. {happy}She'll be all right. It wears off."),
         },
         ["bruno"] = new[]
         {
@@ -98,6 +112,8 @@ public static partial class Talks
             O("ysolde", "{thinking}Fourteen tomato seeds, every spring. Counted. I slipped her a fifteenth, for luck. {calm}She brought it back. She said she'd only got cover for fourteen."),
             O(2, "brannock", "{thinking}Brannock? {wink}Big boots. {surprised}No, nothing! {calm}Nice boots."),
             O("witch", "{shy}She comes at dusk, when I'm letting down the canvas. She wants the packets that nobody else will have. {thinking}I asked her once what comes up. {happy}'Nothing yet,' she said. 'It's shy.'"),
+            O("ilse", "{calm}She's got a glass for looking at stars, and I've got one for looking at seeds. {happy}We swapped, one evening. {thinking}You know, it's much the same thing."),
+            O("vesna", "{happy}'Off on Thursday,' she said. {laugh}I said, 'I was off on a Tuesday, myself. Thirty years ago.' {wink}She's not spoken to me since."),
         },
         ["witch"] = new[]
         {
@@ -109,6 +125,34 @@ public static partial class Talks
             O("brannock", "{happy}Good bones. {wink}A good heart, too, but he wouldn't sell me that."),
             O(4, "tobiah", "{calm}He came to me once, on foot, in the rain, for somebody else. {sad}I couldn't help. There aren't many I say that to. {thinking}He sends me forty turnips every fall. I never cared for turnips.", "{shy}I do now."),
             O(4, "ysolde", "{calm}There were two of them, once. I sent them home. {thinking}It only works the one time, that road. The next time they came by the other way. {sad}I've thought about that a good deal."),
+            O("ilse", "{calm}She waves her lantern at my marsh lights. {happy}They wave back. They don't do that for anybody! {cross}They're supposed to be LURING her."),
+            O("vesna", "{happy}She played at my door till the house got up and danced! {surprised}On those legs! {cross}Three hundred years of jam jars, all over the floor. {laugh}I've asked her back for Sunday."),
+        },
+        ["ilse"] = new[]
+        {
+            O("tobiah", "{calm}He takes his hat off to me at dusk, and puts it on again at dawn. {thinking}I asked him why. {happy}He said that somebody ought to keep count of me."),
+            O("marigold", "{calm}She walks very fast between the lamps, and slowly under them. {thinking}So I put one more in. {happy}Now she only skips."),
+            O("hanne", "{calm}She talks, and I don't, and the bread rises. {happy}It's a very good arrangement."),
+            O("brannock", "{thinking}...{calm}Yes. {happy}He'd say the same."),
+            O("dorran", "{calm}He's the loudest thing for thirty miles. {thinking}And he goes on tiptoe past my window at noon, with his boots in his hand. {happy}I can hear him doing it."),
+            O("aldous", "{calm}He's got thirteen lamps in his book, and I know that he's counted. {happy}He goes past the fourteenth one very slowly, and he looks at me out of the corner of his eye."),
+            O("ysolde", "{calm}Her light used to be on till four. {thinking}It's off by eleven now. {happy}I look at that window every night. It's the best dark window in the village."),
+            O("bruno", "{thinking}He says that a seed's a star that's gone the wrong way. {calm}I've been trying to find something wrong with that for a year."),
+            O("witch", "{calm}There are lights out there on the marsh. They want you to follow them. {thinking}I don't, but I always say good evening. {happy}It must be hard to be a light, and have nobody trust you."),
+            O("vesna", "{calm}She plays at sundown, by the fountain. Something quick, with a lot of feet in it. {thinking}I've sold my clock. {happy}By the second verse I'm on the ladder."),
+        },
+        ["vesna"] = new[]
+        {
+            O("tobiah", "{laugh}He taps his foot, and when you look at it, it stops! {happy}I've got a tune now that only goes when nobody's looking."),
+            O("marigold", "{happy}She sings along, and she gets every word wrong! {laugh}'The Miller's Trousers' has got a turnip in it now. I've kept it in."),
+            O("hanne", "{happy}She feeds me as if I were seven people. {thinking}I had a coat with room in it, when I came. {laugh}It's just a coat now!"),
+            O("brannock", "{surprised}He's got the best sense of time in the whole valley! {happy}He doesn't know. {wink}I'm not going to tell him, he'd stop."),
+            O("dorran", "{laugh}The best audience in the valley! {happy}He applauds with HAMMERS!"),
+            O("aldous", "{calm}You think that he's all paper, and then he puts out his hand for the next dance as if he'd never been away. {shy}Whoever taught him, she was good."),
+            O("ysolde", "{thinking}She never sits near the music. She stands by the door. {calm}So I go and play by the door."),
+            O("bruno", "{cross}We don't talk about Bruno. {thinking}He said a thing about Tuesdays."),
+            O("witch", "{happy}Her house DANCES! {laugh}It's got no sense of rhythm at all, it only knows how to stamp! But it's so HAPPY about it!"),
+            O("ilse", "{happy}She works the whole night so that everybody else can sleep! So I play her something quick at sundown, to get her up that ladder. {laugh}She nodded once. In time! I had to sit down."),
         },
     };
 }

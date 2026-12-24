@@ -92,8 +92,14 @@ public sealed partial class PlayScene
         }
 
         UpdateWitch(dt);
+        UpdateDusk(dt);
         UpdateVillagers(dt, minutes, inside);
+        UpdateWalk(dt);
+        UpdateRace(dt);
         UpdateShop(dt);
+        UpdateHome(dt);
+        UpdateCourting(dt);
+        DevEvening();
         PrepaintNear(dt);
         // A cutscene or a boss's entrance holds every monster, bolt and spell still: nothing attacks meanwhile.
         if (!Frozen)
@@ -157,11 +163,12 @@ public sealed partial class PlayScene
                 var o = w.ObjectAt(x, y);
                 if (o.Type != ObjType.Placed || o.Item == null || !ItemDb.Exists(o.Item)) continue;
                 int light = ItemDb.Get(o.Item).Place?.Light ?? 0;
-                if (light > 0) _safeLights.Add((new Vector2(x * 16 + 8, y * 16 + 8), light * 0.55f));
+                if (light > 0) _safeLights.Add((new Vector2(x * 16 + 8, y * 16 + 8), o.Item == Heirlooms.Lighthouse ? Heirlooms.LighthouseReach : light * 0.55f));
             }
         foreach (var b in w.Buildings)
             if (b.Kind is BuildingKind.Cabin or BuildingKind.House)
                 _safeLights.Add((new Vector2((b.X + b.W / 2f) * 16, (b.Y + b.H) * 16), 52));
+        if (StepLamp is { } step) _safeLights.Add((step, 76));
     }
 
     // ───────────────────────── Drawing helpers ─────────────────────────
@@ -178,6 +185,7 @@ public sealed partial class PlayScene
             _actors.AddRange(_shopFolk.All);
             if (_shopFolk.Tool is { } tool) _actors.Add(tool);
         }
+        if (_s.World.IsHome) _actors.AddRange(_homeLife.All);
         if (_s.World.IsInterior) return;
         _actors.Add(_goat);
         if (_animalsOut) _actors.AddRange(_animals);
@@ -197,6 +205,7 @@ public sealed partial class PlayScene
         AddFallLights(lights, cam);
         if (!_s.World.IsInterior) _fireworks.AddLights(lights, cam);
         AddMarkLights(lights, cam, dark);
+        AddStepLampLight(lights, cam, dark, t);
         AddMonsterLights(lights, cam, dark, t);
         AddMagicLights(lights, cam);
         AddHostileLights(lights, cam, t);
@@ -455,6 +464,12 @@ public sealed partial class PlayScene
                     if (e.ItemId == Heirlooms.Whistle) _player.Reach(0.55f);
                     if (e.Text != null) _hud.Notice(e.Text, 3.2f);
                     break;
+                case Fx.Twinkle when e.ItemId == Heirlooms.Fiddle:
+                    Sfx("sparkle", 0.6f);
+                    Parts.Hearts(_player.Pos - new Vector2(0, 22), 5);
+                    Parts.Sparkle(_player.Pos - new Vector2(0, 14), new Color(255, 224, 150), 12);
+                    if (e.Text != null) _hud.Notice(e.Text, 4.5f);
+                    break;
                 case Fx.Twinkle:
                     Sfx("coin", 0.4f, 0.2f);
                     Parts.Sparkle(at - new Vector2(0, 24), new Color(255, 230, 150), 6);
@@ -471,7 +486,7 @@ public sealed partial class PlayScene
                     break;
                 case Fx.Keepsake:
                     // Something a friend gave: the bell rings, Bertha bubbles, the rest just makes you smile.
-                    Sfx(e.ItemId switch { "hand_bell" => "clearbell", "old_bertha" => "bubble", "hunters_knife" or "wyns_sword" => "swordraise", "first_page" => "page", _ => "select" }, 0.5f);
+                    Sfx(e.ItemId switch { "hand_bell" => "clearbell", "old_bertha" => "bubble", "hunters_knife" or "wyns_sword" => "swordraise", "first_page" => "page", "half_a_tune" => "fiddle", "first_lens" => "chime", _ => "select" }, 0.5f);
                     Parts.Hearts(at - new Vector2(0, 6), 1);
                     if (e.Text != null) _hud.Notice(e.Text, 4.5f);
                     break;
@@ -639,6 +654,7 @@ public sealed partial class PlayScene
         AskLoops(hour, away);
         duck = BossMusic(dt, duck);
         duck *= MusicBoxTick(dt);
+        duck *= FiddleHush(dt);
         _g.Audio.Update(dt, music, rain, wind, crickets, duck);
         if (_g.Audio.TracksStarted != _tracksSeen)
         {

@@ -54,6 +54,7 @@ public sealed partial class PlayScene
             bool later = _notNow.TryGetValue(v.Id, out int day) && day == _s.Clock.TotalDays;
             all.Insert(later ? last : chapter, ("Quest", TalkChoice.Quest));
         }
+        CourtOptions(all, v, chapter);
         if (Quests.Errands(_s, v) is [var first, ..]) all.Insert(0, ($"For {first.For.Name}", TalkChoice.Errand));
         if (Quests.Ready(_s, v)) all.Insert(0, ("Done!", TalkChoice.Done));
         return all.ToArray();
@@ -560,7 +561,7 @@ public sealed partial class PlayScene
     // ───────────────────────── For screenshots ─────────────────────────
 
     /// <summary>
-    /// "quest:KEY:N" talks to somebody (one of the nine) who's about to ask for the Nth of their fifty; ":ask" has it told,
+    /// "quest:KEY:N" talks to somebody (one of the eleven) who's about to ask for the Nth of their fifty; ":ask" has it told,
     /// ":hint" says where to look, ":yes" takes it on, ":run" comes back halfway, ":ready" with everything, ":thanks" hands
     /// it over and ":pay" shows the pay. "quest:KEY:N:errand" goes to see whoever it sends the farmer to. "questlist" is
     /// the list at the right with three on the way, "questsigns" the signs over heads, "quests:KEY" the page in the backpack.

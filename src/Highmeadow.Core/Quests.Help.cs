@@ -62,6 +62,8 @@ public static partial class Quests
         "tobiah" => "Tobiah is at his market stand by the road, or on his way home.",
         "aldous" => "Aldous is in the hall with his books from eight till five, and out and about after that.",
         "ysolde" => "Ysolde is at the training yard from eight till five, and out and about after that.",
+        "ilse" => "Ilse sleeps till two. She goes round with her ladder at dusk, and she's up and about all night.",
+        "vesna" => "Vesna plays by the fountain most of the day, and she's about in the village till late.",
         "witch" => WitchHut.Nearest(s.Outdoors, s.Outdoors.Layout.CabinDoorX) is { } hut ? $"Baba Yaga's hut stands in the marsh, {Hearsay.Way(s, hut.X)}." : "Baba Yaga's hut stands somewhere in a marsh nobody has seen yet. Walk on, east or west.",
         _ => $"{v.Name} is in the shop from eight till five, and out and about in {v.Village} after that.",
     };

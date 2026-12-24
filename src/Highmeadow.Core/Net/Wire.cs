@@ -85,6 +85,8 @@ public enum Op : byte
     Wake,
     /// <summary>Guest to host: gold for one of the village's works (which, how much, and whose look and name, for the statue). Host to all: how far they are, as JSON.</summary>
     Works,
+    /// <summary>Both ways: somebody shook the eleven bells, where, and in which place (0 is the valley): whatever's near has to dance.</summary>
+    Bells,
 }
 
 /// <summary>What the owner can do from the Admin tab of the cheat window.</summary>
@@ -102,7 +104,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 12;
+    public const int Protocol = 13;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

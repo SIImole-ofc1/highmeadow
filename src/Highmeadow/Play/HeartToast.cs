@@ -63,28 +63,9 @@ public sealed class HeartToast
         k = 1 - (1 - k) * (1 - k) * (1 - k);
         var box = new Rectangle(HighmeadowGame.ViewW / 2 - w / 2, top - (int)MathF.Round((1 - k) * (h + top + 8)), w, h);
 
-        // The parchment, a little torn at both ends.
-        sb.Fill(new Rectangle(box.X + 2, box.Y + 3, box.Width, box.Height), Color.Black * 0.25f);
-        sb.Fill(box, Hex(0x5A3A20));
-        sb.Fill(new Rectangle(box.X + 1, box.Y + 1, box.Width - 2, box.Height - 2), Hex(0xF4E4C1));
-        sb.Fill(new Rectangle(box.X + 1, box.Y + 1, box.Width - 2, 1), Hex(0xFFF8E4));
-        sb.Fill(new Rectangle(box.X + 1, box.Bottom - 2, box.Width - 2, 1), Hex(0xD8BE8A));
-        for (int y = 0; y < box.Height; y += 3)
-        {
-            int bite = (y * 7 + 3) % 5 == 0 ? 2 : (y * 5) % 3 == 0 ? 1 : 0;
-            if (bite == 0) continue;
-            sb.Fill(new Rectangle(box.X, box.Y + y, bite, 2), Hex(0x5A3A20) * 0.9f);
-            sb.Fill(new Rectangle(box.Right - bite, box.Y + y, bite, 2), Hex(0x5A3A20) * 0.9f);
-        }
-        sb.Border(new Rectangle(box.X + 3, box.Y + 3, box.Width - 6, box.Height - 6), Hex(0xC9A86C) * 0.7f);
-
-        // Their face, down to the collar.
+        Parchment(sb, box);
         var frame = new Rectangle(box.X + 7, box.Y + (box.Height - faceH) / 2, faceW, faceH);
-        sb.Fill(new Rectangle(frame.X - 1, frame.Y - 1, frame.Width + 2, frame.Height + 2), Hex(0x4A2E1A));
-        sb.Fill(frame, Hex(0xD9A441));
-        Scroller.BeginClip(sb, new Rectangle(frame.X + 1, frame.Y + 1, frame.Width - 2, frame.Height - 2));
-        face.Draw(sb, frame.X + 1, frame.Y + 1, 1);
-        Scroller.EndClip(sb);
+        FaceIn(sb, frame, face);
 
         int x = frame.Right + 9, line = box.Y + 21;
         if (px > 0) Lettering.Draw(sb, who.Name, new Vector2(x, line), px, Lettering.Brown);
@@ -114,6 +95,34 @@ public sealed class HeartToast
             Ui.Rule(sb, x, box.Y + 38, box.Right - 11 - x);
             for (int i = 0; i < brings.Count; i++) f.Draw(sb, brings[i], new Vector2(x, box.Y + 42 + i * 10), Gfx.TextDark);
         }
+    }
+
+    /// <summary>The strip of parchment, a little torn at both ends.</summary>
+    public static void Parchment(SpriteBatch sb, Rectangle box)
+    {
+        sb.Fill(new Rectangle(box.X + 2, box.Y + 3, box.Width, box.Height), Color.Black * 0.25f);
+        sb.Fill(box, Hex(0x5A3A20));
+        sb.Fill(new Rectangle(box.X + 1, box.Y + 1, box.Width - 2, box.Height - 2), Hex(0xF4E4C1));
+        sb.Fill(new Rectangle(box.X + 1, box.Y + 1, box.Width - 2, 1), Hex(0xFFF8E4));
+        sb.Fill(new Rectangle(box.X + 1, box.Bottom - 2, box.Width - 2, 1), Hex(0xD8BE8A));
+        for (int y = 0; y < box.Height; y += 3)
+        {
+            int bite = (y * 7 + 3) % 5 == 0 ? 2 : (y * 5) % 3 == 0 ? 1 : 0;
+            if (bite == 0) continue;
+            sb.Fill(new Rectangle(box.X, box.Y + y, bite, 2), Hex(0x5A3A20) * 0.9f);
+            sb.Fill(new Rectangle(box.Right - bite, box.Y + y, bite, 2), Hex(0x5A3A20) * 0.9f);
+        }
+        sb.Border(new Rectangle(box.X + 3, box.Y + 3, box.Width - 6, box.Height - 6), Hex(0xC9A86C) * 0.7f);
+    }
+
+    /// <summary>A face in a little gilt frame, down to the collar.</summary>
+    public static void FaceIn(SpriteBatch sb, Rectangle frame, LiveFace face, int zoom = 1)
+    {
+        sb.Fill(new Rectangle(frame.X - 1, frame.Y - 1, frame.Width + 2, frame.Height + 2), Hex(0x4A2E1A));
+        sb.Fill(frame, Hex(0xD9A441));
+        Scroller.BeginClip(sb, new Rectangle(frame.X + 1, frame.Y + 1, frame.Width - 2, frame.Height - 2));
+        face.Draw(sb, frame.X + 1, frame.Y + 1, zoom);
+        Scroller.EndClip(sb);
     }
 
     public const int RowPitch = 8, RowW = 10 * RowPitch - 1;
@@ -186,5 +195,27 @@ public sealed class HeartToast
             }
         }
         if (halves > 0) P(1, 2, 1, 1, 0xFFB8A0);
+    }
+
+    /// <summary>One half of a heart, split down the middle in a zigzag, round where the middle of the whole one would be.</summary>
+    public static void DrawHalf(SpriteBatch sb, float cx, float cy, bool left, float scale = 1, float alpha = 1, bool torn = true)
+    {
+        ReadOnlySpan<(int A, int B)> rows = stackalloc (int, int)[] { (1, 3), (0, 4), (0, 4), (0, 4), (1, 4), (2, 4), (3, 4), (4, 4) };
+        static int At(float v) => (int)MathF.Floor(v + 0.5f);
+        for (int y = 0; y < rows.Length; y++)
+        {
+            var (a, b) = rows[y];
+            // (The middle column goes to one half or the other, row by row.)
+            bool mine = y % 2 == 0 == left;
+            for (int i = a; i <= b; i++)
+            {
+                if (i == 4 && !(y > 0 && mine)) continue;
+                int x = left ? i : 8 - i;
+                bool edge = i == a || y == 0 || y == rows.Length - 1 || y == 1 && i == 4 || torn && (i == 4 || i == 3 && !mine);
+                uint c = edge ? 0x7A1A16u : y < 3 ? 0xE8503Cu : 0xC8342Au;
+                int x0 = At(cx + (x - 4.5f) * scale), x1 = At(cx + (x - 3.5f) * scale), y0 = At(cy + (y - 4) * scale), y1 = At(cy + (y - 3) * scale);
+                if (x1 > x0 && y1 > y0) sb.Fill(new Rectangle(x0, y0, x1 - x0, y1 - y0), Hex(c) * alpha);
+            }
+        }
     }
 }

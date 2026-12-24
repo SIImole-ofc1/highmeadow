@@ -699,7 +699,56 @@ public static partial class WorldGen
             HouseStyles.Settle(w, site, used);
         }
         l.Villages.Add(site);
+        JoinHomeVillage(w, seed);
         return site;
+    }
+
+    /// <summary>Who came to the home village later, and which row they'd like to live in: Ilse behind, where it's dark, and Vesna on the road.</summary>
+    static readonly (string Who, bool Back)[] LateFolk = { ("ilse", true), ("vesna", false) };
+
+    /// <summary>
+    /// Builds a house in the home village for everybody of <see cref="LateFolk"/> who hasn't got one: at the end
+    /// of their row, or else wherever along the road there's room for it, as near the others as can be. Nothing
+    /// of the farmer's is touched. Returns whether anybody moved in.
+    /// </summary>
+    public static bool JoinHomeVillage(World w, int seed)
+    {
+        if (w.IsInterior || w.Layout.Villages.FirstOrDefault(v => v.Home) is not { } site) return false;
+        if (w.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= StandW) is not { } stand) return false;
+        bool any = false;
+        foreach (var (who, back) in LateFolk)
+        {
+            if (site.Folk.Contains(who)) continue;
+            if (SpotFor(w, stand.X, back) is not { } at) continue;
+            var rng = new Random(Seeds.Mix(seed, who[0], 7373));
+            site.Houses.Add(House(w, rng, at.X, at.Y));
+            site.Folk.Add(who);
+            any = true;
+        }
+        if (any && site.Region >= 0) HouseStyles.Apply(w, site);
+        return any;
+    }
+
+    /// <summary>Where one more house goes: the end of its own row, the end of the other one, and then out along the road, one step at a time.</summary>
+    static (int X, int Y)? SpotFor(World w, int ax, bool back)
+    {
+        bool Front((int X, int Y) h) => AreaFree(w, new TileRect(h.X - 1, h.Y - 1, 6, 6), cliffs: true);
+        bool Behind((int X, int Y) h) => LaneFree(w, h.X, h.Y) && AreaFree(w, new TileRect(h.X - 1, h.Y - 1, 6, 5), cliffs: true);
+        var front = FrontHouse(w, ax, FrontFolk.Length);
+        var behind = BackHouse(w, ax, BackFolk.Length);
+        if (back && Behind(behind)) return behind;
+        if (Front(front)) return front;
+        if (!back && Behind(behind)) return behind;
+        // (Past the square there's the road the merchants stop on: a house there keeps well back from them.)
+        for (int d = 0; d < 90; d++)
+            foreach (int hx in new[] { ax - 8 - d, ax + 14 + d })
+            {
+                if (hx < w.MinX + 4 || hx + 8 > w.Width) continue;
+                var (f, b) = ((hx, w.Layout.RoadAt(hx + 2) - 5), (hx, w.Layout.RoadAt(hx + 2) - 12));
+                if (Front(f)) return f;
+                if (Behind(b)) return b;
+            }
+        return null;
     }
 
     /// <summary>
@@ -787,7 +836,7 @@ public static partial class WorldGen
     {
         if (w.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.ShippingBin && b.W >= StandW) is not { } stand) return;
         var rng = new Random(Seeds.Mix(seed, stand.X, 7272));
-        for (int x = stand.X - 34; x <= stand.X + 24; x++)
+        for (int x = stand.X - 40; x <= stand.X + 24; x++)
         {
             int road = w.Layout.RoadAt(x);
             for (int y = Math.Max(Horizon + 1, road - 15); y <= road + 7; y++)

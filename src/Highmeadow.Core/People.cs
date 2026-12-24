@@ -14,9 +14,9 @@ public static partial class VillagerDb
 {
     static readonly HashSet<string> Women = new()
     {
-        "Agna", "Cora", "Dagny", "Frida", "Hedda", "Ilse", "Jorun", "Liesl", "Oda", "Petra", "Ragna", "Sigrid", "Ulla", "Wenna", "Ylva",
+        "Agna", "Cora", "Dagny", "Frida", "Hedda", "Ilka", "Jorun", "Liesl", "Oda", "Petra", "Ragna", "Sigrid", "Ulla", "Wenna", "Ylva",
         "Brina", "Dorit", "Elsa", "Fenna", "Greta", "Jutta", "Lotte", "Mira", "Ottilie", "Rosalind", "Tilda", "Valborg", "Zenzi",
-        "Annelie", "Dalia", "Flora", "Gisela", "Ingrid", "Marigold", "Hanne", "Ysolde", "Sella", "Isaura", "Wendeline",
+        "Annelie", "Dalia", "Flora", "Gisela", "Ingrid", "Marigold", "Hanne", "Ysolde", "Ilse", "Vesna", "Sella", "Isaura", "Wendeline",
     };
 
     public static bool IsWomansName(string name) => Women.Contains(name.Split(' ')[0]);

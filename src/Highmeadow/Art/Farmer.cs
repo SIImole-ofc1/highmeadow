@@ -1488,6 +1488,7 @@ public static partial class Sprites
             ClothingDb.Wreath => (side ? WreathSide : WreathDown, 3),
             ClothingDb.Headscarf => (side ? ScarfSide : dir == 1 ? ScarfUp : ScarfDown, 2),
             ClothingDb.AlpineHat => (side ? AlpineSide : AlpineDown, -1),
+            ClothingDb.NightCap => (side ? NightCapSide : dir == 1 ? NightCapUp : NightCapDown, 0),
             ClothingDb.Beret => (side ? BeretSide : dir == 1 ? BeretUp : BeretDown, 1),
             ClothingDb.Crown => (side ? CrownSide : dir == 1 ? CrownUp : CrownDown, 1),
             _ => (side ? CapSide : dir == 1 ? CapUp : CapDown, 1),
@@ -1790,6 +1791,22 @@ public static partial class Sprites
         "....mmmmmmlmm...",
         "....MMMMMMMMM...",
         "..mmmmmmmmmmmmm.",
+    };
+
+    // Ilse's hat sits well back, and the seven stars of the Plough are on it.
+    static readonly string[] NightCapDown =
+    {
+        "....mmmmmmm.....", "..mmmnmmmmmmm...", ".mmmmmmnmmmmmm..", ".mmlmmmmmnmmnm..", ".mmmmmmmmmmmmm..", "..NMMMMMMMMMN...",
+    };
+
+    static readonly string[] NightCapUp =
+    {
+        "....mmmmmmm.....", "..mmmmmmmmmmm...", ".mmnmmmmmmnmmm..", ".mmmmnmmmnmmmm..", ".mmmmmmnmmmmmm..", "..NMMMMMMMMMN...",
+    };
+
+    static readonly string[] NightCapSide =
+    {
+        "...mmmmmmm......", ".mmnmmmmmmmm....", "mmmmmnmmmmmmm...", "mmnmmmmnmmlmm...", ".mmmmmmmmmmmm...", "...NMMMMMMMMN...",
     };
 
     static readonly string[] BeretDown =
@@ -2240,6 +2257,13 @@ public static partial class Sprites
             int first = Array.FindIndex(rows, r => r.Length > 0);
             if (first >= 0) Recolor(rows[first], 'm', style == ClothingDb.Clogs ? 'l' : 'n');
         }
+        // Dancing boots come up higher, with a gold buckle.
+        if (style == ClothingDb.DanceBoots)
+        {
+            int first = Array.FindIndex(rows, r => r.Length > 0);
+            if (first >= 0 && Array.IndexOf(rows[first], 'm') is >= 0 and var buckle) rows[first][buckle + (dir == 0 ? 2 : 1)] = 'n';
+            if (first >= 0 && Array.LastIndexOf(rows[first], 'm') is >= 0 and var other && dir == 0) rows[first][other - 2 < 0 ? other : other - 2] = 'n';
+        }
         return rows.Select(r => new string(r)).ToArray();
     }
 
@@ -2320,6 +2344,13 @@ public static partial class Sprites
         var def = ClothingDb.Get(id);
         var c = new Canvas(16, 16);
         if (id == "moth_shawl") PaintMothShawl(c, ClothPal(def!, Hex(0xF2C29B)));
+        else if (id == Heirlooms.Boots)
+            // A pair of red boots with gold laces, up on their toes.
+            c.Ascii(new[]
+            {
+                "...nnnn...nnnn..", "...mmlm...mmlm..", "...mnnM...mnnM..", "...mmlm...mmlm..", "...mnnM...mnnM..", "...mmlM...mmlM..", "...mmmmm..mmmmm.",
+                "..mmmmmml.mmmmml", "..mmmmmmM.mmmmmM", "..MM.MMMM.MM.MMM", "..NN......NN....",
+            }, ClothPal(def!, Hex(0xF2C29B)), 0, 2);
         else if (def != null)
         {
             var pal = ClothPal(def, Hex(0xF2C29B));

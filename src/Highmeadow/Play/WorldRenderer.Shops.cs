@@ -20,6 +20,9 @@ public sealed partial class WorldRenderer
     public float CatPetted = 99;
     public bool CatWatched;
 
+    /// <summary>Somebody's standing close to the bag with the mice in it.</summary>
+    public bool MiceShy;
+
     /// <summary>The butcher has the cleaver in hand: it isn't standing in the block.</summary>
     public bool CleaverOut;
 
@@ -42,6 +45,23 @@ public sealed partial class WorldRenderer
         }
         sb.Draw(Sprites.ShopRoom(w.ShopRole, mirrored, ShopLook(w.BuildingId), w.ShopRank), at, Color.White);
         var clock = Sprites.ShopClock(w.ShopRole, mirrored);
+        DrawHands(sb, (int)at.X + clock.X, (int)at.Y + clock.Y, Outside.Minutes);
+        foreach (var r in windows) DrawSunPatch(sb, new Rectangle(r.X + (int)at.X, r.Y + (int)at.Y, r.Width, r.Height), at.Y + ShopRooms.FloorTop * 16);
+    }
+
+    void DrawHomeRoom(SpriteBatch sb, World w, int season, Vector2 cam, float time)
+    {
+        var at = new Vector2(-MathF.Round(cam.X), -MathF.Round(cam.Y));
+        int who = w.Theme - HomeRooms.ThemeBase;
+        var windows = Sprites.HomeWindows(who);
+        for (int i = 0; i < windows.Length; i++)
+        {
+            var r = windows[i];
+            r.Offset((int)at.X, (int)at.Y);
+            DrawWindowView(sb, r, w.BuildingId * 3 + i, season, time);
+        }
+        sb.Draw(Sprites.HomeRoom(who), at, Color.White);
+        var clock = Sprites.HomeClock(who);
         DrawHands(sb, (int)at.X + clock.X, (int)at.Y + clock.Y, Outside.Minutes);
         foreach (var r in windows) DrawSunPatch(sb, new Rectangle(r.X + (int)at.X, r.Y + (int)at.Y, r.Width, r.Height), at.Y + ShopRooms.FloorTop * 16);
     }
@@ -177,7 +197,7 @@ public sealed partial class WorldRenderer
             _countedFor = w;
             _nth.Clear();
             var seen = new Dictionary<string, int>();
-            foreach (var (id, x, y) in ShopRooms.PlanFor(w).Things)
+            foreach (var (id, x, y) in (w.IsHome ? HomeRooms.PlanFor(w) : ShopRooms.PlanFor(w)).Things)
             {
                 seen.TryGetValue(id, out int n);
                 seen[id] = n + 1;
@@ -194,6 +214,14 @@ public sealed partial class WorldRenderer
         int look = Nth(w, tx, ty) + (w.BuildingId & 0xFF);
         switch (id)
         {
+            case "home_mice":
+                // They look out when nobody's near, one after the other, and are gone when somebody comes.
+                float quiet = Noise.Hash((int)(time / 2.4f), tx, 825);
+                return MiceShy ? 0 : quiet < 0.4f ? 0 : quiet < 0.7f ? 1 : 2;
+            case "home_bertha":
+                return (int)(time / 1.6f) % 2;
+            case var _ when w.IsHome && id.StartsWith("home_"):
+                return w.Theme - HomeRooms.ThemeBase;
             case "bread_oven" or "shop_forge" or "iron_stove":
                 return Noise.Hash((int)(time * 6), tx, 821) < 0.5f ? 0 : 1;
             case "fish_barrel":
@@ -241,7 +269,7 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>A table: whoever sits at it has their knees under it, so it's drawn after them.</summary>
-    static bool IsShopTable(string? id) => id is "shop_table" or "barrel_table" or "checker_barrel";
+    static bool IsShopTable(string? id) => id is "shop_table" or "barrel_table" or "checker_barrel" or "home_table";
 
     void DrawFitting(SpriteBatch sb, World w, ShopFitting f, int tx, int ty, float bx, float by, int season, float time)
     {

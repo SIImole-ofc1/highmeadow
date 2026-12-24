@@ -38,16 +38,16 @@ public static class ClothingDb
 {
     // Hat styles
     public const int Cap = 0, Beanie = 1, StrawHat = 2, WizardHat = 3, FeatherCap = 4, HornedHelm = 5, Circlet = 6, Hood = 7,
-        Wreath = 8, Headscarf = 9, AlpineHat = 10, Beret = 11, Crown = 12;
+        Wreath = 8, Headscarf = 9, AlpineHat = 10, Beret = 11, Crown = 12, NightCap = 13;
     // Top styles
     public const int Tunic = 0, Sweater = 1, Vest = 2, Robe = 3, Dress = 4, Jerkin = 5, Embroidered = 6, Overalls = 7, Bodice = 8,
         Apron = 9, StarMail = 10;
     // Bottom styles
     public const int Trousers = 0, Shorts = 1, Skirt = 2, LongSkirt = 3;
     // Shoe styles
-    public const int Boots = 0, FurBoots = 1, Clogs = 2;
+    public const int Boots = 0, FurBoots = 1, Clogs = 2, DanceBoots = 3;
     // Cloak styles: the plain cloak, then the capes
-    public const int Cloak = 0, ShortCape = 1, LongCape = 2, HoodedCape = 3, FurMantle = 4, Tattered = 5;
+    public const int Cloak = 0, ShortCape = 1, LongCape = 2, HoodedCape = 3, FurMantle = 4, Tattered = 5, NightCape = 6;
     // Glasses
     public const int RoundGlasses = 0, SquareGlasses = 1, Shades = 2, Monocle = 3, Goggles = 4, HalfMoon = 5, StarGlasses = 6;
     // At the neck
@@ -261,6 +261,12 @@ public static class ClothingDb
             { Earned = true, Powers = new[] { (Boost.SeedSaver, 0.35f), (Boost.LootLuck, 0.1f) }, Gift = "She gives your seeds back: one sowing in three costs none. And that's luck, that is." },
         new("moth_shawl", "The Moth Shawl", ClothingSlot.Cloak, ShortCape, 0xB8A8C8, 0xF2E6D0, 0, false, "It breathes. If it flutters, somebody's thinking of you.")
             { Earned = true, Powers = new[] { (Boost.MaxMana, 30f), (Boost.ManaRegen, 0.6f) }, Gift = "There's more room in you for mana, and it fills up quicker." },
+        new("stargazer_hat", "The Stargazer's Hat", ClothingSlot.Hat, NightCap, 0x2A3566, 0xE4ECFA, 0, false, "Ilse's work. The Plough's on it in silver, and on the inside as well.")
+            { Earned = true, Powers = new[] { (Boost.NightSight, 1f), (Boost.CritChance, 0.08f), (Boost.ManaRegen, 0.3f) }, Gift = "It stays on when you look up. You see in the dark, you see where to hit, and mana comes back quicker." },
+        new(Heirlooms.Cloak, "The Night Cloak", ClothingSlot.Cloak, NightCape, 0x1E2650, 0xE4ECFA, 0, false, "The whole of it: the night itself. She put a star in every evening.")
+            { Earned = true, Powers = new[] { (Boost.Dodge, 0.2f), (Boost.MaxMana, 20f), (Boost.MoveSpeed, 0.15f) }, Gift = "After dark nothing with teeth sees you until it's nearly on your toes, or until you've hit it. (Bosses do.)" },
+        new(Heirlooms.Boots, "The Dancing Boots", ClothingSlot.Shoes, DanceBoots, 0xC8303A, 0xF2C14E, 0, false, "Vesna's grandmother's. They've been to eleven villages, and they want to go to a twelfth.")
+            { Earned = true, Powers = new[] { (Boost.MoveSpeed, 0.25f), (Boost.RollRest, 0.3f), (Boost.EnergySaver, 0.1f) }, Gift = $"Off you go: faster, lighter, and you roll again sooner. Dance, and you're less tired than before: {Heirlooms.DanceEnergy} energy every {Heirlooms.DanceSeconds} seconds." },
     };
 
     /// <summary>What the witch sells: the magic clothes.</summary>
