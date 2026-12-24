@@ -19,17 +19,19 @@ public static partial class WorldGen
     const int FarmW = 24, FarmH = 10;
 
     /// <param name="houseRegion">The country every village's houses are built in (see <see cref="HouseStyles.Regions"/>), or -1 for each its own.</param>
-    public static World Create(int seed, int houseRegion = -1)
+    /// <param name="lands">How wide each kind of land is. Small is the valley as it always was, tile for tile.</param>
+    public static World Create(int seed, int houseRegion = -1, BiomeSize lands = BiomeSize.Small)
     {
         var rng = new Random(seed);
         var w = new World(Width, Height, Horizon);
         w.Layout.HouseRegion = houseRegion >= 0 && houseRegion < HouseStyles.Regions.Length ? houseRegion : -1;
+        w.Layout.Lands = lands;
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
                 w.SetGround(x, y, y < Horizon ? Ground.Backdrop : Ground.Grass);
 
         int home = Width / 2 + rng.Next(-40, 41);
-        var biomes = PlanBiomes(rng, home);
+        var biomes = PlanBiomes(rng, home, Times(lands));
         w.Layout.Biomes = biomes.Select(b => (byte)b).ToArray();
         var (d1, d2) = PlanTerraces(rng, biomes, home);
         var road = PlanRoad(rng, d1, home);
@@ -67,19 +69,23 @@ public static partial class WorldGen
     };
 
     /// <summary>Stretches of each biome along the valley. The farm sits in a meadow, with highlands a short walk away.</summary>
-    static Biome[] PlanBiomes(Random rng, int home)
+    static Biome[] PlanBiomes(Random rng, int home, int times)
     {
         var b = new Biome[Width];
         int left = home - 36, right = home + 44;
         for (int x = Math.Max(0, left); x < Math.Min(Width, right); x++) b[x] = Biome.Meadow;
         var nearOres = new[] { Biome.Flowerfield, Biome.Highlands, Biome.Quarry };
         bool east = rng.Next(2) == 0;
-        Fill(b, rng, right, +1, east ? nearOres : Array.Empty<Biome>());
-        Fill(b, rng, left - 1, -1, east ? Array.Empty<Biome>() : nearOres);
+        Fill(b, rng, right, +1, east ? nearOres : Array.Empty<Biome>(), times);
+        Fill(b, rng, left - 1, -1, east ? Array.Empty<Biome>() : nearOres, times);
         return b;
     }
 
-    static void Fill(Biome[] b, Random rng, int from, int dir, Biome[] first)
+    /// <summary>How many times as wide as usual the lands are.</summary>
+    public static int Times(BiomeSize lands) => 1 << Math.Clamp((int)lands, 0, 3);
+
+    /// <param name="first">The lands to begin with. They're never more than twice as wide as usual, so the first ores stay a walk away.</param>
+    static void Fill(Biome[] b, Random rng, int from, int dir, Biome[] first, int times)
     {
         int x = from, i = 0;
         var prev = Biome.Meadow;
@@ -91,7 +97,7 @@ public static partial class WorldGen
                 Biome.Quarry => rng.Next(32, 46),
                 Biome.Flowerfield when i == 0 && first.Length > 0 => rng.Next(16, 24),
                 _ => rng.Next(42, 82),
-            };
+            } * (i < first.Length ? Math.Min(times, 2) : times);
             for (int k = 0; k < len && x >= 0 && x < Width; k++, x += dir) b[x] = kind;
             prev = kind;
             i++;
@@ -298,8 +304,9 @@ public static partial class WorldGen
     {
         for (int x = x0; x < x1;)
         {
-            int end = x;
-            while (end < x1 && b[end - x0] == b[x - x0]) end++;
+            // (A wide land gets its lakes piece by piece, as many to the mile as a small one.)
+            int end = x, most = w.Layout.Lands == BiomeSize.Small ? int.MaxValue : 70;
+            while (end < x1 && b[end - x0] == b[x - x0] && end - x < most) end++;
             int count = b[x - x0] switch
             {
                 Biome.Lakeland => rng.Next(2, 4),
@@ -937,7 +944,7 @@ public static partial class WorldGen
 
         for (int x = x0 + 34; x < x1 - 34;)
         {
-            if (Math.Abs(x - home) < 78 || b[x - x0] is Biome.Highlands or Biome.Quarry || l.Villages.Any(v => Math.Abs(v.X - x) < 70))
+            if (Math.Abs(x - home) < 78 || b[x - x0] == Biome.Quarry || b[x - x0] == Biome.Highlands && l.Lands == BiomeSize.Small || l.Villages.Any(v => Math.Abs(v.X - x) < 70))
             {
                 x += 6;
                 continue;

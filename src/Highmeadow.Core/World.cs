@@ -99,6 +99,9 @@ public sealed class WorldLayout
     /// <summary>The country all the valley's houses are built in, picked when the world was made; -1 for each village its own.</summary>
     public int HouseRegion { get; set; } = -1;
 
+    /// <summary>How wide each kind of land is, picked when the world was made.</summary>
+    public BiomeSize Lands { get; set; }
+
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();
 

@@ -31,7 +31,8 @@ public static partial class WorldGen
         // What the end of the valley looks like now: the kind of land, how long it has run, the road.
         var edgeBiome = l.BiomeAt(edge);
         int sofar = 0;
-        for (int x = edge; sofar < 120 && w.InBounds(x, Horizon) && l.BiomeAt(x) == edgeBiome; x -= dir) sofar++;
+        int times = Times(l.Lands);
+        for (int x = edge; sofar < 120 * times && w.InBounds(x, Horizon) && l.BiomeAt(x) == edgeBiome; x -= dir) sofar++;
         int edgeRoad = l.RoadAt(edge);
         bool firstEnd = !l.Grown.Contains(east ? 1 : -1);
 
@@ -41,13 +42,13 @@ public static partial class WorldGen
         // The land carries on as it was until its stretch is done, then new kinds follow.
         var b = new Biome[n];
         var kind = edgeBiome;
-        int left = Math.Max(0, RunLength(rng, kind) - sofar);
+        int left = Math.Max(0, RunLength(rng, kind) * times - sofar);
         for (int k = 0; k < n; k++)
         {
             if (left <= 0)
             {
                 kind = Pick(rng, kind);
-                left = RunLength(rng, kind);
+                left = RunLength(rng, kind) * times;
             }
             b[Col(k)] = kind;
             left--;
@@ -132,7 +133,7 @@ public static partial class WorldGen
         PlaceWaterPlants(w, rng, east ? x0 - 1 : x0, east ? x1 : x1 + 1);
         ScatterWilds(w, rng, east ? x0 - 2 : x0, east ? x1 : x1 + 2);
         if (l.Ruins) Dungeons.PlaceRuins(w, seed, x0, x1);
-        if (l.Witch) WitchHut.Place(w, seed, x0, x1);
+        if (l.Witch) WitchHut.Place(w, seed, x0, x1, anyWoods: times > 1);
         return villages;
     }
 

@@ -91,6 +91,7 @@ public sealed class DevOptions
     public string? MapPath;
     public int MapSeed = 1;
     public int MapGrow;
+    public Highmeadow.Core.BiomeSize Lands;
 
     public bool IsShot => ShotPath != null;
 
@@ -171,6 +172,7 @@ public sealed class DevOptions
                 case "--view": o.Zoom = Next(); break;
                 case "--map": o.MapPath = Next(); o.Silent = true; break;
                 case "--seed": o.MapSeed = int.Parse(Next()); break;
+                case "--lands": o.Lands = Enum.Parse<Highmeadow.Core.BiomeSize>(Next(), true); break;
                 case "--grow": o.MapGrow = int.Parse(Next()); break;
                 case "--perf": o.Perf = int.Parse(Next()); o.Silent = true; break;
                 case "--hitches": o.Hitches = true; break;

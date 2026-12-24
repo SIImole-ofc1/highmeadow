@@ -98,10 +98,11 @@ public sealed class NewWorldScene : IScene, IPictureScene
             _look.Back = "satchel_brown";
             _focus = 6;
         }
-        if (g.Dev.Menu is "valley" or "valley2" or "valley3")
+        if (g.Dev.Menu is "valley" or "valley2" or "valley3" || g.Dev.Menu?.StartsWith("valley:") == true)
         {
             _page = Page.Valley;
-            _focus = g.Dev.Menu switch { "valley2" => 5, "valley3" => 6, _ => 1 };
+            _focus = g.Dev.Menu switch { "valley2" => 5, "valley3" => 6, "valley" => 1, _ => 7 };
+            if (g.Dev.Menu.StartsWith("valley:") && Enum.TryParse(g.Dev.Menu[7..], true, out BiomeSize lands)) _rules.Lands = lands;
             if (g.Dev.Menu == "valley3") _rules.HouseRegion = HouseStyles.Ukrainian;
             _rules.CropGrowth = Growth.Fast;
             _rules.HandyStart = true;
@@ -157,12 +158,12 @@ public sealed class NewWorldScene : IScene, IPictureScene
     static readonly string[] RuleNames =
     {
         "Game mode", "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint",
-        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you", "Village houses",
+        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you", "Village houses", "Biome size",
     };
     /// <summary>The rows on this page (then Next, then Back), and the first of them in <see cref="RuleNames"/>.</summary>
     int RuleRows => _page == Page.Valley ? RuleNames.Length - FirstPageRows : FirstPageRows;
     int RuleBase => _page == Page.Valley ? FirstPageRows : 0;
-    static Rectangle RuleRow(int i) => new(Box.X + 16, Box.Y + 32 + i * 17, Box.Width - 32, 15);
+    Rectangle RuleRow(int i) => _page == Page.Valley ? new(Box.X + 16, Box.Y + 30 + i * 15, Box.Width - 32, 14) : new(Box.X + 16, Box.Y + 32 + i * 17, Box.Width - 32, 15);
 
     void UpdateRulesPage(Input input)
     {
@@ -238,6 +239,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
             case 8: _rules.HandyStart = !_rules.HandyStart; break;
             case 9: _rules.GrowingMonsters = !_rules.GrowingMonsters; break;
             case 10: _rules.HouseRegion = Wrap(_rules.HouseRegion + 1 + d, HouseStyles.Regions.Length + 1) - 1; break;
+            case 11: _rules.Lands = (BiomeSize)Math.Clamp((int)_rules.Lands + d, 0, 3); break;
         }
     }
 
@@ -262,6 +264,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
         7 => _rules.Rain switch { Rainfall.Dry => "Seldom", Rainfall.Wet => "Often", _ => "Normal" },
         8 => _rules.HandyStart ? "Handy" : "Basic",
         9 => _rules.GrowingMonsters ? "On" : "Off",
+        11 => _rules.Lands.ToString(),
         _ => _rules.HouseRegion is >= 0 and var r && r < HouseStyles.Regions.Length ? HouseStyles.Regions[r] : "Mixed",
     };
 
@@ -325,6 +328,13 @@ public sealed class NewWorldScene : IScene, IPictureScene
             HouseStyles.Mediterranean => "Every village in the valley is Mediterranean: stucco walls under curved clay tiles.",
             _ => "Mixed: each village has a country of its own, from German to Mediterranean. Your own village too.",
         },
+        11 => _rules.Lands switch
+        {
+            BiomeSize.Big => "Every wood, marsh and meadow is twice as wide.",
+            BiomeSize.Giant => "Four times as wide: woods to get lost in.",
+            BiomeSize.Titanic => "Eight times as wide. Pack some lunch for the way.",
+            _ => "The usual valley: something new to see every few steps.",
+        },
         _ => _focus == RuleRows ? (_page == Page.Rules ? "On to the valley." : "On to your farmer.") : (_page == Page.Rules ? "Back to the name and seed." : "Back to how the world plays."),
     };
 
@@ -351,11 +361,43 @@ public sealed class NewWorldScene : IScene, IPictureScene
         Ui.Rule(sb, box.X + 14, y, box.Width - 28);
         var lines = f.Wrap(RuleNote(_focus), box.Width - 32);
         for (int i = 0; i < lines.Count && i < 5; i++)
-            f.DrawCentered(sb, lines[i], new Vector2(box.Center.X, y + 8 + i * 11), Gfx.TextMid);
+            f.DrawCentered(sb, lines[i], new Vector2(box.Center.X, y + 7 + i * 11), Gfx.TextMid);
+        if (_page == Page.Valley && _focus == RuleRows - 1) DrawLands(sb, new Rectangle(box.X + 24, y + 7 + lines.Count * 11 + 2, box.Width - 48, 8));
 
         DrawButton(sb, BackButton, "Back", _focus == RuleRows + 1);
         DrawButton(sb, NextButton, "Next ►", _focus == RuleRows);
         Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("◄►", "Change"), ("Enter", "Next"), ("Esc", "Back"));
+    }
+
+    static readonly Color[] LandInks =
+        { Hex(0x4F8A4A), Hex(0xE3A9C2), Hex(0x8FBF5A), Hex(0x5E9ECF), Hex(0xC46A3C), Hex(0x6E9A3E), Hex(0xE8C552), Hex(0x8C8A86), Hex(0x587F63) };
+
+    /// <summary>The valley from end to end as a painted ribbon, home in the middle: how soon one land gives way to the next.</summary>
+    void DrawLands(SpriteBatch sb, Rectangle r)
+    {
+        sb.Fill(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0x5E3A1E));
+        int home = r.Center.X, wide = WorldGen.Times(_rules.Lands);
+        foreach (int dir in new[] { 1, -1 })
+        {
+            int i = dir > 0 ? 0 : 4;
+            for (float x = 6; x < r.Width / 2f; i++)
+            {
+                float w = (8 + 5 * Noise.Hash(i, dir, 136)) * wide;
+                int a = (int)x, b = Math.Min((int)(x + w), r.Width / 2);
+                var ink = LandInks[i % LandInks.Length];
+                var piece = new Rectangle(dir > 0 ? home + a : home - b, r.Y, b - a, r.Height);
+                sb.Fill(piece, ink);
+                sb.Fill(new Rectangle(piece.X, piece.Bottom - 2, piece.Width, 2), Color.Lerp(ink, Hex(0x2B1D14), 0.28f));
+                for (int k = piece.X + 1; k < piece.Right; k += 3) sb.Fill(new Rectangle(k, r.Y + 1 + (int)(Noise.Hash(k, i, 137) * 4), 1, 2), Color.Lerp(ink, Color.White, 0.3f));
+                x += w;
+            }
+        }
+        // The farmer's house.
+        sb.Fill(new Rectangle(home - 6, r.Y, 12, r.Height), Hex(0x9CCB66));
+        sb.Fill(new Rectangle(home - 3, r.Y + 3, 6, 4), Hex(0xF4E4C1));
+        sb.Fill(new Rectangle(home - 4, r.Y + 2, 8, 1), Hex(0xB8432F));
+        sb.Fill(new Rectangle(home - 3, r.Y + 1, 6, 1), Hex(0xD9502F));
+        sb.Fill(new Rectangle(home, r.Y + 5, 1, 2), Hex(0x5E3A1E));
     }
 
     // ───────────────────────── Page three: the farmer ─────────────────────────

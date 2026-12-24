@@ -9,6 +9,9 @@ public enum Growth { Slow, Normal, Fast }
 /// <summary>How often it rains (or snows).</summary>
 public enum Rainfall { Dry, Normal, Wet }
 
+/// <summary>How wide each kind of land is before the next one begins.</summary>
+public enum BiomeSize { Small, Big, Giant, Titanic }
+
 /// <summary>
 /// The choices made when a world begins: the season it starts in, the gold in the farmer's pocket,
 /// how hard it is, and whether the farmer keeps what they carry when they faint.
@@ -60,6 +63,9 @@ public sealed class WorldRules
     /// or -1 for every village its own.
     /// </summary>
     public int HouseRegion { get; set; } = -1;
+
+    /// <summary>How far every wood, marsh and flower field goes on: twice as far as usual, four times, or eight.</summary>
+    public BiomeSize Lands { get; set; }
 
     /// <summary>How much slower the clock runs than usual: 2 for a 30-minute day.</summary>
     public double ClockPace => Math.Clamp(DayMinutes, 5, 60) / 15.0;

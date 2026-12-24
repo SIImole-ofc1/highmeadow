@@ -155,7 +155,7 @@ public sealed partial class HighmeadowGame : Game
 
         if (_dev.MapPath != null)
         {
-            MapDump.Write(GraphicsDevice, _dev.MapPath, _dev.MapSeed, _dev.MapGrow);
+            MapDump.Write(GraphicsDevice, _dev.MapPath, _dev.MapSeed, _dev.MapGrow, _dev.Lands);
             Exit();
             return;
         }

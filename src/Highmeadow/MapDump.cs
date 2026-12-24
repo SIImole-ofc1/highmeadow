@@ -6,13 +6,14 @@ namespace Highmeadow;
 
 /// <summary>
 /// Writes a picture of a whole generated valley, three pixels per tile (--map out.png --seed N).
+/// --lands big|giant|titanic makes its lands that wide.
 /// --grow N grows it N stretches at each end first, as walking there would.
 /// </summary>
 public static class MapDump
 {
-    public static void Write(GraphicsDevice gd, string path, int seed, int grow = 0)
+    public static void Write(GraphicsDevice gd, string path, int seed, int grow = 0, BiomeSize lands = BiomeSize.Small)
     {
-        var s = GameState.NewGame(seed);
+        var s = GameState.NewGame(seed, rules: new WorldRules { Lands = lands });
         for (int i = 0; i < grow; i++)
         {
             s.GrowValleyNear(s.Outdoors.Width - 1);
