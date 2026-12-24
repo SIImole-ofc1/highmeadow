@@ -8,7 +8,7 @@ using Microsoft.Xna.Framework.Input;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// The bot reads the guide from the first chapter to the last, has every description in the game measured against the room it
+/// The bot reads the guide from the first chapter to the last, leafs through the calendar, has every description in the game measured against the room it
 /// has, and listens whether the music goes with what's going on: rain, a walk with somebody, and when that's over.
 /// </summary>
 public sealed partial class PlayScene
@@ -51,6 +51,31 @@ public sealed partial class PlayScene
         foreach (var x in BotPress(Keys.U)) yield return x;
         foreach (var x in WaitForMode(Mode.Playing, 4)) yield return x;
         BotCheck(_mode == Mode.Playing, $"and U shuts it ({_mode})");
+
+        // The calendar: today's ringed, the arrows go from day to day and on into the next season, and somebody's birthday is in it.
+        foreach (var x in BotPress(Keys.X)) yield return x;
+        foreach (var x in WaitForMode(Mode.Calendar, 4)) yield return x;
+        yield return 0.6f;
+        var here = (_s.Clock.Season, _s.Clock.Year, _s.Clock.Day);
+        BotCheck(_mode == Mode.Calendar && _calendar.At == here, $"X opens the calendar at today ({_calendar.At})");
+        BotPicture("calendar");
+        foreach (var x in BotPress(Keys.Right)) yield return x;
+        yield return 0.2f;
+        var next = here.Day == GameClock.DaysPerSeason ? 1 : here.Day + 1;
+        BotCheck(_calendar.At.Day == next, $"right is the day after ({_calendar.At})");
+        for (int i = 0; i < 4; i++)
+        {
+            var from = _calendar.At.Season;
+            foreach (var x in BotPress(Keys.E)) yield return x;
+            yield return 0.6f;
+            if (_calendar.At.Season != from.Next()) BotCheck(false, $"E turns {from} over to {_calendar.At}");
+        }
+        BotCheck(_calendar.At == (here.Season, here.Year + 1, next), $"E turns the sheets: four of them are a year ({_calendar.At})");
+        var born = Enum.GetValues<Season>().Sum(q => Enumerable.Range(1, GameClock.DaysPerSeason).Count(d => Almanac.On(_s, here.Year, q, d).Any(n => n.Kind == DayMark.Birthday)));
+        BotCheck(born >= 8, $"there's a birthday on {born} days of the year");
+        foreach (var x in BotPress(Keys.X)) yield return x;
+        foreach (var x in WaitForMode(Mode.Playing, 4)) yield return x;
+        BotCheck(_mode == Mode.Playing, $"and X hangs it back on the wall ({_mode})");
 
         // Every description there is, against the room it has.
         var tooLong = TextFit.TooLong(_settings);

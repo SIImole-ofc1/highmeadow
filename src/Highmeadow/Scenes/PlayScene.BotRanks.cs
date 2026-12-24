@@ -46,8 +46,8 @@ public sealed partial class PlayScene
             if (up.Count != (ShopGrowth.GrowsAt(_s.Seed, _s.Level) ? 1 : 0)) BotCheck(false, $"at level {_s.Level} {up.Count} shops grew: {string.Join(", ", up.Select(v => v.Name))}");
             order.AddRange(up.Select(v => $"{v.Name} at {_s.Level}"));
             if (_s.Level == hers) break;
-            // (As if a day had gone by: two never grow on the same one.)
-            foreach (var v in _s.Everybody) v.Standing.GrewOn = Math.Min(v.Standing.GrewOn, _s.Clock.TotalDays - 1);
+            // (As if the days had gone by: there are always a few from one to the next.)
+            foreach (var v in _s.Everybody) v.Standing.GrewOn = Math.Min(v.Standing.GrewOn, _s.Clock.TotalDays - ShopGrowth.RestDays);
             if (_s.Level == 2)
             {
                 // The first one is watched to the end: the slice of wood, and then the board.
@@ -71,7 +71,7 @@ public sealed partial class PlayScene
             _shopNews.Cut();
         }
         BotCheck(order.Count >= 2 && order.Count < hers, $"on {order.Count} of {hers} levels a shop grew: {string.Join(", ", order)}");
-        BotCheck(ShopGrowth.LevelUp(_s, _s.Level + 12, out _).Count(ShopGrowth.TakesTurns) == 0 && _s.ShopLevel < _s.Level + 12, "and with a lot more levels on the same day nobody else grows: they wait for tomorrow");
+        BotCheck(ShopGrowth.LevelUp(_s, _s.Level + 12, out _).Count(ShopGrowth.TakesTurns) == 0 && _s.ShopLevel < _s.Level + 12, "and with a lot more levels on the same day nobody else grows: they wait for their day");
         _s.ShopLevel = _s.ShopGoal = _s.Level;
         BotCheck(ShopGrowth.Rank(hanne) == 2 && ShopGrowth.OpensAgain(hanne, _s.Clock.TotalDays) && Has(hanne) > little + 4, $"it has become a {ShopGrowth.SignOf(hanne)}, with {Has(hanne)} things instead of {little}");
         var told = new HashSet<string>();

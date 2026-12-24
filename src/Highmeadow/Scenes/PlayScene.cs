@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo, Fitting, LoftConfirm, Furnace }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo, Fitting, LoftConfirm, Furnace, Calendar }
 
     const float ImpactDelay = 0.13f;
 
@@ -503,11 +503,19 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case "shopdoorin": scene.DevDoor(true, BuildingKind.VillagerHouse); break;
             case "shopdoorout": scene.DevDoor(false, BuildingKind.VillagerHouse); break;
             case "sit": scene._player.SitDown(); break;
-            case "inbed": // the farmer tucked into a bed set down beside them
+            case "beds": // all of them, in two rows on the grass
             {
                 var t = scene._player.Tile;
-                scene._s.World.ObjectAt(t.X + 1, t.Y) = new WorldObject { Type = ObjType.Placed, Item = "bed" };
-                scene._player.LieDown(t.X + 1, t.Y);
+                for (int i = 0; i < Beds.All.Count; i++)
+                    for (int k = 0; k < 6; k++) scene._s.World.ObjectAt(t.X - 8 + i % 8 * 2 + k % 2, t.Y - 3 + i / 8 * 3 + k / 2) = k == 2 ? WorldObject.Placed(Beds.All[i].Id) : default;
+                break;
+            }
+            case string ib when ib.Split(':')[0] == "inbed": // the farmer tucked into a bed set down beside them; inbed:moon in that one
+            {
+                string kind = ib.Contains(':') ? "bed_" + ib.Split(':')[1] : Beds.Plain;
+                var t = scene._player.Tile;
+                scene._s.World.ObjectAt(t.X + 1, t.Y) = WorldObject.Placed(kind);
+                scene._player.LieDown(t.X + 1, t.Y, kind);
                 break;
             }
             case "cook": scene._player.Cook(99); break;
@@ -966,6 +974,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 if (gd.Split(':') is [_, var chapter, ..]) scene._backpack.ShowGuide(chapter);
                 scene._devGuide = gd.Split(':') is [_, _, var rows] ? int.Parse(rows) : 0;
                 break;
+            case string cd when cd.Split(':')[0] == "calendar": // calendar[:SHEETS ON[:DAY]]
+                scene.OpenCalendar();
+                scene._calendar.DevShow(cd.Split(':') is [_, var on, ..] ? int.Parse(on) : 0, cd.Split(':') is [_, _, var dayOf] ? int.Parse(dayOf) : 0);
+                break;
             case string tm when tm.Split(':')[0] is "travel" or "album" or "photo": scene.DevTravel(tm); break;
             case string qm when qm.Split(':')[0] is "quest" or "quests" or "questlist" or "questsigns": scene.DevQuest(qm); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
@@ -1106,6 +1118,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             _view.Renderer.Feet = _player.Pos;
             _view.Renderer.House = OwnHouse;
             _view.Renderer.Trying = _mode == Mode.Fitting ? _fitter.Trying : null;
+            _view.Renderer.TryingBed = _mode == Mode.Fitting ? _fitter.TryingBed : null;
             _view.Renderer.FeetVel = _player.Velocity;
             _view.Renderer.FeetZ = _player.Z;
             _view.Renderer.Jelly = _g.Settings.BushJelly / (float)Settings.MaxLevel;
@@ -1294,6 +1307,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Friends:
                 UpdateFriends(dt);
                 break;
+            case Mode.Calendar:
+                Idle(dt);
+                if (!_calendar.Update(dt, (name, volume) => Sfx(name, volume))) _mode = Mode.Playing;
+                break;
             case Mode.Songs:
                 Idle(dt);
                 if (!SongsWin.Update(dt)) _mode = Mode.Playing;
@@ -1302,6 +1319,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 Idle(dt);
                 int c = _choice.Update(In, Sfx);
                 if (c == 0) StartSleep(passedOut: false);
+                else if (c == 2) OpenFitter(HomeFitter.Page.Beds);
                 else if (c != -1) _mode = Mode.Playing;
                 break;
             case Mode.LoftConfirm:
@@ -1373,6 +1391,12 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (In.Pressed(Keys.U) && !_player.Busy)
         {
             OpenBackpack(Backpack.Tab.Guide, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
+            return true;
+        }
+        // The calendar hangs behind the clock in the corner: X, or a click on it.
+        if ((In.Pressed(Keys.X) || In.LeftPressed && In.MouseInView && Hud.ClockArea.Contains(In.Mouse)) && !_player.Busy)
+        {
+            OpenCalendar();
             return true;
         }
         if (In.Pressed(Keys.H)) ToggleTips();
@@ -1709,10 +1733,23 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         }
     }
 
+    CalendarPage? _calendarMade;
+    CalendarPage _calendar => _calendarMade ??= new CalendarPage(_g);
+
+    void OpenCalendar()
+    {
+        StopFishing();
+        _calendar.Open(_s);
+        _mode = Mode.Calendar;
+        Sfx("open", 0.45f);
+    }
+
     void AskSleep()
     {
         string title = _s.Clock.Minutes < 18 * 60 ? "Go to bed early?" : "Go to bed for the night?";
-        _choice.Open(title, 0, "Sleep", "Not yet");
+        // In a house of one's own there are other beds to be had.
+        if (OwnHouse != null) _choice.Open(title, 0, "Sleep", "Not yet", "Choose another bed");
+        else _choice.Open(title, 0, "Sleep", "Not yet");
         _choice.Show(new Point(AskArt.BedW, AskArt.BedH), (sb, r, sel, time) => AskArt.Bedroom(sb, r, _s, time, yes: sel == 0));
         _mode = Mode.SleepConfirm;
     }
@@ -1779,7 +1816,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     {
         _passedOut = passedOut;
         _player.GetOffBroom();
-        if (!passedOut && !_dozed && _bedTile is { } bed) _player.LieDown(bed.X, bed.Y);
+        if (!passedOut && !_dozed && _bedTile is { } bed) _player.LieDown(bed.X, bed.Y, _s.World.ObjectAt(bed.X, bed.Y).Item);
         _bedTile = null;
         if (!passedOut && Together)
         {
@@ -1868,7 +1905,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         for (int y = 0; y < room.Height; y++)
             for (int x = 0; x < room.Width; x++)
             {
-                if (room.ObjectAt(x, y) is not { Type: ObjType.Placed, Item: "bed" }) continue;
+                if (room.ObjectAt(x, y) is not { Type: ObjType.Placed } o || !Beds.Is(o.Item)) continue;
                 foreach (var (dx, dy) in new[] { (1, 0), (0, 1), (-1, 0), (1, 1) })
                     if (room.CanStand(x + dx, y + dy, 0) && room.IsClear(x + dx, y + dy))
                     {
@@ -2215,6 +2252,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Friends:
                 FriendsWin.Draw(sb, t);
                 break;
+            case Mode.Calendar:
+                _calendar.Draw(sb, _s, t);
+                break;
             case Mode.Songs:
                 SongsWin.Draw(sb, t);
                 break;
@@ -2254,7 +2294,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Fitting or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo || SongScene;
+    bool HudHidden => _mode is Mode.Summary or Mode.Fitting or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Calendar or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo || SongScene;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,

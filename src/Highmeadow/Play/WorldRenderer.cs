@@ -1148,6 +1148,7 @@ public sealed partial class WorldRenderer
                 DrawFitting(sb, w, fitting, tx, ty, bx, by, season, time);
                 break;
             case ObjType.Placed:
+                if (TryingBed is { } other && House != null && Beds.Is(o.Item) && HomePlans.WingAt(House.Kind, tx) == other.Wing) o = WorldObject.Placed(other.Bed);
                 DrawPlaced(sb, o, bx, by, season, time, sh, wet: w.IsWatered(tx, ty), lit: Kilns.TryGetValue((tx, ty), out var kiln) && kiln.Burning);
                 if (o.Item == Smelting.Furnace && !kiln.Empty && !Mirroring) DrawKiln(sb, kiln, bx, by, time);
                 if (_flags is { } flags && (tx, ty) == flags.From) sb.Draw(Sprites.MarketFlags, new Vector2(bx + 8, by - 29), Color.White);
@@ -1216,6 +1217,8 @@ public sealed partial class WorldRenderer
             Dungeons.Coffin or Dungeons.Throne or Dungeons.WeaponRack => 0,
             "planter" => Math.Min(season, frames.Length - 1),
             "banner" => (int)(time * 5 + bx * 0.021f) % frames.Length,
+            "bed_moon" => (int)(time * 1.5f + bx * 0.017f) % frames.Length,
+            "bed_dragon" => (int)(time * 2.4f + bx * 0.05f) % 13 == 12 ? 1 : 0, // it blinks
             "shadow_lamp" or "gem_lamp" => (int)(time * 3 + bx * 0.017f) % frames.Length,
             "candelabra" => (int)(time * 4 + bx * 0.03f) % frames.Length,
             "moon_lily" or "star_globe" => (int)(time * 1.6f + bx * 0.017f) % frames.Length,

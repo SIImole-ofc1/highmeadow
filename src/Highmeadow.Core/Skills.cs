@@ -514,10 +514,10 @@ public static class Skills
 
     /// <summary>
     /// XP needed to go from this level to the next. The first ten come about one a day; after that each takes a good
-    /// piece more than the last, so that a level stays something to look forward to all through the first year; and from
+    /// piece more than the last (about two days' work by the thirtieth), so that a level stays something to look forward to all through the first year; and from
     /// the fiftieth on it only grows gently, so the big tree keeps paying out.
     /// </summary>
-    public static int XpToNext(int level) => level <= 10 ? 40 + level * 20 : level <= 50 ? 240 + (level - 10) * 30 : 1440 + (level - 50) * 12;
+    public static int XpToNext(int level) => level <= 10 ? 40 + level * 20 : level <= 50 ? 240 + (level - 10) * 45 : 2040 + (level - 50) * 15;
 
     /// <summary>Skill points for reaching a level: two every fifth level, otherwise one.</summary>
     public static int PointsFor(int level) => level > 0 && level % 5 == 0 ? 2 : 1;

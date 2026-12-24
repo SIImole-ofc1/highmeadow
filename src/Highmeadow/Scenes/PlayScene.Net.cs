@@ -1044,7 +1044,7 @@ public sealed partial class PlayScene
         var t = TileAt(at);
         if ((st.Flags & PlayerState.Bits.Lying) != 0)
         {
-            if (a.Posing != Player.Pose.Lie) a.LieDown(t.X, t.Y);
+            if (a.Posing != Player.Pose.Lie) a.LieDown(t.X, t.Y, _s.World.InBounds(t.X, t.Y) ? _s.World.ObjectAt(t.X, t.Y).Item : null);
         }
         else if (a.Sitting) return;
         else if (GameState.IsSeat(_s.World, t.X, t.Y)) a.SitOn(at, SeatFront(t), st.Dir);

@@ -35,6 +35,7 @@ public sealed partial class PlayScene
         Mode.Invite => InvitePad,
         Mode.Friends => _friendsMade?.Pad ?? PadPage.Menu,
         Mode.Songs => MusicPanel.Pad,
+        Mode.Calendar => CalendarPage.Pad,
         Mode.Skills => _onPowers ? PowersPage.Pad : TreePad,
         Mode.Settings => _settings.Pad,
         _ => PadPage.Menu,
@@ -130,6 +131,7 @@ public sealed partial class PlayScene
                 SongsWin.Open();
                 _mode = Mode.Songs;
                 break;
+            case ActionWheel.Act.Calendar: OpenCalendar(); break;
             case ActionWheel.Act.Chat: ChatOrSay(); break;
             case ActionWheel.Act.SetTorch: SetTorchDown(); break;
             case ActionWheel.Act.DropOne: DropHeld(all: false); break;

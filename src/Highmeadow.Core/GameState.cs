@@ -1297,7 +1297,7 @@ public sealed partial class GameState
                 case Witchcraft.Cauldron:
                 case "stove":
                 case "fireplace": return InteractResult.OpenCrafting;
-                case "bed": return InteractResult.AskSleep;
+                case { } sleeper when Beds.Is(sleeper): return InteractResult.AskSleep;
                 case "wardrobe": return InteractResult.OpenWardrobe;
                 case "gate" or "picket_gate" or "iron_gate":
                     obj.Variant = (byte)(obj.Variant == 0 ? 1 : 0);
@@ -1448,11 +1448,11 @@ public sealed partial class GameState
         var o = World.ObjectAt(x, y);
         if (o.Type is ObjType.Forage or ObjType.SnowPile || IsSeat(World, x, y)) return true;
         if (o.Type == ObjType.BerryBush && o.Hp > 0) return true;
-        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "stove" or "bed" or "wardrobe" or "gate" or "picket_gate" or "iron_gate"
+        return o.Type == ObjType.Placed && o.Item is "chest" or SatchelId or "workbench" or "furnace" or "campfire" or "loom" or Witchcraft.Cauldron or "fireplace" or "stove" or "wardrobe" or "gate" or "picket_gate" or "iron_gate"
             or ShopGrowth.MusicBox or ShopGrowth.Telescope or "snowman" or "winter_tree" or "crystal_ball" or "bee_house" or "rain_barrel" or Core.Waystones.Id
             or Heirlooms.Turnip or Heirlooms.Bean or Heirlooms.Crate or Heirlooms.Everbloom or Heirlooms.Lighthouse
             or ShopRooms.Cat or Dungeons.TreasureChest or Dungeons.GoldPile or Dungeons.BonePile
-            || o.Type == ObjType.Placed && o.Item != null && (Bonds.Keepsakes.Contains(o.Item) || Furnishings.Talks(o.Item));
+            || o.Type == ObjType.Placed && o.Item != null && (Beds.Is(o.Item) || Bonds.Keepsakes.Contains(o.Item) || Furnishings.Talks(o.Item));
     }
 
     /// <summary>Picks a ripe crop. False when there's no room for it in the bag.</summary>

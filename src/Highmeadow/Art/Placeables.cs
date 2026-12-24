@@ -49,6 +49,7 @@ public static partial class Sprites
         Add("furnace", MakeFurnace(0), MakeFurnace(1), MakeFurnace(2));
         Canvas.Roomy(0, () => Add("gate", MakeGate(false), MakeGate(true)));
         Add("bed", MakeBed());
+        BuildBeds();
         Add("table", MakeTable());
         Add("chair", MakeChair());
         Add("bookshelf", MakeBookshelf());

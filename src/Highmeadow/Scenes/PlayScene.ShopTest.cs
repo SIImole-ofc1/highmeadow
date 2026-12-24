@@ -91,14 +91,14 @@ public sealed partial class PlayScene
         ShopTestLevels(2);
         yield return 0.3f;
         ShopTestCheck(_s.ShopLevel == 2 && ShopGrowth.Rank(_s.Somebody("bruno")!) == 2, "at level 2 Bruno's stand has grown");
-        foreach (var x in Until(() => _s.ShopGoal >= 5, 25)) yield return x;
+        foreach (var x in Until(() => _s.ShopGoal >= 6, 25)) yield return x;
         yield return 0.5f;
-        ShopTestCheck(_s is { ShopLevel: < 5, Level: 2 } && ShopRanks() == 1, $"{f.Name} came up to level 5; the next shop waits, for two never grow on one day");
-        // (As if it were tomorrow.)
-        foreach (var v in _s.Everybody) v.Standing.GrewOn = Math.Min(v.Standing.GrewOn, _s.Clock.TotalDays - 1);
+        ShopTestCheck(_s is { ShopLevel: < 6, Level: 2 } && ShopRanks() == 1, $"{f.Name} came up to level 6; the next shop waits, for there are always days between two");
+        // (As if the days had gone by.)
+        foreach (var v in _s.Everybody) v.Standing.GrewOn = Math.Min(v.Standing.GrewOn, _s.Clock.TotalDays - ShopGrowth.RestDays);
         _shopsSeenTo = (-1, -1);
-        foreach (var x in Until(() => _s.ShopLevel >= 5, 5)) yield return x;
-        ShopTestCheck(_s.ShopLevel == 5 && ShopRanks() == 2, "then one more has grown, for both");
+        foreach (var x in Until(() => _s.ShopLevel >= 6, 5)) yield return x;
+        ShopTestCheck(_s.ShopLevel == 6 && ShopRanks() == 2, "then one more has grown, for both");
 
         var cabin = _s.Outdoors.Layout.CabinDoorFront;
         var bakery = _s.Outdoors.Buildings.Where(b => _s.ShopKeeperOf(b)?.Role == VillagerRole.Baker).MinBy(b => Math.Abs(b.X - cabin.X))!;
@@ -190,9 +190,9 @@ public sealed partial class PlayScene
         foreach (var x in Until(() => _s.ShopLevel >= 2, 60)) yield return x;
         yield return 0.5f;
         ShopTestCheck(_s is { ShopLevel: 2, Level: 0 } && ShopGrowth.Rank(_s.Somebody("bruno")!) == 2 && _shopNews.Busy, "the host came up to level 2: Bruno's stand has grown here, and its board comes down");
-        ShopTestLevels(5);
-        foreach (var x in Until(() => _s.ShopLevel >= 5, 15)) yield return x;
-        ShopTestCheck(_s.ShopLevel == 5 && ShopRanks() == 2, "came up to level 5: one more shop has grown, and only one");
+        ShopTestLevels(6);
+        foreach (var x in Until(() => _s.ShopLevel >= 6, 15)) yield return x;
+        ShopTestCheck(_s.ShopLevel == 6 && ShopRanks() == 2, "came up to level 6: one more shop has grown, and only one");
         foreach (var x in Until(() => _farmers.Values.Any(o => o.State.Location != 0), 60)) yield return x;
         var h = _farmers.Values.FirstOrDefault(o => o.State.Location != 0);
         var shop = h == null ? null : _s.Outdoors.BuildingById(h.State.Location);
@@ -265,7 +265,7 @@ public sealed partial class PlayScene
         // Home, and to bed.
         foreach (var x in ShopTestWalkIn(_s.Outdoors.FindBuilding(BuildingKind.Cabin)!)) yield return x;
         var room = _s.World;
-        var beds = Enumerable.Range(0, room.Width * room.Height).Where(i => room.Objects[i].Item == "bed").ToList();
+        var beds = Enumerable.Range(0, room.Width * room.Height).Where(i => Beds.Is(room.Objects[i].Item)).ToList();
         ShopTestCheck(beds.Count > 0, "there's a bed");
         if (beds.Count == 0) yield break;
         _player.LieDown(room.XOf(beds[0]), room.YOf(beds[0]));

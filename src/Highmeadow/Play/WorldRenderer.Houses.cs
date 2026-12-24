@@ -14,6 +14,8 @@ public sealed partial class WorldRenderer
 
     /// <summary>A wallpaper or floor that's only being tried in a room, while they choose.</summary>
     public (Wing Wing, string? Paper, string? Floor)? Trying;
+    /// <summary>And a bed.</summary>
+    public (Wing Wing, string Bed)? TryingBed;
 
     void DrawOwnHouse(SpriteBatch sb, World w, Building house, int season, Vector2 cam, float time)
     {

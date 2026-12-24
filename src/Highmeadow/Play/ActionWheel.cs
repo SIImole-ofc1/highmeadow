@@ -16,7 +16,7 @@ namespace Highmeadow.Play;
 public sealed class ActionWheel
 {
     public enum Act { None, Interact, Bag, Craft, Build, Clothes, Sit, Wave, Menu, Item, Emotes, Emote,
-        Quests, LevelUps, Journey, People, Friends, Chat, Songs, SetTorch, DropOne, DropAll, Tips, Mic, Cheats, Powers }
+        Quests, LevelUps, Journey, People, Friends, Chat, Songs, SetTorch, DropOne, DropAll, Tips, Mic, Cheats, Powers, Calendar }
 
     static readonly (Act Act, string Name)[] Ring =
     {
@@ -27,7 +27,7 @@ public sealed class ActionWheel
     // The wheel of pages, for a controller: the pages in the middle, and small things to do round them.
     static readonly (Act Act, string Name)[] PageRing =
     {
-        (Act.Quests, "Quests"), (Act.LevelUps, "Level-up tree"), (Act.Journey, "Journey book"), (Act.Craft, "Craft"),
+        (Act.Quests, "Quests"), (Act.LevelUps, "Level-up tree"), (Act.Journey, "Journey book"), (Act.Calendar, "Calendar"),
         (Act.Songs, "Songs"), (Act.Chat, "Chat"), (Act.Friends, "Friends"), (Act.People, "People"),
     };
     readonly List<(Act Act, string Name)> _more = new();

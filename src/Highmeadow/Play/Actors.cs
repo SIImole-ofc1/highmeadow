@@ -459,8 +459,9 @@ public sealed class Player : IActor
     }
 
     /// <summary>Climbs into the bed on tile (tx, ty): head on the pillow, the quilt pulled up.</summary>
-    public void LieDown(int tx, int ty)
+    public void LieDown(int tx, int ty, string? bed = null)
     {
+        _bedKind = Beds.Is(bed) ? bed! : Beds.Plain;
         Posing = Pose.Lie;
         _bed = new Point(tx, ty);
         Pos = new Vector2(tx * World.Tile + 8, ty * World.Tile + 15);
@@ -470,6 +471,7 @@ public sealed class Player : IActor
     }
 
     Point _bed;
+    string _bedKind = Beds.Plain;
     /// <summary>Taking an item out of the bag: counts down while it rises from the hip to the hand.</summary>
     float _drawT;
     string? _lastCarried;
@@ -1220,12 +1222,14 @@ public sealed class Player : IActor
     /// <summary>In bed, seen from above: the face on the pillow, eyes shut, and the quilt over the rest, rising as they breathe.</summary>
     void DrawInBed(SpriteBatch sb, Vector2 cam, Appearance look)
     {
-        var bed = Sprites.Placed["bed"][0];
+        var bed = Sprites.Placed[_bedKind][0];
         float top = _bed.Y * World.Tile + World.Tile - 28 - cam.Y, left = _bed.X * World.Tile - cam.X;
         var at = new Vector2(MathF.Round(left), MathF.Round(top));
         sb.Draw(Sprites.FarmerSheet(look), at + new Vector2(0, -2), Sprites.FarmerFrame(0, Sprites.PoseBlink), Color.White);
         int breathe = MathF.Sin(_clock * 1.7f) > 0.3f ? 1 : 0;
-        sb.Draw(bed, at + new Vector2(0, 13 - breathe), new Rectangle(0, 13, 16, 13 + breathe), Color.White);
+        // (Every bed's quilt begins at the same height over its foot, however tall its headboard is.)
+        int from = bed.Height - Sprites.BedQuilt;
+        sb.Draw(bed, at + new Vector2(8 - bed.Width / 2, 13 - breathe), new Rectangle(0, from, bed.Width, 13 + breathe), Color.White);
     }
 
     /// <summary>The skewer held over the fire while cooking, the meat browning, turned now and then.</summary>

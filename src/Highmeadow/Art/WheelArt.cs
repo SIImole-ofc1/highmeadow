@@ -125,6 +125,11 @@ public static partial class Sprites
             "............", ".....yy.....", ".....yy.....", ".b...yy...b.", "....yccy....", ".yyyccccyyy.",
             ".yyyccccyyy.", "....yccy....", ".b...yy...b.", ".....yy.....", ".....yy.....", "............",
         },
+        new[] // the calendar: a sheet with a red head, and a day ringed
+        {
+            "............", "..k..kk..k..", ".rkrrkkrrkr.", ".rrrrrrrrrr.", ".cccccccccc.", ".ckckckckcc.",
+            ".cccccccccc.", ".ckckcrrrcc.", ".cccccrkrcc.", ".ckckcrrrcc.", ".cccccccccc.", "............",
+        },
     };
 
     static void BuildWheel()

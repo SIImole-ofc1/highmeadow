@@ -14,14 +14,14 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class HomeFitter
 {
-    public enum Page { Paper, Floor, Windows, Rooms }
-    public enum Result { Stay, Close, Chose, Turned, Papered, Hung, TookUp, TookDown, Built, Refused }
+    public enum Page { Paper, Floor, Windows, Beds, Rooms }
+    public enum Result { Stay, Close, Chose, Turned, Papered, Bedded, Hung, TookUp, TookDown, Built, Refused }
 
     /// <summary>The right shoulder turns the page as E does, and X takes a window away.</summary>
     public static readonly PadPage Pad = new(RB: Keys.E, X: Keys.X) { NoPointer = false };
 
-    static readonly string[] Names = { "Wallpaper", "Floor", "Windows", "Rooms" };
-    const int BoxH = 84, Pitch = 40, TabW = 76;
+    static readonly string[] Names = { "Wallpaper", "Floor", "Windows", "Beds", "Rooms" };
+    const int BoxH = 84, Pitch = 40, TabW = 62;
 
     readonly HighmeadowGame _g;
     Input In => _g.Input;
@@ -30,7 +30,7 @@ public sealed class HomeFitter
     public Page Now { get; private set; }
     public Wing Room { get; private set; }
 
-    int _house, _sel, _style, _plan, _cursor, _windowFrom;
+    int _house, _sel, _bed, _style, _plan, _cursor, _windowFrom;
     float _stripF, _t, _noteT;
     Wing _fromWing;
     RoomWindow? _carried;
@@ -53,8 +53,9 @@ public sealed class HomeFitter
         _carried = null;
         _cursor = HomePlans.Inner(b.Kind, Room).X * 2 + HomePlans.Inner(b.Kind, Room).W;
         _plan = Math.Max(0, HomePlans.Wings(b.Kind).ToList().FindIndex(w => HomePlans.Of(b).Of(w) == null));
+        _room = s.World;
         Turn(b, page);
-        _stripF = Math.Max(0, _sel);
+        _stripF = Math.Max(0, Chosen);
     }
 
     /// <summary>For a screenshot: all the way up, with this one chosen.</summary>
@@ -65,17 +66,25 @@ public sealed class HomeFitter
         _stripF = Chosen;
     }
 
+    World? _room;
+
     void Turn(Building b, Page page)
     {
         Now = page;
         _note = "";
-        if (page is Page.Paper or Page.Floor) Find(b);
-        _stripF = page == Page.Windows ? _style : _sel;
+        if (page == Page.Beds && _room != null && Beds.In(_room, b.Kind, Room).Count == 0 && Beds.In(_room, b.Kind) is { Count: > 0 } beds) Room = HomePlans.WingAt(b.Kind, beds[0].X);
+        if (page is Page.Paper or Page.Floor or Page.Beds) Find(b);
+        _stripF = Chosen;
     }
 
     /// <summary>The strip goes to what's on the wall (or floor) of the room now.</summary>
     void Find(Building b)
     {
+        if (Now == Page.Beds)
+        {
+            _bed = Math.Max(0, Beds.All.ToList().FindIndex(p => p.Id == BedNow(b)));
+            return;
+        }
         if (HomePlans.Of(b).Of(Room) is not { } fit) return;
         _sel = Now == Page.Paper ? HomePlans.Papers.ToList().FindIndex(p => p.Id == fit.Paper) : HomePlans.Floors.ToList().FindIndex(p => p.Id == fit.Floor);
         _sel = Math.Max(0, _sel);
@@ -88,6 +97,12 @@ public sealed class HomeFitter
         Page.Floor => (Room, null, HomePlans.Floors[_sel].Id),
         _ => null,
     };
+
+    /// <summary>The bed that stands in the room, or null if there's none.</summary>
+    string? BedNow(Building b) => _room != null && Beds.In(_room, b.Kind, Room) is { Count: > 0 } beds ? _room.ObjectAt(beds[0].X, beds[0].Y).Item : null;
+
+    /// <summary>And which bed is being tried in it.</summary>
+    public (Wing, string)? TryingBed => Now == Page.Beds ? (Room, Beds.All[_bed].Id) : null;
 
     /// <summary>What the picture should be centred on, in pixels across the house.</summary>
     public float FocusX(Building b)
@@ -111,8 +126,12 @@ public sealed class HomeFitter
     static Rectangle Strip => new(Box.X + 8, Box.Y + 7, Box.Width - 16, 44);
     Rectangle CellAt(int i) => new((int)MathF.Round(Strip.Center.X - 17 + (i - _stripF) * Pitch), Strip.Y + 6, 34, 32);
 
-    int Count => Now switch { Page.Paper => HomePlans.Papers.Count, Page.Floor => HomePlans.Floors.Count, Page.Windows => HomePlans.Windows.Count, _ => 0 };
-    int Chosen { get => Now == Page.Windows ? _style : _sel; set { if (Now == Page.Windows) _style = value; else _sel = value; } }
+    int Count => Now switch { Page.Paper => HomePlans.Papers.Count, Page.Floor => HomePlans.Floors.Count, Page.Windows => HomePlans.Windows.Count, Page.Beds => Beds.All.Count, _ => 0 };
+    int Chosen
+    {
+        get => Now == Page.Windows ? _style : Now == Page.Beds ? _bed : _sel;
+        set { if (Now == Page.Windows) _style = value; else if (Now == Page.Beds) _bed = value; else _sel = value; }
+    }
 
     void Say(string note, bool bad = false) => (_note, _noteBad, _noteT) = (note, bad, 3.2f);
 
@@ -138,7 +157,7 @@ public sealed class HomeFitter
             Turn(b, (Page)(((int)Now + turn + Names.Length) % Names.Length));
             return Result.Turned;
         }
-        return Now switch { Page.Windows => Hang(b, room, mouse), Page.Rooms => Plan(s, b, room), _ => Paper(s, b) };
+        return Now switch { Page.Windows => Hang(b, room, mouse), Page.Beds => Bed(s, b, room), Page.Rooms => Plan(s, b, room), _ => Paper(s, b) };
     }
 
     bool Yes => In.Confirm || In.UsePressed;
@@ -177,6 +196,43 @@ public sealed class HomeFitter
             }
         Say(everywhere ? "In every room." : bought ? "Yours now, for every room there is." : Now == Page.Paper ? "Up it goes." : "Down it goes.");
         return Result.Papered;
+    }
+
+    // ───────────────────────── Beds ─────────────────────────
+
+    Result Bed(GameState s, Building b, World room)
+    {
+        _room = room;
+        int step = (In.MenuRight ? 1 : 0) - (In.MenuLeft ? 1 : 0) - In.Wheel;
+        bool pick = false;
+        if (In.LeftPressed && Strip.Contains(In.Mouse))
+            for (int i = 0; i < Count; i++)
+                if (CellAt(i).Contains(In.Mouse)) { if (i == _bed) pick = true; else { _bed = i; return Result.Chose; } }
+        var rooms = Beds.In(room, b.Kind).OrderBy(t => t.X).Select(t => HomePlans.WingAt(b.Kind, t.X)).Distinct().ToList();
+        int other = (In.MenuDown ? 1 : 0) - (In.MenuUp ? 1 : 0);
+        if (other != 0 && rooms.Count > 1)
+        {
+            Room = rooms[(rooms.IndexOf(Room) + other + rooms.Count) % rooms.Count];
+            Find(b);
+            return Result.Turned;
+        }
+        if (step != 0)
+        {
+            _bed = ((_bed + step) % Count + Count) % Count;
+            return Result.Chose;
+        }
+        bool everywhere = In.Pressed(Keys.X) && rooms.Count > 0;
+        if (!pick && !everywhere && !Yes) return Result.Stay;
+        if (rooms.Count == 0) { Say("There's no bed in this house. Make one at a workbench and set it down.", bad: true); return Result.Refused; }
+        var bed = Beds.All[_bed];
+        bool bought = !Beds.Owned(s, bed);
+        if (!Beds.Change(s, room, b.Kind, everywhere ? null : Room, bed.Id))
+        {
+            Say($"That's {bed.Price}g, and there isn't as much in the purse.", bad: true);
+            return Result.Refused;
+        }
+        Say(everywhere && rooms.Count > 1 ? "Every bed in the house." : bought ? "Yours now, for every bed there is." : "Freshly made.");
+        return Result.Bedded;
     }
 
     // ───────────────────────── Windows ─────────────────────────
@@ -390,6 +446,8 @@ public sealed class HomeFitter
             case Page.Windows when _carried != null: Ui.Hints(sb, right, y, ("C", "put it here"), ("W S", "other kind"), ("X", "take away"), ("Esc", "put back")); break;
             case Page.Windows when Pointed(b) != null: Ui.Hints(sb, right, y, ("A D", "along the wall"), ("C", "pick up"), ("X", "take away"), ("Q E", "pages"), ("Esc", "done")); break;
             case Page.Windows: Ui.Hints(sb, right, y, ("A D", "along the wall"), ("W S", "kind"), ("C", "put one in"), ("Q E", "pages"), ("Esc", "done")); break;
+            case Page.Beds when _room != null && Beds.In(_room, b.Kind).Count > 1: Ui.Hints(sb, right, y, ("A D", "choose"), ("C", "this bed"), ("X", "every bed"), ("W S", "next room"), ("Q E", "pages"), ("Esc", "done")); break;
+            case Page.Beds: Ui.Hints(sb, right, y, ("A D", "choose"), ("C", "take it"), ("Q E", "pages"), ("Esc", "done")); break;
             case Page.Rooms: Ui.Hints(sb, right, y, ("A D", "choose"), ("C", "build"), ("Q E", "pages"), ("Esc", "done")); break;
             default:
                 if (more) Ui.Hints(sb, right, y, ("A D", "choose"), ("C", "this room"), ("X", "every room"), ("W S", "next room"), ("Q E", "pages"), ("Esc", "done"));
@@ -406,6 +464,7 @@ public sealed class HomeFitter
         sb.Fill(strip, Gfx.ParchmentDark);
         sb.Fill(new Rectangle(strip.X, strip.Y, strip.Width, 1), Hex(0xC9AE7C));
         var fit = HomePlans.Of(b).Of(Room);
+        string? bedNow = Now == Page.Beds ? BedNow(b) : null;
         Scroller.BeginClip(sb, strip);
         for (int i = 0; i < Count; i++)
         {
@@ -421,6 +480,15 @@ public sealed class HomeFitter
                 if (chosen) sb.Border(new Rectangle(r.X - 3, strip.Y + 1, r.Width + 6, strip.Height - 2), Hex(0xD9502F));
                 continue;
             }
+            if (Now == Page.Beds)
+            {
+                var pic = Sprites.Placed[Beds.All[i].Id][0];
+                if (chosen) sb.Fill(new Rectangle(r.X - 2, strip.Y + 2, r.Width + 4, strip.Height - 4), Gfx.Parchment);
+                sb.Draw(pic, new Vector2(r.Center.X - pic.Width / 2, strip.Bottom - 3 - pic.Height), Color.White * (chosen ? 1 : 0.85f));
+                if (chosen) sb.Border(new Rectangle(r.X - 3, strip.Y + 1, r.Width + 6, strip.Height - 2), Hex(0xD9502F));
+                if (Beds.All[i].Id == bedNow) Tick(sb, r);
+                continue;
+            }
             var p = Now == Page.Paper ? HomePlans.Papers[i] : HomePlans.Floors[i];
             sb.Fill(new Rectangle(r.X - 1, r.Y, r.Width + 2, r.Height), Hex(0x5A3A22));
             sb.Draw(Sprites.HouseSwatch(Now == Page.Floor, p.Id), new Vector2(r.X, r.Y + 1), Color.White);
@@ -430,12 +498,7 @@ public sealed class HomeFitter
                 sb.Border(new Rectangle(r.X - 3, r.Y - 2, r.Width + 6, r.Height + 4), Gfx.Gold);
             }
             if (fit != null && p.Id == (Now == Page.Paper ? fit.Paper : fit.Floor))
-            {
-                // (What's there now has a tick on it.)
-                sb.Fill(new Rectangle(r.Right - 10, r.Y + 2, 9, 9), Hex(0x3F8236));
-                for (int k = 0; k < 3; k++) sb.Fill(r.Right - 8 + k, r.Y + 6 + k, 1, 2, Color.White);
-                for (int k = 0; k < 4; k++) sb.Fill(r.Right - 6 + k, r.Y + 8 - k, 1, 2, Color.White);
-            }
+                Tick(sb, r);
         }
         Scroller.EndClip(sb);
         int y = strip.Bottom + 5;
@@ -447,13 +510,22 @@ public sealed class HomeFitter
             f.Draw(sb, note, new Vector2(box.Right - 10 - f.Measure(note), y), Gfx.TextMid);
             return;
         }
-        var now = Now == Page.Paper ? HomePlans.Papers[_sel] : HomePlans.Floors[_sel];
+        var now = Now == Page.Beds ? Beds.All[_bed] : Now == Page.Paper ? HomePlans.Papers[_sel] : HomePlans.Floors[_sel];
         f.Draw(sb, now.Name, new Vector2(box.X + 10, y), Gfx.TextDark);
-        bool owned = HomePlans.Owned(s, Now == Page.Paper ? "paper" : "floor", now);
-        string price = now.Price == 0 ? "costs nothing" : owned ? "yours, for every room" : $"{now.Price}g, then yours for every room";
+        bool owned = HomePlans.Owned(s, Now switch { Page.Beds => "bed", Page.Paper => "paper", _ => "floor" }, now);
+        string every = Now == Page.Beds ? "every bed" : "every room";
+        string price = now.Price == 0 ? "costs nothing" : owned ? $"yours, for {every}" : $"{now.Price}g, then yours for {every}";
         int px = box.Right - 10 - f.Measure(price);
         if (!owned) sb.Draw(Sprites.Coin, new Vector2(px - 13, y), Color.White);
         f.Draw(sb, price, new Vector2(px, y), owned || s.Gold >= now.Price ? owned ? Gfx.TextMid : Hex(0x3F8236) : Hex(0xB5452F));
+    }
+
+    /// <summary>What's there now has a tick on it.</summary>
+    static void Tick(SpriteBatch sb, Rectangle r)
+    {
+        sb.Fill(new Rectangle(r.Right - 10, r.Y + 2, 9, 9), Hex(0x3F8236));
+        for (int k = 0; k < 3; k++) sb.Fill(r.Right - 8 + k, r.Y + 6 + k, 1, 2, Color.White);
+        for (int k = 0; k < 4; k++) sb.Fill(r.Right - 6 + k, r.Y + 8 - k, 1, 2, Color.White);
     }
 
     // The plan of the house: four pixels to a tile.

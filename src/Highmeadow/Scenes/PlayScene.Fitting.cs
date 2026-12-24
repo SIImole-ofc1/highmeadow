@@ -40,6 +40,7 @@ public sealed partial class PlayScene
             case HomeFitter.Result.Chose: Sfx("menu", 0.35f, 0.1f); break;
             case HomeFitter.Result.Turned: Sfx("menu", 0.6f); break;
             case HomeFitter.Result.Papered: Sfx("place", 0.7f, 0.1f); DustAlong(b, _fitter.Room, _fitter.Now == HomeFitter.Page.Floor); break;
+            case HomeFitter.Result.Bedded: Sfx("place", 0.7f, 0.1f); DustBeds(b); break;
             case HomeFitter.Result.Hung: Sfx("place", 0.8f, 0.1f); break;
             case HomeFitter.Result.TookUp: Sfx("pickup", 0.7f, 0.1f); break;
             case HomeFitter.Result.TookDown: Sfx("break", 0.5f, 0.1f); break;
@@ -122,6 +123,11 @@ public sealed partial class PlayScene
     }
 
     /// <summary>A little dust along the foot of the wall, or all over the floor.</summary>
+    void DustBeds(Building b)
+    {
+        foreach (var (x, y) in Beds.In(_s.World, b.Kind)) Parts.Puff(new Vector2(x * 16 + 8, y * 16 + 8), 6, 8, new Color(250, 246, 236), 16, vary: true);
+    }
+
     void DustAlong(Building b, Wing wing, bool floor)
     {
         var (x, w) = HomePlans.Inner(b.Kind, wing);

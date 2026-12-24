@@ -345,7 +345,7 @@ public static class ItemDb
         Placeable("pipe", "Water Channel", 1, new PlaceInfo(false, 0, PlaceWhere.Outdoors) { Flat = true }, "A wooden channel that carries water from a pump. Joins up with its neighbours; you can walk over it.");
         Placeable("sprinkler", "Sprinkler", 30, new PlaceInfo(false, 0, PlaceWhere.Outdoors), "On a channel with water, it waters the 8 patches around it every morning.");
         Placeable("iron_sprinkler", "Iron Sprinkler", 70, new PlaceInfo(false, 0, PlaceWhere.Outdoors), "On a channel with water, it waters everything within 2 tiles (24 patches) every morning.");
-        Placeable("bed", "Bed", 60, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Sleep here to end the day.");
+        Placeable("bed", "Patchwork Bed", 60, new PlaceInfo(true, 0, PlaceWhere.Indoors) { Decor = true }, "Every patch was somebody's shirt once. Sleep here to end the day.");
         Placeable("table", "Table", 30, new PlaceInfo(true, 0, PlaceWhere.Indoors), "A solid pine table.");
         Placeable("chair", "Chair", 15, new PlaceInfo(false, 0, PlaceWhere.Indoors), "Has a cushion. Fancy.");
         Placeable("bookshelf", "Bookshelf", 45, new PlaceInfo(true, 0, PlaceWhere.Indoors), "Full of mountain stories.");

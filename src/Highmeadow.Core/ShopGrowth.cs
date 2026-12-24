@@ -28,7 +28,10 @@ public static class ShopGrowth
     public const int MaxRank = 5;
 
     /// <summary>How many levels of the farmer there are to a shop that grows, on the whole. Which levels those are is chance.</summary>
-    public const int EveryLevels = 2;
+    public const int EveryLevels = 3;
+
+    /// <summary>And how many days there are from one shop here to the next, at the least: a village takes its time. (Measured in a world that was played: with a level a day, every shop was nearly at the top before the first summer was over.)</summary>
+    public const int RestDays = 5;
 
     /// <summary>Who grows with the farmer's levels. (Bruno is always the first: there's no farm without seeds.)</summary>
     public static readonly IReadOnlyList<string> Turns = new[] { "bruno", "dorran", "marigold", "hanne", "brannock", "tobiah", "witch" };
@@ -52,9 +55,9 @@ public static class ShopGrowth
 
     // ───────────────────────── Getting on ─────────────────────────
 
-    /// <summary>Of every four levels from the second on, two bring a shop on; which two is chance (but the second level always does).</summary>
-    const int Stretch = 4, First = 2;
-    static readonly (int, int)[] Pairs = { (0, 2), (0, 3), (1, 2), (1, 3) };
+    /// <summary>Of every six levels from the second on, two bring a shop on; which two is chance (but the second level always does).</summary>
+    const int Stretch = 6, First = 2;
+    static readonly (int, int)[] Pairs = { (0, 3), (0, 4), (1, 3), (1, 4), (1, 5), (2, 4), (2, 5) };
 
     /// <summary>Whether a shop grows when the farmer comes up to this level, in the world of this seed.</summary>
     public static bool GrowsAt(int seed, int level)
@@ -84,8 +87,8 @@ public static class ShopGrowth
 
     /// <summary>
     /// The farmer has come up to this level: goes through the levels that haven't been counted yet. Returns who has grown at
-    /// home, and in <paramref name="far"/> who has in the other villages. No two of the shops here grow on the same day: with
-    /// several levels at once the rest wait for another day (<see cref="GameState.ShopLevel"/> stays behind until then).
+    /// home, and in <paramref name="far"/> who has in the other villages. The shops here grow one at a time, with
+    /// <see cref="RestDays"/> from one to the next: with several levels at once the rest wait for their day (<see cref="GameState.ShopLevel"/> stays behind until then).
     /// </summary>
     public static List<Villager> LevelUp(GameState s, int level, out List<Villager> far)
     {
@@ -101,12 +104,19 @@ public static class ShopGrowth
                 OwnTime(s, next, ranks.Average(), grown, far);
                 continue;
             }
-            if (Turns.Any(k => s.Somebody(k)?.Standing.GrewOn >= s.Clock.TotalDays)) break;
+            if (RestLeft(s) > 0) break;
             var v = s.Somebody(Turns[turn])!;
             Up(s, v, Rank(v) + 1);
             grown.Add(v);
         }
         return grown;
+    }
+
+    /// <summary>How many days it is until another shop here can grow: 0 if one can today.</summary>
+    public static int RestLeft(GameState s)
+    {
+        int last = Turns.Max(k => s.Somebody(k)?.Standing.GrewOn ?? -1);
+        return last < 0 ? 0 : Math.Clamp(last + RestDays - s.Clock.TotalDays, 0, RestDays + 1);
     }
 
     static void Up(GameState s, Villager v, int rank) =>
@@ -122,7 +132,7 @@ public static class ShopGrowth
         foreach (var place in s.Everybody.Where(v => Has(v) && !TakesTurns(v)).GroupBy(v => v.Folk != null ? "" : v.Village))
         {
             var rng = new Random(Seeds.Mix(s.Seed + ++n * 7919, level, 6101));
-            if (rng.NextDouble() > 0.45 || place.Any(v => v.Standing.GrewOn >= s.Clock.TotalDays)) continue;
+            if (rng.NextDouble() > 0.4 || place.Any(v => v.Standing.GrewOn >= 0 && v.Standing.GrewOn + RestDays > s.Clock.TotalDays)) continue;
             var behind = place.Where(v => Rank(v) < average).ToList();
             if (behind.Count == 0) continue;
             int least = behind.Min(Rank);
@@ -161,7 +171,7 @@ public static class ShopGrowth
 
     /// <summary>When somebody comes on next, in a few words; null at the top.</summary>
     public static string? When(GameState s, Villager v) => Rank(v) >= MaxRank ? null
-        : LevelFor(s, v) is not { } level ? "Gets on in good time" : level <= Math.Max(s.Level, s.ShopGoal) ? "Grows any day now" : $"Grows at your level {level}";
+        : LevelFor(s, v) is not { } level ? "Gets on in good time" : level <= Math.Max(s.Level, s.ShopGoal) ? RestLeft(s) is > 1 and var wait ? $"Grows in {wait} days, or a little later" : "Grows any day now" : $"Grows at your level {level}";
 
     /// <summary>How far that is, 0 to 1; 1 at the last rank.</summary>
     public static float ToNext(GameState s, Villager v)
@@ -177,7 +187,7 @@ public static class ShopGrowth
     /// <summary>
     /// A world has been loaded, whose shops were counted up to this level: null in one from before they grew with the
     /// farmer. There they've at least what they always had, the second rank; and what the farmer's level is worth beyond
-    /// that comes one shop at a time, a day apart.
+    /// that comes one shop at a time, a few days apart.
     /// </summary>
     public static void Begin(GameState s, int? counted, int goal = 0)
     {

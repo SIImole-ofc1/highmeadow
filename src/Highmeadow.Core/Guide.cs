@@ -58,6 +58,7 @@ public static partial class Guide
 
         new("day", "To begin with", "The year", "sundial", "The clock, weather and seasons",
             P("A season is 28 days: spring, summer, fall and winter. The clock in the corner shows the day and what the sky is doing."),
+            P("Press X, or click on the clock, for the calendar. It knows everybody's birthday, when the season turns, and on which day your crops will be ripe."),
             P("Every season has crops of its own. The ones that don't belong to the new season wither on its first day."),
             P("Rain waters your fields for you. Snow doesn't."),
             P("The shops are open from eight in the morning till five. Bruno sells seeds from eight till six, and Tobiah buys at the market stand from six till seven at night."),
@@ -121,6 +122,7 @@ public static partial class Guide
             N("Press Tab and open Build. Pick a building, press Place, and choose the spot. Green is good."),
             N("You can only build on land that's yours. Aldous, the elder, sells you more."),
             P("In your own house press E at the back wall: there you change the wallpaper, the floor and the windows, and build more rooms on."),
+            P("For another bed, press E at yours and choose \"Choose another bed\". There are sixteen; each is paid for once. Or make one at a workbench."),
             P("Furniture is under Decor. Choose it and press C to set it down, indoors or out. Tap it with the axe or the pickaxe to pick it up again."),
             P("Walls and fences join up by themselves, and monsters can't get through them.")),
 

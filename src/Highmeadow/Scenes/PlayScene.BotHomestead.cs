@@ -350,6 +350,21 @@ public sealed partial class PlayScene
         var after = Main().Windows.Select(w => w.X).OrderBy(x => x).ToList();
         BotCheck(after.Count == before.Count && !after.SequenceEqual(before), $"and it's somewhere else now ({string.Join(" ", before)} to {string.Join(" ", after)})");
 
+        // Another bed: only looked at first, then bought, and it stands where the old one did. (A new house has none yet.)
+        _s.World.ObjectAt(wall.X - 4, HomePlans.WallRows + 2) = WorldObject.Placed(Beds.Plain);
+        foreach (var x in BotPress(Keys.E)) yield return x;
+        BotCheck(_fitter.Now == HomeFitter.Page.Beds, "the beds");
+        var beds = Beds.In(_s.World, b.Kind);
+        string slept = beds.Count > 0 ? _s.World.ObjectAt(beds[0].X, beds[0].Y).Item! : "";
+        for (int i = 0; i < 3; i++) foreach (var x in BotPress(Keys.D)) yield return x;
+        BotCheck(beds.Count > 0 && _s.World.ObjectAt(beds[0].X, beds[0].Y).Item == slept, "the old one's still there while looking");
+        gold = _s.Gold;
+        foreach (var x in BotPress(Keys.C)) yield return x;
+        yield return 0.3f;
+        string nowBed = beds.Count > 0 ? _s.World.ObjectAt(beds[0].X, beds[0].Y).Item! : "";
+        BotCheck(nowBed != slept && Beds.All.FirstOrDefault(o => o.Id == nowBed) is { } bought && _s.Gold == gold - bought.Price, $"a {nowBed} for {gold - _s.Gold}g");
+        BotPicture("new_bed");
+
         // A room on to the west, paid for.
         foreach (var x in BotPress(Keys.E)) yield return x;
         Array.Clear(_s.Inventory.Slots);

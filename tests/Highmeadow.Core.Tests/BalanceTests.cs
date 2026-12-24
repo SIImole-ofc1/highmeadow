@@ -130,7 +130,7 @@ public class BalanceTests
         for (int l = 0; l < 200; l++) Assert.True(Skills.XpToNext(l + 1) > Skills.XpToNext(l));
         Assert.InRange(To(10), 1000, 1600);     // a few days
         Assert.InRange(To(25), 7000, 11000);    // about the first month
-        Assert.InRange(To(50), 30000, 40000);   // into the winter
+        Assert.InRange(To(50), 42000, 50000);   // well into the second year
         // What a farm that sells well gets from its levels is a present, not its living.
         Assert.InRange(Enumerable.Range(1, 20).Sum(l => Achievements.GiftFor(l).Gold), 2000, 4000);
     }

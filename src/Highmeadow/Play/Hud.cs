@@ -174,6 +174,8 @@ public sealed partial class Hud
     static int ViewH => HighmeadowGame.ViewH;
 
     /// <summary>The clock, with the date, the time and how long until the next season.</summary>
+    /// <summary>The clock in the corner, for a click on it.</summary>
+    public static Rectangle ClockArea => ClockBox;
     static Rectangle ClockBox => new(ViewW - 108, 4, 104, 68);
 
     static Rectangle GoldBox => new(ViewW - 108, ClockBox.Bottom + 1, 104, 17);

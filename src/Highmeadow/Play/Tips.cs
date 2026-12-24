@@ -123,6 +123,8 @@ public static class Tips
         "A gold ! over somebody's head: they've something to ask you. A gold ? means they're waiting for you.",
         "Looking for something to make? Press F on the crafting page and type a word of it: \"lamp\", say, or \"wool\".",
         "Two people at most have something to ask you at once. When you've helped one of them, it's somebody else's turn.",
+        "Whose birthday is it? Press X, or click on the clock, for the calendar: birthdays, the seasons, and when your crops are ripe.",
+        "Tired of your bed? Press E at it and choose another: there are sixteen, and one of them blinks.",
         "How is it done? Press U for the guide: first steps, every boss, all four girls, and everything in between.",
         "Press L for your quests, and to choose which ones stand at the side of the screen.",
         "Everybody in your village has fifty quests for you, and they get harder, and bigger, and stranger.",

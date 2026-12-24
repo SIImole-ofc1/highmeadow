@@ -60,7 +60,7 @@ public class ShopGrowthTests
         {
             days.Add(ShopGrowth.LevelUp(s, level, out var far));
             away?.AddRange(far);
-            Assert.True(days.Count < 200);
+            Assert.True(days.Count < 400);
             if (s.ShopLevel < level) s.Clock.NextDay();
         }
         return days;
@@ -98,7 +98,7 @@ public class ShopGrowthTests
         var s = GameState.NewGame(seed);
         s.Clock.Minutes = 10 * 60;
         var order = new List<(string Who, int Level)>();
-        for (int level = 1; level <= 60; level++)
+        for (int level = 1; level <= 100; level++)
         {
             var before = s.Everybody.Where(ShopGrowth.Has).ToDictionary(v => v.Id + v.BondKey, ShopGrowth.Rank);
             var says = ShopGrowth.Turns.ToDictionary(k => k, k => ShopGrowth.LevelFor(s, Who(s, k)));
@@ -118,6 +118,7 @@ public class ShopGrowthTests
             var ranks = ShopGrowth.Turns.Select(k => ShopGrowth.Rank(Who(s, k))).ToList();
             Assert.InRange(ranks.Max() - ranks.Min(), 0, 2);
             foreach (var v in s.Everybody.Where(v => ShopGrowth.Has(v) && !ShopGrowth.TakesTurns(v))) Assert.True(ShopGrowth.Rank(v) < ranks.Average() + 1);
+            for (int d = 1; d < ShopGrowth.RestDays; d++) s.Clock.NextDay();
             DayCycle.EndDay(s, false);
             s.Clock.Minutes = 10 * 60;
         }
@@ -126,12 +127,12 @@ public class ShopGrowthTests
         // On some levels none, and now and then on two in a row.
         var steps = order.Zip(order.Skip(1), (a, b) => b.Level - a.Level).ToList();
         Assert.Contains(1, steps);
-        Assert.Contains(steps, d => d >= 3);
+        Assert.Contains(steps, d => d >= 4);
         // And they don't simply take turns.
         Assert.NotEqual(ShopGrowth.Turns, order.Take(7).Select(o => o.Who));
         Assert.All(ShopGrowth.Turns, k => Assert.Equal((ShopGrowth.MaxRank, null, 1f), (ShopGrowth.Rank(Who(s, k)), ShopGrowth.When(s, Who(s, k)), ShopGrowth.ToNext(s, Who(s, k)))));
         // The same level never counts twice.
-        Assert.Empty(ShopGrowth.LevelUp(s, 60, out _));
+        Assert.Empty(ShopGrowth.LevelUp(s, 100, out _));
     }
 
     [Fact]
@@ -149,17 +150,39 @@ public class ShopGrowthTests
     }
 
     [Fact]
-    public void Many_levels_at_once_bring_the_shops_on_a_day_apart()
+    public void Many_levels_at_once_bring_the_shops_on_a_few_days_apart()
     {
         var s = GameState.NewGame(42);
         s.Clock.Minutes = 10 * 60;
         var away = new List<Villager>();
-        var days = Grow(s, 60, away);
+        var days = Grow(s, 100, away);
         Assert.All(days, d => Assert.InRange(d.Count(ShopGrowth.TakesTurns), 0, 1));
         Assert.All(days, d => Assert.InRange(d.Count, 0, 2));
         Assert.Equal(28, days.Sum(d => d.Count(ShopGrowth.TakesTurns)));
-        Assert.True(days.Count >= 28);
+        var when = Enumerable.Range(0, days.Count).Where(i => days[i].Any(ShopGrowth.TakesTurns)).ToList();
+        Assert.All(when.Zip(when.Skip(1)), p => Assert.True(p.Second - p.First >= ShopGrowth.RestDays));
         Assert.All(ShopGrowth.Turns, k => Assert.Equal(ShopGrowth.MaxRank, ShopGrowth.Rank(Who(s, k))));
+    }
+
+    /// <summary>In a world that was played, with a level a day, every shop was nearly at the top before the first summer was over.</summary>
+    [Theory]
+    [InlineData(42)]
+    [InlineData(7)]
+    [InlineData(20261223)]
+    public void A_village_takes_its_time_however_fast_the_farmer_gets_on(int seed)
+    {
+        var s = GameState.NewGame(seed);
+        s.Clock.Minutes = 10 * 60;
+        double Here() => ShopGrowth.Turns.Average(k => ShopGrowth.Rank(Who(s, k)));
+        for (int day = 1; day <= 112; day++)
+        {
+            s.Level = day;
+            ShopGrowth.LevelUp(s, s.Level, out _);
+            if (day == 28) Assert.InRange(Here(), 1.4, 2);
+            if (day == 47) Assert.InRange(Here(), 1.8, 2.5);
+            s.Clock.NextDay();
+        }
+        Assert.InRange(Here(), 3, 4.6);
     }
 
     [Fact]
@@ -208,6 +231,13 @@ public class ShopGrowthTests
         Assert.True(s.ShopLevel < 9);
         s.Level = 9;
         var waiting = ShopGrowth.Turns.Select(k => Who(s, k)).Single(v => ShopGrowth.LevelFor(s, v) == s.ShopLevel + 1);
+        Assert.Equal($"Grows in {ShopGrowth.RestDays} days, or a little later", ShopGrowth.When(s, waiting));
+        for (int d = 1; d < ShopGrowth.RestDays; d++)
+        {
+            DayCycle.EndDay(s, false);
+            s.Clock.Minutes = 10 * 60;
+            Assert.DoesNotContain(ShopGrowth.LevelUp(s, 9, out _), ShopGrowth.TakesTurns);
+        }
         Assert.Equal("Grows any day now", ShopGrowth.When(s, waiting));
         DayCycle.EndDay(s, false);
         s.Clock.Minutes = 20 * 60;
