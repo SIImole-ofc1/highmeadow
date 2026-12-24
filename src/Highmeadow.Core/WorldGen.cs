@@ -1516,48 +1516,13 @@ public static partial class WorldGen
 
     // ───────────────────────── Inside houses ─────────────────────────
 
-    public const int RoomHeight = 10;
-
-    /// <summary>
-    /// An empty room for a house: two rows of wall at the top, wooden floor, and a doorway
-    /// in the middle of the bottom wall. The cabin comes furnished.
-    /// </summary>
+    /// <summary>The inside of a building, as it is the first time somebody goes in.</summary>
     public static World CreateInterior(Building b)
     {
         if (Dungeons.IsDungeon(b.Kind)) return Dungeons.CreateInterior(b);
         if (b.Kind == BuildingKind.Greenhouse) return Homestead.CreateGreenhouse(b);
-        if (b.Kind == BuildingKind.Workshop) return Homestead.CreateWorkshop(b);
-        if (b.Kind == BuildingKind.Treehouse) return Homestead.CreateTreehouse(b);
-        int width = b.Kind == BuildingKind.House ? 14 : 12;
-        var room = new World(width, RoomHeight, 0) { BuildingId = b.Id };
-        for (int y = 0; y < RoomHeight; y++)
-            for (int x = 0; x < width; x++)
-            {
-                bool wall = y <= 1 || x == 0 || x == width - 1 || y == RoomHeight - 1;
-                room.SetGround(x, y, wall ? Ground.Wall : Ground.Floor);
-            }
-        var exit = RoomExit(room);
-        room.SetGround(exit.X, exit.Y, Ground.Floor);
-
-        if (b.Kind == BuildingKind.Cabin)
-        {
-            Put(room, 2, 3, "bed");
-            Put(room, 5, 2, "fireplace");
-            Put(room, 8, 2, "bookshelf");
-            Put(room, 10, 2, "potted_plant");
-            Put(room, 8, 5, "table");
-            Put(room, 7, 5, "chair");
-            Put(room, 5, 6, "rug");
-            Put(room, 1, 7, "wardrobe");
-        }
-        else
-        {
-            Put(room, width / 2, 5, "rug");
-        }
-        return room;
+        return HomePlans.Create(b);
     }
-
-    static void Put(World room, int x, int y, string item) => room.ObjectAt(x, y) = WorldObject.Placed(item);
 
     /// <summary>The doorway at the bottom of a room. Walking onto it leads back outside.</summary>
     public static (int X, int Y) RoomExit(World room) => (room.Width / 2, room.Height - 1);

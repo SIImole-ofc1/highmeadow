@@ -69,6 +69,7 @@ public static partial class Sprites
 
     static void PrepareFaces()
     {
+        if (!Play.WorldRenderer.SideFaces) return;
         _preparing = true;
         void All(IEnumerable<Sprite> list)
         {
@@ -80,7 +81,7 @@ public static partial class Sprites
         All(Crypt.SelectMany(x => x));
         foreach (var k in new[] { Core.BuildingKind.House, Core.BuildingKind.Coop, Core.BuildingKind.Barn, Core.BuildingKind.Greenhouse, Core.BuildingKind.Workshop })
             for (int season = 0; season < 4; season++)
-                Faces(BuildingSprite(k, season).Tex);
+                for (int g = 0; g <= MostGrown; g++) Faces(BuildingSprite(k, season, g).Tex);
         // The copies of the pages are big: let them go.
         PageCopy.Clear();
         _preparing = false;

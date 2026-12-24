@@ -708,6 +708,9 @@ public sealed partial class PlayScene
             case InteractResult.OpenShop:
                 TalkToBruno();
                 break;
+            case InteractResult.AskLoft:
+                if (w.BuildingAt(_target.X, _target.Y) is { HoldsAnimals: true } pen) AskLoft(pen);
+                break;
             case InteractResult.AskSleep:
                 _bedTile = _target;
                 AskSleep();
@@ -736,6 +739,9 @@ public sealed partial class PlayScene
                 break;
             case InteractResult.OpenWaystones:
                 OpenWaystones(_target);
+                break;
+            case InteractResult.DoUp:
+                OpenFitter();
                 break;
             case InteractResult.PetCat:
                 PetShopCat(_target);

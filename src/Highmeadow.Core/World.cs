@@ -106,6 +106,9 @@ public sealed class WorldLayout
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();
 
+    /// <summary>The wallpapers and floors bought so far ("paper:stars"): each is there for every room of every house (see <see cref="HomePlans"/>).</summary>
+    public List<string> Fittings { get; set; } = new();
+
     public (int X, int Y) CabinDoorFront => (CabinDoorX, CabinDoorY);
     public (int X, int Y) MerchantStop => (MerchantStopX, MerchantStopY);
 
@@ -141,6 +144,9 @@ public sealed class Building
     /// <summary>What's in it: eggs, wool and milk waiting in a coop or barn, wheat and flour in a mill, fish in a pond.</summary>
     public List<ItemStack> Produce { get; set; } = new();
 
+    /// <summary>For a house of the farmer's own that something has been changed in: its rooms, their walls and floors and windows. Null until then.</summary>
+    public HomePlan? Home { get; set; }
+
     public Building() { }
 
     public Building(BuildingKind kind, int x, int y, int w, int h)
@@ -158,6 +164,11 @@ public sealed class Building
         or BuildingKind.Greenhouse or BuildingKind.Workshop or BuildingKind.Treehouse;
     public bool IsHome => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse;
     public bool HoldsAnimals => Kind is BuildingKind.Coop or BuildingKind.Barn;
+
+    /// <summary>For a coop or barn: how many lofts have been built on to it, each with room for as many animals again.</summary>
+    public int Lofts => HoldsAnimals ? Math.Clamp(Style, 0, MostLofts) : 0;
+    public const int MostLofts = 2;
+    public int AnimalRoom => HoldsAnimals ? Animal.PerBuilding * (1 + Lofts) : 0;
 
     /// <summary>The planks of a fish pond's jetty: from the bank in front out to the middle of the water. They can be walked on.</summary>
     public bool JettyAt(int x, int y) => Kind == BuildingKind.FishPond && x == X + W / 2 && y >= Y + H / 2 && y < Y + H;
@@ -263,6 +274,9 @@ public sealed class World
 
     /// <summary>Inside the home of one of the four who can be courted.</summary>
     public bool IsHome => Theme >= HomeRooms.ThemeBase;
+
+    /// <summary>Inside a house of the farmer's own: cabin, house, workshop or treehouse (see <see cref="HomePlans"/>).</summary>
+    public bool IsOwnHouse => IsInterior && Theme == Dungeons.HomeTheme;
 
     /// <summary>Inside a room that belongs to somebody else: nothing is put down, taken or changed here, and it isn't saved.</summary>
     public bool IsSomebodys => Theme >= ShopRooms.ThemeBase;

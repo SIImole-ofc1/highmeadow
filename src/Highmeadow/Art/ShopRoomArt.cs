@@ -450,7 +450,7 @@ public static partial class Sprites
         }
 
         /// <summary>The frame, the panes left clear with the bars across them, a ledge, and curtains if there's cloth for them.</summary>
-        static void Window(Canvas c, Rectangle r, Color frame, Color cloth, bool gingham = false, bool iron = false)
+        internal static void Window(Canvas c, Rectangle r, Color frame, Color cloth, bool gingham = false, bool iron = false)
         {
             c.Rect(r.X - 3, r.Y - 3, r.Width + 6, r.Height + 5, Lit(frame, 0.62f));
             c.Rect(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4, frame);

@@ -367,11 +367,11 @@ public static class BlueprintDb
     public static readonly IReadOnlyList<Blueprint> All = new Blueprint[]
     {
         new(BuildingKind.House, "House", 4, 3, 1000, new[] { new Need("wood", 120), new Need("stone", 60) },
-            "A second home with its own room to furnish."),
+            "A second home to furnish. Inside, press E at the back wall to paper it, move the windows and build more rooms on."),
         new(BuildingKind.Coop, "Chicken Coop", 3, 2, 500, new[] { new Need("wood", 80), new Need("stone", 20) },
-            "Home for up to 4 chickens."),
+            "Home for up to 4 chickens, and with lofts built on (press E at it) for up to 12."),
         new(BuildingKind.Barn, "Barn", 4, 3, 800, new[] { new Need("wood", 120), new Need("stone", 40) },
-            "Home for up to 4 sheep or cows."),
+            "Home for up to 4 sheep or cows, and with lofts built on (press E at it) for up to 12."),
         new(BuildingKind.Greenhouse, "Greenhouse", 5, 3, 2500, new[] { new Need("wood", 60), new Need("stone", 80), new Need("iron_bar", 5), new Need("quartz", 10) },
             "Two beds under glass where any crop grows in any season."),
         new(BuildingKind.Workshop, "Workshop", 5, 3, 1800, new[] { new Need("wood", 160), new Need("stone", 90), new Need("iron_bar", 4) },

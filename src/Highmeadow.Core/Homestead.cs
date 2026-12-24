@@ -29,39 +29,6 @@ public static class Homestead
         return room;
     }
 
-    /// <summary>A long, bare room for chests and machines, with a workbench and a furnace to begin with.</summary>
-    public static World CreateWorkshop(Building b)
-    {
-        const int w = 20, h = 12;
-        var room = new World(w, h, 0) { BuildingId = b.Id };
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                room.SetGround(x, y, y <= 1 || x == 0 || x == w - 1 || y == h - 1 ? Ground.Wall : Ground.Floor);
-        var exit = WorldGen.RoomExit(room);
-        room.SetGround(exit.X, exit.Y, Ground.Floor);
-        room.ObjectAt(3, 2) = WorldObject.Placed("workbench");
-        room.ObjectAt(5, 2) = WorldObject.Placed("furnace");
-        room.ObjectAt(15, 2) = WorldObject.Placed("floor_lamp");
-        return room;
-    }
-
-    /// <summary>A snug round-cornered room up in the branches.</summary>
-    public static World CreateTreehouse(Building b)
-    {
-        const int w = 10;
-        var room = new World(w, WorldGen.RoomHeight, 0) { BuildingId = b.Id };
-        for (int y = 0; y < WorldGen.RoomHeight; y++)
-            for (int x = 0; x < w; x++)
-                room.SetGround(x, y, y <= 1 || x == 0 || x == w - 1 || y == WorldGen.RoomHeight - 1 ? Ground.Wall : Ground.Floor);
-        var exit = WorldGen.RoomExit(room);
-        room.SetGround(exit.X, exit.Y, Ground.Floor);
-        room.ObjectAt(2, 3) = WorldObject.Placed("bed");
-        room.ObjectAt(w / 2, 5) = WorldObject.Placed("rug");
-        room.ObjectAt(7, 2) = WorldObject.Placed("bookshelf");
-        room.ObjectAt(8, 2) = WorldObject.Placed("floor_lamp");
-        return room;
-    }
-
     // ───────────────────────── Overnight ─────────────────────────
 
     /// <summary>How much wheat the hopper holds, how much is ground in a night, and how much flour comes of one.</summary>

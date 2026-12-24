@@ -337,6 +337,13 @@ public sealed partial class WorldRenderer
             DrawHomeRoom(sb, w, season, cam, time);
             return;
         }
+        if (w.IsOwnHouse && House is { } house && house.Id == w.BuildingId)
+        {
+            DrawOwnHouse(sb, w, house, season, cam, time);
+            var (l, t, r, d) = Range(w, cam, 1);
+            DrawFlats(sb, w, l, t, r, d, cam, time);
+            return;
+        }
         var (x0, y0, x1, y1) = Range(w, cam, 1);
         int waterFrame = (int)(time * 2.5f) % 4;
         bool winter = season == 3;
@@ -436,8 +443,12 @@ public sealed partial class WorldRenderer
 
         // Rings on the water, under the bridges.
         if (Ripples != null && !w.IsInterior) Ripples.Draw(sb, w, cam);
+        DrawFlats(sb, w, x0, y0, x1, y1, cam, time);
+    }
 
-        // Rugs lie flat on the floor, under everything else.
+    /// <summary>Rugs, laid floors and pipes lie flat on the ground, under everything else.</summary>
+    void DrawFlats(SpriteBatch sb, World w, int x0, int y0, int x1, int y1, Vector2 cam, float time)
+    {
         for (int ty = y0; ty <= y1; ty++)
             for (int tx = x0; tx <= x1; tx++)
             {
@@ -887,10 +898,8 @@ public sealed partial class WorldRenderer
             if (left < -120 || left > HighmeadowGame.ViewW + 60 || bottom < -90 || bottom > HighmeadowGame.ViewH) continue;
             var tex = b.Kind switch
             {
-                BuildingKind.Cabin => Sprites.CabinGlow,
-                BuildingKind.House => Sprites.HouseGlow,
                 BuildingKind.VillagerHouse => Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)],
-                _ => HomesteadGlow(b.Kind),
+                _ => Sprites.GlowOf(b),
             };
             if (tex == null) continue;
             sb.Draw(tex, new Vector2(left - Sprites.BuildingLeft(b.Kind), bottom), null, Color.White * (0.85f * night * Flicker(time, b.Id * 13 + 5, false)), 0, Vector2.Zero, 1, SpriteEffects.FlipVertically, 0);
@@ -1295,7 +1304,7 @@ public sealed partial class WorldRenderer
         {
             case BuildingKind.Cabin:
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, 76, 16), Color.Black * 0.3f);
-                var cabin = Sprites.Cabin[season];
+                var cabin = Sprites.BuildingSprite(b.Kind, season, Sprites.GrownBy(b)).Tex;
                 Stand(sb, cabin, new Vector2(left, bottom - cabin.Height), 10, Color.White, bottom - 2);
                 DrawOpenDoor(sb, b, cam, cabin);
                 if (_smoky) DrawSmoke(sb, new Vector2(left, bottom - cabin.Height) + Sprites.CabinChimney.ToVector2(), b.Id, time);
@@ -1318,7 +1327,7 @@ public sealed partial class WorldRenderer
             case BuildingKind.Coop:
             case BuildingKind.Barn:
             {
-                var (tex, height) = Sprites.BuildingSprite(b.Kind, season);
+                var (tex, height) = Sprites.BuildingSprite(b.Kind, season, Sprites.GrownBy(b));
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - height), 9, Color.White, bottom - 2);
                 if (b.Kind == BuildingKind.House) DrawOpenDoor(sb, b, cam, tex);
@@ -1856,9 +1865,7 @@ public sealed partial class WorldRenderer
             float left = b.X * 16 - cam.X, bottom = (b.Y + b.H) * 16 - cam.Y;
             if (left < -120 || left > HighmeadowGame.ViewW + 60) continue;
             var glow = Color.White * (night * Flicker(time, b.Id * 13 + 5, false));
-            if (b.Kind == BuildingKind.Cabin) sb.Draw(Sprites.CabinGlow, new Vector2(left, bottom - Sprites.CabinGlow.Height), glow);
-            else if (b.Kind == BuildingKind.House) sb.Draw(Sprites.HouseGlow, new Vector2(left, bottom - Sprites.HouseGlow.Height), glow);
-            else if (HomesteadGlow(b.Kind) is { } lit) sb.Draw(lit, new Vector2(left - Sprites.BuildingLeft(b.Kind), bottom - lit.Height), glow);
+            if (Sprites.GlowOf(b) is { } lit) sb.Draw(lit, new Vector2(left - Sprites.BuildingLeft(b.Kind), bottom - lit.Height), glow);
             else if (b.Kind == BuildingKind.VillagerHouse)
             {
                 var g = Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)];

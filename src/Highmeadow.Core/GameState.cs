@@ -24,7 +24,7 @@ public enum Fx
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
 /// <summary>What pressing E did. Mimic: a mimic chest was opened, and is now a monster for the scene to bring to life.</summary>
-public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic, PetCat }
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic, PetCat, DoUp, AskLoft }
 
 /// <summary>
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
@@ -1029,7 +1029,13 @@ public sealed partial class GameState
         if (World.IsShop) return "This is somebody's shop. Your things go at home.";
         var g = World.GroundAt(x, y);
         if (place.Where == PlaceWhere.Wall)
-            return World.IsInterior && g == Ground.Wall && y == 1 && World.ObjectAt(x, y).IsEmpty ? null : "That hangs on the back wall of a room.";
+        {
+            if (!World.IsInterior || g != Ground.Wall || !World.ObjectAt(x, y).IsEmpty) return "That hangs on the back wall of a room.";
+            if (!World.IsOwnHouse || Inside is not { } house) return y == 1 ? null : "That hangs on the back wall of a room.";
+            // In a house of the farmer's own: on the wall of any of its rooms, wherever there isn't a window.
+            if (y is < 1 or >= HomePlans.WallRows || World.GroundAt(x, HomePlans.WallRows) != Ground.Floor) return "That hangs on the back wall of a room.";
+            return HomePlans.WindowAt(house, x) == null ? null : "There's a window there. It hangs on a bare piece of wall.";
+        }
         if (place.Where == PlaceWhere.Indoors && !World.IsInterior) return $"The {def.Name.ToLowerInvariant()} belongs inside a house.";
         if (place.Where == PlaceWhere.Outdoors && World.IsInterior && !(World.IsGreenhouse && (place.Decor || Irrigation.IsPart(def.Id) || def.Id is "scarecrow" or "fence"))) return $"The {def.Name.ToLowerInvariant()} belongs outside.";
         if (place.Where == PlaceWhere.Water)
@@ -1260,6 +1266,8 @@ public sealed partial class GameState
                     return InteractResult.Handled;
                 case BuildingKind.Coop:
                 case BuildingKind.Barn:
+                    // With nothing waiting in it, it can be made bigger.
+                    if (b.Produce.Count == 0 && b.Lofts < Building.MostLofts) return InteractResult.AskLoft;
                     Collect(b, x, y, ev);
                     return InteractResult.Handled;
             }
@@ -1416,14 +1424,17 @@ public sealed partial class GameState
             return InteractResult.Handled;
         }
 
-        return InteractResult.None;
+        return AtOwnWall(x, y) ? InteractResult.DoUp : InteractResult.None;
     }
+
+    /// <summary>Whether this is a bare piece of the back wall in a house of the farmer's own: where it's done up from.</summary>
+    bool AtOwnWall(int x, int y) => World.IsOwnHouse && y == HomePlans.WallRows - 1 && World.GroundAt(x, y) == Ground.Wall && World.GroundAt(x, y + 1) == Ground.Floor && World.ObjectAt(x, y).IsEmpty;
 
     /// <summary>True when interacting with this tile would do something. Used to show the prompt.</summary>
     public bool CanInteract(int x, int y)
     {
         if (!World.InBounds(x, y)) return false;
-        if (World.IsInterior && (x, y) == WorldGen.RoomExit(World)) return true;
+        if (World.IsInterior && (x, y) == WorldGen.RoomExit(World) || AtOwnWall(x, y)) return true;
         if (World.BuildingAt(x, y) != null) return true;
         if (World.CropAt(x, y) is { IsMature: true }) return true;
         var o = World.ObjectAt(x, y);
@@ -2773,7 +2784,39 @@ public sealed partial class GameState
     Building? HomeWithRoom(AnimalKind kind)
     {
         var homeKind = kind == AnimalKind.Chicken ? BuildingKind.Coop : BuildingKind.Barn;
-        return Outdoors.Buildings.FirstOrDefault(b => b.Kind == homeKind && Animals.Count(a => a.Home == b.Id) < Animal.PerBuilding);
+        return Outdoors.Buildings.FirstOrDefault(b => b.Kind == homeKind && Animals.Count(a => a.Home == b.Id) < b.AnimalRoom);
+    }
+
+    /// <summary>What a loft more on a coop or a barn costs: room for as many animals again.</summary>
+    public static (int Gold, Need[] Needs) LoftCost(Building b) => (b.Kind, b.Lofts) switch
+    {
+        (BuildingKind.Coop, 0) => (600, new[] { new Need("wood", 100), new Need("stone", 30) }),
+        (BuildingKind.Coop, _) => (1200, new[] { new Need("wood", 160), new Need("stone", 60), new Need("iron_bar", 4) }),
+        (_, 0) => (900, new[] { new Need("wood", 140), new Need("stone", 60) }),
+        _ => (1800, new[] { new Need("wood", 220), new Need("stone", 100), new Need("iron_bar", 6) }),
+    };
+
+    /// <summary>Why a loft can't be built on, or null if it can.</summary>
+    public string? CantAddLoft(Building b)
+    {
+        if (!b.HoldsAnimals || b.Lofts >= Building.MostLofts) return "It's as tall as it can be.";
+        var (gold, needs) = LoftCost(b);
+        if (IsCreative) return null;
+        if (Gold < gold) return $"The builders want {gold}g.";
+        return needs.FirstOrDefault(n => Inventory.Count(n) < n.Count) is { Item: { } missing } ? $"There isn't enough {ItemDb.Get(missing).Name.ToLowerInvariant()}." : null;
+    }
+
+    public bool AddLoft(Building b)
+    {
+        if (CantAddLoft(b) != null) return false;
+        var (gold, needs) = LoftCost(b);
+        if (!IsCreative)
+        {
+            Gold -= gold;
+            foreach (var n in needs) Inventory.Remove(n);
+        }
+        b.Style = b.Lofts + 1;
+        return true;
     }
 
     // ───────────────────────── Clothes ─────────────────────────

@@ -28,7 +28,7 @@ public sealed partial class WorldRenderer
             DrawPool(sb, b, left, bottom, season, time);
             return;
         }
-        var (tex, height) = Sprites.BuildingSprite(b.Kind, season);
+        var (tex, height) = Sprites.BuildingSprite(b.Kind, season, Sprites.GrownBy(b));
         var at = new Vector2(left - Sprites.BuildingLeft(b.Kind), bottom - height);
         int wide = b.W * World.Tile;
         sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, wide + 12, 16), Color.Black * 0.3f);
@@ -115,17 +115,6 @@ public sealed partial class WorldRenderer
         // The planks, the lily pads and the reeds are above them.
         sb.Draw((small ? Sprites.SmallPondOver : Sprites.PondOver)[season], at, Color.White);
     }
-
-    /// <summary>The lit windows of a building of the farmer's own, or null if it has none.</summary>
-    static Sprite? HomesteadGlow(BuildingKind kind) => kind switch
-    {
-        BuildingKind.Greenhouse => Sprites.GreenhouseGlow,
-        BuildingKind.Workshop => Sprites.WorkshopGlow,
-        BuildingKind.Treehouse => Sprites.TreehouseGlow,
-        BuildingKind.Windmill => Sprites.WindmillGlow,
-        BuildingKind.Watchtower => Sprites.WatchtowerGlow,
-        _ => null,
-    };
 
     /// <summary>Where the light of each falls: relative to the bottom left corner of its footprint, with its reach.</summary>
     static readonly Dictionary<BuildingKind, (int X, int Y, int Reach, float Strength)[]> HomesteadLamps = new()

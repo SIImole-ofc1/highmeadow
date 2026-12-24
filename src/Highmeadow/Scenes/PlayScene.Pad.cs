@@ -26,6 +26,7 @@ public sealed partial class PlayScene
         Mode.Shop => ShopPad,
         Mode.Wheel => WheelPad,
         Mode.Building or Mode.Land => PlacePad,
+        Mode.Fitting => HomeFitter.Pad,
         Mode.Waystones => _stones.Pad,
         Mode.Works => _worksMenu.Pad,
         Mode.Chat => ChatPad,

@@ -31,7 +31,7 @@ public sealed partial class PlayScene
 
     /// <summary>
     /// For screenshots, --menu homestead[:WHAT]: every building of a farm in a row; or things (all that can be set
-    /// down outside), fences, walls, soak, pond and archer; or from inside: glass, workshop, treehouse and rooms (what's for indoors).
+    /// down outside), fences, walls, soak, pond and archer; or grown-KIND, one kind of building in every size it can have; or from inside: glass, workshop, treehouse and rooms (what's for indoors).
     /// </summary>
     void DevHomestead(string what)
     {
@@ -110,10 +110,11 @@ public sealed partial class PlayScene
                 else if (what == "rooms")
                 {
                     var all = Furnishings.Placed.Where(id => ItemDb.Get(id).Place is { Where: PlaceWhere.Indoors }).ToList();
+                    int x1 = HomePlans.Inner(b.Kind, Wing.Main).X;
                     var hung = Furnishings.Placed.Where(id => ItemDb.Get(id).Place is { Where: PlaceWhere.Wall }).ToList();
-                    for (int i = 0; i < all.Count; i++) room.ObjectAt(2 + i % 8 * 2, 4 + i / 8 * 3) = WorldObject.Placed(all[i]);
-                    for (int i = 0; i < hung.Count; i++) room.ObjectAt(7 + i * 2, 2) = WorldObject.Placed(hung[i]);
-                    _player.Pos = new Vector2(9 * 16 + 8, 8 * 16);
+                    for (int i = 0; i < all.Count; i++) room.ObjectAt(x1 + 1 + i % 8 * 2, 5 + i / 8 * 3) = WorldObject.Placed(all[i]);
+                    for (int i = 0; i < hung.Count; i++) room.ObjectAt(x1 + 6 + i * 2, 2) = WorldObject.Placed(hung[i]);
+                    _player.Pos = new Vector2((x1 + 8) * 16 + 8, 9 * 16);
                 }
                 else
                 {
@@ -151,6 +152,23 @@ public sealed partial class PlayScene
                     m.Summoned = true;
                     _monsters.Add(m);
                 }
+                break;
+            }
+            case var _ when what.StartsWith("grown"):
+            {
+                // One kind in every size it can have: grown-cabin, grown-house, grown-workshop, grown-treehouse, grown-coop, grown-barn.
+                var kind = Enum.TryParse<BuildingKind>(what.Split('-').ElementAtOrDefault(1) ?? "", true, out var k) ? k : BuildingKind.House;
+                int wide = kind == BuildingKind.Cabin ? 4 : BlueprintDb.Get(kind).W, x = x0;
+                for (int g = 0; g <= Highmeadow.Art.Sprites.MostGrown; g++, x += wide + 1)
+                {
+                    Building b;
+                    if (kind == BuildingKind.Cabin) { ClearLand(x - 1, y0 + 4, 6, 5); _s.Outdoors.AddBuilding(b = new Building(kind, x, y0 + 5, 4, 3)); }
+                    else b = Raise(kind, x, y0 + 5);
+                    if (b.HoldsAnimals) { b.Style = Math.Min(g, Building.MostLofts); if (g >= Building.MostLofts) break; }
+                    else foreach (var wing in HomePlans.Wings(kind).Take(g)) HomePlans.Edit(b).Rooms.Add(new RoomFit { Wing = wing });
+                    if (kind == BuildingKind.Treehouse && g == 2) break;
+                }
+                Stand(x0 + 6, y0 + 9);
                 break;
             }
             default:

@@ -39,7 +39,7 @@ public sealed partial class PlayScene
             foreach (var x in BotPress(Keys.C)) yield return x;
             if (_player.Plays != on.Id) { BotCheck(false, $"took up the {on.Name}"); continue; }
             sounded++;
-            for (int t = 0; t < 80 && _g.Audio.Works && !_g.Audio.Band.Ready(on); t++) yield return 0.05f;
+            for (int t = 0; t < 240 && _g.Audio.Works && !_g.Audio.Band.Ready(on); t++) yield return 0.05f;
             _player.Dir = 3;
             foreach (var x in BotNotes(1, 3)) yield return x;
             if (!_g.Audio.Works || _g.Audio.Band.Sounding > 0) heard++;

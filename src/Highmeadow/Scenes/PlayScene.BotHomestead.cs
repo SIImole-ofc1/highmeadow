@@ -90,6 +90,8 @@ public sealed partial class PlayScene
             for (float t = 0; t < 6 && !(!_s.World.IsInterior && _mode == Mode.Playing); t += 0.1f) yield return 0.1f;
         }
 
+        foreach (var x in BotDoUpHouse(x0 + 27, y0 + 2)) yield return x;
+
         // Wheat into the mill, and flour in the morning.
         _s.Clock.Minutes = 10 * 60;
         var mill = Raise(BuildingKind.Windmill, x0 + 21, y0 + 2);
@@ -262,5 +264,96 @@ public sealed partial class PlayScene
         foreach (var x in BotPress(Keys.Escape)) yield return x;
         yield return 0.5f;
         BotCheck(_mode == Mode.Playing, "and closed again");
+    }
+
+    /// <summary>A house done up by hand: wallpaper, a floor, a window moved, a room built on and walked into; and a loft on a coop.</summary>
+    IEnumerable<float> BotDoUpHouse(int hx, int hy)
+    {
+        var b = Raise(BuildingKind.House, hx, hy);
+        _player.PlaceAt(b.DoorFront.X, b.DoorFront.Y, 1);
+        SnapCamera();
+        yield return 0.2f;
+        BotInteract(new Point(b.Door.X, b.Door.Y));
+        for (float t = 0; t < 6 && !(_s.World.BuildingId == b.Id && _mode == Mode.Playing); t += 0.1f) yield return 0.1f;
+        BotCheck(OwnHouse != null, "in the new house");
+        int gold = _s.Gold = 20000;
+        var wall = WorldGen.RoomEntry(_s.World);
+        _player.PlaceAt(wall.X, HomePlans.WallRows, 1);
+        yield return 0.2f;
+        BotInteract(new Point(wall.X, HomePlans.WallRows - 1));
+        yield return 0.4f;
+        BotCheck(_mode == Mode.Fitting && _fitter.Now == HomeFitter.Page.Paper, "E at the back wall: the wallpapers are out");
+        RoomFit Main() => HomePlans.Of(b).Of(Wing.Main)!;
+        string paper = Main().Paper, floor = Main().Floor;
+        for (int i = 0; i < 6; i++) foreach (var x in BotPress(Keys.D)) yield return x;
+        BotCheck(Main().Paper == paper, "nothing's put up by looking");
+        foreach (var x in BotPress(Keys.C)) yield return x;
+        BotCheck(Main().Paper != paper && _s.Gold <= gold, $"new wallpaper: {Main().Paper}");
+        foreach (var x in BotPress(Keys.E)) yield return x;
+        for (int i = 0; i < 4; i++) foreach (var x in BotPress(Keys.D)) yield return x;
+        foreach (var x in BotPress(Keys.C)) yield return x;
+        BotCheck(Main().Floor != floor, $"a new floor: {Main().Floor}");
+        yield return 0.3f;
+        BotPicture("doing_up");
+
+        // A window: picked up, carried along the wall and put down again.
+        foreach (var x in BotPress(Keys.E)) yield return x;
+        BotCheck(_fitter.Now == HomeFitter.Page.Windows, "the windows");
+        var before = Main().Windows.Select(w => w.X).OrderBy(x => x).ToList();
+        for (int i = 0; i < 40 && Main().Windows.Count == before.Count; i++)
+        {
+            foreach (var x in BotPress(_fitter.OverWindow(b) ? Keys.C : Keys.D)) yield return x;
+        }
+        BotCheck(Main().Windows.Count == before.Count - 1, "one window is in the farmer's hands");
+        for (int i = 0; i < 12 && Main().Windows.Count < before.Count; i++)
+        {
+            for (int k = 0; k < 2; k++) foreach (var x in BotPress(i < 6 ? Keys.A : Keys.D)) yield return x;
+            foreach (var x in BotPress(Keys.C)) yield return x;
+        }
+        var after = Main().Windows.Select(w => w.X).OrderBy(x => x).ToList();
+        BotCheck(after.Count == before.Count && !after.SequenceEqual(before), $"and it's somewhere else now ({string.Join(" ", before)} to {string.Join(" ", after)})");
+
+        // A room on to the west, paid for.
+        foreach (var x in BotPress(Keys.E)) yield return x;
+        Array.Clear(_s.Inventory.Slots);
+        foreach (var need in HomePlans.Cost(b.Kind, 0).Needs) _s.Inventory.Add(need.Item, need.Count);
+        gold = _s.Gold;
+        foreach (var x in BotPress(Keys.C)) yield return x;
+        yield return 0.4f;
+        BotCheck(HomePlans.Of(b).Extra == 1 && _s.Gold == gold - HomePlans.Cost(b.Kind, 0).Gold, $"a room more for {gold - _s.Gold}g");
+        BotPicture("new_room");
+        foreach (var x in BotPress(Keys.Escape)) yield return x;
+        yield return 0.3f;
+        BotCheck(_mode == Mode.Playing, "done");
+        var wing = HomePlans.Of(b).Rooms.First(r => r.Wing != Wing.Main).Wing;
+        int door = HomePlans.DoorColumn(b.Kind, wing), side = wing == Wing.West ? 1 : -1;
+        _player.PlaceAt(door + side * 2, HomePlans.DoorTop, 1);
+        _botMove = new Vector2(-side, 0);
+        yield return 1.4f;
+        _botMove = null;
+        yield return 0.2f;
+        BotCheck(HomePlans.WingAt(b.Kind, _player.Tile.X) == wing && _player.Tile.X != door, "through the doorway into it on foot");
+        ExitBuilding();
+        for (float t = 0; t < 6 && !(!_s.World.IsInterior && _mode == Mode.Playing); t += 0.1f) yield return 0.1f;
+        yield return 0.3f;
+        BotCheck(Highmeadow.Art.Sprites.GrownBy(b) == 1, "and the house has a storey more outside");
+        BotPicture("house_grown");
+
+        // A loft on a coop.
+        var coop = Raise(BuildingKind.Coop, hx, hy + 7);
+        _player.PlaceAt(coop.DoorFront.X, coop.DoorFront.Y, 1);
+        SnapCamera();
+        Array.Clear(_s.Inventory.Slots);
+        foreach (var need in GameState.LoftCost(coop).Needs) _s.Inventory.Add(need.Item, need.Count);
+        yield return 0.2f;
+        BotInteract(new Point(coop.Door.X, coop.Door.Y));
+        yield return 0.3f;
+        BotCheck(_mode == Mode.LoftConfirm, "the coop asks about a loft");
+        BotPicture("loft");
+        foreach (var x in BotPress(Keys.Down)) yield return x;
+        foreach (var x in BotPress(Keys.Enter)) yield return x;
+        yield return 0.4f;
+        BotCheck(coop.Lofts == 1 && coop.AnimalRoom == 8, "and has room for eight now");
+        BotPicture("coop_grown");
     }
 }

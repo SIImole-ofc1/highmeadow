@@ -163,8 +163,9 @@ public static partial class Sprites
     }
 
     /// <summary>Where each building's sprite sits, relative to the bottom-left of its footprint.</summary>
-    public static (Sprite Tex, int Height) BuildingSprite(BuildingKind kind, int season) => kind switch
+    public static (Sprite Tex, int Height) BuildingSprite(BuildingKind kind, int season, int grown = 0) => kind switch
     {
+        _ when grown > 0 && Grown.TryGetValue(kind, out var g) => (g[Math.Min(grown, g.Length - 1)][season], g[Math.Min(grown, g.Length - 1)][season].Height),
         BuildingKind.House => (House[season], House[season].Height),
         BuildingKind.Coop => (Coop[season], Coop[season].Height),
         BuildingKind.Barn => (Barn[season], Barn[season].Height),

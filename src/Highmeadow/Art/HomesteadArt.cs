@@ -19,7 +19,7 @@ public static partial class Sprites
     public static Sprite[] MillSails = null!;
     public const int SailFrames = 14, SailSize = 66;
     /// <summary>Where the sails turn on the windmill's picture, where its smoke-free cap is, and where the workshop's chimney is.</summary>
-    public static readonly Point MillHub = new(28, 34);
+    public static readonly Point MillHub = new(28, 35);
     public static Point WorkshopChimney;
     /// <summary>The archer on the watchtower: looking left and right, at rest and with the bow drawn.</summary>
     public static Sprite[] WoodenArcher = null!;
@@ -59,6 +59,7 @@ public static partial class Sprites
         TreehouseGlow = Bake(MakeTreehouse(0, true), "treehouseglow");
         WindmillGlow = Bake(MakeWindmill(0, true), "windmillglow");
         WatchtowerGlow = Bake(MakeWatchtower(0, true), "watchtowerglow");
+        BuildGrown();
         MillSails = Enumerable.Range(0, SailFrames).Select(f => Bake(MakeSails(f * MathHelper.PiOver2 / SailFrames), $"sails{f}")).ToArray();
         WoodenArcher = Enumerable.Range(0, 4).Select(f => Bake(MakeArcher(f % 2 == 1, f >= 2), $"archer{f}")).ToArray();
     }
@@ -240,16 +241,24 @@ public static partial class Sprites
 
     // ───────────────────────── Treehouse ─────────────────────────
 
-    static Canvas MakeTreehouse(int s, bool glowOnly)
+    /// <summary>
+    /// A house in the top of an oak, its roof running back into the leaves, with a deck all round it. With a room built on
+    /// there's a second hut higher up, and with two a lookout beside that one, with a flag and a telescope.
+    /// </summary>
+    static Canvas MakeTreehouse(int s, bool glowOnly, int g = 0)
     {
-        var c = new Canvas(72, 104);
+        // Everything is measured from the ground; the crown has more height above it when there are huts up there.
+        int o = g > 0 ? 50 : 24;
+        var c = new Canvas(72, 104 + o);
         if (glowOnly)
         {
-            c.Rect(24, 44, 6, 6, Warm); c.Rect(24, 44, 3, 3, WarmHi);
-            c.Rect(43, 44, 6, 6, Warm); c.Rect(43, 44, 3, 3, WarmHi);
-            c.Ellipse(20, 70, 2, 2, WarmHi);
+            foreach (int wx in new[] { 24, 43 }) { c.Rect(wx, 44 + o, 6, 6, Warm); c.Rect(wx, 44 + o, 3, 3, WarmHi); }
+            c.Ellipse(20, 72 + o, 2, 2, WarmHi);
+            if (g >= 1) { c.Rect(44, 1 + o, 5, 5, Warm); c.Rect(44, 1 + o, 2, 2, WarmHi); }
+            if (g >= 2) c.Ellipse(9.5f, 2.5f + o, 1.5f, 1.5f, WarmHi);
             return c;
         }
+        bool snow = Pal[s].Snow;
         var (l, m, d) = s switch
         {
             0 => (Hex(0xB6E07A), Hex(0x6CB850), Hex(0x3A8442)),
@@ -259,6 +268,7 @@ public static partial class Sprites
         };
         void Leaves(float x, float y, float rx, float ry, int seed)
         {
+            y += o;
             c.Ball(x, y, rx, ry, l, m, d, 0.42f, -0.22f);
             for (int i = 0; i < rx * ry * 0.16f; i++)
             {
@@ -270,136 +280,233 @@ public static partial class Sprites
             }
         }
         // The crown behind the house.
-        foreach (var (x, y, rx, ry, k) in new[] { (36f, 20f, 22f, 17f, 1), (15f, 32f, 14f, 13f, 2), (57f, 32f, 14f, 13f, 3), (24f, 13f, 13f, 11f, 4), (49f, 13f, 13f, 11f, 5) }) Leaves(x, y, rx, ry, k);
-        // The trunk, wide at the foot, with a door in it.
-        for (int y = 52; y < 104; y++)
+        if (g > 0)
+            foreach (var (x, y, rx, ry, k) in new[] { (36f, -26f, 25f, 20f, 11), (15f, -12f, 14f, 15f, 12), (57f, -12f, 14f, 15f, 13), (24f, -36f, 15f, 11f, 14), (49f, -35f, 15f, 11f, 15) }) Leaves(x, y, rx, ry, k);
+        foreach (var (x, y, rx, ry, k) in new[] { (36f, 6f, 28f, 22f, 1), (14f, 26f, 13f, 16f, 2), (58f, 26f, 13f, 16f, 3), (19f, 2f, 17f, 15f, 4), (54f, 2f, 16f, 15f, 5) }) Leaves(x, y, rx, ry, k);
+
+        // The trunk, round, wide at the foot and running out into roots, with a door in it.
+        for (int y = 56; y < 104; y++)
         {
-            float t = (y - 52) / 52f, half = 9.5f + (t > 0.7f ? (t - 0.7f) * 24 : 0) + MathF.Sin(y * 0.4f) * 0.6f;
+            float t = (y - 56) / 48f, half = 9.5f + (t > 0.62f ? MathF.Pow((t - 0.62f) / 0.38f, 2) * 8 : 0) + MathF.Sin(y * 0.4f) * 0.5f;
             for (int x = (int)(36 - half); x <= (int)(36 + half); x++)
             {
                 float u = (x + 0.5f - 36) / half;
                 var col = u < -0.45f ? TrunkLight : u > 0.5f ? TrunkDark : Trunk;
-                if (H(x, y / 5, 5124) < 0.16f) col = TrunkDark;
-                c.Set(x, y, col);
+                if (H(x, y / 6, 5124) < 0.2f) col = Color.Lerp(col, TrunkDark, 0.7f);
+                c.Set(x, y + o, Lit(col, u < -0.86f ? 0.92f : u < -0.5f ? 1.12f : u < 0.2f ? 1.02f : u < 0.7f ? 0.88f : 0.7f));
             }
         }
-        // Two boughs under the floor.
-        c.Line(30, 66, 14, 56, Trunk, 4); c.Line(30, 65, 14, 55, TrunkLight);
-        c.Line(42, 66, 58, 56, Trunk, 4); c.Line(43, 69, 60, 58, TrunkDark);
-        // The house: boards, two windows, a balcony all round.
-        for (int y = 36; y < 56; y++)
-            for (int x = 18; x < 55; x++)
-                c.Set(x, y, x % 5 == 0 ? WoodDark : x % 5 == 1 ? WoodHi : WoodLight);
-        Solid(c, 18, 54, 36, 55, 2);
+        // Two boughs under the deck, holding it up.
+        c.Line(29, 73 + o, 14, 62 + o, Trunk, 4); c.Line(29, 72 + o, 14, 61 + o, TrunkLight);
+        c.Line(43, 73 + o, 57, 62 + o, TrunkDark, 4); c.Line(43, 72 + o, 57, 61 + o, Trunk);
+
+        // The house: boards up into the gable, and a roof of shingles running back from it into the leaves.
+        Color Boards(int x, int y) => x % 5 == 0 ? WoodDark : x % 5 == 1 ? WoodHi : WoodLight;
+        UnderRake(c, 36.5f, 20 + o, 39 + o, 24, 18, 54, 57 + o, Boards);
+        Solid(c, 18, 54, 26 + o, 56 + o, 2);
+        c.HLine(18, 54, 40 + o, Timber);
+        for (int x = 18; x < 55; x++) Shade(c, x, 41 + o, 0.78f);
+        foreach (int x in new[] { 18, 53 }) { c.VLine(x, 40 + o, 56 + o, Timber); c.VLine(x + 1, 40 + o, 56 + o, WoodDark); }
+        c.Ellipse(36.5f, 33 + o, 4, 4, Timber); c.Ellipse(36.5f, 33 + o, 2.8f, 2.8f, Glass); c.Set(35, 32 + o, GlassHi); c.VLine(36, 30 + o, 35 + o, Timber);
         foreach (int wx in new[] { 24, 43 })
         {
-            c.Rect(wx - 1, 43, 8, 8, Timber); c.Rect(wx, 44, 6, 6, Glass); c.Set(wx + 1, 45, GlassHi); c.Set(wx + 2, 45, GlassHi);
-            c.VLine(wx + 3, 44, 49, Timber); c.HLine(wx, wx + 5, 47, Timber);
+            c.Rect(wx - 1, 43 + o, 8, 8, Timber); c.Rect(wx, 44 + o, 6, 6, Glass); c.Set(wx + 1, 45 + o, GlassHi); c.Set(wx + 2, 45 + o, GlassHi);
+            c.VLine(wx + 3, 44 + o, 49 + o, Timber); c.HLine(wx, wx + 5, 47 + o, Timber);
+            Inset(c, new Rectangle(wx, 44 + o, 6, 6), 1, 1);
+            Ledge(c, wx - 1, wx + 6, 51 + o, snow ? Snow : WoodHi, WoodDark, 1);
         }
-        c.Rect(33, 42, 7, 14, Timber); c.Rect(34, 43, 5, 13, Hex(0x4E8A6A)); c.VLine(36, 43, 55, Hex(0x3A6A52)); c.Set(38, 50, GoldM);
-        // Its roof, of shingles, sagging a little.
-        for (int x = 12; x < 61; x++)
+        c.Rect(33, 43 + o, 7, 14, Timber); c.Rect(34, 44 + o, 5, 13, Hex(0x4E8A6A)); c.VLine(36, 44 + o, 56 + o, Hex(0x3A6A52)); c.Set(38, 51 + o, GoldM);
+        Inset(c, new Rectangle(34, 44 + o, 5, 13), 2, 1);
+        var shingles = Shingles(Hex(0x7E382C), Hex(0xB4553F), Hex(0xD2714F), 5125);
+        TreeRoof(c, 36.5f, 20 + o, 39 + o, 24, 30, shingles, snow);
+
+        // The deck: planks seen from above, their front edge, and the rail standing on it.
+        for (int x = 9; x < 64; x++)
         {
-            float ax = MathF.Abs(x + 0.5f - 36.5f), top = 20 + ax * 0.52f + MathF.Sin(ax * 0.13f) * 1.4f;
-            for (int y = (int)top; y < top + 9 && y < 40; y++)
-            {
-                int row = (int)(y - top) / 3;
-                var col = (int)(y - top) % 3 == 2 ? Hex(0x6A2F28) : (x + row * 2) % 4 == 0 ? Hex(0x8C4236) : x < 36 ? Hex(0xC9654A) : Hex(0xA84F3E);
-                if (s == 3 && (row < 2 || H(x, y, 5125) < 0.4f)) col = H(x, y, 5126) < 0.15f ? SnowShade : Snow;
-                c.Set(x, y, col);
-            }
-            for (int i = 0; i < 2; i++) Shade(c, x, (int)top + 9 + i, 0.68f);
+            int inset = Math.Min(Math.Min(x - 9, 63 - x), 3);
+            for (int y = 60 - inset - (x is < 18 or > 54 ? 4 : 0); y < 62; y++) c.Set(x, y + o, snow && H(x, y, 5126) < 0.75f ? Snow : x % 4 == 0 ? Wood : y < 58 ? WoodLight : WoodHi);
+            c.Set(x, 62 + o, Wood); c.Set(x, 63 + o, WoodDark);
+            for (int i = 0; i < 5; i++) Shade(c, x, 64 + i + o, 0.55f + i * 0.09f);
         }
-        // The balcony: a floor and its rail.
-        c.Rect(11, 56, 51, 3, Wood); c.HLine(11, 61, 56, WoodHi); c.HLine(11, 61, 58, WoodDark);
-        for (int x = 11; x < 62; x += 5) if (x is < 31 or > 41) { c.VLine(x, 50, 56, WoodLight); Shade(c, x + 1, 54, 0.8f); }
-        c.HLine(11, 31, 50, WoodHi); c.HLine(41, 61, 50, WoodHi);
-        for (int x = 28; x < 46; x++) { Shade(c, x, 59, 0.6f); Shade(c, x, 60, 0.72f); Shade(c, x, 61, 0.84f); }
+        for (int x = 9; x < 64; x += 6)
+        {
+            if (x is > 28 and < 42) continue;
+            c.VLine(x, 53 + o, 61 + o, WoodHi); c.VLine(x + 1, 54 + o, 61 + o, WoodDark);
+        }
+        foreach (var (x0, x1) in new[] { (9, 28), (45, 64) }) { c.HLine(x0, x1, 53 + o, snow ? Snow : Lit(WoodHi, 1.1f)); c.HLine(x0, x1, 54 + o, Wood); c.HLine(x0, x1, 58 + o, WoodLight); }
+
         // A rope ladder down to the grass, and a lantern on a hook.
-        c.VLine(54, 58, 101, Hex(0xC9A878)); c.VLine(60, 58, 100, Hex(0xA88858));
-        for (int y = 62; y < 101; y += 5) { c.HLine(54, 60, y, WoodLight); c.HLine(54, 60, y + 1, WoodDark); }
-        c.VLine(20, 59, 66, MetalDark); c.Rect(18, 67, 5, 6, MetalDark); c.Rect(19, 68, 3, 4, Hex(0xFFE7A0));
+        c.VLine(54, 62 + o, 101 + o, Hex(0xC9A878)); c.VLine(60, 62 + o, 100 + o, Hex(0xA88858));
+        for (int y = 67; y < 101; y += 5) { c.HLine(54, 60, y + o, WoodLight); c.HLine(54, 60, y + 1 + o, WoodDark); }
+        c.VLine(20, 64 + o, 68 + o, MetalDark); c.Rect(18, 69 + o, 5, 6, MetalDark); c.Rect(19, 70 + o, 3, 4, Hex(0xFFE7A0));
         // The door in the trunk, arched, with a tiny window, a mat, and mushrooms beside it.
-        c.Ellipse(36, 88, 7, 9, Timber); c.Rect(29, 88, 15, 15, Timber);
-        c.Ellipse(36, 88, 5.4f, 7.4f, Wood); c.Rect(31, 88, 11, 15, Wood);
-        for (int x = 31; x < 42; x += 3) c.VLine(x, 86, 102, WoodLight);
-        c.Rect(34, 85, 5, 4, Glass); c.Set(35, 86, GlassHi); c.Set(40, 95, GoldM);
-        Inset(c, new Rectangle(31, 88, 11, 15), 1, 1);
-        c.HLine(29, 43, 103, StoneLight);
-        c.Ball(24, 99, 3, 2.2f, Hex(0xF08A7A), Hex(0xC23E3A), Hex(0x7E2428)); c.Rect(23, 100, 2, 3, Hex(0xF0E4D0)); c.Set(23, 98, Color.White);
-        c.Ball(50, 101, 2.2f, 1.6f, Hex(0xF08A7A), Hex(0xC23E3A), Hex(0x7E2428)); c.Rect(49, 102, 2, 2, Hex(0xF0E4D0));
-        // Leaves in front, at the corners.
-        Leaves(9, 47, 8, 8, 6); Leaves(64, 46, 8, 8, 7); Leaves(36, 11, 11, 7, 8);
+        c.Ellipse(36, 88 + o, 7, 9, Timber); c.Rect(29, 88 + o, 15, 15, Timber);
+        c.Ellipse(36, 88 + o, 5.4f, 7.4f, Wood); c.Rect(31, 88 + o, 11, 15, Wood);
+        for (int x = 31; x < 42; x += 3) c.VLine(x, 86 + o, 102 + o, WoodLight);
+        c.Rect(34, 85 + o, 5, 4, Glass); c.Set(35, 86 + o, GlassHi); c.Set(40, 95 + o, GoldM);
+        Inset(c, new Rectangle(31, 88 + o, 11, 15), 1, 1);
+        c.HLine(29, 43, 103 + o, StoneLight);
+        c.Ball(22, 99 + o, 3, 2.2f, Hex(0xF08A7A), Hex(0xC23E3A), Hex(0x7E2428)); c.Rect(21, 100 + o, 2, 3, Hex(0xF0E4D0)); c.Set(21, 98 + o, Color.White);
+        c.Ball(51, 101 + o, 2.2f, 1.6f, Hex(0xF08A7A), Hex(0xC23E3A), Hex(0x7E2428)); c.Rect(50, 102 + o, 2, 2, Hex(0xF0E4D0));
+
+        // Leaves over the back of the roof and in front, at the corners.
+        Leaves(36, -10, 15, 8, 8); Leaves(7, 44, 7, 9, 6); Leaves(66, 43, 6, 9, 7);
+        if (g >= 1)
+        {
+            // The second hut, small, up in the crown to the right, and the ladder to it.
+            c.VLine(35, 9 + o, 20 + o, WoodHi); c.VLine(39, 9 + o, 20 + o, WoodDark);
+            for (int y = 11; y < 20; y += 3) c.HLine(35, 39, y + o, WoodLight);
+            UnderRake(c, 50, -13 + o, -1 + o, 13, 40, 59, 9 + o, Boards);
+            Solid(c, 40, 59, -8 + o, 8 + o, 1);
+            c.Rect(43, 0 + o, 7, 7, Timber); c.Rect(44, 1 + o, 5, 5, Glass); c.Set(45, 2 + o, GlassHi); c.VLine(46, 1 + o, 5 + o, Timber);
+            c.Rect(52, 0 + o, 5, 9, Timber); c.Rect(53, 1 + o, 3, 8, Hex(0x3E7A8A)); c.Set(55, 5 + o, GoldM);
+            TreeRoof(c, 50, -13 + o, -1 + o, 13, 20, Shingles(Hex(0x2E5A68), Hex(0x4A8494), Hex(0x6CA8B4), 5127), snow);
+            HutDeck(33, 62, 9);
+            Leaves(65, 5, 6, 7, 16); Leaves(50, -34, 9, 6, 17);
+        }
+        if (g >= 2)
+        {
+            // The lookout on the left: a round deck under a striped awning, with a telescope and a flag.
+            HutDeck(5, 28, 9);
+            c.VLine(7, -10 + o, 8 + o, WoodHi); c.VLine(26, -10 + o, 8 + o, WoodDark);
+            for (int y = -19; y < -9; y++)
+            {
+                float w = 3 + (y + 19) * 1.05f;
+                for (int x = (int)(16.5f - w); x < (int)(17.5f + w); x++)
+                {
+                    float u = (x + 0.5f - 17) / w;
+                    var col = (int)MathF.Floor((u + 1) * 3.5f) % 2 == 0 ? Hex(0xF4E8CC) : Hex(0xD8584A);
+                    c.Set(x, y + o, Lit(snow && y < -13 ? Snow : col, u < -0.4f ? 1.08f : u < 0.4f ? 1 : 0.78f));
+                }
+            }
+            for (int x = 5; x < 29; x++) if (x % 4 < 3) c.Set(x, -9 + o, x / 4 % 2 == 0 ? Hex(0xF4E8CC) : Hex(0xB8443A));
+            for (int x = 8; x < 26; x++) { Shade(c, x, -8 + o, 0.7f); Shade(c, x, -7 + o, 0.85f); }
+            c.VLine(17, -26 + o, -20 + o, MetalDark); c.Rect(18, -26 + o, 6, 4, Hex(0xE8B23E)); c.Set(23, -25 + o, m); c.HLine(18, 22, -23 + o, Hex(0xC48A2A));
+            // The telescope on its three legs.
+            c.Line(17, 3 + o, 14, 8 + o, WoodDark); c.Line(17, 3 + o, 20, 8 + o, WoodDark);
+            c.Line(13, 4 + o, 21, -1 + o, GoldM, 2); c.Line(20, -2 + o, 23, -4 + o, GoldL, 2);
+            c.Rect(8, 1 + o, 4, 4, MetalDark); c.Rect(9, 2 + o, 2, 2, Hex(0xFFE7A0));
+            Leaves(4, 13, 6, 6, 18);
+        }
         return c;
+
+        void HutDeck(int x0, int x1, int y)
+        {
+            y += o;
+            for (int x = x0; x <= x1; x++)
+            {
+                for (int i = 0; i < 3; i++) c.Set(x, y + i, snow && H(x, y + i, 5128) < 0.7f ? Snow : x % 4 == 0 ? Wood : WoodHi);
+                c.Set(x, y + 3, Wood); c.Set(x, y + 4, WoodDark);
+                for (int i = 0; i < 4; i++) Shade(c, x, y + 5 + i, 0.58f + i * 0.1f);
+            }
+            for (int x = x0; x <= x1; x += 5) if (x is < 33 or > 40) { c.VLine(x, y - 3, y + 2, WoodHi); Shade(c, x + 1, y + 1, 0.8f); }
+            c.HLine(x0 >= 33 ? 41 : x0, x1, y - 4, snow ? Snow : Lit(WoodHi, 1.1f)); c.HLine(x0 >= 33 ? 41 : x0, x1, y - 3, Wood);
+        }
     }
+
+    /// <summary>A roof put on where it is, over what's painted already and under what comes after it.</summary>
+    static void TreeRoof(Canvas c, float cx, int apex, int eave, float half, int depth, RoofSkin skin, bool snow) =>
+        GableRoof(c, cx, apex, eave, half, depth, snow ? Snowed(skin, half) : skin, WoodHi, Timber, 2);
 
     // ───────────────────────── Windmill ─────────────────────────
 
+    /// <summary>
+    /// The mill: a tower with eight sides, the front one towards us and one either side of it turning away, on a stone
+    /// foot; a gallery round it seen from above; and a cap with a roof running back, as on the houses.
+    /// </summary>
     static Canvas MakeWindmill(int s, bool glowOnly)
     {
-        var c = new Canvas(56, 96);
+        var c = new Canvas(56, 116);
         if (glowOnly)
         {
-            c.Rect(25, 51, 6, 7, Warm); c.Rect(25, 51, 3, 3, WarmHi);
-            c.Rect(15, 74, 5, 6, Warm); c.Rect(36, 74, 5, 6, Warm);
+            c.Rect(25, 52, 6, 6, Warm); c.Rect(25, 52, 3, 3, WarmHi);
+            c.Rect(14, 93, 5, 6, Warm); c.Rect(38, 93, 5, 6, Warm);
             return c;
         }
         bool snow = Pal[s].Snow;
-        // The tower: whitewashed, tapering, on a stone foot.
-        for (int y = 30; y < 96; y++)
+        const float cx = 28, face = 0.52f;
+        static float Half(float y) => 13 + (y - 40) / 76f * 9.5f;
+        // How much higher a level line runs at the sides than in front: the tower is seen a little from above.
+        static float Turn(float u) => MathF.Max(0, MathF.Abs(u) - face) * 11;
+        void Tower(int y0, int y1)
         {
-            float half = 14 + (y - 30) / 66f * 9.5f;
-            for (int x = (int)(28 - half); x < (int)(28 + half); x++)
+            for (int y = y0; y < y1; y++)
             {
-                float u = (x + 0.5f - 28) / half;
-                bool stone = y >= 82;
-                Color col;
-                if (stone)
+                float half = Half(y);
+                for (int x = (int)(cx - half); x < (int)(cx + half); x++)
                 {
-                    int row = (y - 82) / 4;
-                    col = (y - 82) % 4 == 3 || (x + row * 3) % 7 == 0 ? StoneDark : H((x + row * 3) / 7, row, 5130) < 0.5f ? Stone : StoneLight;
+                    float u = (x + 0.5f - cx) / half, level = y + Turn(u);
+                    if (level >= 116) continue;
+                    Color col;
+                    if (level >= 101)
+                    {
+                        int row = (int)(level - 101) / 4;
+                        col = (int)(level - 101) % 4 == 3 || (x + row * 3) % 7 == 0 ? StoneDark : H((x + row * 3) / 7, row, 5130) < 0.5f ? Stone : StoneLight;
+                    }
+                    else col = H(x, y, 5131) < 0.07f ? PlasterShade : H(x / 5, y / 4, 5132) < 0.05f ? Hex(0xC4A890) : Plaster;
+                    // Beams at the corners and round each floor.
+                    bool corner = MathF.Abs(MathF.Abs(u) - face) * half < 0.95f;
+                    if (level < 101 && (corner || MathF.Abs(level - 63) < 1 || MathF.Abs(level - 100) < 1)) col = Timber;
+                    c.Set(x, y, Lit(col, u < -face ? 1.1f : u < face ? 1 - (u + face) * 0.05f : 0.7f));
                 }
-                else col = H(x, y, 5131) < 0.07f ? PlasterShade : H(x / 5, y / 4, 5132) < 0.05f ? Hex(0xC4A890) : Plaster;
-                float k = u < -0.75f ? 0.98f : u < -0.2f ? 1.12f : u < 0.25f ? 1f : u < 0.65f ? 0.86f : 0.72f;
-                c.Set(x, y, Lit(col, k));
             }
         }
-        // Beams round it, and the gallery.
-        foreach (int y in new[] { 46, 82 })
+        Tower(38, 116);
+
+        // The gallery: braces, a ring of planks seen from above, and its rail.
+        float gw = Half(74) + 5.5f;
+        for (int x = (int)(cx - gw); x < (int)(cx + gw); x++)
         {
-            float half = 14 + (y - 30) / 66f * 9.5f;
-            c.HLine((int)(28 - half), (int)(28 + half) - 1, y, Timber);
-            for (int x = (int)(28 - half); x < 28 + half; x++) Shade(c, x, y + 1, 0.78f);
+            float u = (x + 0.5f - cx) / gw;
+            int edge = (int)(80 - MathF.Max(0, MathF.Abs(u) - face) * 13);
+            for (int y = edge - 5; y <= edge; y++)
+                c.Set(x, y, snow && y < edge && H(x, y, 5134) < 0.8f ? (u > face ? SnowShade : Snow) : Lit(x % 4 == 0 ? Wood : WoodHi, u > face ? 0.82f : y < edge - 3 ? 0.86f : 1));
+            c.Set(x, edge + 1, Wood); c.Set(x, edge + 2, WoodDark);
+            for (int i = 0; i < 6; i++) Shade(c, x, edge + 3 + i, 0.55f + i * 0.075f);
         }
-        // The cap: shingles, round, with a little ball on top.
-        for (int y = 8; y < 32; y++)
+        foreach (int side in new[] { -1, 1 })
         {
-            float t = (y - 8) / 24f, half = 2 + 15.5f * MathF.Sin(MathF.Min(1, t * 1.05f) * MathF.PI / 2);
-            for (int x = (int)(28 - half); x < (int)(28 + half); x++)
-            {
-                float u = (x + 0.5f - 28) / half;
-                int row = (y - 8) / 3;
-                var col = (y - 8) % 3 == 2 ? Hex(0x5E2C26) : (x + row * 2) % 4 == 0 ? Hex(0x7E3A2E) : u < -0.2f ? Hex(0xCB6A4C) : u < 0.4f ? Hex(0xAE5440) : Hex(0x8A4034);
-                if (snow && (t < 0.75f || H(x, y, 5133) < 0.45f)) col = u > 0.35f ? SnowShade : Snow;
-                c.Set(x, y, col);
-            }
+            c.Line((int)cx + side * 9, 90, (int)cx + side * 12, 83, Timber, 2);
+            c.Line((int)cx + side * 17, 86, (int)cx + side * 21, 79, Timber);
         }
-        for (int x = 12; x < 44; x++) for (int i = 0; i < 3; i++) Shade(c, x, 32 + i, 0.6f + i * 0.13f);
-        c.VLine(28, 3, 8, WoodDark); c.Ball(28.5f, 3, 2, 2, GoldL, GoldM, GoldD);
-        // A window halfway up, and two small ones by the door.
-        c.Rect(24, 50, 8, 9, Timber); c.Rect(25, 51, 6, 7, Glass); c.Set(26, 52, GlassHi); c.Set(27, 52, GlassHi); c.VLine(28, 51, 57, Timber); c.HLine(25, 30, 54, Timber);
-        Ledge(c, 23, 32, 59, WoodLight, WoodDark, 1);
-        foreach (int wx in new[] { 15, 36 }) { c.Rect(wx - 1, 73, 7, 8, Timber); c.Rect(wx, 74, 5, 6, Glass); c.Set(wx + 1, 75, GlassHi); c.VLine(wx + 2, 74, 79, Timber); }
-        // The door, and the hopper's chute with a sack under it.
-        c.Rect(22, 73, 13, 23, Timber); c.Ellipse(28.5f, 74, 6.5f, 4, Timber);
-        c.Rect(24, 74, 9, 21, Hex(0x3E7A8A)); c.Ellipse(28.5f, 75, 4.5f, 3, Hex(0x3E7A8A));
-        c.VLine(26, 74, 94, Hex(0x5A9AAA)); c.VLine(29, 73, 94, Hex(0x2E5A68)); c.Set(31, 85, GoldM);
-        Inset(c, new Rectangle(24, 76, 9, 19), 1, 1);
-        c.Ball(42, 89, 5, 6, Hex(0xF4E8CC), Hex(0xD8C49A), Hex(0xA68C60)); c.Rect(40, 82, 4, 2, Hex(0xA68C60)); c.HLine(39, 44, 81, Hex(0xF4E8CC));
-        c.HLine(40, 44, 89, Hex(0xB59A6C)); c.HLine(40, 43, 91, Hex(0xB59A6C));
-        c.Ball(12, 91, 4.4f, 4.6f, Hex(0xF4E8CC), Hex(0xD8C49A), Hex(0xA68C60)); c.Set(12, 86, Hex(0xA68C60));
+        for (int x = (int)(cx - gw); x < (int)(cx + gw); x++)
+        {
+            float u = (x + 0.5f - cx) / gw;
+            int edge = (int)(80 - MathF.Max(0, MathF.Abs(u) - face) * 13);
+            if ((x - 4) % 5 == 0) c.VLine(x, edge - 7, edge, u > face ? Wood : WoodHi);
+            c.Set(x, edge - 8, snow ? Snow : Lit(WoodHi, u > face ? 0.9f : 1.12f)); c.Set(x, edge - 7, Wood); c.Set(x, edge - 4, WoodLight);
+        }
+
+        // The cap: a boarded gable the sails turn in front of, and its roof running back from it.
+        for (int x = 12; x < 45; x++) for (int i = 0; i < 4; i++) Shade(c, x, 45 + i, 0.56f + i * 0.11f);
+        UnderRake(c, cx, 20, 40, 17, 14, 41, 45, (x, y) => x % 4 == 0 ? Hex(0x7E3A2E) : x % 4 == 1 ? Hex(0xCB6A4C) : Hex(0xAE5440));
+        Solid(c, 14, 41, 24, 44, 1);
+        c.Rect(13, 43, 30, 2, Timber); c.HLine(13, 42, 43, WoodHi);
+        TreeRoof(c, cx, 20, 40, 18, 22, Shingles(Hex(0x4A3228), Hex(0x6E4C38), Hex(0x8E6A4C), 5133), snow);
+        c.VLine(28, 14, 19, WoodDark); c.Ball(28.5f, 13, 2, 2, GoldL, GoldM, GoldD);
+
+        // A window over the gallery with a door on to it, and two small ones below.
+        c.Rect(24, 51, 8, 8, Timber); c.Rect(25, 52, 6, 6, Glass); c.Set(26, 53, GlassHi); c.Set(27, 53, GlassHi); c.VLine(28, 52, 57, Timber); c.HLine(25, 30, 55, Timber);
+        Inset(c, new Rectangle(25, 52, 6, 6), 1, 1);
+        Ledge(c, 23, 32, 59, snow ? Snow : WoodLight, WoodDark, 1);
+        foreach (int wx in new[] { 14, 38 })
+        {
+            c.Rect(wx - 1, 92, 7, 8, Timber); c.Rect(wx, 93, 5, 6, Glass); c.Set(wx + 1, 94, GlassHi); c.VLine(wx + 2, 93, 98, Timber);
+            Ledge(c, wx - 1, wx + 5, 100, StoneLight, StoneDark, 1);
+        }
+        // The door with a stone arch, and two sacks of flour.
+        c.Ellipse(28.5f, 94, 7.5f, 5, StoneLight); c.Rect(21, 94, 15, 21, Stone);
+        for (int y = 96; y < 115; y += 4) { c.HLine(21, 22, y, StoneDark); c.HLine(34, 35, y + 1, StoneDark); }
+        c.Rect(23, 94, 11, 21, Timber); c.Ellipse(28.5f, 94, 5.5f, 3.6f, Timber);
+        c.Rect(24, 94, 9, 21, Hex(0x3E7A8A)); c.Ellipse(28.5f, 95, 4.5f, 3, Hex(0x3E7A8A));
+        c.VLine(26, 94, 114, Hex(0x5A9AAA)); c.VLine(29, 93, 114, Hex(0x2E5A68)); c.Set(31, 105, GoldM);
+        Inset(c, new Rectangle(24, 95, 9, 20), 1, 1);
+        c.HLine(21, 35, 115, Lit(StoneLight, 1.15f));
+        c.Ball(43, 109, 5, 6, Hex(0xF4E8CC), Hex(0xD8C49A), Hex(0xA68C60)); c.Rect(41, 102, 4, 2, Hex(0xA68C60)); c.HLine(40, 45, 101, Hex(0xF4E8CC));
+        c.HLine(41, 45, 109, Hex(0xB59A6C)); c.HLine(41, 44, 111, Hex(0xB59A6C));
+        c.Ball(11, 111, 4.4f, 4.6f, Hex(0xF4E8CC), Hex(0xD8C49A), Hex(0xA68C60)); c.Set(11, 106, Hex(0xA68C60));
         // The axle the sails turn on.
-        c.Ball(28, 34, 3.2f, 3.2f, WoodHi, Wood, WoodDark);
+        c.Ball(28, 35, 3.2f, 3.2f, WoodHi, Wood, WoodDark);
         return c;
     }
 

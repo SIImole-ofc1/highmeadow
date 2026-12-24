@@ -130,15 +130,17 @@ public static partial class Sprites
     {
         var roofs = _roofs = new List<Action<Canvas, int>>();
         var chimneys = _chimneys = new List<(int, int, Color, Color, bool, bool)>();
+        var tops = _tops = new List<Action<Canvas, int>>();
         Canvas body;
         try { body = Canvas.WithRoom(Eaves, paint); }
-        finally { _roofs = null; _chimneys = null; }
+        finally { _roofs = null; _chimneys = null; _tops = null; }
         var c = Canvas.WithRoom(Eaves, () => new Canvas(body.W, body.H + rise));
         c.Blit(body, 0, rise);
         if (glow) return c;
         _mainRoof = null;
         foreach (var roof in roofs) roof(c, rise);
         foreach (var (left, width, light, dark, snow, brick) in chimneys) BoxChimney(c, left, width, light, dark, snow, brick);
+        foreach (var top in tops) top(c, rise);
         c.Outline(Outline);
         return c;
     }

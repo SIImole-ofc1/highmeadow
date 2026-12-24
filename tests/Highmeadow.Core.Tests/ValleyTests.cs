@@ -279,8 +279,9 @@ public class ValleyTests
         // Beds only go indoors.
         s.Inventory.Add("bed", 1);
         Select(s, "bed");
-        s.UseSelected(3, 4, ev);
-        Assert.Equal("bed", s.World.ObjectAt(3, 4).Item);
+        var inside = WorldGen.RoomEntry(s.World);
+        s.UseSelected(inside.X - 3, inside.Y - 3, ev);
+        Assert.Equal("bed", s.World.ObjectAt(inside.X - 3, inside.Y - 3).Item);
         s.GoOutside();
         Assert.Same(w, s.World);
     }

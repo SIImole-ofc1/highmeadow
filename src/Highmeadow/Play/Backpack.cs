@@ -43,6 +43,10 @@ public sealed partial class Backpack
     const int CatCount = 7;
     ISet<Station> _near = new HashSet<Station> { Station.Hand };
     bool _canBuild;
+
+    /// <summary>The Build page was left to do up the house the farmer's in.</summary>
+    public bool WantsFitting { get; private set; }
+    static bool InOwnHouse(GameState s) => s.World.IsOwnHouse && s.Inside is { } b && HomePlans.Has(b.Kind);
     float _time;
     string? _hoverText;
     /// <summary>Why the last move was refused (a summoning item kept out of a chest or the trash), shown a moment at the bottom.</summary>
@@ -194,6 +198,7 @@ public sealed partial class Backpack
         _freshArm = true;
         _near = near;
         _canBuild = canBuild;
+        WantsFitting = false;
         _held = null;
         _cursor = chest != null ? 0 : Inventory.ChestSize;
         _page = 0;
@@ -1052,6 +1057,16 @@ public sealed partial class Backpack
         int sel = UpdateList(list.Count);
         if (sel < 0 || !ActionPressed) return false;
         var bp = list[sel];
+        if (InOwnHouse(s))
+        {
+            // Indoors it's the house itself that's built on.
+            WantsFitting = true;
+            ReturnHeld(s);
+            BeginClose();
+            Hud.Fresh.Clear();
+            Sfx("menu");
+            return true;
+        }
         if (!_canBuild)
         {
             Sfx("fail", 0.6f);
@@ -1538,15 +1553,16 @@ public sealed partial class Backpack
         f.Draw(sb, size, new Vector2(tx, y + 14), Ui.Muted);
         // The description gets the whole width of the pane, under the picture.
         int dy = y + Math.Max(ph, 26) + 4;
-        var lines = f.Wrap(bp.Description, inside.Right - x - 8);
+        var lines = f.Wrap(PadMap.Words(bp.Description), inside.Right - x - 8);
         for (int i = 0; i < lines.Count && i < 4; i++) f.Draw(sb, lines[i], new Vector2(x, dy + i * 10), Gfx.TextMid);
         int ny = dy + Math.Min(lines.Count, 4) * 10 + 6;
         // The price beside the picture; what else it takes, under the words.
         sb.Draw(Sprites.Coin, new Vector2(tx, y + 32), Color.White);
         f.Draw(sb, $"{bp.Gold}g", new Vector2(tx + 14, y + 32), s.Gold >= bp.Gold ? Hex(0x3F8236) : Hex(0xB5452F));
         DrawNeeds(sb, s, bp.Needs, x, ny);
-        if (!_canBuild) f.Draw(sb, "Build outside, on the farm.", new Vector2(x, inside.Bottom - 34), Hex(0xB5452F));
-        DrawButton(sb, "Place", _canBuild && s.CanAfford(bp), time);
+        bool indoors = InOwnHouse(s);
+        if (!_canBuild) f.Draw(sb, indoors ? "In here: rooms, wallpaper..." : "Build outside, on the farm.", new Vector2(x, inside.Bottom - 34), indoors ? Hex(0x3F8236) : Hex(0xB5452F));
+        DrawButton(sb, indoors ? "Do up" : "Place", indoors || _canBuild && s.CanAfford(bp), time);
     }
 
     void DrawClothes(SpriteBatch sb, GameState s, float time)

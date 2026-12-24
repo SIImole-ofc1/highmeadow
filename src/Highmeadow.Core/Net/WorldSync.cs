@@ -302,10 +302,11 @@ public sealed class WorldSync
     {
         public List<Building> Buildings { get; set; } = new();
         public List<TileRect> Owned { get; set; } = new();
+        public List<string> Fittings { get; set; } = new();
     }
 
     static string BuildingsText(World outdoors) =>
-        JsonSerializer.Serialize(new BuildingsData { Buildings = outdoors.Buildings, Owned = outdoors.Layout.Owned }, SaveSystem.Options);
+        JsonSerializer.Serialize(new BuildingsData { Buildings = outdoors.Buildings, Owned = outdoors.Layout.Owned, Fittings = outdoors.Layout.Fittings }, SaveSystem.Options);
 
     /// <summary>The valley's buildings and bought land, if they changed since last shared.</summary>
     public string? BuildingsChange(World outdoors)
@@ -321,8 +322,10 @@ public sealed class WorldSync
     {
         var d = JsonSerializer.Deserialize<BuildingsData>(json, SaveSystem.Options);
         if (d == null) return;
+        foreach (var b in d.Buildings) b.Home = HomePlans.Checked(b.Home, b.Kind);
         outdoors.SetBuildings(d.Buildings);
         outdoors.Layout.Owned = d.Owned;
+        outdoors.Layout.Fittings = d.Fittings;
         _buildings = json;
     }
 }

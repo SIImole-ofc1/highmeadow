@@ -264,6 +264,7 @@ public static class SaveSystem
                 Id = b.Id,
                 Style = b.Style,
                 Produce = b.Produce.Select(p => p.Copy()).ToList(),
+                Home = b.Home?.Copy(),
             }).ToList(),
             Chests = w.Chests.Where(c => c.Value.Any(st => st != null))
                 .Select(c => new SavedChest(c.Key, c.Value.Select(st => st?.Copy()).ToList())).ToList(),
@@ -311,6 +312,7 @@ public static class SaveSystem
                 Id = b.Id,
                 Style = b.Style,
                 Produce = b.Produce.Where(p => ItemDb.Exists(p.Id)).ToList(),
+                Home = HomePlans.Checked(b.Home, b.Kind),
             });
         foreach (var chest in m.Chests)
         {
@@ -363,7 +365,18 @@ public static class SaveSystem
             // time they're entered (unless the farmer was saved standing in one).
             if (m.Theme is Dungeons.CastleTheme or Dungeons.CryptTheme && m.BuildingId != d.Location
                 && m.Width < Dungeons.InteriorSize(m.Theme == Dungeons.CastleTheme).W) continue;
-            s.Interiors[m.BuildingId] = FromMap(m);
+            var room = FromMap(m);
+            // Houses from before they could have more than one room are laid out anew, with everything where it was.
+            if (s.Outdoors.BuildingById(m.BuildingId) is { } house && HomePlans.IsOld(room, house))
+            {
+                room = HomePlans.Moved(room, house);
+                if (d.Location == m.BuildingId && d.PlayerX >= 0)
+                {
+                    d.PlayerX += HomePlans.OldOffset.X * World.Tile;
+                    d.PlayerY += HomePlans.OldOffset.Y * World.Tile;
+                }
+            }
+            s.Interiors[m.BuildingId] = room;
         }
         s.BossesBeaten.UnionWith(d.BossesBeaten ?? new());
         foreach (var r in d.SummonLocks ?? new())

@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo, Fitting, LoftConfirm }
 
     const float ImpactDelay = 0.13f;
 
@@ -958,6 +958,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case string fm when fm.Split(':')[0] is "gift" or "given" or "heart" or "chapter" or "toast" or "people" or "friendmorning" or "keepsakes": scene.DevFriends(fm); break;
             case string tk when tk.Split(':')[0] == "talk": scene.DevTopics(tk); break;
             case string hs when hs.Split(':')[0] == "homestead": scene.DevHomestead(hs.Contains(':') ? hs.Split(':')[1] : ""); break;
+            case string fp when fp.Split(':')[0] == "fit": scene.DevFit(fp); break;
             case string tm when tm.Split(':')[0] is "travel" or "album" or "photo": scene.DevTravel(tm); break;
             case string qm when qm.Split(':')[0] is "quest" or "quests" or "questlist" or "questsigns": scene.DevQuest(qm); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
@@ -1096,6 +1097,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (worldRuns)
         {
             _view.Renderer.Feet = _player.Pos;
+            _view.Renderer.House = OwnHouse;
+            _view.Renderer.Trying = _mode == Mode.Fitting ? _fitter.Trying : null;
             _view.Renderer.FeetVel = _player.Velocity;
             _view.Renderer.FeetZ = _player.Z;
             _view.Renderer.Jelly = _g.Settings.BushJelly / (float)Settings.MaxLevel;
@@ -1206,7 +1209,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 if (!_backpack.Update(dt, _s, _ev))
                 {
                     _s.TidySatchels();
-                    if (_backpack.ChosenBlueprint is { } bp) StartBuilding(bp);
+                    if (_backpack.WantsFitting) OpenFitter(HomeFitter.Page.Rooms);
+                    else if (_backpack.ChosenBlueprint is { } bp) StartBuilding(bp);
                     else _mode = Mode.Playing;
                 }
                 _player.Look = _s.Look;
@@ -1222,6 +1226,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 Idle(dt);
                 UpdateBuilding(dt);
                 HandleEvents();
+                break;
+            case Mode.Fitting:
+                Idle(dt);
+                UpdateFitting(dt);
                 break;
             case Mode.Pause:
                 UpdatePause(dt);
@@ -1279,6 +1287,10 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 int c = _choice.Update(In, Sfx);
                 if (c == 0) StartSleep(passedOut: false);
                 else if (c != -1) _mode = Mode.Playing;
+                break;
+            case Mode.LoftConfirm:
+                Idle(dt);
+                UpdateLoft();
                 break;
             case Mode.Door:
                 UpdateDoor(dt);
@@ -1455,6 +1467,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             var e = WorldGen.RoomEntry(_s.World);
             _player.PlaceAt(e.X, e.Y, 1);
             SnapCamera();
+            if (OwnHouse is { Home: null } && _s.Counter(FittingTip) == 0)
+            {
+                _s.Bump(FittingTip);
+                _hud.Notice("It's yours to do up. Press E at the back wall for wallpaper, floors and windows, and to build more rooms on.", 7f);
+            }
             if (Dungeons.IsDungeon(b.Kind) && _s.Counter(DungeonVisits) == 0)
                 _hud.Notice(b.Kind == BuildingKind.Castle
                     ? "An old castle. Monsters keep its halls, and its great chest lies in the furthest room. Bring a sword!"
@@ -1477,7 +1494,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         }, b, goingIn: true);
     }
 
-    const string DungeonVisits = "dungeon_visits";
+    const string DungeonVisits = "dungeon_visits", FittingTip = "fitting_tip";
 
     void ExitBuilding()
     {
@@ -1895,7 +1912,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         {
             var w = _s.World;
             if (!w.IsInterior) return 1;
-            int zx = HighmeadowGame.ViewW / (w.Width * World.Tile + 48);
+            // (A house of one's own is as big on the screen as its first room makes it, however many it has.)
+            int across = OwnHouse is { } own ? HomePlans.MainW(own.Kind) : w.Width;
+            int zx = HighmeadowGame.ViewW / (across * World.Tile + 48);
             int zy = HighmeadowGame.ViewH / (w.Height * World.Tile + 64);
             return Math.Max(1, Math.Min(zx, zy));
         }
@@ -1927,6 +1946,17 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 
         // Down in a castle or crypt the farmer stays in the middle, with the dark beyond the walls.
         if (w.IsDungeon) return new Vector2(MathF.Round(focus.X - vw / 2f), MathF.Round(focus.Y - CenterFromTop(vh)));
+
+        if (OwnHouse is { } house)
+        {
+            // Between the outer walls of the rooms there are; while it's being done up, above the board that's for that.
+            var walls = HomePlans.Of(house).Rooms.Select(r => HomePlans.Inner(house.Kind, r.Wing)).ToList();
+            float left0 = (walls.Min(r => r.X) - 1) * World.Tile, wide = (walls.Max(r => r.X + r.W) + 1) * World.Tile - left0;
+            float board = _mode == Mode.Fitting ? HomeFitter.Height / (float)RoomZoom : 0, at = _mode == Mode.Fitting ? _fitter.FocusX(house) : focus.X;
+            float hx = wide <= vw ? left0 + (wide - vw) / 2 : Math.Clamp(at - vw / 2f, left0, left0 + wide - vw);
+            float hy = worldH <= vh - board ? (worldH - vh + board) / 2 - (board > 0 ? 0 : 8) : board > 0 ? -4 : Math.Clamp(focus.Y - vh / 2f, 0, worldH - vh);
+            return new Vector2(MathF.Round(hx), MathF.Round(hy));
+        }
 
         if (w.IsInterior)
         {
@@ -2113,6 +2143,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Building:
                 DrawBuildingBanner(sb, t);
                 break;
+            case Mode.Fitting:
+                _fitter.Draw(sb, _s, _s.World);
+                break;
             case Mode.Wheel:
                 _wheel.Draw(sb, _s, t);
                 break;
@@ -2145,6 +2178,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 _settings.Draw(sb, t);
                 break;
             case Mode.SleepConfirm:
+            case Mode.LoftConfirm:
                 _choice.Draw(sb, t, 0.25f);
                 break;
             case Mode.Cheats:
@@ -2195,7 +2229,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo || SongScene;
+    bool HudHidden => _mode is Mode.Summary or Mode.Fitting or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo || SongScene;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
@@ -2233,6 +2267,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             DrawGhost(sb, cam, t);
         }
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
+        else if (_mode == Mode.Fitting) _fitter.DrawInRoom(sb, _s, _s.World, cam);
         else if (_mode == Mode.Playing && !_fishing.Active && !_player.Riding) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
         DrawPowers(sb, cam);
