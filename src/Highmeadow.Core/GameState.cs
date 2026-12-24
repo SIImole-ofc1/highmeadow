@@ -15,16 +15,16 @@ public enum Fx
     Keepsake,
     /// <summary>Wheat goes into the windmill's hopper.</summary>
     Mill,
-    /// <summary>A fish is let go in a pond.</summary>
-    Splash,
     /// <summary>The farmer gets into the hot spring.</summary>
     Soak,
+    /// <summary>Ore and coal go into a furnace.</summary>
+    Stoke,
 }
 
 public readonly record struct GameEvent(Fx Kind, int X, int Y, string? Text = null, string? ItemId = null, int Amount = 0);
 
 /// <summary>What pressing E did. Mimic: a mimic chest was opened, and is now a monster for the scene to bring to life.</summary>
-public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic, PetCat, DoUp, AskLoft }
+public enum InteractResult { None, Handled, OpenShop, AskSleep, OpenChest, OpenCrafting, OpenWardrobe, Enter, Exit, Sit, OpenWaystones, Mimic, PetCat, DoUp, AskLoft, OpenFurnace }
 
 /// <summary>
 /// Everything that gets saved: the valley and the houses, the backpack, the calendar,
@@ -230,7 +230,7 @@ public sealed partial class GameState
     public static GameState NewGame(int seed, string name = "Highmeadow", Appearance? look = null, WorldRules? rules = null)
     {
         rules = rules?.Clone() ?? new WorldRules();
-        var s = new GameState(WorldGen.Create(seed, rules.HouseRegion, rules.Lands), seed) { Name = name };
+        var s = new GameState(WorldGen.Create(seed, rules.HouseRegion, rules.Lands, rules), seed) { Name = name };
         s.Clock.Season = rules.StartSeason;
         rules.StartDay = s.Clock.TotalDays;
         s.GiveStarterKit(rules, look);
@@ -1159,6 +1159,11 @@ public sealed partial class GameState
             return;
         }
         if (item == Bait.Rack && World.Chests.TryGetValue(i, out var hung) && !TakeDownFish(hung, x, y, ev)) return;
+        if (item == Smelting.Furnace && !Smelting.Look(World, x, y, Clock).Empty)
+        {
+            ev.Add(new(Fx.Fail, x, y, "There's something in the fire. Empty the furnace before you move it."));
+            return;
+        }
         if (item == "chest" && World.Chests.TryGetValue(i, out var slots) && slots.Any(s => s != null))
         {
             ev.Add(new(Fx.Fail, x, y, "Empty the chest before you move it."));
@@ -1283,8 +1288,10 @@ public sealed partial class GameState
             {
                 case "chest":
                 case SatchelId: return InteractResult.OpenChest;
+                case Smelting.Furnace:
+                    // What's finished comes out first; with nothing to fetch, there's the furnace to look after.
+                    return Smelting.Fetch(this, World, x, y, ev) ? InteractResult.Handled : InteractResult.OpenFurnace;
                 case "workbench":
-                case "furnace":
                 case "campfire":
                 case "loom":
                 case Witchcraft.Cauldron:
@@ -1392,7 +1399,8 @@ public sealed partial class GameState
 
         if (obj.Type == ObjType.BerryBush && obj.Hp > 0)
         {
-            if (!Inventory.CanAdd("wild_berries", 2))
+            var fruit = Berries.At(World, x, y);
+            if (!Inventory.CanAdd(fruit.Id, 2))
             {
                 ev.Add(new(Fx.Fail, x, y, "Your backpack is full."));
                 return InteractResult.Handled;
@@ -1400,8 +1408,8 @@ public sealed partial class GameState
             double more = (Has("keen_eye") ? 0.35 : 0) + Bonus(Boost.ForageYield);
             int berries = more > 0 && Rng.NextDouble() < more ? 3 : 2;
             obj.Hp = 0;
-            Inventory.Add("wild_berries", berries);
-            ev.Add(new(Fx.Harvest, x, y, $"+{berries} Wild Berries", "wild_berries", berries));
+            Inventory.Add(fruit.Id, berries);
+            ev.Add(new(Fx.Harvest, x, y, $"+{berries} {fruit.Name}", fruit.Id, berries));
             GainXp(1, x, y, ev);
             return InteractResult.Handled;
         }
@@ -1524,6 +1532,7 @@ public sealed partial class GameState
     public HashSet<Station> StationsNear(int x, int y, int radius = 2)
     {
         var set = new HashSet<Station> { Station.Hand };
+        _furnaces.Clear();
         for (int dy = -radius; dy <= radius; dy++)
             for (int dx = -radius; dx <= radius; dx++)
             {
@@ -1531,10 +1540,29 @@ public sealed partial class GameState
                 if (!World.InBounds(tx, ty)) continue;
                 var o = World.ObjectAt(tx, ty);
                 if (o.Type == ObjType.Placed && o.Item != null) set.Add(RecipeDb.StationFor(o.Item));
+                if (o is { Type: ObjType.Placed, Item: Smelting.Furnace }) _furnaces.Add((tx, ty));
             }
         if (Carries(Heirlooms.Oven)) set.Add(Station.Campfire); // with the little oven along, it's a kitchen wherever you are
         return set;
     }
+
+    /// <summary>The furnaces within reach when the farmer last looked round for something to work at.</summary>
+    readonly List<(int X, int Y)> _furnaces = new();
+
+    /// <summary>The furnace something from the craft page goes into: one that's making it already, or else an empty one.</summary>
+    public (int X, int Y)? FurnaceFor(Recipe r)
+    {
+        if (r.Station != Station.Furnace) return null;
+        var there = _furnaces.Where(f => Smelting.Is(World, f.X, f.Y)).ToList();
+        if (there.Count == 0) return null;
+        return there.OrderBy(f => Smelting.Look(World, f.X, f.Y, Clock).Making is not { } m ? 1 : m == r ? 0 : 2).First();
+    }
+
+    /// <summary>A thrifty farmer's luck: what this would have taken is spared.</summary>
+    internal bool Spares() => Lucky(Boost.CraftSave) > 0;
+
+    /// <summary>One more than there should be, now and then, for farmers who have learned how.</summary>
+    internal int Extra(Recipe r) => Lucky(Boost.CraftExtra) + (r.Station == Station.Furnace ? Lucky(Boost.SmeltExtra) : 0);
 
     public bool HasIngredients(Recipe r) => IsCreative || r.Needs.All(n => Inventory.Count(n) >= n.Count);
 
@@ -1558,6 +1586,8 @@ public sealed partial class GameState
             ev.Add(new(Fx.Fail, 0, 0, "You don't have everything for that yet."));
             return false;
         }
+        // What's made in a furnace goes in now and comes out when it's ready.
+        if (!IsCreative && FurnaceFor(r) is { } oven) return Smelting.Load(this, World, oven.X, oven.Y, r, 1, ev);
         // Only one of each summoning item in the world at a time.
         if (Summons.Locked(this, r.Output, FarmerId) is { } locked)
         {
@@ -1659,6 +1689,7 @@ public sealed partial class GameState
         foreach (var n in bp.Needs) Inventory.Remove(n);
         var b = new Building(bp.Kind, x, y, bp.W, bp.H);
         Outdoors.AddBuilding(b);
+        if (b.Kind == BuildingKind.FishPond) Homestead.Stock(b, Rng, 5);
         for (int ty = y; ty < y + bp.H; ty++)
             for (int tx = x; tx < x + bp.W; tx++)
                 if (Outdoors.GroundAt(tx, ty) == Ground.Path) Outdoors.SetGround(tx, ty, Ground.Grass);

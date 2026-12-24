@@ -69,7 +69,7 @@ public sealed partial class PlayScene
         }
         if (_player.InAir) return;
         if (_player.Sitting) _player.StandUp();
-        _stones.Open(_s, null);
+        _stones.Open(_s, null, _s.World.IsInterior ? null : _player.Tile);
         _mode = Mode.Waystones;
         Sfx("open", 0.5f);
         Parts.Sparkle(_player.Pos - new Vector2(0, 12), Sprites.RuneBright, 7);

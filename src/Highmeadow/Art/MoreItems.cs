@@ -173,8 +173,16 @@ public static partial class Sprites
             ["catfish"] = (Hex(0xA89A8A), Hex(0x6E6258), Hex(0x3E3630)),
             ["frostfin"] = (CrystalL, CrystalM, CrystalD),
             ["moonfish"] = (Hex(0xF0F0FF), Hex(0xB8B8E8), Hex(0x6A6AB8)),
+            ["goldfish"] = (Hex(0xFFD07A), Hex(0xF58A2C), Hex(0xB8501A)),
+            ["rudd"] = (Hex(0xF0F4EC), Hex(0xB4C0B4), Hex(0xC8402E)),
+            ["tench"] = (Hex(0xB0B860), Hex(0x747E38), Hex(0x434C20)),
+            ["mirror_carp"] = (Hex(0xE8CC8A), Hex(0xB8904E), Hex(0x745428)),
+            ["snow_koi"] = (Hex(0xFFFFFF), Hex(0xF0ECE6), Hex(0xBDB6B2)),
+            ["ember_koi"] = (Hex(0xFF8A4A), Hex(0xD9441E), Hex(0x7A2014)),
+            ["golden_koi"] = (Hex(0xFFF2A0), Hex(0xFFD23E), Hex(0xC08A1E)),
+            ["moonlight_koi"] = (Hex(0xF2FBFF), Hex(0xB0DAFA), Hex(0x6A9AD0)),
         };
-        foreach (var f in FishDb.All)
+        foreach (var f in FishDb.All.Concat(FishDb.Pond))
         {
             var (l, m, d) = fishColors.TryGetValue(f.Id, out var col) ? col : (IronL, IronM, IronD);
             Add(f.Id, c =>
@@ -184,6 +192,16 @@ public static partial class Sprites
                 if (f.Id == "perch") for (int x = 5; x < 11; x += 2) c.VLine(x, 6, 10, d);
                 if (f.Id == "catfish") { c.Line(12, 9, 15, 11, d); c.Line(12, 8, 15, 6, d); }
                 if (f.Id == "moonfish") c.Set(7, 7, Color.White);
+                switch (f.Id)
+                {
+                    case "goldfish": c.Line(12, 8, 15, 12, l); c.Line(12, 8, 15, 4, l); c.HLine(4, 8, 7, l); break;
+                    case "rudd": c.HLine(6, 8, 11, d); c.HLine(6, 9, 4, d); break;
+                    case "mirror_carp": foreach (var (x, y) in new[] { (5, 7), (8, 7), (6, 9), (9, 9) }) { c.Set(x, y, Hex(0xFFF6D8)); c.Set(x + 1, y, Hex(0xFFF6D8)); } break;
+                    case "snow_koi": c.Rect(3, 6, 3, 2, Hex(0xE0402E)); c.Set(9, 7, Hex(0xE0402E)); break;
+                    case "ember_koi": c.Rect(5, 6, 2, 3, Hex(0x2A2026)); c.Rect(9, 8, 2, 2, Hex(0x2A2026)); c.Set(8, 6, Hex(0x2A2026)); break;
+                    case "golden_koi": for (int x = 4; x < 11; x += 2) c.Set(x, 8, Hex(0xFFFBE0)); break;
+                    case "moonlight_koi": c.Set(5, 7, Color.White); c.Set(8, 6, Color.White); c.Set(7, 9, Color.White); c.Set(10, 8, Color.White); break;
+                }
             });
         }
 

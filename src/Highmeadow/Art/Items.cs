@@ -198,15 +198,6 @@ public static partial class Sprites
             c.VLine(9, 10, 14, Hex(0xD6D2C2));
             c.Set(7, 15, Hex(0xC9B48A));
         });
-        Add("wild_berries", c =>
-        {
-            c.Line(2, 3, 12, 9, WoodDark);
-            c.Set(5, 3, LeafG);
-            c.Set(6, 3, LeafGL);
-            c.Set(6, 2, LeafG);
-            foreach (var (x, y) in new[] { (5f, 8f), (8f, 7.5f), (11f, 11.5f), (8f, 11f), (12.5f, 8f) })
-                c.Ball(x, y, 1.9f, 1.9f, Hex(0xF27A6E), Hex(0xC9353A), Hex(0x8A2230));
-        });
         Add("chanterelle", c =>
         {
             c.Rect(7, 9, 3, 5, Hex(0xE8A73A));

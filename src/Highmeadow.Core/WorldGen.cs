@@ -20,12 +20,14 @@ public static partial class WorldGen
 
     /// <param name="houseRegion">The country every village's houses are built in (see <see cref="HouseStyles.Regions"/>), or -1 for each its own.</param>
     /// <param name="lands">How wide each kind of land is. Small is the valley as it always was, tile for tile.</param>
-    public static World Create(int seed, int houseRegion = -1, BiomeSize lands = BiomeSize.Small)
+    /// <param name="rules">How often there are villages, castles, crypts and witches; without it as often as ever.</param>
+    public static World Create(int seed, int houseRegion = -1, BiomeSize lands = BiomeSize.Small, WorldRules? rules = null)
     {
         var rng = new Random(seed);
         var w = new World(Width, Height, Horizon);
         w.Layout.HouseRegion = houseRegion >= 0 && houseRegion < HouseStyles.Regions.Length ? houseRegion : -1;
         w.Layout.Lands = lands;
+        if (rules != null) (w.Layout.VillagesOften, w.Layout.CastlesOften, w.Layout.CryptsOften, w.Layout.WitchesOften) = (rules.Villages, rules.Castles, rules.Crypts, rules.Witches);
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
                 w.SetGround(x, y, y < Horizon ? Ground.Backdrop : Ground.Grass);
@@ -942,9 +944,10 @@ public static partial class WorldGen
             }
         }
 
+        int apart = l.VillagesOften switch { Often.Medium => 170, Often.Small => 340, _ => 0 };
         for (int x = x0 + 34; x < x1 - 34;)
         {
-            if (Math.Abs(x - home) < 78 || b[x - x0] == Biome.Quarry || b[x - x0] == Biome.Highlands && l.Lands == BiomeSize.Small || l.Villages.Any(v => Math.Abs(v.X - x) < 70))
+            if (Math.Abs(x - home) < 78 || apart > 0 && l.TooSoon(l.Villages.Where(v => v.Houses.Count > 1).Select(v => v.X), x, apart) || b[x - x0] == Biome.Quarry || b[x - x0] == Biome.Highlands && l.Lands == BiomeSize.Small || l.Villages.Any(v => Math.Abs(v.X - x) < 70))
             {
                 x += 6;
                 continue;
@@ -962,7 +965,7 @@ public static partial class WorldGen
 
         // Lone cottages in the woods, up a little path from the road.
         int span = x1 - x0;
-        for (int i = 0; i < Math.Max(2, span / 60); i++)
+        for (int i = 0; i < Math.Max(2, span / 60) >> (int)l.VillagesOften; i++)
         {
             int cx = rng.Next(x0 + 24, x1 - 24);
             if (Math.Abs(cx - home) < 60 || l.Villages.Any(v => Math.Abs(v.X - cx) < 34)) continue;

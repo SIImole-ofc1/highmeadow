@@ -70,7 +70,7 @@ public static class WitchHut
             foreach (var (a, b) in runs.OrderBy(r => Math.Abs((r.A + r.B) / 2 - home)))
             {
                 int mid = (a + b) / 2;
-                if (w.Buildings.Any(o => o.Kind == BuildingKind.WitchHut && Math.Abs(o.X - mid) < 160)) continue;
+                if (w.Buildings.Any(o => o.Kind == BuildingKind.WitchHut && Math.Abs(o.X - mid) < 160) || Dungeons.TooSoon(w, BuildingKind.WitchHut, mid, w.Layout.WitchesOften, 420, 900)) continue;
                 bool first = !w.Buildings.Any(o => o.Kind == BuildingKind.WitchHut);
                 if (coin && !first && !CoinSaysYes(w, seed, a, marsh)) continue;
                 if (TryRun(w, rng, a, b, intoOldWorld, keepClear, home)) n++;

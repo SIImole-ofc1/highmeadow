@@ -161,7 +161,7 @@ public static class Furnishings
         new("chocolate_box", "Box of Chocolates", 130, null!, "Twelve, and all of them are the best one. For giving.", 1, Station.Campfire, ("sugar", 2), ("#milk", 1), ("hazelnut", 2)),
         new("wildflower_posy", "Wildflower Posy", 60, null!, "Tied with grass, and still a little wet. For giving.", 1, Station.Hand, ("edelweiss", 1), ("mint", 1), ("fiber", 2)),
         new("scented_candle", "Scented Candle", 90, null!, "Honey and mint. The whole room smells of June. For giving.", 1, Station.Campfire, ("honey", 1), ("mint", 1)),
-        new("tea_tin", "Tin of Mountain Tea", 70, null!, "Mint, berries and something nobody will name. For giving.", 1, Station.Workbench, ("mint", 2), ("wild_berries", 2), ("tin_ore", 1)),
+        new("tea_tin", "Tin of Mountain Tea", 70, null!, "Mint, berries and something nobody will name. For giving.", 1, Station.Workbench, ("mint", 2), (Berries.Any, 2), ("tin_ore", 1)),
         new("wooden_fox", "Carved Fox", 40, null!, "Whittled on a long evening. It fits in a pocket. For giving.", 1, Station.Workbench, ("wood", 8)),
         new("warm_socks", "Warm Socks", 230, null!, "Striped, thick, and long enough to get lost in. For giving.", 1, Station.Loom, ("wool", 1), ("fiber", 2)),
         new("winter_jar", "Winter in a Jar", 110, null!, "Shake it, and it snows on a tiny Highmeadow. For giving.", 1, Station.Workbench, ("quartz", 2), ("wood", 2)),

@@ -29,6 +29,7 @@ public sealed partial class PlayScene
         Mode.Fitting => HomeFitter.Pad,
         Mode.Waystones => _stones.Pad,
         Mode.Works => _worksMenu.Pad,
+        Mode.Furnace => _oven.Pad,
         Mode.Chat => ChatPad,
         Mode.Cheats => CheatPad,
         Mode.Invite => InvitePad,

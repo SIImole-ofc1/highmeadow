@@ -235,7 +235,7 @@ public class WitchcraftTests
         foreach (var p in Witchcraft.Potions)
             Assert.Contains(RecipeDb.All, r => r.Output == p.Id && r.Station == Station.Cauldron);
         foreach (var r in RecipeDb.All.Where(r => r.Station == Station.Cauldron))
-            Assert.All(r.Needs, n => Assert.True(ItemDb.Exists(n.Item), $"{r.Output} needs {n.Item}"));
+            Assert.All(r.Needs, n => Assert.True(n.IsTag ? ItemDb.All.Any(n.Matches) : ItemDb.Exists(n.Item), $"{r.Output} needs {n.Item}"));
     }
 
     [Fact]

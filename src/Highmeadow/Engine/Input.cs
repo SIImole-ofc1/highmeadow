@@ -311,6 +311,7 @@ public sealed class Input
     public bool MenuLeft => Pressed(Keys.A) || Pressed(Keys.Left);
     public bool MenuRight => Pressed(Keys.D) || Pressed(Keys.Right);
     public bool Confirm => Pressed(Keys.Enter) || Pressed(Keys.Space);
+    public bool ConfirmHeld => Down(Keys.Enter) || Down(Keys.Space);
     public bool Cancel => Pressed(Keys.Escape);
 
     // In-game actions

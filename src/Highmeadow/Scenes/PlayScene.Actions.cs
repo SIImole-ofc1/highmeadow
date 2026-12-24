@@ -495,7 +495,7 @@ public sealed partial class PlayScene
         }
         int id = own.Pond.Id;
         _fishedPond = id;
-        CastLine(rod, own.At, new Vector2(x, y), () => _s.Outdoors.BuildingById(id) is { } pond && Homestead.Fish(pond) is { } fish ? FishDb.All.FirstOrDefault(f => f.Id == fish.Id) : null);
+        CastLine(rod, own.At, new Vector2(x, y), () => _s.Outdoors.BuildingById(id) is { } pond ? Homestead.Biting(pond, _rng) : null);
     }
 
     /// <summary>Out goes the line. Every cast takes a bait from the bag.</summary>
@@ -736,6 +736,9 @@ public sealed partial class PlayScene
                 break;
             case InteractResult.Sit:
                 SitOn(_target);
+                break;
+            case InteractResult.OpenFurnace:
+                OpenFurnace(_target);
                 break;
             case InteractResult.OpenWaystones:
                 OpenWaystones(_target);

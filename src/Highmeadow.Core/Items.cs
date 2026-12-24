@@ -219,7 +219,7 @@ public static class ItemDb
 
         Forage("wild_leek", "Wild Leek", 45, 10, "Smells like spring. Edible.");
         Forage("morel", "Morel", 75, 15, "A wrinkly spring mushroom. Edible.");
-        Forage("wild_berries", "Wild Berries", 32, 15, "Tart little berries. Edible.");
+        foreach (var b in Berries.All) Forage(b.Id, b.Name, b.Price, b.Energy, b.About + " Edible.");
         Forage("mint", "Mountain Mint", 35, 8, "Cool and fresh. Edible.");
         Forage("chanterelle", "Chanterelle", 65, 20, "A golden forest mushroom. Edible.");
         Forage("hazelnut", "Hazelnut", 45, 12, "Fell from the hazel by the road. Edible.");
@@ -252,6 +252,8 @@ public static class ItemDb
         Food("toffee", "Toffee", 90, 0, 25, "Chewy, buttery and gone too soon.");
         Food("cookies", "Cookies", 52, 0, 25, "Still warm. Crumbs everywhere.");
         Food("honey_cake", "Honey Cake", 280, 0, 70, "Thin layers of honey sponge and cream.");
+        Food("berry_juice", "Berry Juice", 130, 0, 48, "Pressed from whatever the bushes had. It stains.");
+        Food("forest_jam", "Forest Jam", 210, 0, 40, "All the berries of the wood in one jar.");
         Food("strawberry_jam", "Strawberry Jam", 270, 0, 35, "A jar of spring to open in winter.");
         Food("strawberry_cake", "Strawberry Cake", 340, 0, 90, "Cream, sponge and a crown of strawberries.");
         Food("pumpkin_pie", "Pumpkin Pie", 600, 0, 85, "Spiced and golden. Smells like fall.");
@@ -307,7 +309,7 @@ public static class ItemDb
         Add(new ItemDef("wool", "Wool", ItemKind.AnimalProduct, 210, 0, ToolType.None, null, 0, "Soft and thick. Mountain sheep are the best."));
         Add(new ItemDef("milk", "Milk", ItemKind.AnimalProduct, 88, 0, ToolType.None, null, 20, "Creamy and fresh. Edible."));
 
-        foreach (var f in FishDb.All)
+        foreach (var f in FishDb.All.Concat(FishDb.Pond))
             Add(new ItemDef(f.Id, f.Name, ItemKind.Fish, f.Price, 0, ToolType.None, null, 0, f.Description));
 
         Placeable("torch", "Torch", 5, new PlaceInfo(false, 80), "Kept in the torch box, it's carried in your other hand and lit when it gets dark (T raises or lowers it). G sets one down where you aim. Night slimes keep away from it.");

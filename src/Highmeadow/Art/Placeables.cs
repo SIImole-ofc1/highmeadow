@@ -46,7 +46,7 @@ public static partial class Sprites
         Add("chest", MakeChest());
         Add(Core.GameState.SatchelId, Enumerable.Range(0, 8).Select(MakeSatchel).ToArray());
         Add("workbench", MakeWorkbench());
-        Add("furnace", MakeFurnace(0), MakeFurnace(1));
+        Add("furnace", MakeFurnace(0), MakeFurnace(1), MakeFurnace(2));
         Canvas.Roomy(0, () => Add("gate", MakeGate(false), MakeGate(true)));
         Add("bed", MakeBed());
         Add("table", MakeTable());
@@ -346,8 +346,19 @@ public static partial class Sprites
         c.Rect(6, 1, 4, 5, StoneDark);
         // The glowing mouth.
         c.Rect(4, 15, 8, 6, Hex(0x2A1414));
-        c.Rect(5, 17, 6, 4, frame == 0 ? FlameD : FlameM);
-        c.Rect(6, 18, 4, 3, frame == 0 ? FlameM : FlameL);
+        if (frame == 2)
+        {
+            // Out: coals, with a red spot left in them.
+            c.HLine(5, 10, 20, Hex(0x3A2E32));
+            c.HLine(6, 9, 19, Hex(0x4A3A3C));
+            c.Set(7, 20, Hex(0x9A3418));
+            c.Set(9, 20, Hex(0x6E2A18));
+        }
+        else
+        {
+            c.Rect(5, 17, 6, 4, frame == 0 ? FlameD : FlameM);
+            c.Rect(6, 18, 4, 3, frame == 0 ? FlameM : FlameL);
+        }
         c.HLine(3, 12, 14, StoneDark);
         return c;
     }

@@ -422,6 +422,15 @@ public sealed partial class PlayScene
                     if (e.Text != null) _hud.Notice(e.Text, 5f);
                     _hud.BumpTorch();
                     break;
+                case Fx.Stoke:
+                    // Ore and coal into the fire.
+                    SfxAt("rockbreak", at, 0.3f);
+                    Sfx("fire", 0.45f, 0.08f);
+                    Parts.Puff(at - new Vector2(0, 2), 5, 5, new Color(120, 110, 108), 16, vary: true);
+                    Parts.Sparkle(at - new Vector2(0, 2), new Color(255, 170, 70), 6);
+                    if (e.Text != null) _hud.Notice(e.Text, 2.4f);
+                    else if (_mode != Mode.Furnace && e.ItemId != null) _hud.Notice($"{ItemDb.Get(e.ItemId).Name}: into the furnace.", 1.8f);
+                    break;
                 case Fx.Craft:
                     Sfx("craft");
                     // Cooked over a campfire: the farmer crouches by it with the food on a skewer, smoke rising.
@@ -470,11 +479,6 @@ public sealed partial class PlayScene
                 case Fx.Mill:
                     Sfx("mill", 0.6f, 0.05f);
                     Parts.Puff(at, 6, 8, new Color(238, 226, 196), 20, vary: true);
-                    if (e.Text != null) _hud.Notice(e.Text, 3.5f);
-                    break;
-                case Fx.Splash:
-                    SfxAt("splash", at, 0.6f);
-                    Parts.Splash(at - new Vector2(0, 10), 14);
                     if (e.Text != null) _hud.Notice(e.Text, 3.5f);
                     break;
                 case Fx.Soak:

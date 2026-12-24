@@ -140,6 +140,8 @@ public static class Hearsay
     /// <summary>What goes into something, as people say it: "one mint and two wild berries".</summary>
     public static string Needs(IEnumerable<(string Item, int Count)> needs) => List(needs.Select(n =>
     {
+        // ("two berries, never mind which")
+        if (new Need(n.Item, n.Count) is { IsTag: true } tag) return $"{(n.Count < Numbers.Length ? Numbers[n.Count] : n.Count.ToString())} {(n.Item == Berries.Any ? "berries of any kind" : tag.Name.ToLowerInvariant())}";
         string name = Low(ItemDb.Get(n.Item));
         bool plain = n.Count == 1 || name.EndsWith('s') || n.Item is "wood" or "stone" or "fiber" or "mint" or "honey" or "sugar" or "coal" or "wheat" or "silk" or "shadow_essence" or "game_meat";
         if (name.EndsWith("berry") && n.Count > 1) name = name[..^1] + "ies";

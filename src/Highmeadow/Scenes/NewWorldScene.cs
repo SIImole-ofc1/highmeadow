@@ -11,22 +11,24 @@ namespace Highmeadow.Scenes;
 
 /// <summary>
 /// Making a new world: first its name and seed, then how it plays (the season it begins in, the
-/// gold to start with, how hard it is, and whether fainting costs the farmer their things), then
-/// the farmer: skin, hair, eyes, and a starting outfit. Fancier clothes are sold later by the
+/// gold to start with, how hard it is, and whether fainting costs the farmer their things), then the
+/// land itself (how wide its woods are, how often there is a village, a castle, a crypt or a witch, with
+/// a painted map of the very valley it will be), then the farmer: skin, hair, eyes, and a starting outfit. Fancier clothes are sold later by the
 /// merchants on the road.
 /// </summary>
 public sealed class NewWorldScene : IScene, IPictureScene
 {
-    enum Page { World, Rules, Valley, Farmer }
+    enum Page { World, Rules, Valley, Land, Farmer }
 
     const int MaxName = 20, MaxSeed = 12;
 
     readonly HighmeadowGame _g;
     readonly TitleStage _bg;
-    readonly NoticeBoard _worldBoard = new("A new world"), _rulesBoard = new("How this world plays"), _valleyBoard = new("The valley");
+    readonly NoticeBoard _worldBoard = new("A new world"), _rulesBoard = new("How this world plays"), _valleyBoard = new("The valley"), _landBoard = new("The land");
     readonly Random _rng = new();
     readonly Appearance _look = new();
-    readonly WorldRules _rules = new();
+    // (Big is how every world was before there was a choice; there may be too much of a good thing.)
+    readonly WorldRules _rules = new() { Villages = Often.Medium, Castles = Often.Medium, Crypts = Often.Medium, Witches = Often.Medium };
     Page _page;
     string _name = "Highmeadow";
     string _seed;
@@ -100,9 +102,12 @@ public sealed class NewWorldScene : IScene, IPictureScene
         }
         if (g.Dev.Menu is "valley" or "valley2" or "valley3" || g.Dev.Menu?.StartsWith("valley:") == true)
         {
-            _page = Page.Valley;
-            _focus = g.Dev.Menu switch { "valley2" => 5, "valley3" => 6, "valley" => 1, _ => 7 };
-            if (g.Dev.Menu.StartsWith("valley:") && Enum.TryParse(g.Dev.Menu[7..], true, out BiomeSize lands)) _rules.Lands = lands;
+            _page = g.Dev.Menu is "valley" or "valley2" ? Page.Valley : Page.Land;
+            _focus = g.Dev.Menu switch { "valley2" => 5, "valley3" => 0, "valley" => 1, _ => 1 };
+            if (g.Dev.Menu.StartsWith("valley:") && Enum.TryParse(g.Dev.Menu[7..].Split(':')[0], true, out BiomeSize lands)) _rules.Lands = lands;
+            // valley:giant:small has few of everything in it.
+            if (g.Dev.Menu.Split(':') is { Length: 3 } said && Enum.TryParse(said[2], true, out Often often))
+                (_rules.Villages, _rules.Castles, _rules.Crypts, _rules.Witches, _focus) = (often, often, often, often, 3);
             if (g.Dev.Menu == "valley3") _rules.HouseRegion = HouseStyles.Ukrainian;
             _rules.CropGrowth = Growth.Fast;
             _rules.HandyStart = true;
@@ -137,7 +142,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
     }
 
     static int Cx => HighmeadowGame.ViewW / 2;
-    static Rectangle Box => Ui.Center(310, 228);
+    Rectangle Box => _page == Page.Land ? Ui.Center(372, 240) : Ui.Center(310, 228);
     // The farmer page is an open book: the farmer on the left page, the choices on the right.
     static Rectangle TurnLeft => new(CreatorRoom.LeftPage.X + 14, CreatorRoom.LeftPage.Y + 70, 20, 20);
     static Rectangle TurnRight => new(CreatorRoom.LeftPage.Right - 34, CreatorRoom.LeftPage.Y + 70, 20, 20);
@@ -146,24 +151,33 @@ public sealed class NewWorldScene : IScene, IPictureScene
 
     // ───────────────────────── Page one: the world ─────────────────────────
 
-    static Rectangle NameField => new(Box.X + 30, Box.Y + 52, Box.Width - 60, 16);
-    static Rectangle SeedField => new(Box.X + 30, Box.Y + 96, Box.Width - 104, 16);
-    static Rectangle DiceButton => new(Box.Right - 70, Box.Y + 96, 40, 16);
-    static Rectangle NextButton => new(Box.Right - 100, Box.Bottom - 30, 76, 16);
-    static Rectangle BackButton => new(Box.X + 24, Box.Bottom - 30, 76, 16);
+    Rectangle NameField => new(Box.X + 30, Box.Y + 52, Box.Width - 60, 16);
+    Rectangle SeedField => new(Box.X + 30, Box.Y + 96, Box.Width - 104, 16);
+    Rectangle DiceButton => new(Box.Right - 70, Box.Y + 96, 40, 16);
+    Rectangle NextButton => new(Box.Right - 100, Box.Bottom - 30, 76, 16);
+    Rectangle BackButton => new(Box.X + 24, Box.Bottom - 30, 76, 16);
 
-    // ───────────── Pages two and three: how the world plays, and the valley itself ─────────────
+    // ───────────── Pages two to four: how the world plays, the valley, and the land itself ─────────────
 
-    const int FirstPageRows = 5;
+    const int FirstPageRows = 5, ValleyRows = 6, LandRows = 6;
     static readonly string[] RuleNames =
     {
         "Game mode", "Season to begin in", "Gold to begin with", "Difficulty", "Keep items when you faint",
-        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you", "Village houses", "Biome size",
+        "Length of a day", "Crop growth", "Selling prices", "Rain and snow", "Starting kit", "Monsters grow with you",
+        "Houses", "Biome size", "Villages", "Castles", "Crypts", "Witches",
     };
     /// <summary>The rows on this page (then Next, then Back), and the first of them in <see cref="RuleNames"/>.</summary>
-    int RuleRows => _page == Page.Valley ? RuleNames.Length - FirstPageRows : FirstPageRows;
-    int RuleBase => _page == Page.Valley ? FirstPageRows : 0;
-    Rectangle RuleRow(int i) => _page == Page.Valley ? new(Box.X + 16, Box.Y + 30 + i * 15, Box.Width - 32, 14) : new(Box.X + 16, Box.Y + 32 + i * 17, Box.Width - 32, 15);
+    int RuleRows => _page switch { Page.Valley => ValleyRows, Page.Land => LandRows, _ => FirstPageRows };
+    int RuleBase => _page switch { Page.Valley => FirstPageRows, Page.Land => FirstPageRows + ValleyRows, _ => 0 };
+    Rectangle RuleRow(int i) => _page switch
+    {
+        Page.Valley => new(Box.X + 16, Box.Y + 30 + i * 15, Box.Width - 32, 14),
+        // The land's are in two columns: the map wants its room.
+        Page.Land => new(Box.X + 14 + i / 3 * 174, Box.Y + 28 + i % 3 * 16, 170, 15),
+        _ => new(Box.X + 16, Box.Y + 32 + i * 17, Box.Width - 32, 15),
+    };
+    /// <summary>The middle of what a row is set to, between its two arrows.</summary>
+    int ValueMid(int i) => _page == Page.Land ? RuleRow(i).Right - 48 : RuleValueX + 40;
 
     void UpdateRulesPage(Input input)
     {
@@ -188,7 +202,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
                 _focus = i;
                 _g.Audio.Play("select", 0.4f);
             }
-            if (input.LeftPressed) change = input.Mouse.X < RuleValueX + 40 ? -1 : 1;
+            if (input.LeftPressed) change = input.Mouse.X < ValueMid(i) ? -1 : 1;
         }
         if (input.LeftPressed)
         {
@@ -206,6 +220,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
         else if (_focus == RuleRows)
         {
             if (_page == Page.Rules) _page = Page.Valley;
+            else if (_page == Page.Valley) _page = Page.Land;
             else (_to, _dark) = (Page.Farmer, 0);
             _focus = 0;
             _g.Audio.Play("menu");
@@ -240,8 +255,15 @@ public sealed class NewWorldScene : IScene, IPictureScene
             case 9: _rules.GrowingMonsters = !_rules.GrowingMonsters; break;
             case 10: _rules.HouseRegion = Wrap(_rules.HouseRegion + 1 + d, HouseStyles.Regions.Length + 1) - 1; break;
             case 11: _rules.Lands = (BiomeSize)Math.Clamp((int)_rules.Lands + d, 0, 3); break;
+            case 12: _rules.Villages = More(_rules.Villages, d); break;
+            case 13: _rules.Castles = More(_rules.Castles, d); break;
+            case 14: _rules.Crypts = More(_rules.Crypts, d); break;
+            case 15: _rules.Witches = More(_rules.Witches, d); break;
         }
     }
+
+    /// <summary>To the right there are more of them.</summary>
+    static Often More(Often now, int d) => (Often)Math.Clamp((int)now - d, 0, 2);
 
     static int Step(int[] choices, int now, int d)
     {
@@ -265,6 +287,10 @@ public sealed class NewWorldScene : IScene, IPictureScene
         8 => _rules.HandyStart ? "Handy" : "Basic",
         9 => _rules.GrowingMonsters ? "On" : "Off",
         11 => _rules.Lands.ToString(),
+        12 => _rules.Villages.ToString(),
+        13 => _rules.Castles.ToString(),
+        14 => _rules.Crypts.ToString(),
+        15 => _rules.Witches.ToString(),
         _ => _rules.HouseRegion is >= 0 and var r && r < HouseStyles.Regions.Length ? HouseStyles.Regions[r] : "Mixed",
     };
 
@@ -335,10 +361,35 @@ public sealed class NewWorldScene : IScene, IPictureScene
             BiomeSize.Titanic => "Eight times as wide. Pack some lunch for the way.",
             _ => "The usual valley: something new to see every few steps.",
         },
-        _ => _focus == RuleRows ? (_page == Page.Rules ? "On to the valley." : "On to your farmer.") : (_page == Page.Rules ? "Back to the name and seed." : "Back to how the world plays."),
+        12 => _rules.Villages switch
+        {
+            Often.Small => "Few villages: a long way on foot from one to the next, and all the gladder for the lights at the end of it.",
+            Often.Medium => "A village now and then, with some country between them.",
+            _ => "Villages all along the road, one after the other.",
+        },
+        13 => _rules.Castles switch
+        {
+            Often.Small => "Castles are far apart. When there's one on the skyline, it means something.",
+            Often.Medium => "A castle here and there, a good walk from the last.",
+            _ => "Castles at every other bend, and somebody dreadful in each.",
+        },
+        14 => _rules.Crypts switch
+        {
+            Often.Small => "Hardly any crypts. The dead are left in peace, mostly.",
+            Often.Medium => "A crypt now and then, off the road, with the door ajar.",
+            _ => "Crypts wherever you look. Bring torches.",
+        },
+        15 => _rules.Witches switch
+        {
+            Often.Small => "One witch for a very long stretch of valley. Finding her is half the fun.",
+            Often.Medium => "Witches keep a decent distance from each other.",
+            _ => "The next witch is never very far. Mind the cauldrons.",
+        },
+        _ => _focus == RuleRows ? _page switch { Page.Rules => "On to the valley.", Page.Valley => "On to the land.", _ => "On to your farmer." }
+            : _page switch { Page.Rules => "Back to the name and seed.", Page.Valley => "Back to how the world plays.", _ => "Back to the valley." },
     };
 
-    static int RuleValueX => Box.X + 178;
+    int RuleValueX => Box.X + 178;
 
     void DrawRulesPage(SpriteBatch sb, float t)
     {
@@ -352,55 +403,85 @@ public sealed class NewWorldScene : IScene, IPictureScene
             if (sel) sb.Fill(r, Hex(0xFFE7A8));
             f.Draw(sb, RuleNames[RuleBase + i], new Vector2(r.X + 6, r.Y + 4), Gfx.TextMid);
             string v = RuleValue(RuleBase + i);
-            int mid = RuleValueX + 40;
-            f.Draw(sb, "◄", new Vector2(RuleValueX - 6, r.Y + 4), sel ? Hex(0xD9502F) : Ui.Muted);
+            int mid = ValueMid(i), side = _page == Page.Land ? 41 : 46;
+            f.Draw(sb, "◄", new Vector2(mid - side, r.Y + 4), sel ? Hex(0xD9502F) : Ui.Muted);
             f.DrawCentered(sb, v, new Vector2(mid, r.Y + 4), Gfx.TextDark);
-            f.Draw(sb, "►", new Vector2(RuleValueX + 80, r.Y + 4), sel ? Hex(0xD9502F) : Ui.Muted);
+            f.Draw(sb, "►", new Vector2(mid + side - 6, r.Y + 4), sel ? Hex(0xD9502F) : Ui.Muted);
         }
         int y = RuleRow(RuleRows - 1).Bottom + 6;
         Ui.Rule(sb, box.X + 14, y, box.Width - 28);
         var lines = f.Wrap(RuleNote(_focus), box.Width - 32);
         for (int i = 0; i < lines.Count && i < 5; i++)
             f.DrawCentered(sb, lines[i], new Vector2(box.Center.X, y + 7 + i * 11), Gfx.TextMid);
-        if (_page == Page.Valley && _focus == RuleRows - 1) DrawLands(sb, new Rectangle(box.X + 24, y + 7 + lines.Count * 11 + 2, box.Width - 48, 8));
+        if (_page == Page.Land) DrawDraft(sb, new Rectangle(box.X + 16, box.Y + 113, box.Width - 32, ValleyMap.High), t);
 
         DrawButton(sb, BackButton, "Back", _focus == RuleRows + 1);
         DrawButton(sb, NextButton, "Next ►", _focus == RuleRows);
         Ui.Hints(sb, box.Right - 12, box.Bottom + 6, ("◄►", "Change"), ("Enter", "Next"), ("Esc", "Back"));
     }
 
-    static readonly Color[] LandInks =
-        { Hex(0x4F8A4A), Hex(0xE3A9C2), Hex(0x8FBF5A), Hex(0x5E9ECF), Hex(0xC46A3C), Hex(0x6E9A3E), Hex(0xE8C552), Hex(0x8C8A86), Hex(0x587F63) };
+    // The valley as it will be: made from the seed and the settings while the page is up, and painted.
+    sealed class Drafted { public ValleyMap? Map; }
+    (string Key, Drafted Of, Print Sheet)? _draft, _nextDraft;
 
-    /// <summary>The valley from end to end as a painted ribbon, home in the middle: how soon one land gives way to the next.</summary>
-    void DrawLands(SpriteBatch sb, Rectangle r)
+    string DraftKey => $"{_seed}|{_rules.HouseRegion}|{_rules.Lands}|{_rules.Villages}|{_rules.Castles}|{_rules.Crypts}|{_rules.Witches}|{_rules.StartSeason}";
+
+    /// <summary>Makes a new one whenever something about it has changed, one at a time and out of the way.</summary>
+    void UpdateDraft()
     {
-        sb.Fill(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0x5E3A1E));
-        int home = r.Center.X, wide = WorldGen.Times(_rules.Lands);
-        foreach (int dir in new[] { 1, -1 })
+        if (_nextDraft is { } ready)
         {
-            int i = dir > 0 ? 0 : 4;
-            for (float x = 6; x < r.Width / 2f; i++)
-            {
-                float w = (8 + 5 * Noise.Hash(i, dir, 136)) * wide;
-                int a = (int)x, b = Math.Min((int)(x + w), r.Width / 2);
-                var ink = LandInks[i % LandInks.Length];
-                var piece = new Rectangle(dir > 0 ? home + a : home - b, r.Y, b - a, r.Height);
-                sb.Fill(piece, ink);
-                sb.Fill(new Rectangle(piece.X, piece.Bottom - 2, piece.Width, 2), Color.Lerp(ink, Hex(0x2B1D14), 0.28f));
-                for (int k = piece.X + 1; k < piece.Right; k += 3) sb.Fill(new Rectangle(k, r.Y + 1 + (int)(Noise.Hash(k, i, 137) * 4), 1, 2), Color.Lerp(ink, Color.White, 0.3f));
-                x += w;
-            }
+            if (!ready.Sheet.Done) return;
+            _draft?.Sheet.Dispose();
+            (_draft, _nextDraft) = (ready, null);
         }
-        // The farmer's house.
-        sb.Fill(new Rectangle(home - 6, r.Y, 12, r.Height), Hex(0x9CCB66));
-        sb.Fill(new Rectangle(home - 3, r.Y + 3, 6, 4), Hex(0xF4E4C1));
-        sb.Fill(new Rectangle(home - 4, r.Y + 2, 8, 1), Hex(0xB8432F));
-        sb.Fill(new Rectangle(home - 3, r.Y + 1, 6, 1), Hex(0xD9502F));
-        sb.Fill(new Rectangle(home, r.Y + 5, 1, 2), Hex(0x5E3A1E));
+        string key = DraftKey;
+        if (_draft?.Key == key) return;
+        var rules = new WorldRules
+        {
+            HouseRegion = _rules.HouseRegion, Lands = _rules.Lands, StartSeason = _rules.StartSeason,
+            Villages = _rules.Villages, Castles = _rules.Castles, Crypts = _rules.Crypts, Witches = _rules.Witches,
+        };
+        int seed = SeedNumber(_seed);
+        var of = new Drafted();
+        _nextDraft = (key, of, new Print(() =>
+        {
+            of.Map = new ValleyMap(GameState.NewGame(seed, rules: rules).Outdoors, rules.StartSeason);
+            return of.Map.Paint();
+        }));
     }
 
-    // ───────────────────────── Page three: the farmer ─────────────────────────
+    /// <summary>The painted map of the valley with this seed and these settings, drifting past from end to end.</summary>
+    void DrawDraft(SpriteBatch sb, Rectangle r, float t)
+    {
+        var f = Gfx.Font;
+        sb.Fill(new Rectangle(r.X - 3, r.Y - 3, r.Width + 6, r.Height + 6), Hex(0x2B1810));
+        sb.Fill(new Rectangle(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), Hex(0x8A5A30));
+        sb.Fill(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Hex(0xD9A441));
+        sb.Fill(r, Hex(0xEBD5A4));
+        if (_draft is not { Of.Map: { } map, Sheet.Tex: { } sheet })
+        {
+            f.DrawCentered(sb, "Painting your valley...", new Vector2(r.Center.X, r.Center.Y - 4), Ui.Muted);
+            return;
+        }
+        // It begins at home and goes slowly from one end to the other.
+        float home = 0.5f + 0.5f * MathF.Sin(t * 0.09f), room = Math.Max(0, sheet.Width - r.Width);
+        var part = new Rectangle((int)(home * room), 0, Math.Min(r.Width, sheet.Width), r.Height);
+        sb.Draw(sheet, new Vector2(r.X, r.Y), part, Color.White * (_nextDraft == null ? 1 : 0.55f));
+        foreach (var spot in map.Spots)
+        {
+            if (spot.Kind != BuildingKind.VillagerHouse) continue;
+            var at = map.At(spot.X, spot.Y);
+            int w = f.Measure(spot.Name), x = r.X + (int)at.X - part.X - w / 2;
+            if (x > r.X + 2 && x + w < r.Right - 2) f.DrawOutlined(sb, spot.Name, new Vector2(x, r.Y + (int)at.Y + 9), Hex(0x3A2418), Hex(0xF4E4BC));
+        }
+        static string N(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{(n == 0 ? "no" : n)} {many}";
+        string count = _nextDraft != null ? "Painting it anew..." :
+            $"Round about home: {N(map.Villages, "village", "villages")}, {N(map.Castles, "castle", "castles")}, {N(map.Crypts, "crypt", "crypts")}, {N(map.Huts, "witch", "witches")}";
+        f.DrawCentered(sb, count, new Vector2(r.Center.X, r.Bottom + 6), Gfx.TextMid);
+    }
+
+    // ───────────────────────── Page five: the farmer ─────────────────────────
 
     Rectangle FarmerRow(FRow row)
     {
@@ -456,8 +537,9 @@ public sealed class NewWorldScene : IScene, IPictureScene
             return;
         }
 
+        if (_page is Page.Valley or Page.Land) UpdateDraft();
         if (_page == Page.World) UpdateWorldPage(input);
-        else if (_page is Page.Rules or Page.Valley) UpdateRulesPage(input);
+        else if (_page != Page.Farmer) UpdateRulesPage(input);
         else UpdateFarmerPage(input);
     }
 
@@ -564,7 +646,13 @@ public sealed class NewWorldScene : IScene, IPictureScene
         }
         if (_page == Page.Farmer)
         {
-            (_to, _dark, _focus) = (Page.Valley, 0, RuleNames.Length - FirstPageRows);
+            (_to, _dark, _focus) = (Page.Land, 0, LandRows);
+            return;
+        }
+        if (_page == Page.Land)
+        {
+            _page = Page.Valley;
+            _focus = RuleRows;
             return;
         }
         if (_page == Page.Valley)
@@ -791,7 +879,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
         if (_page != Page.Farmer)
         {
             if (_page == Page.World) _worldBoard.Hang(sb, Box, () => DrawWorldPage(sb, t));
-            else (_page == Page.Rules ? _rulesBoard : _valleyBoard).Hang(sb, Box, () => DrawRulesPage(sb, t));
+            else (_page == Page.Rules ? _rulesBoard : _page == Page.Valley ? _valleyBoard : _landBoard).Hang(sb, Box, () => DrawRulesPage(sb, t));
             NoticeBoard.Finish(sb);
         }
         else

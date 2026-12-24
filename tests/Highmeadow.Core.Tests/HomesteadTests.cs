@@ -139,31 +139,49 @@ public class HomesteadTests
     }
 
     [Fact]
-    public void TwoFishBecomeEight()
+    public void ThePondFillsUpWithFishOfItsOwn()
     {
         var s = New();
         var b = Put(s, BuildingKind.FishPond);
-        var fish = FishDb.All.OrderBy(f => f.Price).First();
-        var other = FishDb.All.OrderBy(f => f.Price).Last();
-        Hold(s, fish.Id, 2);
-        s.Interact(b.Door.X, b.Door.Y, new());
-        for (int i = 0; i < 5; i++) DayCycle.EndDay(s, false);
-        Assert.Equal(1, Homestead.Fish(b)!.Count);
-        s.Interact(b.Door.X, b.Door.Y, new());
-        Assert.Equal(0, s.Inventory.Count(fish.Id));
-        for (int i = 0; i < 60; i++) DayCycle.EndDay(s, false);
-        Assert.Equal(Homestead.PondHolds, Homestead.Fish(b)!.Count);
-        Hold(s, other.Id);
-        s.Interact(b.Door.X, b.Door.Y, new());
-        Assert.Equal(1, s.Inventory.Count(other.Id));
-        // Nobody scoops them out by hand: they're landed one at a time, down to the last.
+        // The farmer's own don't go in, whatever they are.
+        foreach (var id in new[] { "trout", "carp", "golden_koi" })
+        {
+            Hold(s, id, 2);
+            s.Interact(b.Door.X, b.Door.Y, new());
+            Assert.Equal(2, s.Inventory.Count(id));
+            Assert.Empty(Homestead.Fish(b));
+        }
+        DayCycle.EndDay(s, false);
+        Assert.Equal(Homestead.PondNightly, Homestead.FishCount(b));
+        for (int i = 0; i < 12; i++) DayCycle.EndDay(s, false);
+        Assert.Equal(Homestead.PondHolds, Homestead.FishCount(b));
+        Assert.True(Homestead.Fish(b).Count >= 3, "different ones");
+        Assert.All(Homestead.Fish(b), f => Assert.True(ItemDb.Exists(f.Id) && FishDb.Find(f.Id) != null, f.Id));
+        // What bites lives there, and nobody scoops them out by hand: they're landed one at a time, down to the last.
         Array.Clear(s.Inventory.Slots);
         s.Interact(b.Door.X, b.Door.Y, new());
-        Assert.Equal(Homestead.PondHolds, Homestead.Fish(b)!.Count);
-        Assert.False(Homestead.Land(b, other.Id));
-        for (int i = 0; i < Homestead.PondHolds; i++) Assert.True(Homestead.Land(b, fish.Id));
-        Assert.Null(Homestead.Fish(b));
-        Assert.False(Homestead.Land(b, fish.Id));
+        Assert.Equal(Homestead.PondHolds, Homestead.FishCount(b));
+        Assert.False(Homestead.Land(b, "alpine_char"));
+        var rng = new Random(5);
+        for (int i = Homestead.PondHolds; i > 0; i--)
+        {
+            var bit = Homestead.Biting(b, rng);
+            Assert.NotNull(bit);
+            Assert.True(Homestead.Land(b, bit!.Id));
+            Assert.Equal(i - 1, Homestead.FishCount(b));
+        }
+        Assert.Null(Homestead.Biting(b, rng));
+        Assert.Empty(Homestead.Fish(b));
+    }
+
+    [Fact]
+    public void EveryFishOfThePondComesUpTheDitchSometime()
+    {
+        var rng = new Random(3);
+        var seen = new HashSet<string>();
+        for (int i = 0; i < 4000; i++) seen.Add(FishDb.PickForPond(rng));
+        Assert.True(FishDb.Pond.All(f => seen.Contains(f.Id)));
+        Assert.True(FishDb.Pond.Count >= 8);
     }
 
     [Fact]
@@ -221,7 +239,7 @@ public class HomesteadTests
         Assert.Equal(1, Homestead.GrowPonds(w));
         Assert.Equal((6, 5), (b.W, b.H));
         Assert.Equal(door, b.Door);
-        Assert.Equal(3, Homestead.Fish(b)!.Count);
+        Assert.Equal(3, Homestead.FishCount(b));
         Assert.Same(b, w.BuildingAt(b.X, b.Y));
         Assert.Equal(0, Homestead.GrowPonds(w));
         // Walled in by what the farmer has put there, it stays as it is.

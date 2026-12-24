@@ -35,7 +35,33 @@ public static class FishDb
         new("moonfish", "Moonfish", AllYear, 20, 30, 5, 0.8f, 240, "Glows faintly. Only bites at night."),
     };
 
-    public static FishDef Get(string id) => All.First(f => f.Id == id);
+    /// <summary>What lives in the farmer's own pond, besides a perch or a carp that strays in. Their weight is how often one of them comes up the ditch.</summary>
+    public static readonly IReadOnlyList<FishDef> Pond = new FishDef[]
+    {
+        new("goldfish", "Goldfish", AllYear, 6, 30, 24, 0.12f, 34, "Round, orange and pleased with itself. Forgets you at once."),
+        new("rudd", "Rudd", AllYear, 6, 30, 22, 0.2f, 38, "Silver, with fins as red as a barn door."),
+        new("tench", "Tench", AllYear, 6, 30, 18, 0.3f, 52, "Olive green and slippery. The doctor among fish, they say."),
+        new("mirror_carp", "Mirror Carp", AllYear, 6, 30, 13, 0.4f, 78, "A few big scales, each like a little mirror."),
+        new("snow_koi", "Snow Koi", AllYear, 6, 30, 9, 0.45f, 120, "White, with one red cap on its head."),
+        new("ember_koi", "Ember Koi", AllYear, 6, 30, 8, 0.5f, 145, "Red and black, like coals with the wind on them."),
+        new("golden_koi", "Golden Koi", AllYear, 6, 30, 4, 0.6f, 240, "Gold from nose to tail. A pond with one of these is a pond."),
+        new("moonlight_koi", "Moonlight Koi", AllYear, 6, 30, 1, 0.75f, 420, "Pale blue, and it shines a little. Some never see one."),
+    };
+
+    static readonly (string Id, int Weight)[] Strays = { ("perch", 9), ("carp", 9) };
+
+    /// <summary>What comes up the ditch into a pond next.</summary>
+    public static string PickForPond(Random rng)
+    {
+        int r = rng.Next(Pond.Sum(f => f.Weight) + Strays.Sum(f => f.Weight));
+        foreach (var f in Pond) if ((r -= f.Weight) < 0) return f.Id;
+        foreach (var (id, weight) in Strays) if ((r -= weight) < 0) return id;
+        return Pond[0].Id;
+    }
+
+    public static FishDef? Find(string id) => All.FirstOrDefault(f => f.Id == id) ?? Pond.FirstOrDefault(f => f.Id == id);
+
+    public static FishDef Get(string id) => Find(id) ?? throw new KeyNotFoundException(id);
 
     /// <summary>
     /// Picks what bites right now, weighted by how common each fish is. Good bait (<paramref name="luck"/>

@@ -109,16 +109,50 @@ public sealed partial class PlayScene
         yield return 0.3f;
         BotCheck(_s.Inventory.Count("flour") == flour + 20, $"twenty flour the morning after ({_s.Inventory.Count("flour") - flour})");
 
-        // A fish into the pond.
+        // Ore into a furnace: the window, the time it takes, and out again with E.
+        var oven = new Point(x0 + 12, y0 + 10);
+        ClearLand(oven.X - 1, oven.Y - 1, 4, 5);
+        _s.Outdoors.ObjectAt(oven.X, oven.Y) = WorldObject.Placed(Smelting.Furnace);
+        _player.PlaceAt(oven.X, oven.Y + 1, 1);
+        SnapCamera();
+        var smelt = RecipeDb.All.First(r => r.Output == "copper_bar");
+        foreach (var n in smelt.Needs) Give(n.Item, n.Count * 3);
+        int barsHad = _s.Inventory.Count("copper_bar");
+        BotInteract(oven);
+        yield return 0.4f;
+        BotCheck(_mode == Mode.Furnace, "E at a furnace opens it");
+        foreach (var x in BotPress(Keys.Right)) yield return x;
+        foreach (var x in BotPress(Keys.Right)) yield return x;
+        foreach (var x in BotPress(Keys.E)) yield return x;
+        yield return 0.3f;
+        var fire = Smelting.Look(_s.World, oven.X, oven.Y, _s.Clock);
+        BotCheck(fire is { Left: 3, Burning: true } && fire.Making == smelt, $"three copper bars in the fire ({fire.Left} of {fire.Making?.Output})");
+        BotCheck(_s.Inventory.Count("copper_bar") == barsHad, "and none of them at once");
+        yield return 1.5f;
+        BotCheck(Smelting.Look(_s.World, oven.X, oven.Y, _s.Clock).Progress > fire.Progress, "the arrow fills up while the window's open");
+        BotPicture("furnace");
+        _s.Clock.Advance(Smelting.RealSeconds(smelt) * 3.2f);
+        yield return 0.3f;
+        foreach (var x in BotPress(Keys.F)) yield return x;
+        yield return 0.2f;
+        BotCheck(_s.Inventory.Count("copper_bar") >= barsHad + 3, $"three bars out of it ({_s.Inventory.Count("copper_bar") - barsHad})");
+        foreach (var x in BotPress(Keys.Escape)) yield return x;
+        yield return 0.3f;
+        BotCheck(_mode == Mode.Playing, "and Esc closes it");
+
+        // The pond has fish of its own, and nobody else's go in.
         _s.Clock.Minutes = 10 * 60;
         var pond = Raise(BuildingKind.FishPond, x0 + 2, y0 + 8);
         _player.PlaceAt(pond.DoorFront.X, pond.DoorFront.Y, 1);
         SnapCamera();
         Give("trout", 2);
         BotSelect("trout");
-        for (int i = 0; i < 2; i++) { BotInteract(new Point(pond.Door.X, pond.Door.Y)); yield return 0.3f; }
-        BotCheck(Homestead.Fish(pond) is { Id: "trout", Count: 2 }, "two trout in the pond");
-        Homestead.Put(pond, "trout", 4);
+        BotInteract(new Point(pond.Door.X, pond.Door.Y));
+        yield return 0.3f;
+        BotCheck(_s.Inventory.Count("trout") == 2 && Homestead.Holds(pond, "trout") == null, "a trout of the farmer's doesn't go into the pond");
+        if (Homestead.FishCount(pond) == 0) Homestead.Stock(pond, _rng, 5);
+        BotCheck(Homestead.FishCount(pond) >= 5, $"but it has fish of its own ({string.Join(", ", Homestead.Fish(pond).Select(f => f.Count + " " + f.Id))})");
+        Homestead.Stock(pond, _rng, 3);
         // Out onto the jetty on foot, as far as it goes.
         _player.PlaceAt(pond.DoorFront.X, pond.DoorFront.Y, 1);
         var shore = _player.Pos;
@@ -132,7 +166,10 @@ public sealed partial class PlayScene
         Give("bread", 6);
         BotSelect("fishing_rod");
         bool landed = false;
-        int inside = Homestead.Fish(pond)!.Count, had = _s.Inventory.Count("trout");
+        int inside = Homestead.FishCount(pond);
+        var lives = Homestead.Fish(pond).Select(f => f.Id).ToHashSet();
+        int Caught() => lives.Sum(id => _s.Inventory.Count(id));
+        int had = Caught();
         for (int go = 0; go < 5 && !landed; go++)
         {
             yield return 0.5f;
@@ -148,12 +185,12 @@ public sealed partial class PlayScene
             for (float t = 0; t < 14 && _fishing.State is FishingGame.Stage.Casting or FishingGame.Stage.Waiting; t += 0.05f) yield return 0.05f;
             if (_fishing.State != FishingGame.Stage.Bite) continue;
             foreach (var x in BotPress(Keys.C)) yield return x;
-            BotCheck(_fishing.Fish?.Id == "trout", "what bites is what lives there");
+            BotCheck(_fishing.Fish is { } bit && lives.Contains(bit.Id), $"what bites is one of those that live there ({_fishing.Fish?.Id})");
             _fishing.DevSure = true;
             for (float t = 0; t < 6 && _fishing.Active; t += 0.05f) yield return 0.05f;
-            landed = _s.Inventory.Count("trout") > had;
+            landed = Caught() > had;
         }
-        BotCheck(landed && Homestead.Fish(pond)!.Count == inside - 1, $"landed a trout, and there's one fewer in the pond ({inside} -> {Homestead.Fish(pond)?.Count})");
+        BotCheck(landed && Homestead.FishCount(pond) == inside - 1, $"landed one, and there's one fewer in the pond ({inside} -> {Homestead.FishCount(pond)})");
         _fishing.DevSure = false;
         StopFishing();
 

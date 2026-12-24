@@ -9,6 +9,9 @@ public enum Growth { Slow, Normal, Fast }
 /// <summary>How often it rains (or snows).</summary>
 public enum Rainfall { Dry, Normal, Wet }
 
+/// <summary>How often something turns up along the valley. Big is how it always was before there was a choice (1.1.40).</summary>
+public enum Often { Big, Medium, Small }
+
 /// <summary>How wide each kind of land is before the next one begins.</summary>
 public enum BiomeSize { Small, Big, Giant, Titanic }
 
@@ -66,6 +69,12 @@ public sealed class WorldRules
 
     /// <summary>How far every wood, marsh and flower field goes on: twice as far as usual, four times, or eight.</summary>
     public BiomeSize Lands { get; set; }
+
+    /// <summary>How often there's a village, a castle, a crypt and a witch's hut on the way along the valley.</summary>
+    public Often Villages { get; set; }
+    public Often Castles { get; set; }
+    public Often Crypts { get; set; }
+    public Often Witches { get; set; }
 
     /// <summary>How much slower the clock runs than usual: 2 for a 30-minute day.</summary>
     public double ClockPace => Math.Clamp(DayMinutes, 5, 60) / 15.0;

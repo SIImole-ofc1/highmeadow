@@ -37,14 +37,30 @@ public static class Homestead
     /// <summary>The most fish that get on with each other in one pond.</summary>
     public const int PondHolds = 12;
 
-    /// <summary>In how many nights a pond has one more of its fish: the common ones are quick about it.</summary>
-    public static int PondNights(string fish) => ItemDb.Exists(fish) ? ItemDb.Get(fish).SellPrice switch { < 50 => 1, < 100 => 2, < 200 => 4, _ => 7 } : 1;
-
-    /// <summary>How many young ones so many fish have in one go.</summary>
-    public static int PondYoung(int count) => count < 2 ? 0 : Math.Max(1, count / 4);
+    /// <summary>How many fish find their way into a pond in a night, while there's room.</summary>
+    public const int PondNightly = 2;
 
     public static ItemStack? Holds(Building b, string id) => b.Produce.Find(st => st.Id == id);
-    public static ItemStack? Fish(Building b) => b.Kind == BuildingKind.FishPond ? b.Produce.FirstOrDefault() : null;
+
+    /// <summary>Who lives in a pond, so many of each kind.</summary>
+    public static IReadOnlyList<ItemStack> Fish(Building b) => b.Kind == BuildingKind.FishPond ? b.Produce : Array.Empty<ItemStack>();
+    public static int FishCount(Building b) => Fish(b).Sum(f => f.Count);
+
+    /// <summary>So many fish come up the ditch into the pond, of all kinds, as long as there's room.</summary>
+    public static void Stock(Building b, Random rng, int count)
+    {
+        for (int i = 0; i < count && FishCount(b) < PondHolds; i++) Put(b, FishDb.PickForPond(rng), 1);
+    }
+
+    /// <summary>Which of them takes the bait: any of them, whoever's nearest.</summary>
+    public static FishDef? Biting(Building b, Random rng)
+    {
+        int n = FishCount(b);
+        if (n == 0) return null;
+        int r = rng.Next(n);
+        foreach (var f in Fish(b)) if ((r -= f.Count) < 0) return FishDb.Find(f.Id);
+        return null;
+    }
 
     public static void Put(Building b, string id, int count)
     {
@@ -59,7 +75,7 @@ public static class Homestead
         if (st.Count <= 0) b.Produce.Remove(st);
     }
 
-    /// <summary>The mill grinds and the fish have young ones.</summary>
+    /// <summary>The mill grinds, and more fish find their way into the ponds.</summary>
     public static void Night(GameState s)
     {
         foreach (var b in s.Outdoors.Buildings)
@@ -70,8 +86,7 @@ public static class Homestead
                 Take(b, "wheat", n);
                 Put(b, "flour", n * FlourEach);
             }
-            if (Fish(b) is { } fish && fish.Count is >= 2 and < PondHolds && s.Clock.TotalDays % PondNights(fish.Id) == 0)
-                fish.Count = Math.Min(PondHolds, fish.Count + PondYoung(fish.Count));
+            if (b.Kind == BuildingKind.FishPond) Stock(b, s.Rng, PondNightly);
         }
     }
 
@@ -121,41 +136,26 @@ public static class Homestead
 
     static void Pond(GameState s, Building b, int x, int y, List<GameEvent> ev)
     {
-        var fish = Fish(b);
-        var held = s.SelectedItem;
-        if (held is { Kind: ItemKind.Fish })
+        // Nobody's put in it: what lives there comes by itself.
+        if (s.SelectedItem is { Kind: ItemKind.Fish })
         {
-            if (fish != null && fish.Id != held.Id)
-            {
-                ev.Add(new(Fx.Fail, x, y, $"There are {ItemDb.Get(fish.Id).Name} in there. They'd rather keep to themselves."));
-                return;
-            }
-            if (fish is { Count: >= PondHolds })
-            {
-                ev.Add(new(Fx.Fail, x, y, "The pond's full. Take your rod and catch a few first."));
-                return;
-            }
-            s.Inventory.RemoveFromSlot(s.Inventory.Selected, 1);
-            Put(b, held.Id, 1);
-            int now = Fish(b)!.Count, nights = PondNights(held.Id);
-            ev.Add(new(Fx.Splash, x, y, now < 2
-                ? $"The {held.Name} swims round once and looks about for company. With two there'll be young ones."
-                : $"{now} {held.Name} now. There'll be more every {(nights == 1 ? "night" : nights + " nights")}, up to {PondHolds}."));
+            ev.Add(new(Fx.Fail, x, y, "It's not at home here, and it knows it. The pond's own fish come up the ditch by themselves."));
             return;
         }
-        if (fish == null) ev.Add(new(Fx.Message, x, y, "Something wild comes up the ditch now and then: fish for it with your rod. Or hold a fish and press E, and it lives here. Two of a kind have young ones."));
-        else ev.Add(new(Fx.Message, x, y, fish.Count switch
+        var fish = Fish(b);
+        if (fish.Count == 0)
         {
-            1 => $"One {ItemDb.Get(fish.Id).Name}, on its own. It could do with company.",
-            2 => $"Two {ItemDb.Get(fish.Id).Name}, going round each other. If you fish for them now there won't be any young ones.",
-            _ => $"{fish.Count} {ItemDb.Get(fish.Id).Name}, and hungry. Take your rod: they bite sooner here than anywhere.",
-        }));
+            ev.Add(new(Fx.Message, x, y, "Nobody at home. By tomorrow somebody will have come up the ditch."));
+            return;
+        }
+        string who = Hearsay.List(fish.OrderByDescending(f => f.Count).ThenBy(f => f.Id).Select(f => $"{f.Count} {ItemDb.Get(f.Id).Name}"), "and");
+        ev.Add(new(Fx.Message, x, y, $"Living here: {who}. " + (FishCount(b) >= PondHolds ? "It's full. Take your rod out on the jetty!" : "Take your rod: they bite sooner here than anywhere.")));
     }
 
     /// <summary>One of a pond's fish has been landed, and isn't in the pond any more. False if somebody else got the last one first.</summary>
     public static bool Land(Building b, string id)
     {
-        if (Fish(b) is not { } fish || fish.Id != id) return false;
+        if (b.Kind != BuildingKind.FishPond || Holds(b, id) == null) return false;
         Take(b, id, 1);
         return true;
     }

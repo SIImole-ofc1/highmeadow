@@ -133,7 +133,7 @@ public sealed partial class PlayScene
             case "pond":
             {
                 var b = Raise(BuildingKind.FishPond, x0 + 6, y0 + 3);
-                Homestead.Put(b, "trout", 7);
+                foreach (var (id, n) in new[] { ("goldfish", 3), ("snow_koi", 2), ("ember_koi", 2), ("golden_koi", 1), ("tench", 2), ("moonlight_koi", 1) }) Homestead.Put(b, id, n);
                 Stand(b.Door.X, b.Door.Y - 1);
                 _s.Inventory.Add("bread", 4);
                 _s.Inventory.Slots[_s.Inventory.Selected] = new ItemStack("fishing_rod", 1);
@@ -180,7 +180,6 @@ public sealed partial class PlayScene
                 var pond = Raise(BuildingKind.FishPond, x0 + 1, y0 + 8);
                 Raise(BuildingKind.HotSpring, x0 + 7, y0 + 8);
                 Raise(BuildingKind.Watchtower, x0 + 14, y0 + 9);
-                Homestead.Put(pond, "trout", 6);
                 Stand(what == "right" ? x0 + 17 : x0 + 6, y0 + 7);
                 break;
             }

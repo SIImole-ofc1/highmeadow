@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo, Fitting, LoftConfirm }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo, Fitting, LoftConfirm, Furnace }
 
     const float ImpactDelay = 0.13f;
 
@@ -415,6 +415,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 scene.DevTalk(tm);
                 break;
             case "waystones": scene.DevWaystones(); break;
+            case string fu when fu.Split(':')[0] == "furnace": scene.DevFurnace(fu.Length > 8 ? fu[8..] : ""); break;
             case string wk when wk == "works" || wk.StartsWith("works:"): scene.DevWorks(wk); break;
             case "cheats" or "cheatsplayer" or "cheatsworld" or "cheatssearch" or "cheatsadmin": scene.DevCheats(d.Menu); break;
             case "rename": scene.DevWaystones(); scene._stones.Pin(1, "Sunny hill"); break;
@@ -1133,6 +1134,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         _shopNews.Update(real, wait: notNow || _levelUp.Busy && !_shopNews.Hanging);
         if (_g.Settings.Minimap) _minimap.Update(dt, _s, _player.Pos);
         UpdateTorch(dt);
+        UpdateKilns(dt);
         UpdateDrops(dt);
         UpdateAchievements(real);
         UpdateHeartToast(real);
@@ -1190,6 +1192,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case Mode.Works:
                 UpdateWorks(dt);
+                break;
+            case Mode.Furnace:
+                UpdateFurnace(dt);
                 break;
             case Mode.Letter:
                 UpdateLetter(dt);
@@ -2155,6 +2160,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case Mode.Works:
                 _worksMenu.Draw(sb, t);
+                break;
+            case Mode.Furnace:
+                _oven.Draw(sb, t);
                 break;
             case Mode.Letter:
                 DrawLetter(sb, t);

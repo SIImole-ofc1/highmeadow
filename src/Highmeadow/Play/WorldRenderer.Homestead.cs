@@ -91,13 +91,17 @@ public sealed partial class WorldRenderer
             return;
         }
         // (Under the ice there's nobody to be seen.)
-        if (Homestead.Fish(b) is not { } fish || season == 3) return;
+        if (Homestead.Fish(b) is not { Count: > 0 } living || season == 3) return;
         mid = at + new Vector2(tex.Width / 2, tex.Height / 2);
         float wide = tex.Width / 2 - 13, deep = tex.Height / 2 - 13;
         // Somebody's fishing here: two of them can't leave the bait alone.
         Vector2? float_ = PondFloat is { } f && new Rectangle(b.X * 16, b.Y * 16, b.W * 16, b.H * 16).Contains(f) ? f - new Vector2(b.X * 16 - left, (b.Y + b.H) * 16 - bottom) : null;
-        for (int i = 0; i < Math.Min(fish.Count, Homestead.PondHolds); i++)
+        int fish = -1;
+        foreach (var kind in living)
+        for (int one = 0; one < kind.Count && fish < Homestead.PondHolds; one++)
         {
+            int i = ++fish;
+            var (back, spot) = Sprites.PondBacks.TryGetValue(kind.Id, out var look) ? look : (new Color(90, 100, 120), new Color(240, 170, 90));
             float speed = 0.35f + Noise.Hash(i, b.Id, 815) * 0.3f, way = i % 3 == 0 ? -1 : 1, far = 0.3f + 0.6f * Noise.Hash(i, b.Id, 816);
             float a = way * time * speed + i * 2.4f + MathF.Sin(time * 0.5f + i) * 0.5f;
             var p = mid + new Vector2(MathF.Cos(a) * wide * far, MathF.Sin(a) * deep * far);
@@ -108,8 +112,9 @@ public sealed partial class WorldRenderer
             {
                 var q = p + to * k + (k < -1 ? new Vector2(-to.Y, to.X) * wag * (-1 - k) * 0.4f : Vector2.Zero);
                 int size = k is >= -1 and <= 1 ? 2 : 1;
-                sb.Fill((int)q.X, (int)q.Y, size, size, new Color(20, 40, 70) * 0.62f);
-                if (k == 0) sb.Fill((int)q.X, (int)q.Y, 1, 1, new Color(240, 170, 90) * 0.75f);
+                sb.Fill((int)q.X + 1, (int)q.Y + 2, size, size, new Color(12, 30, 60) * 0.35f);
+                sb.Fill((int)q.X, (int)q.Y, size, size, (k == 3 ? Color.Lerp(back, Color.Black, 0.3f) : back) * 0.92f);
+                if (k == 0 || k == -2 || k == 2 && one % 2 == 0) sb.Fill((int)q.X, (int)q.Y, 1, 1, spot);
             }
         }
         // The planks, the lily pads and the reeds are above them.

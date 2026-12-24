@@ -194,6 +194,7 @@ public sealed partial class Backpack
     public void Open(Tab tab, ISet<Station> near, bool canBuild, ItemStack?[]? chest = null)
     {
         _tab = chest != null ? Tab.Bag : tab;
+        StopMaking();
         _chest = chest;
         _freshArm = true;
         _near = near;
@@ -317,6 +318,8 @@ public sealed partial class Backpack
     public bool Update(float dt, GameState s, List<GameEvent> ev)
     {
         _time += dt;
+        _dt = dt;
+        if (_tab is not (Tab.Craft or Tab.Decor)) StopMaking();
         _tipT = _tipDef != null ? _tipT + dt : 0;
         Scroller.Ease(ref _listScrollF, _listScroll, dt);
         _openT = Math.Min(1, _openT + dt / OpenTime);
@@ -1035,13 +1038,48 @@ public sealed partial class Backpack
         int sel = UpdateList(list.Count);
         if (sel < 0) return;
         var r = list[sel];
-        if (ActionPressed)
+        if (_making != null && _making != r) StopMaking(); // (something else was picked)
+        bool atOnce = s.IsCreative || r.Station == Station.Furnace || !s.HasIngredients(r) || !_near.Contains(r.Station);
+        if (ActionPressed && _making == null)
         {
             int times = In.Shift ? 5 : 1;
-            for (int i = 0; i < times; i++)
-                if (!s.Craft(r, _near, ev)) break;
+            if (atOnce)
+            {
+                for (int i = 0; i < times; i++)
+                    if (!s.Craft(r, _near, ev)) break;
+            }
+            else (_making, _makingLeft, _makingT, _makingFast) = (r, times, 0, false);
         }
+        else if (ActionPressed) _makingLeft = Math.Min(_makingLeft + (In.Shift ? 5 : 1), 20); // another one while the first is still being made
+        if (_making == null) return;
+        _makingT += _dt / (MakeSeconds(r) * (_makingFast ? 0.55f : 1));
+        if (_makingT < 1) return;
+        _makingT = 0;
+        bool made = s.Craft(r, _near, ev);
+        // One after the other, for as long as the button's held down.
+        bool held = In.ConfirmHeld || In.LeftDown && ActionButton.Contains(In.Mouse);
+        _makingFast = true;
+        if (--_makingLeft <= 0 && held) _makingLeft = 1;
+        if (!made || _makingLeft <= 0 || !s.HasIngredients(r)) StopMaking();
     }
+
+    /// <summary>What's being made just now, how many more after it, and how far on it is.</summary>
+    Recipe? _making;
+    int _makingLeft;
+    float _makingT, _dt;
+    bool _makingFast;
+    public bool Making => _making != null;
+
+    void StopMaking() => (_making, _makingLeft, _makingT) = (null, 0, 0);
+
+    /// <summary>How long the hands are busy with it. (A furnace does its work by itself, and takes its own time.)</summary>
+    static float MakeSeconds(Recipe r) => r.Station switch
+    {
+        Station.Hand => 0.35f,
+        Station.Workbench => 0.5f,
+        Station.Campfire or Station.Cauldron or Station.Keg => 0.8f,
+        _ => 0.65f,
+    };
 
     /// <summary>For screenshots: the Nth in the list, with the list scrolled to it.</summary>
     public void DevChoose(int n)
@@ -1434,7 +1472,7 @@ public sealed partial class Backpack
         {
             int have = s.Inventory.Count(n);
             bool ok = have >= n.Count;
-            string icon = n.Item switch { "#fish" => "perch", "#milk" => "milk", "#meat" => "venison", _ => n.Item };
+            string icon = n.Item switch { "#fish" => "perch", "#milk" => "milk", "#meat" => "venison", Berries.Any => "raspberry", _ => n.Item };
             sb.Draw(Sprites.Icon(icon), new Vector2(x, y - 4), Color.White);
             string c = $"{Math.Min(have, 999)}/{n.Count}";
             f.Draw(sb, Short(n.Name, Inside.Right - 13 - f.Measure(c) - (x + 18)), new Vector2(x + 18, y), Gfx.TextDark);
@@ -1514,7 +1552,26 @@ public sealed partial class Backpack
         var lines = f.Wrap(cur.Def.Description, inside.Right - x - 8);
         for (int i = 0; i < lines.Count && i < 3; i++) f.Draw(sb, lines[i], new Vector2(x, y + 40 + i * 10), Gfx.TextMid);
         DrawNeeds(sb, s, cur.Needs, x, y + 80);
-        DrawButton(sb, "Craft", near && s.HasIngredients(cur), time);
+        bool ready = near && s.HasIngredients(cur);
+        if (cur.Station == Station.Furnace)
+        {
+            f.Draw(sb, near ? $"{FurnaceMenu.Span(Smelting.RealSeconds(cur))} in the fire" : "", new Vector2(x, ActionButton.Y + 4), Ui.Muted);
+            DrawButton(sb, "Smelt", ready, time);
+            return;
+        }
+        if (_making == cur)
+        {
+            // The button fills up while it's being made.
+            var b = ActionButton;
+            DrawButton(sb, "", false, time);
+            int w = (int)((b.Width - 2) * Math.Clamp(_makingT, 0, 1));
+            sb.Fill(new Rectangle(b.X + 1, b.Y + 1, w, b.Height - 2), Hex(0xE8902E));
+            sb.Fill(new Rectangle(b.X + 1, b.Y + 1, w, 2), Hex(0xFFD27A));
+            if (w > 1) sb.Fill(new Rectangle(b.X + w, b.Y + 1, 1, b.Height - 2), Hex(0xFFF3C8));
+            f.DrawCentered(sb, _makingLeft > 1 ? $"{_makingLeft} to go" : "Making...", new Vector2(b.Center.X, b.Y + 4), Color.White);
+            return;
+        }
+        DrawButton(sb, "Craft", ready, time);
     }
 
     void DrawBuild(SpriteBatch sb, GameState s, float time)

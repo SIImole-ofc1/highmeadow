@@ -13,7 +13,7 @@ public static partial class Sprites
     public static Sprite[][] OakLook = null!;      // [TreeLook][variant]: buds, blossom, bare (index 0 unused)
     public static Sprite[][] Fern = null!;         // [season][variant] 16x16
     public static Sprite[][][] TallGrass = null!;  // [season][variant][sway frame] 16x20
-    public static Sprite[][] BerryBush = null!;    // [season][0 bare, 1 with berries] 16x16
+    public static Sprite[] BerryBush = null!;    // [season], picked bare; with berries it is BerriesOn. 16x16
     public static Sprite[][] Reed = null!;         // [season][variant] 16x24
     public static Sprite[] Log = null!;            // [variant] 24x14
     public static Sprite[] Mushroom = null!;       // [variant] 16x16, variant 2 glows at night
@@ -33,7 +33,7 @@ public static partial class Sprites
         Oak = new Sprite[4][];
         Fern = new Sprite[4][];
         TallGrass = new Sprite[4][][];
-        BerryBush = new Sprite[4][];
+        BerryBush = new Sprite[4];
         Reed = new Sprite[4][];
         TallFlower = new Sprite[4][];
         for (int s = 0; s < 4; s++)
@@ -48,7 +48,7 @@ public static partial class Sprites
             Fern[s] = Enumerable.Range(0, 3).Select(v => Whole(() => MakeFern(s, v), $"fern{s}{v}")).ToArray();
             TallGrass[s] = Enumerable.Range(0, 3)
                 .Select(v => Enumerable.Range(0, 2).Select(f => Bake(MakeTallGrass(s, v, f), $"tallgrass{s}{v}{f}")).ToArray()).ToArray();
-            BerryBush[s] = new[] { Whole(() => MakeBerryBush(s, false), $"berrybush{s}0"), Whole(() => MakeBerryBush(s, true), $"berrybush{s}1") };
+            BerryBush[s] = Whole(() => MakeBerryBush(s, null), $"berrybush{s}");
             Reed[s] = Enumerable.Range(0, 3).Select(v => Bake(MakeReed(s, v), $"reed{s}{v}")).ToArray();
             TallFlower[s] = Enumerable.Range(0, 4).Select(v => Whole(() => MakeTallFlower(s, v), $"tallflower{s}{v}")).ToArray();
         }
@@ -245,7 +245,7 @@ public static partial class Sprites
         return c;
     }
 
-    static Canvas MakeBerryBush(int s, bool berries)
+    static Canvas MakeBerryBush(int s, Core.BerryDef? berries)
     {
         var p = Pal[s];
         var c = new Canvas(16, 16);
@@ -262,12 +262,13 @@ public static partial class Sprites
         c.Ball(8, 10, 6.5f, 5, light, mid, dark);
         c.Ball(5, 8, 3.5f, 3, light, mid, dark);
         c.Ball(11, 7.5f, 3.5f, 3, light, mid, dark);
-        if (berries)
-            foreach (var (x, y) in new[] { (4, 9), (7, 6), (10, 9), (12, 7), (6, 12), (9, 12) })
+        if (berries != null)
+            foreach (var (x, y) in new[] { (4, 9), (7, 6), (10, 9), (12, 7), (6, 12), (9, 12), (3, 7), (13, 10) })
             {
-                c.Set(x, y, Hex(0x3B3FA8));
-                c.Set(x + 1, y, Hex(0x5A5FD0));
-                c.Set(x, y + 1, Hex(0x2A2E80));
+                c.Set(x, y, Hex(berries.Mid));
+                c.Set(x + 1, y, Hex(berries.Light));
+                c.Set(x, y + 1, Hex(berries.Dark));
+                c.Set(x + 1, y + 1, Hex(berries.Mid));
             }
         c.Outline(Hex(0x1E3A22));
         return c;

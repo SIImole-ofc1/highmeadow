@@ -65,7 +65,7 @@ public sealed partial class PlayScene
         var near = _s.StationsNear(pot.X, pot.Y + 1);
         BotCheck(near.Contains(Station.Cauldron), "the cauldron is somewhere to brew");
         var recipe = RecipeDb.All.First(r => r.Output == "swift_draught");
-        foreach (var n in recipe.Needs) _s.Inventory.Add(n.Item, n.Count);
+        foreach (var n in recipe.Needs) _s.Inventory.Add(n.Item == Berries.Any ? "bilberry" : n.Item, n.Count);
         BotCheck(_s.Craft(recipe, near, _ev) && _s.Inventory.Count("swift_draught") > 0, "brewed a Swift Draught in it");
         yield return 0.3f;
 

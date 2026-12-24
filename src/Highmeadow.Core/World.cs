@@ -103,6 +103,19 @@ public sealed class WorldLayout
     /// <summary>How wide each kind of land is, picked when the world was made.</summary>
     public BiomeSize Lands { get; set; }
 
+    /// <summary>How often there's a village, a castle, a crypt and a witch's hut, picked when the world was made.</summary>
+    public Often VillagesOften { get; set; }
+    public Often CastlesOften { get; set; }
+    public Often CryptsOften { get; set; }
+    public Often WitchesOften { get; set; }
+
+    /// <summary>
+    /// Whether there's one of these too near already for another to stand here. Those of the first valley count for both ways on
+    /// from it, the ones past its ends only for their own, so it doesn't matter which way the farmer explores first.
+    /// </summary>
+    public bool TooSoon(IEnumerable<int> others, int x, int apart) =>
+        others.Any(o => Math.Abs(o - x) < apart && (o >= 0 && o < WorldGen.Width || o < CabinDoorX == x < CabinDoorX));
+
     /// <summary>Land the farmer owns: they can till and build only here.</summary>
     public List<TileRect> Owned { get; set; } = new();
 

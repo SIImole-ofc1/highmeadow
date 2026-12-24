@@ -453,6 +453,8 @@ public static class SaveSystem
         s.RefreshFriends();
 
         if (GameState.CanGrow(s.Outdoors)) Homestead.GrowPonds(s.Outdoors);
+        // (A pond from before fish came by themselves may be standing empty.)
+        foreach (var b in s.Outdoors.Buildings) if (b.Kind == BuildingKind.FishPond && b.Produce.Count == 0) Homestead.Stock(b, s.Rng, 5);
         spot = null;
         if (d.PlayerX >= 0 && d.PlayerY >= 0)
         {

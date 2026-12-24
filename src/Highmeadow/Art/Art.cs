@@ -117,7 +117,7 @@ public static partial class Sprites
         BuildCreatures(); yield return "animals";
         BuildItems(); yield return "tools";
         BuildMoreItems(); BuildWitchcraftIcons(); BuildHeirloomIcons(); BuildHeirloomFigures(); BuildPowerArt(); BuildQuestIcon(); BuildFurnishingIcons(); yield return "food";
-        BuildVarietyItems(); BuildTreasures(); BuildFineWares(); yield return "sweets";
+        BuildVarietyItems(); BuildBerries(); BuildTreasures(); BuildFineWares(); yield return "sweets";
         BuildHuntItems(); BuildPastimes(); BuildMusic(); yield return "hunt";
         BuildMagicItems(); BuildSpiderIcons(); BuildSummonIcons(); yield return "magic";
         Canvas.Roomy(3, BuildPlaceables); Canvas.Roomy(3, BuildYard); yield return "furniture";

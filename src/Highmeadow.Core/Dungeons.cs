@@ -90,6 +90,10 @@ public static class Dungeons
         return made;
     }
 
+    /// <summary>Whether the last one of its kind is too near still, in a world that's to have fewer of them.</summary>
+    internal static bool TooSoon(World w, BuildingKind kind, int x, Often often, int medium, int small) =>
+        often != Often.Big && w.Layout.TooSoon(w.Buildings.Where(b => b.Kind == kind).Select(b => b.X + b.W / 2), x, often == Often.Medium ? medium : small);
+
     static int TierAt(int x, int home) => Math.Clamp(Math.Abs(x - home) / 150, 0, 3);
 
     static bool FarEnough(World w, int cx, int home, int fromHome)
@@ -101,7 +105,7 @@ public static class Dungeons
 
     static bool TryCastle(World w, Random rng, int cx, int home, bool old)
     {
-        if (!FarEnough(w, cx, home, 80)) return false;
+        if (!FarEnough(w, cx, home, 80) || TooSoon(w, BuildingKind.Castle, cx, w.Layout.CastlesOften, 380, 700)) return false;
         int hx = cx - CastleW / 2, road = w.Layout.RoadAt(cx);
         for (int i = 0; i < 4; i++)
         {
@@ -119,7 +123,7 @@ public static class Dungeons
 
     static bool TryCrypt(World w, Random rng, int cx, int home, bool old)
     {
-        if (!FarEnough(w, cx, home, 64)) return false;
+        if (!FarEnough(w, cx, home, 64) || TooSoon(w, BuildingKind.Crypt, cx, w.Layout.CryptsOften, 210, 420)) return false;
         var biome = w.Layout.BiomeAt(cx);
         bool wild = biome is Biome.PineForest or Biome.OakWood or Biome.BirchGrove or Biome.Highlands or Biome.Quarry or Biome.Lakeland or Biome.MapleWood or Biome.Marsh;
         if (!wild && rng.NextDouble() < 0.7) return false;

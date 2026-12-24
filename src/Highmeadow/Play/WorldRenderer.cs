@@ -1093,7 +1093,7 @@ public sealed partial class WorldRenderer
                 break;
             }
             case ObjType.BerryBush:
-                DrawJelly(sb, Sprites.BerryBush[season][o.Hp > 0 ? 1 : 0], new Vector2(bx + sh, by - 16), idx, by - 2);
+                DrawJelly(sb, o.Hp > 0 ? Sprites.BerriesOn[season][Berries.KindAt(w, tx, ty)] : Sprites.BerryBush[season], new Vector2(bx + sh, by - 16), idx, by - 2);
                 break;
             case ObjType.Log:
                 sb.Draw(Gfx.Glow, new Rectangle((int)bx - 6, (int)by - 5, 28, 7), Color.Black * 0.28f);
@@ -1148,7 +1148,8 @@ public sealed partial class WorldRenderer
                 DrawFitting(sb, w, fitting, tx, ty, bx, by, season, time);
                 break;
             case ObjType.Placed:
-                DrawPlaced(sb, o, bx, by, season, time, sh, wet: w.IsWatered(tx, ty));
+                DrawPlaced(sb, o, bx, by, season, time, sh, wet: w.IsWatered(tx, ty), lit: Kilns.TryGetValue((tx, ty), out var kiln) && kiln.Burning);
+                if (o.Item == Smelting.Furnace && !kiln.Empty && !Mirroring) DrawKiln(sb, kiln, bx, by, time);
                 if (_flags is { } flags && (tx, ty) == flags.From) sb.Draw(Sprites.MarketFlags, new Vector2(bx + 8, by - 29), Color.White);
                 break;
             case ObjType.SnowPile:
@@ -1175,7 +1176,7 @@ public sealed partial class WorldRenderer
         return m == 0 ? 10 : m;
     }
 
-    void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake, bool wet = false)
+    void DrawPlaced(SpriteBatch sb, WorldObject o, float bx, float by, int season, float time, float shake, bool wet = false, bool lit = false)
     {
         string id = o.Item ?? "";
         if (id == VillageWorks.StatueItem)
@@ -1203,6 +1204,7 @@ public sealed partial class WorldRenderer
             "pinwheel" => (int)(time * (3 + MathF.Abs(Breeze) * 0.35f) + bx * 0.05f) % frames.Length,
             "paper_lanterns" or "wind_chimes" => (int)(time * (0.9f + MathF.Abs(Breeze) * 0.04f) + bx * 0.03f) % frames.Length,
             "globe" => (int)(time * 0.8f) % frames.Length,
+            Smelting.Furnace => lit ? (int)(time * 6 + bx * 0.03f) % 2 : 2,
             "grandfather_clock" => (int)(time * 2) % frames.Length,
             "jack_o_lantern" or "stove" => (int)(time * 5 + bx * 0.02f) % frames.Length,
             Dungeons.TreasureChest => Math.Min(o.Variant, frames.Length - 1),
@@ -1261,6 +1263,30 @@ public sealed partial class WorldRenderer
             for (int i = 0; i < bulbs.Length; i++)
                 sb.Fill(MathF.Round(x) + bulbs[i].X, by - tex.Height + bulbs[i].Y, 1, 1, BulbColors[i % BulbColors.Length] * 0.75f);
         }
+    }
+
+    /// <summary>The furnaces in sight that have something in them (the scene looks a few times a second).</summary>
+    public static readonly Dictionary<(int X, int Y), FurnaceLook> Kilns = new();
+
+    /// <summary>Over a furnace: how far the piece in the fire is, or what lies in it finished.</summary>
+    static void DrawKiln(SpriteBatch sb, FurnaceLook look, float bx, float by, float time)
+    {
+        int x = (int)bx, y = (int)by - 29;
+        if (look.Burning)
+        {
+            sb.Fill(new Rectangle(x, y, 16, 4), new Color(30, 18, 20));
+            sb.Fill(new Rectangle(x + 1, y + 1, 14, 2), new Color(92, 74, 68));
+            int w = (int)MathF.Ceiling(14 * look.Progress);
+            sb.Fill(new Rectangle(x + 1, y + 1, w, 2), new Color(240, 140, 50));
+            sb.Fill(new Rectangle(x + 1, y + 1, w, 1), new Color(255, 214, 120));
+            y -= 4;
+        }
+        if (look.Done == 0) return;
+        float bob = MathF.Round(MathF.Sin(time * 2.6f + bx) * 1.4f);
+        sb.Draw(Gfx.Glow, new Rectangle(x - 4, y - 19 + (int)bob, 24, 24), new Color(255, 226, 150) * 0.4f);
+        sb.Draw(Sprites.Icon(look.Making!.Output), new Vector2(x, y - 15 + bob), Color.White);
+        int n = look.Done * look.Making.Count;
+        if (n > 1) Gfx.Font.DrawOutlined(sb, n.ToString(), new Vector2(x + 17 - Gfx.Font.Measure(n.ToString()), y - 6 + bob), Color.White, new Color(43, 29, 20));
     }
 
     static readonly Color[] BulbColors = { new(255, 90, 80), new(255, 214, 90), new(110, 170, 255), new(120, 230, 140), new(255, 140, 210) };
@@ -1775,6 +1801,7 @@ public sealed partial class WorldRenderer
                         float fl = Flicker(time, tx * 31 + ty * 7, fire);
                         float r = place.Light * fl;
                         if (o.Item == "waystone") height = 16;
+                        if (o.Item == Smelting.Furnace && !(Kilns.TryGetValue((tx, ty), out var kiln) && kiln.Burning)) (r, fl) = (r * 0.4f, fl * 0.35f); // (only embers)
                         var col = fire ? new Color(255, 170, 90) : o.Item == "winter_tree" ? new Color(255, 200, 170)
                             : o.Item == "waystone" ? new Color(120, 235, 225)
                             : o.Item == "bone_lantern" ? new Color(140, 255, 185)
