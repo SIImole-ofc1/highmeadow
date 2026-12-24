@@ -20,6 +20,7 @@ public sealed partial class PlayScene
 
     public PadPage? Pad => _mode switch
     {
+        Mode.Playing when MakingMusic => TunePad,
         Mode.Playing or Mode.FadeIn or Mode.FadeOut or Mode.Door or Mode.Teleport => null,
         Mode.Backpack => _backpack.Pad,
         Mode.Shop => ShopPad,
@@ -35,6 +36,17 @@ public sealed partial class PlayScene
         Mode.Skills => _onPowers ? PowersPage.Pad : TreePad,
         Mode.Settings => _settings.Pad,
         _ => PadPage.Menu,
+    };
+
+    /// <summary>With an instrument out: ten notes on the cross, the four buttons and the triggers, and the octaves on the shoulders.</summary>
+    static readonly PadPage TunePad = new()
+    {
+        NoPointer = true,
+        Own = new[]
+        {
+            Keys.D5, Keys.D8, Keys.D6, Keys.D7, Keys.OemMinus, Keys.OemPlus, Keys.D9, Keys.D0,
+            Keys.Tab, Keys.E, PadMap.RunKey, Keys.E, Keys.D1, Keys.D3, Keys.D2, Keys.D4,
+        },
     };
 
     float _shakeWas, _stopWas, _flashWas, _padQuiet;

@@ -4,6 +4,7 @@ using Highmeadow;
 if (args.Contains("--update")) return Updater.RunFromCommandLine();
 
 // "Highmeadow --music-check" (or --music-list, --music-wav) works on the music without opening the game.
+if (args.Length > 0 && args[0] == "--tones") return Highmeadow.Audio.TonesProof.Run(args);
 if (args.Length > 0 && args[0] == "--scenery") return Highmeadow.Art.Scenery.Proof.Run(args);
 if (args.Length > 0 && args[0] == "--overlook") return Highmeadow.Art.Scenery.Proof.Look(args);
 if (args.Length > 0 && args[0] == "--titleart") return Highmeadow.Art.BoughBoards.Proof(args);

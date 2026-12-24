@@ -24,7 +24,7 @@ public static partial class Sprites
     public const int PoseTorch = 8;
 
     /// <summary>How many rows lower than usual the head sits in a frame: seated, crouched, bowing, or at the bottom of a step.</summary>
-    public static int HeadSink(int frame) => frame switch { PoseSit => 4, PoseCrouch => 3, PoseBow => 2, 1 or 2 or PoseTorch + 1 or PoseTorch + 2 or PoseMouthA or PoseMouthB => 1, _ => 0 };
+    public static int HeadSink(int frame) => frame switch { PoseSit => 4, PoseCrouch => 3, PoseBow => 2, 1 or 2 or PoseTorch + 1 or PoseTorch + 2 or PoseMouthA or PoseMouthB or PoseHoldA or PoseHoldB => 1, _ => 0 };
 
     /// <summary>Coming down from a jump: knees drawn up under the body.</summary>
     public const int PoseAir = 11;
@@ -43,7 +43,10 @@ public static partial class Sprites
     /// <summary>Whether a hand is at the mouth in this frame.</summary>
     public static bool HandAtMouth(int frame) => frame is PoseMouth or PoseMouthA or PoseMouthB or PoseMouthAir;
 
-    public const int FarmerFrames = 28;
+    /// <summary>The same with both hands in front: an instrument, played on the run.</summary>
+    public const int PoseHoldA = 28, PoseHoldB = 29, PoseHoldAir = 30;
+
+    public const int FarmerFrames = 31;
 
     /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
     const int Top = 4;
@@ -167,8 +170,8 @@ public static partial class Sprites
         var body = BodyPal(a);
         var skin = body['s'];
         bool sit = frame == PoseSit, crouch = frame == PoseCrouch, wave = frame is PoseWaveA or PoseWaveB;
-        bool torch = frame is >= PoseTorch and < PoseAir, air = frame is PoseAir or PoseMouthAir;
-        int walk = torch ? frame - PoseTorch : frame <= 2 ? frame : frame == PoseMouthA ? 1 : frame == PoseMouthB ? 2 : 0; // the walking frame the clothes are drawn from
+        bool torch = frame is >= PoseTorch and < PoseAir, air = frame is PoseAir or PoseMouthAir or PoseHoldAir;
+        int walk = torch ? frame - PoseTorch : frame <= 2 ? frame : frame is PoseMouthA or PoseHoldA ? 1 : frame is PoseMouthB or PoseHoldB ? 2 : 0; // the walking frame the clothes are drawn from
         bool emote = frame >= PoseCheerA;
         int drop = sit ? 4 : crouch ? 3 : frame == PoseBow ? 2 : 0; // how far the upper body sinks
         int bob = walk == 0 ? 0 : 1;
@@ -263,7 +266,7 @@ public static partial class Sprites
         if (hatRows != null) c.Ascii(hatRows, ClothPal(hat!, skin), 0, head + hatY);
 
         if (wave) RaiseArm(c, dir, frame == PoseWaveB, topPal, skin);
-        if (emote) EmoteArms(c, dir, HandAtMouth(frame) ? PoseMouth : frame, topPal, skin, Top + 12 + bob + drop);
+        if (emote) EmoteArms(c, dir, HandAtMouth(frame) ? PoseMouth : frame >= PoseHoldA ? PoseHold : frame, topPal, skin, Top + 12 + bob + drop);
         if (torch && dir >= 2) HoldOut(c, topPal, skin, bob);
         if (crouch && dir >= 2)
         {

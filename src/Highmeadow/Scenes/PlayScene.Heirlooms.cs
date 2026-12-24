@@ -53,11 +53,6 @@ public sealed partial class PlayScene
                 _useCooldown = 0.5f;
                 ShakeTheBells();
                 return true;
-            case Heirlooms.Fiddle:
-                _useCooldown = 0.3f;
-                if (_player.Rooted) _player.DoEmote(Emote.None);
-                else if (!_player.InAir && !_player.Swimming && !_player.Busy) DoEmote(Emote.Fiddle);
-                return true;
         }
         return false;
     }
@@ -297,23 +292,6 @@ public sealed partial class PlayScene
             _cloakStar = _player.Moving ? 0.35f : 1.1f;
             Parts.Sparkle(_player.Pos - new Vector2(Rand(-6, 6), 4 + Rand(0, 12)), Hex(0xDCE6FF), 1);
         }
-        // The second fiddle: the tune goes on for as long as somebody plays, and a few bars in the first one of the day does its work.
-        bool fiddling = _player.Posing == Player.Pose.Emote && _player.Emoting == Emote.Fiddle;
-        if (fiddling)
-        {
-            _g.Audio.Loop("secondfiddle", 0.75f);
-            float before = _fiddled;
-            _fiddled += dt;
-            if (before < 3 && _fiddled >= 3)
-            {
-                var heard = PeopleHere.Where(v => v.Visible && Vector2.Distance(v.Pos, _player.Pos) < 110).ToList();
-                if (_s.PlayFiddle(heard.Select(v => v.Data).ToList(), _player.Tile.X, _player.Tile.Y, _ev)) HandleEvents();
-                foreach (var v in heard) if (!v.Fiddling) v.Act(Emote.Dance, _player.Pos, 0.1f);
-            }
-        }
-        else _fiddled = 0;
-        foreach (var f in _farmers.Values)
-            if (f.Ready && f.Placed && Here(f) && f.Actor.Posing == Player.Pose.Emote && f.Actor.Emoting == Emote.Fiddle) _g.Audio.Loop("secondfiddle", NearPlayer(f.Actor.Pos, 0.7f));
     }
 
     // ───────────────────────── Each frame ─────────────────────────

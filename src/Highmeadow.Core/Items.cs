@@ -274,7 +274,7 @@ public static class ItemDb
         Add(new ItemDef("cigarette", "Cigarette", ItemKind.Resource, 75, 450, ToolType.None, null, 0,
             "Rolled tobacco. Light one with C: it stays between your lips for a little over a minute. Rarely sold, and dear."));
         Add(new ItemDef("guitar", "Guitar", ItemKind.Resource, 380, 900, ToolType.None, null, 0,
-            "Six strings and a hollow body. Press C to play, again to stop: friends nearby hear it too."));
+            "Six strings and a hollow body. Press C to play it: your number keys are its notes."));
         Resource("roasting_stick", "Roasting Stick", 3, "Spear raw meat on it with C, then hold it by a campfire to roast it. C again takes it off.");
         Food("charred_meat", "Charred Meat", 2, 0, 6, "Left far too long over the fire. Crunchy.");
 
@@ -396,6 +396,7 @@ public static class ItemDb
         Summons.AddItems(Add);
         ShopRooms.AddItems(Add);
         ShopGrowth.AddItems(Add);
+        Minstrel.Register(Add);
 
         foreach (var c in ClothingDb.All)
             Add(new ItemDef(c.Id, c.Name, ItemKind.Clothing, c.Earned ? 0 : Math.Max(5, c.Price / 3), c.Price, ToolType.None, null, 0, c.Description));

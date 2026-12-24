@@ -147,6 +147,9 @@ public sealed partial class PlayScene
             case TalkChoice.Land:
                 StartLand();
                 break;
+            case TalkChoice.Song:
+                TeachSong(p);
+                break;
             case TalkChoice.Works:
                 EndTalk();
                 OpenWorks();
@@ -396,15 +399,21 @@ public sealed partial class PlayScene
     void UpdateCloseUp(float dt)
     {
         bool chapter = _chapter is { Step: not (ChapterStep.Dark or ChapterStep.Over) };
-        bool want = _with != null && TalkClose && (Conversing || _mode is Mode.Shop or Mode.Gift || _mode == Mode.Heart);
-        if (want)
+        bool song = _with == null && SongScene;
+        bool want = song || _with != null && TalkClose && (Conversing || _mode is Mode.Shop or Mode.Gift || _mode == Mode.Heart);
+        if (song)
+        {
+            _closeFace = _player.Pos - new Vector2(0, 14);
+            _closeTo = new Vector2(HighmeadowGame.ViewW / 2f, HighmeadowGame.ViewH * 0.59f);
+        }
+        else if (want)
         {
             _closeFace = _with!.Face();
             var to = CloseUpSpot();
             _closeTo = _close <= 0 ? to : Vector2.Lerp(_closeTo, to, 1 - MathF.Exp(-dt * 8));
         }
         _close = Math.Clamp(_close + (want ? dt / 0.62f : -dt / 0.45f), 0, 1);
-        _bars = Math.Clamp(_bars + (want && Conversing || chapter ? dt / 0.5f : -dt / 0.3f), 0, 1);
+        _bars = Math.Clamp(_bars + (want && Conversing || song || chapter ? dt / 0.5f : -dt / 0.3f), 0, 1);
         bool talk = Conversing || _chapter is { Step: ChapterStep.Tell or ChapterStep.Answer };
         _boxShow = Math.Clamp(_boxShow + (_with != null && talk ? dt / 0.34f : -dt / 0.2f), 0, 1);
     }

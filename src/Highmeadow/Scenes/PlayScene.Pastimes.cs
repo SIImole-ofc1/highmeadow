@@ -11,8 +11,8 @@ namespace Highmeadow.Scenes;
 /// Emotes and pastimes. The emote wheel's sixteen (dance, cheer, a high five with whoever is
 /// close, and the rest); villagers nearby join in or answer. A beer drunk from the mug leaves
 /// the farmer a little tipsy; a cigarette stays between the lips, smoke curling up, with a drag
-/// now and then, on the run too; the guitar strums chord after chord until the farmer puts it
-/// down; and raw meat on a roasting stick held by a campfire browns, cooks and at last chars.
+/// now and then, on the run too; the guitar strums chord after chord while nobody presses a key;
+/// and raw meat on a roasting stick held by a campfire browns, cooks and at last chars.
 /// </summary>
 public sealed partial class PlayScene
 {
@@ -41,6 +41,11 @@ public sealed partial class PlayScene
             WaveHello();
             return;
         }
+        if (e is Emote.Guitar or Emote.Fiddle)
+        {
+            TakeUp(Minstrel.Of(e == Emote.Fiddle ? Heirlooms.Fiddle : "guitar")!);
+            return;
+        }
         if (e == Emote.HighFive && HighFivePartner() is { } partner)
         {
             // Face each other first, then up go the hands.
@@ -50,7 +55,6 @@ public sealed partial class PlayScene
         _player.DoEmote(e);
         _lastEmoteT = 0;
         TellQuests(e);
-        if (e == Emote.Guitar) StartSong();
         foreach (var v in PeopleHere)
         {
             if (!v.Visible) continue;
@@ -71,7 +75,7 @@ public sealed partial class PlayScene
             {
                 Emote.Dance => Emote.Dance, Emote.Cheer => Emote.Clap, Emote.Clap => Emote.Clap, Emote.Bow => Emote.Bow,
                 Emote.Laugh => Emote.Laugh, Emote.Happy => Emote.Clap, Emote.Love => Emote.Happy, Emote.Salute => Emote.Salute,
-                Emote.Flex => Emote.Clap, Emote.Cry => Emote.Shrug, Emote.Angry => Emote.Shrug, Emote.Guitar or Emote.Fiddle => Emote.Dance,
+                Emote.Flex => Emote.Clap, Emote.Cry => Emote.Shrug, Emote.Angry => Emote.Shrug,
                 _ => Emote.None,
             };
             if (answer == Emote.None) continue;
@@ -82,7 +86,6 @@ public sealed partial class PlayScene
     /// <summary>Who's near enough to have seen it: some quests want a dance with somebody, or a song for them.</summary>
     void TellQuests(Emote e)
     {
-        if (e == Emote.Fiddle) e = Emote.Guitar;   // (a song's a song)
         _s.Signal("emote:" + e);
         float reach = e == Emote.HighFive ? HighFiveReach : JoinInReach;
         foreach (var v in PeopleHere)
@@ -126,11 +129,21 @@ public sealed partial class PlayScene
     }
 
     /// <summary>
-    /// Using a pastime item in hand: a cigarette, the guitar or the roasting stick. (Beer is drunk
+    /// Using a pastime item in hand: a cigarette, something to play, a horn or the roasting stick. (Beer is drunk
     /// like food; see <see cref="Drank"/>.) Returns true if the item was one of them.
     /// </summary>
     bool UsePastime(ItemDef item, bool pressed)
     {
+        if (Minstrel.Of(item.Id) is { } instrument)
+        {
+            if (pressed) { TakeUp(instrument); _useCooldown = 0.3f; }
+            return true;
+        }
+        if (Minstrel.HornOf(item.Id) is { } horn)
+        {
+            if (pressed) { BlowHorn(horn); _useCooldown = 0.3f; }
+            return true;
+        }
         switch (item.Id)
         {
             case "cigarette":
@@ -146,12 +159,6 @@ public sealed partial class PlayScene
                 Sfx("lighter", 0.45f);
                 TakeDrag();
                 _useCooldown = 0.5f;
-                return true;
-            case "guitar":
-                if (!pressed) return true;
-                if (_player.Posing == Player.Pose.Emote && _player.Emoting == Emote.Guitar) _player.DoEmote(Emote.None);
-                else DoEmote(Emote.Guitar);
-                _useCooldown = 0.3f;
                 return true;
             case "roasting_stick":
                 if (!pressed) return true;
@@ -223,31 +230,6 @@ public sealed partial class PlayScene
     {
         _player.ToMouth(Emote.Puff);
         _lastMouthT = 0;
-    }
-
-    float _songHintT;
-
-    /// <summary>
-    /// Keeps the farmer in place while they play the guitar: a song goes on until a button says otherwise. Eating,
-    /// drinking and smoking keep nobody from running. Returns true while they stand still.
-    /// </summary>
-    bool HoldStill(float dt, Vector2 move)
-    {
-        _songHintT = Math.Max(0, _songHintT - dt);
-        if (!_player.Rooted) return false;
-        bool stop = In.InteractPressed || In.UsePressed || In.JumpPressed || In.RollPressed || In.LeftPressed && !MouseOnHud;
-        if (stop && !_useLocked)
-        {
-            _player.DoEmote(Emote.None);
-            _useLocked = _interactUsed = true;
-            _useCooldown = 0.3f;
-        }
-        else if (move.LengthSquared() > 0.3f && _songHintT <= 0)
-        {
-            _songHintT = 5;
-            _hud.Notice($"You're playing. Press E to put the {(_player.Emoting == Emote.Fiddle ? "fiddle" : "guitar")} down.", 2.2f);
-        }
-        return true;
     }
 
     void StartSong()
@@ -327,7 +309,6 @@ public sealed partial class PlayScene
         {
             float t = _player.EmoteT;
             foreach (var (name, vol) in Emotes.SoundsBetween(_player.Emoting, _lastEmoteT, t)) Sfx(name, vol, 0.06f);
-            if (_player.Emoting == Emote.Guitar) Strum(dt, _player.Pos, 1f);
             _lastEmoteT = t;
         }
         // What's at the mouth: bites with crumbs, gulps, a breath of smoke let out.

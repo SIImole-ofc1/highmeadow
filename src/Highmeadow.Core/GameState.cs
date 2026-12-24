@@ -1708,6 +1708,7 @@ public sealed partial class GameState
             Signal("boss", 1, kind.ToString());
             if (Monsters.IsVaultBoss(kind)) Signal("vault", 1, kind.ToString());
             if (Summons.IsSummoned(kind)) Signal("summoned", 1, kind.ToString());
+            MaybeHorn(0.35, ev);
         }
         int xp = kind switch
         {
@@ -2023,6 +2024,7 @@ public sealed partial class GameState
             ev.Add(new(Fx.Twinkle, x, y, $"The great chest! And under the treasure, the {ItemDb.Get(prize).Name}. Wear it from the Clothes tab.", prize, 1));
         }
         else ev.Add(new(Fx.Twinkle, x, y, "The great chest!"));
+        MaybeHorn(0.5, ev);
     }
 
     /// <summary>Scoops up a pile of old coins.</summary>

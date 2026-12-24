@@ -397,6 +397,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                     scene._botMove = new Vector2(1, 0);
                 }
                 break;
+            case string mu when mu.StartsWith("play:") || mu.StartsWith("blow:"): scene.DevMusic(mu); break;
             case string pw when pw.Split(':')[0] is "power" or "powers": scene.DevPowers(pw); break;
             case string air when air.StartsWith("balloon"): scene._devBalloon = air.Length > 8 ? int.Parse(air[8..]) : 0; break;
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
@@ -1314,62 +1315,69 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     /// <summary>The farmer stands still (finishing a jump or a swing) while a menu is open.</summary>
     void Idle(float dt) => _player.Update(dt, Vector2.Zero, false, _s.World, _ => { });
 
-    void UpdatePlaying(float dt)
+    /// <summary>The keys that open something. Returns whether one did.</summary>
+    bool PageKeys()
     {
         if (_fishing.Active && (In.PausePressed || In.BackpackPressed))
         {
             StopFishing();
-            return;
+            return true;
         }
         if (In.PausePressed)
         {
             OpenPause();
-            return;
+            return true;
         }
         if (In.BackpackPressed && !_player.Busy)
         {
             OpenBackpack(Backpack.Tab.Bag, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
-            return;
+            return true;
         }
         if (In.Pressed(Keys.L) && !_player.Busy)
         {
             OpenBackpack(Backpack.Tab.Quests, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
-            return;
+            return true;
         }
         if (In.Pressed(Keys.H)) ToggleTips();
-        if (UpdatePadKeys()) return;
+        if (UpdatePadKeys()) return true;
         if (In.Pressed(Keys.K) && !_player.Busy)
         {
             OpenTree(fromPause: false);
-            return;
+            return true;
         }
         if (In.Pressed(Keys.P) && !_player.Busy)
         {
             OpenPowers(fromPause: false);
-            return;
+            return true;
         }
         if (CheatKey)
         {
             OpenCheats();
-            return;
+            return true;
         }
         if ((_net != null && (In.Pressed(Keys.Enter) || In.Pressed(Keys.T))) || (_g.Settings.SignedIn && In.Pressed(Keys.Enter)))
         {
             OpenChat();
-            return;
+            return true;
         }
         if (In.Pressed(Keys.O) && !_player.Busy)
         {
             OpenFriends(fromPause: false);
-            return;
+            return true;
         }
         if (In.Pressed(Keys.J) && !_player.Busy)
         {
             StopFishing();
             SongsWin.Open();
             _mode = Mode.Songs;
-            return;
+            return true;
         }
+        return false;
+    }
+
+    void UpdatePlaying(float dt)
+    {
+        if (!PlayKeys() && PageKeys()) return;
         _s.Facing = _player.Dir;
         _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + _s.Capped(Boost.MoveSpeed, 0.25f));
         _player.RollRestScale = Math.Max(0.15f, 1 - _s.Capped(Boost.RollRest, 0.6f));
@@ -2047,7 +2055,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             }
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
-            if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Cutscene or Mode.Shop or Mode.Gift or Mode.Wheel || _close > 0) _hud.ShowTips = false;
+            if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Cutscene or Mode.Shop or Mode.Gift or Mode.Wheel || _close > 0 || MakingMusic) _hud.ShowTips = false;
             _hud.SongMovesDown = _achToast.Busy && AchievementBannerShows;
             Hud.MinimapShown = _g.Settings.Minimap && !_s.World.IsInterior;
             Minimap.Corner = (Minimap.Place)Math.Clamp(_g.Settings.MinimapCorner, 0, 3);
@@ -2075,6 +2083,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             DrawRoastMeter(sb);
             DrawBossBar(sb, t);
         }
+        DrawMusic(sb);
         if (_fishing.Fighting)
             _fishing.DrawMeter(sb, _player.Pos - BaseCam, t);
         DrawMimicAmbush(sb, t);
@@ -2157,6 +2166,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawOutcry(sb, vw, vh);
         DrawRace(sb, vw, vh);
         DrawTalk(sb, vw, vh);
+        DrawSongScene(sb, vw, vh);
         DrawTeleportFlash(sb);
         DrawHeartToast(sb, vh, t);
         float fade = Math.Max(Math.Max(_fade, _enterFade), Smooth(_veil));
@@ -2173,7 +2183,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo || SongScene;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,
@@ -2219,6 +2229,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawDropsAir(sb, cam);
         DrawNatureOver(sb, cam);
         DrawFarmerNames(sb, cam);
+        DrawTones(sb, cam);
+        DrawHornRings(sb, cam);
         if (!_s.World.IsInterior || _s.World.IsDungeon)
         {
             DrawFlying(sb, cam, t);

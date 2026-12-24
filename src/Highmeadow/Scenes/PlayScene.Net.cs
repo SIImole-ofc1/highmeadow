@@ -305,13 +305,13 @@ public sealed partial class PlayScene
             | (_player.Sitting ? PlayerState.Bits.Sitting : 0)
             | (_player.Posing == Player.Pose.Lie ? PlayerState.Bits.Lying : 0)
             | (_player.HurtFlash > 0 ? PlayerState.Bits.Hurt : 0),
-        Holding = _player.Mouth is Emote.Eat or Emote.Drink ? _player.Treat : _player.Carrying,
+        Holding = _player.Plays ?? (_player.Mouth is Emote.Eat or Emote.Drink or Emote.Blow ? _player.Treat : _player.Carrying),
         SwingCount = _swingCount,
         SwingItem = _player.SwingItem,
         SwingTool = (byte)_player.SwingTool,
         Health = (byte)Math.Clamp(_s.Health / 2, 0, 255),
         MaxHealth = (byte)Math.Clamp(_s.MaxHealth / 2, 0, 255),
-        Emote = (byte)(_player.Posing == Player.Pose.Emote ? _player.Emoting : _player.Mouth),
+        Emote = (byte)(_player.Plays != null ? Emote.Play : _player.Posing == Player.Pose.Emote ? _player.Emoting : _player.Mouth),
         EmoteCount = _player.EmoteCount,
         Extra = (byte)((_player.Smoking > 0 ? 1 : 0) | (_player.Tipsy > 0 ? 2 : 0) | (_moon.Awake > 0.5f ? 4 : 0) | (_player.Riding ? 8 : 0) | (_badger != null ? 16 : 0) | (_grewT > 0 ? GrewBit : 0)),
     };
@@ -867,6 +867,9 @@ public sealed partial class PlayScene
             case Op.Power:
                 TakePower(from, r);
                 break;
+            case Op.Music:
+                TakeMusic(from, r);
+                break;
             case Op.Bells:
                 TakeBells(from, r);
                 break;
@@ -994,7 +997,12 @@ public sealed partial class PlayScene
             }
             var move = !down && delta.Length() > 2 ? Vector2.Normalize(delta) : Vector2.Zero;
             // A new emote: act it out (and answer a high five); none any more: stop.
-            if (st.EmoteCount != f.LastEmote && st.Emote != 0)
+            if ((Emote)st.Emote == Emote.Play && st.Holding != null)
+            {
+                f.LastEmote = st.EmoteCount;
+                if (a.Plays != st.Holding) a.TakeUp(st.Holding);
+            }
+            else if (st.EmoteCount != f.LastEmote && st.Emote != 0)
             {
                 f.LastEmote = st.EmoteCount;
                 if (Emotes.AtMouth((Emote)st.Emote))
@@ -1007,6 +1015,7 @@ public sealed partial class PlayScene
                 FriendEmoted(a, (Emote)st.Emote);
             }
             else if (st.Emote == 0 && a.Posing == Player.Pose.Emote) a.DoEmote(Emote.None);
+            if ((Emote)st.Emote != Emote.Play) a.PutDown();
             a.RideAs((st.Extra & 8) != 0);
             // They've got a level: the ground answers here too.
             bool grew = (st.Extra & GrewBit) != 0;
@@ -1022,7 +1031,7 @@ public sealed partial class PlayScene
             // Whatever the way here looked like, end up where they really are.
             a.Pos = Vector2.Lerp(a.Pos, target, 1 - MathF.Exp(-dt * 8));
             if (move == Vector2.Zero) a.Dir = st.Dir;
-            a.Carrying = (Emote)st.Emote is Emote.Eat or Emote.Drink ? null : st.Holding;   // (that's at the mouth)
+            a.Carrying = (Emote)st.Emote is Emote.Eat or Emote.Drink or Emote.Blow or Emote.Play ? null : st.Holding;   // (that's at the mouth)
             a.TorchLit = (st.Flags & PlayerState.Bits.TorchLit) != 0;
             a.HurtFlash = (st.Flags & PlayerState.Bits.Hurt) != 0 ? Math.Max(a.HurtFlash, 0.2f) : Math.Max(0, a.HurtFlash - dt);
         }

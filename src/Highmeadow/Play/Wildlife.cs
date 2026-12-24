@@ -210,6 +210,9 @@ public sealed class Critter : IActor
         }
     }
 
+    /// <summary>A horn went off: away from there.</summary>
+    public void Hear(World w, Vector2 from, SoundAt sound) { if (_daze <= 0 && !Fleeing) Startle(w, Pos - from, sound); }
+
     void Startle(World w, Vector2 away, SoundAt sound, bool hurt = false)
     {
         Fleeing = true;

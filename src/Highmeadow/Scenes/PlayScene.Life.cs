@@ -115,6 +115,7 @@ public sealed partial class PlayScene
         UpdateShreds(dt);
         UpdatePastimes(dt);
         UpdateHeirlooms(dt);
+        UpdateMusicMaking(dt);
         UpdateMimicAmbush(dt);
         UpdateWeb(dt);
         UpdateBlasts(dt);
@@ -659,7 +660,7 @@ public sealed partial class PlayScene
         AskLoops(hour, away);
         duck = BossMusic(dt, duck);
         duck *= MusicBoxTick(dt);
-        duck *= FiddleHush(dt);
+        duck *= FiddleHush(dt) * _musicHush;
         _g.Audio.Update(dt, music, rain, wind, crickets, duck);
         if (_g.Audio.TracksStarted != _tracksSeen)
         {

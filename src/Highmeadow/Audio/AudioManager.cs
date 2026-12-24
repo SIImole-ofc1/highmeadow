@@ -248,6 +248,47 @@ public sealed class AudioManager
         _loopTarget[name] = 0;
     }
 
+    /// <summary>For test runs: everything is played, and nothing is heard.</summary>
+    public bool Hushed { get; set; }
+
+    /// <summary>The instruments people play themselves.</summary>
+    public Band Band { get; } = new();
+
+    /// <summary>A note on one of them, as loud as other sounds. Returns what to stop it by.</summary>
+    public int NoteOn(Core.Instrument i, int midi, float volume, float pan = 0) => !_ok || Muted ? 0 : Band.On(i, midi, volume * SfxVolume, pan);
+
+    readonly Dictionary<string, Task<float[]>> _making = new();
+    readonly List<(string Name, float Volume, float Pan)> _whenMade = new();
+
+    /// <summary>Has a big sound made on another thread that's seldom wanted (see <see cref="PlayMade"/>).</summary>
+    public void GetReady(string name, Func<float[]> make)
+    {
+        if (!_sfx.ContainsKey(name) && !_making.ContainsKey(name)) _making[name] = Task.Run(make);
+    }
+
+    /// <summary>Plays such a sound, as soon as it's there.</summary>
+    public void PlayMade(string name, Func<float[]> make, float volume, float pan = 0)
+    {
+        GetReady(name, make);
+        if (_ok) _whenMade.Add((name, volume, pan));
+    }
+
+    /// <summary>Whether a sound is there to be played.</summary>
+    public bool Has(string name) => _sfx.ContainsKey(name);
+
+    void UpdateMade()
+    {
+        foreach (var (name, task) in _making.ToList())
+        {
+            if (!task.IsCompleted) continue;
+            _making.Remove(name);
+            if (task.IsCompletedSuccessfully) { _sfx[name] = Synth.ToEffect(task.Result); _raw[name] = task.Result; }
+        }
+        foreach (var w in _whenMade.ToList())
+            if (_sfx.ContainsKey(w.Name)) { _whenMade.Remove(w); PlayAt(w.Name, w.Volume, 0, w.Pan); }
+            else if (!_making.ContainsKey(w.Name)) _whenMade.Remove(w);
+    }
+
     /// <summary>Plays a sound at a set pitch (-1 is an octave down, 1 an octave up) and pan (-1 left, 1 right).</summary>
     public void PlayAt(string name, float volume, float pitch, float pan = 0)
     {
@@ -283,7 +324,7 @@ public sealed class AudioManager
 
     void ApplyMaster()
     {
-        if (_ok) SoundEffect.MasterVolume = Muted || Unfocused ? 0 : Math.Clamp(Master, 0, 1);
+        if (_ok) SoundEffect.MasterVolume = Muted || Unfocused || Hushed ? 0 : Math.Clamp(Master, 0, 1);
     }
 
     /// <summary>
@@ -307,6 +348,8 @@ public sealed class AudioManager
             return;
         }
         ApplyMaster();
+        Band.Update(dt);
+        UpdateMade();
         UpdateMusic(dt, music, musicDuck);
 
         if (rain) Loop("rain", 0.35f);

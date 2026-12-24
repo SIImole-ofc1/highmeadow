@@ -27,8 +27,10 @@ public sealed record PadPage(Keys LB = Keys.Q, Keys RB = Keys.R, Keys LT = Keys.
     public bool NoPointer { get; init; }
     /// <summary>So many pixels from the bottom of the view are kept clear of the board.</summary>
     public int BoardLift { get; init; }
+    /// <summary>What every button stands for here, in the order of <see cref="Pb"/>, instead of all that: an instrument. The left stick still walks.</summary>
+    public Keys[]? Own { get; init; }
 
-    public Keys Key(Pb b) => b switch
+    public Keys Key(Pb b) => Own != null ? Own[(int)b] : b switch
     {
         Pb.A => Keys.Enter, Pb.B or Pb.Start => Keys.Escape, Pb.X => X, Pb.Y => Y, Pb.LB => LB, Pb.RB => RB, Pb.LT => LT, Pb.RT => RT,
         Pb.Back => Back, Pb.LS => LS, Pb.RS => RS, Pb.Up => Keys.Up, Pb.Down => Keys.Down, Pb.Left => Keys.Left, _ => Keys.Right,

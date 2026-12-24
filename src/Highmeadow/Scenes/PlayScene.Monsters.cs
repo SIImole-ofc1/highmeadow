@@ -372,7 +372,7 @@ public sealed partial class PlayScene
             return;
         }
         if (ShieldInTheWay(from, knock)) return;
-        if (_player.Rooted) _player.DoEmote(Emote.None);   // that's the end of the song
+        PutAway();   // that's the end of the song
         damage = Math.Max(1, (int)MathF.Round(damage * Monsters.DamageGrowth(MonsterLevel) * warded));
         int had = _s.Health;
         bool fainted = _s.Hurt(damage);

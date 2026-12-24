@@ -148,6 +148,7 @@ public sealed partial class HighmeadowGame : Game
         if (!loadingScreen) Sprites.Build(GraphicsDevice);
         ApplyAudioSettings();
         ApplyMiscSettings();
+        Audio.Hushed = _dev.BotOnly == "music";
         Audio.Init(_dev.Silent);
         if (Settings.Fullscreen && !_fixedView) SetFullscreen(true);
         UpdateView(force: true);

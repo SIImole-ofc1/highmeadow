@@ -137,7 +137,14 @@ public sealed partial class PlayScene
         ShopTestCheck(f.Actor is { Mouth: Emote.Eat, Treat: "bread" }, $"{f.Name} is eating a loaf of bread ({f.Actor.Mouth}, {f.Actor.Treat})");
         yield return 0.2f;
         ShopTestPicture("2b_friend_eats");
-        yield return 1;
+        // They play something, on foot.
+        foreach (var x in Until(() => f.Actor.Plays != null && f.Actor.NoteT < 1, 12)) yield return x;
+        ShopTestCheck(f.Actor.Plays == "ocarina" && f.Actor.NoteT < 1 && f.Actor.Posing == Player.Pose.None, $"{f.Name} plays the {f.Actor.Plays}, and the notes are heard here");
+        yield return 0.1f;
+        ShopTestPicture("2c_friend_plays");
+        foreach (var x in Until(() => f.Actor.Mouth == Emote.Blow, 12)) yield return x;
+        ShopTestCheck(f.Actor is { Mouth: Emote.Blow, Treat: "horn_ferry", Plays: null } && _hornRings.Count > 0, $"{f.Name} blows a horn, and it goes over the land here, too");
+        yield return 0.3f;
 
         // Five o'clock.
         _s.Clock.Minutes = VillagerDb.ShopCloses;
@@ -217,6 +224,18 @@ public sealed partial class PlayScene
         WaveHello();
         yield return 1.8f;
         StartEating("bread");
+        yield return 1.4f;
+        TakeUp(Minstrel.Of("ocarina")!);
+        yield return 0.5f;
+        for (int i = 0; i < 8; i++)
+        {
+            PressKey(1 + i);
+            yield return 0.25f;
+            Release(1 + i);
+        }
+        PutAway();
+        BlowHorn(Minstrel.HornOf("horn_ferry")!);
+        ShopTestCheck(_player.Mouth == Emote.Blow && !MakingMusic, "played eight notes and blew a horn");
         yield return 1;
 
         // The host's clock says five.

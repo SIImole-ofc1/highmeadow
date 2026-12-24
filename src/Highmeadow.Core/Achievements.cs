@@ -51,7 +51,7 @@ public static class Achievements
         "pebbles_pal", "fortune", "nest_egg", "big_shipper", "estate", "crypt_delver", "castle_lord", "champion_bane",
         "monster_hunter", "thousand_spells", "big_game", "dungeon_crawler", "seasoned", "old_hand", "fashion_plate", "timber_baron",
         "mountain_mover", "fisher_king", "full_barn", "trade_empire", "jeweller", "diamond_edge", "slime_sweeper", "ruin_raider",
-        "globetrotter", "well_travelled", "social_butterfly", "master_tailor", "a_year", "all_ears",
+        "globetrotter", "well_travelled", "songbook", "twelve_horns", "social_butterfly", "master_tailor", "a_year", "all_ears",
     };
 
     static readonly HashSet<string> Small = new()
@@ -94,6 +94,8 @@ public static class Achievements
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
     /// <summary>Presents given, presents somebody loved, and heart scenes had with the home village's people.</summary>
     public const string Lights = "lights", Tunes = "tunes", Sweetheart = "sweetheart", TwoAtOnce = "two_at_once", Travels = "travels";
+    /// <summary>Songs played to the end, instruments played, horns found and blown.</summary>
+    public const string Songs = "songs", InstrumentsPlayed = "instruments", HornsFound = "horns_found", HornsBlown = "horns_blown";
     public const string Given = "given", LovedGifts = "loved_gifts", HeartScenes = "heart_scenes";
     /// <summary>Stories and answers heard: things talked about with somebody for the first time.</summary>
     public const string Heard = "heard";
@@ -153,6 +155,11 @@ public static class Achievements
         new("just_the_thing", "Just the Thing", "Give 5 presents that somebody loves.", "honey_cake", s => (s.Counter(LovedGifts), 5)),
         new("heart_to_heart", "Heart to Heart", "Say yes when a friend asks you.", "rocking_chair", s => (s.Counter(HeartScenes), 1)),
         new("whole_story", "The Whole Story", "Hear every friend's story to the end.", "old_bertha", s => (s.Counter(HeartScenes), Bonds.All.Sum(n => n.Scenes.Length))),
+        new("first_song", "Play It Again", "Play one of the valley's songs.", "ocarina", s => (s.Counter(Songs), 1)),
+        new("songbook", "Heard It All", "Play all twelve songs.", "lap_harp", s => (Minstrel.Songs.Count(x => s.Counter("played:" + x.Id) > 0), Minstrel.Songs.Length)),
+        new("one_farmer_band", "One-Farmer Band", "Play ten different instruments.", "squeezebox", s => (s.Counter(InstrumentsPlayed), 10)),
+        new("who_was_that", "Who Was That?", "Blow a horn.", "horn_bellow", s => (s.Counter(HornsBlown), 1)),
+        new("twelve_horns", "All Twelve Horns", "Blow every horn there is.", "horn_first", s => (s.Counter(HornsBlown), Minstrel.Horns.Length)),
         new("wish_you_were_here", "Wish You Were Here", "Go away for a day with your sweetheart.", "potted_plant", s => (s.Counter(Travels), 1)),
         new("well_travelled", "Well Travelled", "See all 11 places that one of the four dreams of.", "painting", s => (Journeys.SeenWithOne(s), Journeys.All[0].Trips.Length)),
         new("the_whole_album", "The Whole Album", "Fill the album: all 44 places.", "moon_jar", s => (Journeys.SeenInAll(s), Journeys.Places)),

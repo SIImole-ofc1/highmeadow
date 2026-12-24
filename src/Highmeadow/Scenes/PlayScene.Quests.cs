@@ -55,6 +55,7 @@ public sealed partial class PlayScene
             all.Insert(later ? last : chapter, ("Quest", TalkChoice.Quest));
         }
         CourtOptions(all, v, chapter);
+        if (Minstrel.Teaches(_s, v.BondKey) != null) all.Insert(Math.Min(all.Count, chapter + 1), ("A song", TalkChoice.Song));
         if (Quests.Errands(_s, v) is [var first, ..]) all.Insert(0, ($"For {first.For.Name}", TalkChoice.Errand));
         if (Quests.Ready(_s, v)) all.Insert(0, ("Done!", TalkChoice.Done));
         return all.ToArray();

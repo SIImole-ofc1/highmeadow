@@ -194,8 +194,10 @@ public sealed class Composer
     /// <summary>An instrument and the range its melodies use.</summary>
     record struct Inst(string Name, int Low, int High, bool Legato, bool Folk);
 
-    static Voice MakeVoice(string name) => name switch
+    internal static Voice MakeVoice(string name) => name switch
     {
+        "panpipes" => new Wind { Harmonics = new[] { 1f, 0.05f, 0.16f, 0.02f, 0.05f }, Breath = 0.11f, Chiff = 0.34f, Attack = 0.03f, Release = 0.12f, Vibrato = 0.05f, VibDelay = 0.5f, RefPitch = 74 },
+        "trumpet" => new Horn { Attack = 0.035f, Release = 0.1f, Bright = 2.1f, RefPitch = 66 },
         "flute" => Wind.Flute(),
         "whistle" => Wind.Whistle(),
         "ocarina" => Wind.Ocarina(),

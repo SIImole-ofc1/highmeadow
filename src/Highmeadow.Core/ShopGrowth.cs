@@ -295,8 +295,8 @@ public static class ShopGrowth
         },
         [VillagerRole.Trader] = new Offer[]
         {
-            new("candelabra", 2, 420), new("gem_lamp", 2, 460), new("keg", 2, 380), new("silver_ring", 3, 1050, 2), new("music_box", 3, 1100, 1),
-            new("telescope", 4, 1900, 1), new("ruby_amulet", 4, 2700, 1), new("star_globe", 5, 4200, 1), new("diamond_ring", 5, 5800, 1),
+            new("candelabra", 2, 420), new("gem_lamp", 2, 460), new("keg", 2, 380), new("wooden_flute", 2, 400, 1), new("ocarina", 2, 450, 1), new("silver_ring", 3, 1050, 2), new("music_box", 3, 1100, 1),
+            new("bard_lute", 3, 1000, 1), new("squeezebox", 4, 1200, 1), new("telescope", 4, 1900, 1), new("ruby_amulet", 4, 2700, 1), new("star_globe", 5, 4200, 1), new("diamond_ring", 5, 5800, 1),
         },
         // (Marigold sells what's ripe, and nothing else.)
         [VillagerRole.Seeds] = new Offer[]

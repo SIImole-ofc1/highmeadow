@@ -7,7 +7,7 @@ namespace Highmeadow.Scenes;
 
 /// <summary>
 /// The bot runs up and down a stretch of open grass and eats, drinks and smokes as it goes: the feet never
-/// stop for any of it, a jump goes on too, and only the guitar still keeps it in its place.
+/// stop for any of it, a jump goes on too, and so does the guitar.
 /// </summary>
 public sealed partial class PlayScene
 {
@@ -107,16 +107,15 @@ public sealed partial class PlayScene
             BotCheck(full && _player.Mouth == Emote.None, "a blow of the sword comes before the last bite");
         }
 
-        // The guitar still keeps the farmer where they are.
-        _botMove = null;
+        // The guitar comes along, too.
+        Off();
         yield return 0.4f;
         _s.Inventory.Add("guitar", 1);
         BotSelect("guitar");
         foreach (var x in BotPress(Keys.C)) yield return x;
         x1 = _player.Pos.X;
-        _botMove = new Vector2(-1, 0);
         yield return 0.4f;
-        BotCheck(_player.Rooted && Math.Abs(_player.Pos.X - x1) < 1, "a song on the guitar still wants both feet on the ground");
+        BotCheck(MakingMusic && _player.Pos.X - x1 > 20, "a song on the guitar goes on the run, too");
         _botMove = null;
         foreach (var x in BotPress(Keys.E)) yield return x;
         yield return 0.4f;

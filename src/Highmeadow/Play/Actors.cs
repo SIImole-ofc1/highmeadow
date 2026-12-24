@@ -93,8 +93,35 @@ public sealed class Player : IActor
         Bounce.Kick(1.8f);
     }
 
-    /// <summary>A song on the guitar or the fiddle: the feet stay where they are meanwhile.</summary>
-    public bool Rooted => Posing == Pose.Emote && Emoting is Play.Emote.Guitar or Play.Emote.Fiddle;
+    /// <summary>
+    /// The instrument in their hands while it's being played, or null; how long already, and how long since the last
+    /// note. It's no pose either: they walk, run, jump or sit on meanwhile.
+    /// </summary>
+    public string? Plays { get; private set; }
+    public float PlayT { get; private set; }
+    public float NoteT { get; private set; }
+
+    public void TakeUp(string instrument)
+    {
+        if (Posing is Pose.Emote or Pose.Wave) Posing = Pose.None;
+        Mouth = Play.Emote.None;
+        Plays = instrument;
+        PlayT = 0;
+        NoteT = 99;
+        EmoteCount++;
+        IdleTime = 0;
+        Bounce.Kick(-0.8f);
+    }
+
+    public void PutDown() => Plays = null;
+
+    /// <summary>A note: the whole farmer goes along with it a little.</summary>
+    public void Strike()
+    {
+        NoteT = 0;
+        IdleTime = 0;
+        Bounce.Kick(-0.45f);
+    }
 
     /// <summary>
     /// What's at the mouth: a bite to eat, a drink or a drag on a cigarette (else None), the seconds since it
@@ -108,12 +135,13 @@ public sealed class Player : IActor
     public bool Chewing => Mouth is Play.Emote.Eat or Play.Emote.Drink && MouthT < 0.8f;
 
     /// <summary>Whether a hand can go to the mouth: not on a seat, with a rod out, or (for a drag) with a tool in it. Then it's done without.</summary>
-    bool HandFree => Posing == Pose.None && Holding == null && Trophy == null && SwingTimer <= 0 && !Riding && (Mouth != Play.Emote.Puff || Carrying == null);
+    bool HandFree => Posing == Pose.None && Plays == null && Holding == null && Trophy == null && SwingTimer <= 0 && !Riding && (Mouth != Play.Emote.Puff || Carrying == null);
 
     /// <summary>Puts something to the mouth: a bite, a drink or a drag. The feet go on.</summary>
     public void ToMouth(Play.Emote what, string? treat = null, float at = 0)
     {
         if (Posing is Pose.Emote or Pose.Wave) Posing = Pose.None;
+        Plays = null;
         Mouth = what;
         MouthT = at;
         Treat = treat;
@@ -130,7 +158,7 @@ public sealed class Player : IActor
             ToMouth(e);
             return;
         }
-        if (e != Play.Emote.None) Mouth = Play.Emote.None;
+        if (e != Play.Emote.None) { Mouth = Play.Emote.None; Plays = null; }
         if (Sitting) StandUp();
         if (e == Play.Emote.None)
         {
@@ -545,13 +573,18 @@ public sealed class Player : IActor
             var def = Play.Emotes.Get(Emoting);
             if (!def.Loops && EmoteT >= def.Length) Posing = Pose.None;
         }
+        if (Plays != null)
+        {
+            PlayT += dt;
+            NoteT += dt;
+        }
         if (Mouth != Play.Emote.None)
         {
             float before = MouthT;
             MouthT += dt;
             // The smoke of a drag comes out again a second later.
             if (Mouth == Play.Emote.Puff && before < 1 && MouthT >= 1) SinceDrag = 0;
-            if (MouthT >= Play.Emotes.Get(Mouth).Length) Mouth = Play.Emote.None;
+            if (MouthT >= (Mouth == Play.Emote.Blow && Treat != null ? Audio.HornCalls.SecondsOf(Treat) : Play.Emotes.Get(Mouth).Length)) Mouth = Play.Emote.None;
         }
         if (Trophy != null)
         {
@@ -971,6 +1004,11 @@ public sealed class Player : IActor
             int f = InAir ? (Falling ? Sprites.PoseAir : 1)
                 : !Moving ? (_blink < 0 && SwingTimer <= 0 ? Sprites.PoseBlink : 0)
                 : ((int)(_anim * 7.5f) % 4) switch { 0 => 1, 2 => 2, _ => 0 };
+            // Something to play, held in front or at the lips.
+            if (Plays != null)
+                return Core.Minstrel.Of(Plays) is { Blown: true }
+                    ? f switch { 1 => Sprites.PoseMouthA, 2 => Sprites.PoseMouthB, Sprites.PoseAir => Sprites.PoseMouthAir, _ => Sprites.PoseMouth }
+                    : f switch { 1 => Sprites.PoseHoldA, 2 => Sprites.PoseHoldB, Sprites.PoseAir => Sprites.PoseHoldAir, _ => Sprites.PoseHold };
             // A hand at the mouth, whatever the feet are doing.
             if (Mouth != Play.Emote.None && HandFree && Play.Emotes.FrameOf(Mouth, MouthT) != 0)
                 return f switch { 1 => Sprites.PoseMouthA, 2 => Sprites.PoseMouthB, Sprites.PoseAir => Sprites.PoseMouthAir, _ => Sprites.PoseMouth };
@@ -1062,7 +1100,7 @@ public sealed class Player : IActor
         // Sitting on the grass, the seat of the pose is the ground itself.
         float lower = Posing == Pose.SitGround ? 3 : 0;
         // Running, both feet leave the ground between strides.
-        float lift = Running && Moving && !InAir && Frame is 0 or Sprites.PoseTorch or Sprites.PoseMouth ? 1 : 0;
+        float lift = Running && Moving && !InAir && Frame is 0 or Sprites.PoseTorch or Sprites.PoseMouth or Sprites.PoseHold ? 1 : 0;
         var at = new Vector2(feet.X - 8, feet.Y - 25 - MathF.Round(Z) + lower - lift);
         bool emoting = Posing == Pose.Emote;
         if (emoting) at += Play.Emotes.Offset(Emoting, EmoteT);
@@ -1071,10 +1109,10 @@ public sealed class Player : IActor
         string? tool = swinging ? _swingItem : Holding;
         var kind = swinging ? _swingTool : ToolType.FishingRod;
         float e = swinging ? SwingProgress : 1;
-        if (Sitting || Posing is Pose.Wave or Pose.Emote || Trophy != null) tool = null; // hands are busy
+        if (Sitting || Posing is Pose.Wave or Pose.Emote || Trophy != null || Plays != null) tool = null; // hands are busy
         // Between swings the chosen tool is carried small at the side.
         string? carried = tool == null && !Sitting && Trophy == null && Posing is not (Pose.Wave or Pose.Crouch or Pose.Emote)
-            && Mouth is not (Play.Emote.Eat or Play.Emote.Drink) ? Carrying : null;
+            && Mouth is not (Play.Emote.Eat or Play.Emote.Drink or Play.Emote.Blow) && Plays == null ? Carrying : null;
         // The roasting stick is held out in front instead, with whatever is on it.
         bool stick = carried == "roasting_stick" && !swinging;
         if (stick) carried = null;
@@ -1121,6 +1159,8 @@ public sealed class Player : IActor
             if (Emoting == Play.Emote.Fiddle) Play.Emotes.DrawFiddle(sb, new Vector2(feet.X, at.Y + Sprites.FarmerH), Dir, EmoteT);
             Play.Emotes.DrawOver(sb, Emoting, EmoteT, head, Dir, EmoteCount);
         }
+        if (Plays != null) HeldMusic.Draw(sb, Plays, head, Dir, PlayT, NoteT);
+        if (Mouth == Play.Emote.Blow && Treat != null) HeldMusic.DrawHorn(sb, Treat, head, Dir, MouthT);
         if (Mouth == Play.Emote.Drink && Treat is null or "beer")
         {
             Play.Emotes.DrawMug(sb, head, Dir, MouthT, Play.Emotes.FrameOf(Mouth, MouthT) != 0);
@@ -1269,7 +1309,7 @@ public sealed class Player : IActor
     public bool TorchLit;
 
     /// <summary>Whether the torch can be seen: not while waving or crouching, when that hand is busy.</summary>
-    public bool TorchShown => TorchLit && Posing is not (Pose.Wave or Pose.Crouch);
+    public bool TorchShown => TorchLit && Plays == null && Posing is not (Pose.Wave or Pose.Crouch);
 
     /// <summary>
     /// How the torch is held: the hand, from the feet; whether the torch is behind the body; and how

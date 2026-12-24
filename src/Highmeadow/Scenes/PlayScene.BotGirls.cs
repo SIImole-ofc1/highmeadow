@@ -386,9 +386,9 @@ public sealed partial class PlayScene
         DoEmote(Emote.Fiddle);
         yield return 1;
         BotPicture("fiddle");
-        yield return 2.6f;
-        BotCheck(_player.Rooted && !_s.FiddleFresh && _s.Energy >= _s.MaxEnergy - 1, $"the first tune of the day fills you up ({_s.Energy:0} energy)");
-        _player.DoEmote(Emote.None);
+        yield return 3.6f;
+        BotCheck(MakingMusic && !_s.FiddleFresh && _s.Energy >= _s.MaxEnergy - 1, $"the first tune of the day fills you up ({_s.Energy:0} energy)");
+        PutAway();
         look.Shoes = Heirlooms.Boots;
         _s.Energy = 40;
         DoEmote(Emote.Dance);

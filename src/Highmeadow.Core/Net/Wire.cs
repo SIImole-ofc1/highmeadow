@@ -89,7 +89,12 @@ public enum Op : byte
     Bells,
     /// <summary>Either way: a farmer has used a superpower. Who, where, which, how strong, and what it struck.</summary>
     Power,
+    /// <summary>Either way: a note that somebody plays, a horn, or a lullaby (see <see cref="Tones"/>).</summary>
+    Music,
 }
+
+/// <summary>What there is to hear in a <see cref="Op.Music"/>.</summary>
+public enum Tones : byte { On, Off, Horn, Lullaby }
 
 /// <summary>What the owner can do from the Admin tab of the cheat window.</summary>
 public enum AdminAction : byte
@@ -106,7 +111,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 14;
+    public const int Protocol = 15;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

@@ -86,7 +86,7 @@ public sealed partial class PlayScene
             return false;
         }
         if (_player.Sitting) _player.StandUp();
-        if (_player.Rooted) _player.DoEmote(Emote.None);
+        PutAway();
         _slash = _cast = -1;
         _powerWait[(int)p] = RestOf(p);
         _hud.PowerUsed(p);

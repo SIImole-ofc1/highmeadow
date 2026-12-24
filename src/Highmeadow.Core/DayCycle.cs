@@ -123,6 +123,8 @@ public static class DayCycle
 
         s.DaysSinceMerchant++;
         s.Merchant = MerchantVisit.Roll(rng, s.DaysSinceMerchant, s.OwnedClothes, s.Clock.Season);
+        // Something to blow into is always on the wagon, for as long as there is one the farmer hasn't got.
+        if (s.Merchant != null && Minstrel.NextHorn(s, rng) is { } horn) s.Merchant.Stock.Add(horn.Id);
         if (s.Merchant != null) s.DaysSinceMerchant = 0;
 
         farmer:

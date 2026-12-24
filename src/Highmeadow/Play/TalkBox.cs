@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>What there is to do with somebody you're talking to.</summary>
-public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson, Quest, Asked, Done, Errand, Works, AskHer, Us, Evening, Sorry, Pastime, Travel }
+public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson, Quest, Asked, Done, Errand, Works, AskHer, Us, Evening, Sorry, Pastime, Travel, Song }
 
 /// <summary>Somebody talking: their name and what they are, their voice, their face, and (for a villager) how good a friend they are.</summary>
 public sealed class Speaker
@@ -468,6 +468,11 @@ public sealed partial class TalkBox
                 P(1, 0, 3, 7, 0x3A2010); P(0, 5, 4, 4, 0x3A2010); P(5, 0, 4, 7, 0x3A2010); P(4, 5, 5, 4, 0x3A2010);
                 P(2, 1, 1, 5, 0xA8713F); P(1, 6, 2, 2, 0xA8713F); P(6, 1, 2, 5, 0xC08850); P(5, 6, 3, 2, 0xC08850);
                 P(1, 1, 3, 1, 0xE8CFA0); P(6, 1, 2, 1, 0xE8CFA0); P(5, 6, 1, 1, 0xE0B47C);
+                break;
+            case TalkChoice.Song:
+                // Two notes, joined.
+                P(2, 0, 7, 3, 0x2A1A3A); P(2, 0, 3, 8, 0x2A1A3A); P(6, 0, 3, 8, 0x2A1A3A); P(0, 5, 4, 4, 0x2A1A3A); P(4, 5, 4, 4, 0x2A1A3A);
+                P(3, 1, 5, 1, 0xB48AF0); P(3, 1, 1, 6, 0xB48AF0); P(7, 1, 1, 6, 0xB48AF0); P(1, 6, 2, 2, 0xD8B8FF); P(5, 6, 2, 2, 0xD8B8FF);
                 break;
             case TalkChoice.Lesson:
                 // Two practice sticks, crossed.

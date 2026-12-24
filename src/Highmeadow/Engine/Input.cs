@@ -205,7 +205,8 @@ public sealed class Input
             {
                 // Held, it goes on to the next and the next: the key comes up for a moment.
                 _again[i] = 0.085f;
-                if (Board.Open) Board.Press(Cross(i), AddTyped);
+                if (page?.Own != null) { }
+                else if (Board.Open) Board.Press(Cross(i), AddTyped);
                 else if (_held[i] is Keys.Up or Keys.Down or Keys.Left or Keys.Right) continue;
             }
             switch (_held[i])
@@ -218,7 +219,7 @@ public sealed class Input
             }
         }
         Pads.Pointing = _pointing;
-        if (page != null) _runOn = false;
+        if (page is { Own: null }) _runOn = false;
         else if (now.Left.LengthSquared() < 0.02f && !(PadMap.Walks && (now.Held >> (int)Pb.Up) != 0)) { if ((_stillT += dt) > 0.4f) _runOn = false; }
         else _stillT = 0;
 
@@ -249,6 +250,7 @@ public sealed class Input
     Keys PressedNow(int i, PadPage? page)
     {
         var b = Cross(i);
+        if (page?.Own != null && !Board.Open) return i >= StickWays ? Keys.None : page.Own[i];
         if (Board.Open || page != null) b = PadMap.Swapped(b);
         if (Board.Open)
         {

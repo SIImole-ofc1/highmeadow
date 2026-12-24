@@ -87,7 +87,7 @@ public sealed partial class PlayScene
 
         // Hotbar. Locked mid-swing so the tool can't change under the farmer's hands.
         bool clickedHud = false;
-        if (!_player.Busy && _impact < 0 && !_fishing.Active)
+        if (!_player.Busy && _impact < 0 && !_fishing.Active && !MakingMusic)
         {
             int before = _s.Inventory.Selected;
             int k = In.SlotKey();
@@ -108,8 +108,8 @@ public sealed partial class PlayScene
         if (_fishing.Active && _fishing.State is FishingGame.Stage.Casting or FishingGame.Stage.Waiting && move.LengthSquared() > 0.3f)
             StopFishing();
         if (_fishing.Active) move = Vector2.Zero;
-        // A song on the guitar: the feet stay where they are. (Eating, drinking and smoking go on the run.)
-        bool still = HoldStill(dt, move) || AtTheLine;
+        // (Eating, drinking, smoking and making music all go on the run.)
+        bool still = AtTheLine;
         if (still) move = Vector2.Zero;
         bool jump = (In.JumpPressed || _botJump) && !still;
         _botJump = false;
@@ -132,7 +132,7 @@ public sealed partial class PlayScene
                 if (!_player.Wading) Parts.Puff(_player.Pos, 4, 5, new Color(225, 215, 195), 14, vary: true);
             }
         }
-        bool roll = (In.RollPressed || _botRoll) && !still;
+        bool roll = (In.RollPressed || _botRoll) && !still && !MakingMusic;
         _botRoll = false;
         if (roll && !_fishing.Active && _player.Roll(move))
         {
@@ -203,9 +203,9 @@ public sealed partial class PlayScene
 
         // Interacting comes first: E on a door, a chest, a crop or an animal does that, not the tool.
         bool interact = In.InteractPressed || rightClick;
-        if (still) return;   // (and the hands are busy)
+        if (still || MakingMusic || _putDown) return;   // (and the hands are busy)
         // Something to eat, to drink or to smoke is best sitting down: no need to get up for it.
-        bool comfy = _player.Sitting && !interact && _s.SelectedItem is { } treat && (treat.Kind == ItemKind.Food || treat.Id == "cigarette");
+        bool comfy = _player.Sitting && !interact && _s.SelectedItem is { } treat && (treat.Kind == ItemKind.Food || treat.Id == "cigarette" || Minstrel.Of(treat.Id) != null || Minstrel.IsHorn(treat.Id));
         // Nor for a word with somebody.
         if (_player.Sitting && interact && !_useLocked && TalkToSomebody())
         {
@@ -725,6 +725,7 @@ public sealed partial class PlayScene
 
     void DrawTarget(SpriteBatch sb, Vector2 cam, float t)
     {
+        if (MakingMusic) return;   // (the hands are full, and E puts it away)
         var tile = new Vector2(_target.X * 16 - cam.X, _target.Y * 16 - cam.Y);
         bool canInteract = _s.CanInteract(_target.X, _target.Y);
         var item = _s.SelectedItem;

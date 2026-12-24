@@ -10,7 +10,7 @@ namespace Highmeadow.Play;
 public enum Emote : byte
 {
     None, Wave, Dance, Cheer, Happy, HighFive, Clap, Laugh, Love, Bow, Salute, Shrug, Think, Cry, Angry, Flex, Doze,
-    Drink, Puff, Guitar, Eat, Fiddle,
+    Drink, Puff, Guitar, Eat, Fiddle, Blow, Play,
 }
 
 /// <summary>
@@ -38,10 +38,11 @@ public static class Emotes
     {
         new(Emote.Drink, "Drink", 1.9f), new(Emote.Puff, "Smoke", 1.6f), new(Emote.Guitar, "Play the guitar", 4f, Loops: true),
         new(Emote.Eat, "Eat", 0.8f), new(Emote.Fiddle, "Play the fiddle", 4f, Loops: true),
+        new(Emote.Blow, "Blow a horn", 2.6f), new(Emote.Play, "Play", 4f, Loops: true),
     };
 
     /// <summary>A bite, a sip, a drag: one hand is at the mouth, and the feet go wherever they like meanwhile.</summary>
-    public static bool AtMouth(Emote e) => e is Emote.Eat or Emote.Drink or Emote.Puff;
+    public static bool AtMouth(Emote e) => e is Emote.Eat or Emote.Drink or Emote.Puff or Emote.Blow;
 
     public static Def Get(Emote e) => Wheel.FirstOrDefault(d => d.Id == e) ?? Pastimes.FirstOrDefault(d => d.Id == e) ?? Wheel[0];
 
@@ -73,6 +74,7 @@ public static class Emotes
             Emote.Drink => t is > 0.25f and < 1.5f ? Sprites.PoseMouth : 0,
             Emote.Puff => t is > 0.15f and < 1.0f ? Sprites.PoseMouth : 0,
             Emote.Eat => t < 0.74f ? Sprites.PoseMouth : 0,
+            Emote.Blow => Sprites.PoseMouth,
             Emote.Guitar or Emote.Fiddle => Sprites.PoseHold,
             _ => 0,
         };
