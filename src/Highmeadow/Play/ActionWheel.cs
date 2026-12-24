@@ -43,6 +43,7 @@ public sealed class ActionWheel
     float _t;
     int _hover = -1;      // 0-7 the inner ring, 8-15 the outer one
     bool _sitting;
+    float _swing;
 
     /// <summary>Showing the emotes (inner and outer ring) instead of the actions; a click picks one.</summary>
     bool _emotes;
@@ -112,7 +113,21 @@ public sealed class ActionWheel
             _hover = _hover < 0 ? 0 : _hover >= 8 ? _hover - 8 : OuterCount > 0 ? 8 + Math.Min(_hover, OuterCount - 1) : _hover;
     }
 
-    const float WheelPad = 16;
+    const float WheelPad = 19;
+
+    public ActionWheel() => WheelBoard.Warm();
+
+    /// <summary>The compass needle in the middle: where it points, and how fast it's turning.</summary>
+    float _needle, _spin;
+
+    void SwingNeedle(float dt, float time)
+    {
+        float to = _hover < 0 ? 4 * MathF.Sin(time * 1.3f) : _hover < 8 ? _hover * 45 : (_hover - 8) * 45 + 22.5f;
+        float off = MathHelper.WrapAngle(MathHelper.ToRadians(to - _needle)) * 180 / MathF.PI;
+        dt = Math.Min(dt, 1 / 30f);
+        _spin += (off * 260 - _spin * 17) * dt;
+        _needle = (_needle + _spin * dt) % 360;
+    }
 
     /// <summary>Turns the open wheel into the emote wheel, in place.</summary>
     public void OpenEmotes()
@@ -142,6 +157,8 @@ public sealed class ActionWheel
     public (Act Act, string? Item)? Update(float dt, Input input, Action<string, float> sound)
     {
         _t = Math.Min(1, _t + dt / OpenTime);
+        _swing += dt;
+        SwingNeedle(dt, _swing);
         if (Pinned is { } pin)
         {
             _hover = pin;
@@ -194,7 +211,8 @@ public sealed class ActionWheel
         float k = 1 - MathF.Pow(1 - _t, 3);       // eased opening
         float spread = k * (1 + 0.12f * MathF.Sin(k * MathF.PI)); // a little overshoot
         sb.Fill(new Rectangle(0, 0, ViewW, ViewH), Color.Black * (0.28f * k));
-        sb.Draw(Gfx.Glow, new Rectangle((int)(_center.X - 110), (int)(_center.Y - 110), 220, 220), Color.Black * (0.35f * k));
+        WheelBoard.Draw(sb, _center, spread, Math.Min(1, k * 1.6f), OuterCount > 0);
+        if (k > 0.5f) WheelBoard.Needle(sb, _center, _needle, (k - 0.5f) * 2);
 
         if (_emotes)
         {
@@ -266,16 +284,14 @@ public sealed class ActionWheel
         sb.Draw(sheet, new Vector2(MathF.Round(p.X - half), MathF.Round(p.Y - half - (lit ? 1 : 0))), new Rectangle(at * size, 0, size, size), Color.White * k);
     }
 
-    /// <summary>A small hub in the middle, and the name of what's chosen just below the wheel; for a controller, what turns it, too.</summary>
+    /// <summary>The name of what's chosen, on a board hung over the foot of the wheel; for a controller, what turns it, too.</summary>
     Rectangle DrawName(SpriteBatch sb, string label, float k)
     {
-        sb.Fill(new Rectangle((int)_center.X - 1, (int)_center.Y - 1, 3, 3), Hex(0xFFF3D6) * (0.8f * k));
         var f = Gfx.Font;
-        int w = f.Measure(label) + 10;
-        var box = new Rectangle((int)_center.X - w / 2, (int)(_center.Y + Outer + 12), w, 14);
-        sb.Fill(new Rectangle(box.X + 1, box.Y, box.Width - 2, box.Height), Hex(0x2B1D14) * (0.85f * k));
-        sb.Fill(new Rectangle(box.X, box.Y + 1, box.Width, box.Height - 2), Hex(0x2B1D14) * (0.85f * k));
-        f.DrawCentered(sb, label, new Vector2(_center.X, box.Y + 3), Hex(0xFFF3D6) * k);
+        int w = Math.Max(56, f.Measure(label) + 18);
+        var box = new Rectangle((int)_center.X - w / 2, (int)_center.Y + (OuterCount > 0 ? WheelBoard.OuterR - 8 : WheelBoard.InnerR - 5), w, 15);
+        Ui.Plank(sb, box, k);
+        f.DrawCentered(sb, label, new Vector2(_center.X, box.Y + 4), Hex(0xFFF3D6) * k);
         if (_stays && k > 0.9f)
         {
             var hints = new List<(string, string)> { ("WASD", "inner ring") };

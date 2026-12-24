@@ -54,11 +54,20 @@ public sealed partial class PlayScene
 
     /// <summary>
     /// For screenshots, --menu fit:HOUSE[:ROOMS[:PAGE[:N]]]: the inside of the cabin, a house, workshop or treehouse with so many
-    /// rooms added, each done up differently, and (with a page: paper, floor, windows or rooms) the board for doing it up.
+    /// rooms added, each done up differently, and (with a page: paper, floor, windows or rooms) the board for doing it up. With coop or barn, the
+    /// question about building a loft on (:1 for the second).
     /// </summary>
     void DevFit(string what)
     {
         var parts = what.Split(':');
+        if (Enum.TryParse<BuildingKind>(parts.ElementAtOrDefault(1), true, out var pen) && pen is BuildingKind.Coop or BuildingKind.Barn)
+        {
+            // (These aren't done up inside: here it's the question about a loft.)
+            var home = _s.Outdoors.FindBuilding(pen) ?? Raise(pen, _s.Outdoors.Farm.X + 4, _s.Outdoors.Farm.Y + 2);
+            home.Style = parts.ElementAtOrDefault(2) == "1" ? 1 : 0;
+            AskLoft(home);
+            return;
+        }
         var kind = Enum.TryParse<BuildingKind>(parts.ElementAtOrDefault(1) ?? "Cabin", true, out var k) && HomePlans.Has(k) ? k : BuildingKind.Cabin;
         var b = _s.Outdoors.FindBuilding(kind) ?? Raise(kind, _s.Outdoors.Farm.X + 4, _s.Outdoors.Farm.Y + 2);
         _s.Enter(b);
@@ -90,9 +99,11 @@ public sealed partial class PlayScene
         var (gold, needs) = GameState.LoftCost(b);
         int n = _s.Animals.Count(a => a.Home == b.Id);
         string who = b.Kind == BuildingKind.Coop ? "chickens" : "animals";
-        string title = n == 0 ? $"Nobody lives here yet. There's room for {b.AnimalRoom} {who}." : $"{n} of {b.AnimalRoom} places taken. Nothing to collect just now.";
+        string note = n == 0 ? $"Nobody lives here yet. There's room for {b.AnimalRoom} {who}." : $"{n} of {b.AnimalRoom} places taken. Nothing to collect just now.";
         _loftOn = b.Id;
-        _choice.Open(title, 0, "All right", $"Build a loft on, for {Animal.PerBuilding} more: {gold}g, " + string.Join(", ", needs.Select(x => $"{x.Count} {ItemDb.Get(x.Item).Name.ToLowerInvariant()}")));
+        int season = (int)_s.Clock.Season;
+        _choice.Open(b.Kind == BuildingKind.Coop ? "The coop" : "The barn", 0, "Leave it as it is", $"Build a loft on, for {Animal.PerBuilding} more: {gold}g, " + string.Join(", ", needs.Select(x => $"{x.Count} {ItemDb.Get(x.Item).Name.ToLowerInvariant()}")));
+        _choice.Show(AskArt.LoftSize(b, season), (sb, r, _, _) => AskArt.Loft(sb, r, b, season), note);
         _mode = Mode.LoftConfirm;
     }
 

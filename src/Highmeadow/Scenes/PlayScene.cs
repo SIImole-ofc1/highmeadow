@@ -1692,6 +1692,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     {
         string title = _s.Clock.Minutes < 18 * 60 ? "Go to bed early?" : "Go to bed for the night?";
         _choice.Open(title, 0, "Sleep", "Not yet");
+        _choice.Show(new Point(AskArt.BedW, AskArt.BedH), (sb, r, sel, time) => AskArt.Bedroom(sb, r, _s, time, yes: sel == 0));
         _mode = Mode.SleepConfirm;
     }
 

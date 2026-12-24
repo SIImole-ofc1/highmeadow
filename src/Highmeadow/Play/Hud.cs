@@ -174,7 +174,7 @@ public sealed partial class Hud
     static int ViewH => HighmeadowGame.ViewH;
 
     /// <summary>The clock, with the date, the time and how long until the next season.</summary>
-    static Rectangle ClockBox => new(ViewW - 108, 4, 104, 54);
+    static Rectangle ClockBox => new(ViewW - 108, 4, 104, 68);
 
     static Rectangle GoldBox => new(ViewW - 108, ClockBox.Bottom + 1, 104, 17);
 
@@ -464,7 +464,7 @@ public sealed partial class Hud
 
     void DrawAll(SpriteBatch sb, GameState s, float time)
     {
-        DrawClock(sb, s);
+        DrawClock(sb, s, time);
         DrawHearts(sb, s, time);
         DrawBrews(sb, s, time);
         DrawSong(sb);
@@ -518,29 +518,27 @@ public sealed partial class Hud
         }
     }
 
-    void DrawClock(SpriteBatch sb, GameState s)
+    void DrawClock(SpriteBatch sb, GameState s, float time)
     {
         var r = ClockBox;
         sb.Panel(r);
         var c = s.Clock;
-        Font.Draw(sb, $"{c.WeekDay}. {c.Day}", new Vector2(r.X + 8, r.Y + 7), Gfx.TextDark);
+        // The valley and its sky as they are now, and the time on a board hung over the foot of it.
+        SkyDial.Draw(sb, new Rectangle(r.X + 4, r.Y + 4, SkyDial.W, SkyDial.H), s, time);
+        bool late = c.Minutes >= 24 * 60;
+        int tw = Font.Measure(c.TimeText) + 16;
+        var board = new Rectangle(r.Center.X - tw / 2, r.Y + 27, tw, 13);
+        Ui.Plank(sb, board);
+        Font.Draw(sb, c.TimeText, new Vector2(board.X + 8, board.Y + 3), late ? Hex(0xFF9A7A) : Hex(0xFFF3D6));
+
+        Font.Draw(sb, $"{c.WeekDay}. {c.Day}", new Vector2(r.X + 8, r.Y + 43), Gfx.TextDark);
         string season = c.Season.ToString();
         int sw = Font.Measure(season);
-        Font.Draw(sb, season, new Vector2(r.Right - 8 - sw, r.Y + 7), Gfx.TextMid);
-        sb.Draw(Sprites.SeasonIcon[(int)c.Season], new Vector2(r.Right - 20 - sw, r.Y + 6), Color.White);
-        sb.Fill(new Rectangle(r.X + 6, r.Y + 18, r.Width - 12, 1), Gfx.ParchmentDark);
-        sb.Draw(Sprites.WeatherIcon[(int)s.Weather], new Vector2(r.X + 7, r.Y + 22), Color.White);
-        bool late = c.Minutes >= 24 * 60;
-        Font.DrawShadowed(sb, c.TimeText, new Vector2(r.X + 22, r.Y + 24), late ? Hex(0xB5452F) : Gfx.TextDark, Gfx.ParchmentDark);
-        if (s.World.FindBuilding(BuildingKind.Stall) != null)
-        {
-            // A tiny dot shows whether Bruno's stall is open.
-            sb.Fill(new Rectangle(r.Right - 12, r.Y + 26, 3, 3), s.StallOpen ? Hex(0x5AAE4A) : Hex(0xB5452F));
-        }
-
+        Font.Draw(sb, season, new Vector2(r.Right - 8 - sw, r.Y + 43), Gfx.TextMid);
+        sb.Draw(Sprites.SeasonIcon[(int)c.Season], new Vector2(r.Right - 20 - sw, r.Y + 42), Color.White);
         // How long until the next season begins.
-        sb.Fill(new Rectangle(r.X + 6, r.Y + 36, r.Width - 12, 1), Gfx.ParchmentDark);
-        Font.DrawCentered(sb, SeasonCountdown(c), new Vector2(r.Center.X, r.Y + 40), Gfx.TextMid);
+        sb.Fill(new Rectangle(r.X + 6, r.Y + 52, r.Width - 12, 1), Gfx.ParchmentDark);
+        Font.DrawCentered(sb, SeasonCountdown(c), new Vector2(r.Center.X, r.Y + 54), Gfx.TextMid);
 
         var g = GoldBox;
         sb.Panel(g);

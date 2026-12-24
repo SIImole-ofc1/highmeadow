@@ -539,28 +539,46 @@ public sealed class ShopMenu
     }
 }
 
-/// <summary>A list of choices in a small framed box.</summary>
+/// <summary>A question in a small framed box: what it is on a ribbon, a picture if it has one, and the answers.</summary>
 public sealed class ChoiceBox
 {
     string _title = "";
     string[] _options = Array.Empty<string>();
     int _sel;
     Rectangle _box;
+    string? _note;
+    Point _art;
+    Action<SpriteBatch, Rectangle, int, float>? _paint;
 
     public string Title => _title;
 
     public void Open(string title, int selected, params string[] options)
     {
-        _title = title;
-        _options = options;
-        _sel = selected;
-        var f = Ui.Font;
-        int w = Math.Max(f.Measure(title) + 24, options.Max(o => f.Measure(o)) + 40);
-        int h = 26 + options.Length * 14 + 6;
-        _box = Ui.Center(w, h);
+        (_title, _options, _sel) = (title, options, selected);
+        (_note, _art, _paint) = (null, Point.Zero, null);
+        Fit();
     }
 
-    Rectangle Row(int i) => new(_box.X + 8, _box.Y + 24 + i * 14, _box.Width - 16, 13);
+    /// <summary>Puts a picture over the answers, and a line under it that says more. (The painter gets what's chosen, and the time.)</summary>
+    public void Show(Point size, Action<SpriteBatch, Rectangle, int, float> paint, string? note = null)
+    {
+        (_art, _paint, _note) = (size, paint, note);
+        Fit();
+    }
+
+    /// <summary>Where the answers begin, below everything else.</summary>
+    int Top => 20 + (_paint != null ? _art.Y + 6 : 0) + (_note != null ? 14 : 0);
+
+    void Fit()
+    {
+        var f = Ui.Font;
+        int w = Math.Max(Ui.BannerW(_title) + 8, _options.Max(o => f.Measure(o)) + 40);
+        if (_note != null) w = Math.Max(w, f.Measure(_note) + 24);
+        w = Math.Max(w, _art.X + 20);
+        _box = Ui.Center(w, Top + _options.Length * 15 + 8);
+    }
+
+    Rectangle Row(int i) => new(_box.X + 9, _box.Y + Top + i * 15, _box.Width - 18, 14);
 
     /// <summary>Returns the chosen index, -2 for cancel, or -1 while still choosing.</summary>
     public int Update(Input input, Action<string> sound)
@@ -583,8 +601,9 @@ public sealed class ChoiceBox
         var f = Ui.Font;
         if (dim > 0) Ui.Dim(sb, dim);
         sb.Panel(_box);
-        f.DrawCentered(sb, _title, new Vector2(_box.Center.X, _box.Y + 9), Gfx.TextDark);
-        Ui.Rule(sb, _box.X + 8, _box.Y + 20, _box.Width - 16);
+        Ui.Banner(sb, _box.Center.X, _box.Y - 2, _title);
+        if (_paint != null) _paint(sb, new Rectangle(_box.Center.X - _art.X / 2, _box.Y + 18, _art.X, _art.Y), _sel, time);
+        if (_note != null) f.DrawCentered(sb, _note, new Vector2(_box.Center.X, _box.Y + Top - 12), Gfx.TextMid);
         for (int i = 0; i < _options.Length; i++)
         {
             var r = Row(i);
