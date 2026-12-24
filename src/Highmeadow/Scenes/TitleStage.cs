@@ -86,6 +86,7 @@ public sealed class TitleStage
     float _rest = -1, _dim, _aside, _t;
     bool _want, _hurried;
     float _toName, _toMenu, _fly = -1, _bird = 3;
+    int _calls;   // how often the cuckoo has still to call
 
     public float Time => _t;
     public Season Season => _look.Season;
@@ -282,6 +283,8 @@ public sealed class TitleStage
         {
             _bird = night ? 14 + 22 * Random.Shared.NextSingle() : 3 + 9 * Random.Shared.NextSingle();
             if (night) _g.Audio.Play("owl", 0.16f, 0.12f);
+            else if (_calls > 0) { _calls--; _bird = 1.35f; _g.Audio.Play("cuckoo", 0.10f, 0); }
+            else if (Season is Season.Spring or Season.Summer && Random.Shared.NextSingle() < 0.16f) { _calls = Random.Shared.Next(3, 8); _bird = 0.8f; }
             else if (!winter) _g.Audio.Play("chirp", 0.07f + 0.10f * Random.Shared.NextSingle(), 0.25f);
         }
         _g.Audio.Echo = false;

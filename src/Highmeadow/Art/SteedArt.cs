@@ -13,7 +13,7 @@ public static partial class Sprites
 {
     public const int SteedW = 60, SteedH = 50, SteedGround = 47, SteedMid = 27;
     /// <summary>How high above the ground the seat of the saddle is.</summary>
-    public const int SteedSeat = 29;
+    public const int SteedSeat = 28;
     /// <summary>Frames: standing, the tail flicked, two of grazing, eight of walking, six of a gallop.</summary>
     public const int SteedFrames = 18, SteedSwish = 1, SteedGraze = 2, SteedWalk = 4, SteedWalks = 8, SteedRun = 12, SteedRuns = 6;
     public const int SteedSide = 0, SteedFront = 1, SteedHead = 2, SteedBack = 3;

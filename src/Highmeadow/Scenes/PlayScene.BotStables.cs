@@ -108,6 +108,16 @@ public sealed partial class PlayScene
         _botMove = null;
         _devGallop = false;
         yield return 0.6f;
+        // (A cuckoo, too, on the way: he calls more than once.)
+        var was = _s.Clock.Season;
+        _s.Clock.Season = Season.Spring;
+        _s.Weather = Weather.Sunny;
+        _cuckoo = default;
+        _cuckooT = 0;
+        int called = CuckoosHeard;
+        yield return 3.2f;
+        BotCheck(CuckoosHeard >= called + 2, $"a cuckoo calls from the trees ({CuckoosHeard - called} times)");
+        _s.Clock.Season = was;
         _botJump = true;
         yield return 0.15f;
         BotCheck(_player.OnHorse && _player.InAir, "it jumps");

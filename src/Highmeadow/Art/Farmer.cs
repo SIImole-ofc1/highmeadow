@@ -46,7 +46,16 @@ public static partial class Sprites
     /// <summary>The same with both hands in front: an instrument, played on the run.</summary>
     public const int PoseHoldA = 28, PoseHoldB = 29, PoseHoldAir = 30;
 
-    public const int FarmerFrames = 31;
+    /// <summary>
+    /// On horseback, upright with a hand on the reins: the body down to the hips, and (a frame of its own, because there's more
+    /// leg than room below) the legs astride, from the hips in its first row to the boots in the stirrups.
+    /// </summary>
+    public const int PoseRide = 31, PoseRideLegs = 32;
+
+    /// <summary>The row of a frame where the hips are, for sitting the rider down on something.</summary>
+    public const int RiderHips = Top + 19;
+
+    public const int FarmerFrames = 33;
 
     /// <summary>Rows above the old 24-pixel frame, so tall hats fit.</summary>
     const int Top = 4;
@@ -167,6 +176,8 @@ public static partial class Sprites
     static Canvas PaintFarmer(Appearance a, int dir, int frame)
     {
         var c = new Canvas(FarmerW, FarmerH);
+        if (frame == PoseRideLegs) return PaintRidersLegs(c, a, dir);
+        bool rides = frame == PoseRide;
         var body = BodyPal(a);
         var skin = body['s'];
         bool sit = frame == PoseSit, crouch = frame == PoseCrouch, wave = frame is PoseWaveA or PoseWaveB;
@@ -210,6 +221,7 @@ public static partial class Sprites
             c.Ascii(BentLegs(CrouchLegs, dir, legStyle), legPal, 0, Top + 19);
             c.Ascii(dir >= 2 ? CrouchShoesSide : CrouchShoesFront, shoePal, 0, Top + 22);
         }
+        else if (rides) c.Ascii(new[] { dir >= 2 ? ".....mmmmmm....." : "....mmmmmmmm...." }, legPal, 0, Top + 19);
         else if (!sit)
         {
             c.Ascii(Legs(dir, walk, legStyle), legPal, 0, Top + 19);
@@ -219,7 +231,7 @@ public static partial class Sprites
         // Upper body.
         c.Ascii(TopRows(dir, walk, topStyle), topPal, 0, Top + 12 + bob + drop);
         if (a.Female && dir <= 1) Waist(c, topPal, Top + 12 + bob + drop);
-        if (longTop && !sit) c.Ascii(TopSkirt(dir, topStyle), topPal, 0, Top + 19 + drop);
+        if (longTop && !sit) c.Ascii(TopSkirt(dir, topStyle).Take(rides ? 1 : 3).ToArray(), topPal, 0, Top + 19 + drop);
         if (sit && dir != 1)
         {
             c.Ascii(BentLegs(SitLegs, dir, legStyle), legPal, 0, Top + 20);
@@ -266,7 +278,8 @@ public static partial class Sprites
         if (hatRows != null) c.Ascii(hatRows, ClothPal(hat!, skin), 0, head + hatY);
 
         if (wave) RaiseArm(c, dir, frame == PoseWaveB, topPal, skin);
-        if (emote) EmoteArms(c, dir, HandAtMouth(frame) ? PoseMouth : frame >= PoseHoldA ? PoseHold : frame, topPal, skin, Top + 12 + bob + drop);
+        if (rides) EmoteArms(c, dir, frame, topPal, skin, Top + 12);
+        else if (emote) EmoteArms(c, dir, HandAtMouth(frame) ? PoseMouth : frame >= PoseHoldA ? PoseHold : frame, topPal, skin, Top + 12 + bob + drop);
         if (torch && dir >= 2) HoldOut(c, topPal, skin, bob);
         if (crouch && dir >= 2)
         {
@@ -283,6 +296,50 @@ public static partial class Sprites
         }
 
         c.Outline(Outline);
+        if (rides) for (int y = RiderHips + 1; y < FarmerH; y++) for (int x = 0; x < FarmerW; x++) c.Set(x, y, Color.Transparent);   // (the legs join on here)
+        return c;
+    }
+
+    // Astride, from the hips down: from the front and behind one leg on either side of the horse, from the side the near one,
+    // the knee forward and the heel back under it.
+    static readonly string[] RideLegsFront =
+    {
+        "....mmmmmmmm....", "..mmmmmmmmmmmm..", ".mmmm......mmmm.", ".mmM........Mmm.", ".mmM........Mmm.", ".mmM........Mmm.", ".mmM........Mmm.",
+    };
+    static readonly string[] RideLegsSide =
+    {
+        ".....mmmmmm.....", ".....mmmmmmm....", ".....mmmmmmmm...", "......MMMmmmm...", ".........mmmm...", ".........mmm....", "........mmmm....", "........mmm.....", ".......mmm......",
+    };
+    static readonly string[] RideSkirtFront =
+    {
+        "....mmmmmmmm....", "..mmmmmmmmmmmm..", ".mmmmmmmmmmmmmm.", ".mmmM......Mmmm.", ".mmmM......Mmmm.", ".nnnn......nnnn.",
+    };
+    static readonly string[] RideSkirtSide =
+    {
+        ".....mmmmmm.....", "....mmmmmmmm....", "....mmmmmmmmm...", "....mmMmmMmmm...", "....mmMmmMmmm...", "....mmMmmMmm....", "....nnnnnnnn....",
+    };
+
+    static Canvas PaintRidersLegs(Canvas c, Appearance a, int dir)
+    {
+        var skin = BodyPal(a)['s'];
+        var (top, bottom, shoes) = (ClothingDb.Get(a.Top), ClothingDb.Get(a.Bottom), ClothingDb.Get(a.Shoes));
+        bool side = dir >= 2, robe = top?.Style is ClothingDb.Robe or ClothingDb.Dress;
+        int style = bottom?.Style ?? 0;
+        var legs = (side ? RideLegsSide : RideLegsFront).Select(r => r.ToCharArray()).ToArray();
+        // Shorts and skirts show the knees.
+        if (style is ClothingDb.Shorts or ClothingDb.Skirt)
+            for (int i = side ? 4 : 3; i < legs.Length; i++) { Recolor(legs[i], 'm', 's'); Recolor(legs[i], 'M', 'S'); }
+        c.Ascii(legs.Select(r => new string(r)).ToArray(), ClothPal(bottom, skin), 0, 0);
+        // A long skirt, a dress or a robe falls over the saddle on both sides.
+        if (robe) c.Ascii(side ? RideSkirtSide : RideSkirtFront, ClothPal(top, skin), 0, 0);
+        else if (style == ClothingDb.LongSkirt) c.Ascii(side ? RideSkirtSide : RideSkirtFront, ClothPal(bottom, skin), 0, 0);
+        else if (style == ClothingDb.Skirt) c.Ascii((side ? RideSkirtSide : RideSkirtFront).Take(3).ToArray(), ClothPal(bottom, skin), 0, 0);
+        char cuff = shoes?.Style is ClothingDb.FurBoots ? 'n' : shoes?.Style == ClothingDb.Clogs ? 'l' : 'm';
+        c.Ascii(side ? new[] { $".......{cuff}{cuff}{cuff}......", ".......mmmmm....", ".......MMMMM...." }
+            : new[] { $".{cuff}{cuff}{cuff}........{cuff}{cuff}{cuff}.", ".mmm........mmm.", ".MMM........MMM." }, ClothPal(shoes, skin), 0, side ? 9 : 7);
+        c.Outline(Outline);
+        // (The hips are the body's: no line between the two.)
+        for (int x = side ? 5 : 4; x < (side ? 11 : 12); x++) if (c.Get(x, 0) == Outline) c.Set(x, 0, Color.Transparent);
         return c;
     }
 
@@ -386,6 +443,7 @@ public static partial class Sprites
         [PoseBow] = (A(2, 1, 4, 4, 6, 5), A(12, 1, 10, 4, 8, 5), null, A(7, 1, 9, 4, 10, 5)),
         [PoseFlex] = (A(2, 1, 0, 1, 0, -2), A(12, 1, 14, 1, 14, -2), null, A(7, 1, 10, 1, 10, -2)),
         [PoseHold] = (A(2, 1, 1, 2, 1, 0), A(12, 1, 12, 3, 9, 4), null, A(7, 1, 8, 4, 10, 4)),
+        [PoseRide] = (A(2, 1, 2, 4, 5, 5), A(12, 1, 12, 4, 9, 5), A(12, 1, 13, 4, 11, 5), A(7, 1, 9, 4, 12, 4)),
     };
 
     /// <summary>Paints the arms of an emote pose over the finished farmer, the hands bare.</summary>

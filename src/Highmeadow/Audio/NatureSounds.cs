@@ -106,6 +106,22 @@ public static class NatureSounds
             (float T, float D, float F)[] coo = { (0, 0.32f, 520), (0.42f, 0.5f, 560), (1.0f, 0.3f, 500) };
             foreach (var c in coo) Tone(b, c.T, c.D, c.F, c.F * 0.92f, 0.2f, attack: 0.08f, decay: 3, vibratoHz: 5, vibratoDepth: 6);
         });
+        d["cuckoo"] = Make(1.25f, b => // cuck-oo, a third apart, soft as a wooden flute, with the wood giving it back
+        {
+            void Call(float at, float loud)
+            {
+                (float T, float D, float F0, float F1, float A, float Decay)[] notes = { (0, 0.17f, 655, 690, 0.24f, 5), (0.30f, 0.34f, 552, 536, 0.26f, 4) };
+                foreach (var n in notes)
+                {
+                    Tone(b, at + n.T, n.D, n.F0, n.F1, n.A * loud, attack: 0.03f, decay: n.Decay);
+                    Tone(b, at + n.T, n.D, n.F0 * 2, n.F1 * 2, n.A * 0.10f * loud, attack: 0.03f, decay: n.Decay + 3);
+                    Tone(b, at + n.T, n.D, n.F0 * 3, n.F1 * 3, n.A * 0.035f * loud, attack: 0.02f, decay: n.Decay + 6);
+                }
+            }
+            Call(0, 1);
+            Call(0.21f, 0.17f);
+            Call(0.43f, 0.07f);
+        });
         d["crow"] = Make(1.2f, b =>
         {
             for (int i = 0; i < 3; i++) Syllable(b, i * 0.36f, 0.26f, 340 - i * 10, 950, 1700, 0.2f);

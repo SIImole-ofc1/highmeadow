@@ -14,7 +14,7 @@ public sealed partial class PlayScene
     readonly Wildlife _wild = new();
     World? _wildFor;
     SoundAt? _wildSound;
-    float _birdT = 2, _owlT = 8, _frogT = 3, _thunderT = 30, _probeT, _herdT;
+    float _birdT = 2, _owlT = 8, _cuckooT = 12, _frogT = 3, _thunderT = 30, _probeT, _herdT;
     readonly List<(float Wait, float Far)> _thunderQueue = new();
     float _waterNear, _leavesNear;
     bool _stepLeft;
@@ -169,6 +169,26 @@ public sealed partial class PlayScene
             if (rate > 0 && !inside) SingBird(season, forest);
         }
 
+        // A cuckoo, somewhere off in the trees: he calls, and calls, and you can't help counting.
+        _cuckooT -= dt;
+        if (_cuckooT <= 0)
+        {
+            if (_cuckoo is { Left: > 0 } c)
+            {
+                if (!inside && weather != Weather.Rain) { _g.Audio.PlayAt("cuckoo", c.Volume, c.Pitch, c.Pan); CuckoosHeard++; }
+                _cuckoo = c with { Left = c.Left - 1 };
+                _cuckooT = c.Left > 1 ? Rand(1.28f, 1.42f) : CuckooRest(season, forest);
+            }
+            else if (!inside && CuckooSings(hour, season, weather, biome))
+            {
+                // Another one, further off, often answers the first from the other side.
+                bool answers = _cuckoo.Pan != 0 && _rng.NextDouble() < 0.4;
+                float pan = answers ? -_cuckoo.Pan : Rand(0.25f, 0.9f) * (_rng.Next(2) == 0 ? 1 : -1);
+                _cuckoo = new(_rng.Next(3, 12), answers ? 0.08f : Rand(0.13f, 0.24f) * (forest ? 1 : 0.7f), answers ? _cuckoo.Pitch - 0.06f : Rand(-0.07f, 0.07f), pan);
+            }
+            else _cuckooT = 6;
+        }
+
         // Owls in the woods at night.
         _owlT -= dt;
         if (_owlT <= 0)
@@ -250,6 +270,20 @@ public sealed partial class PlayScene
                 }
         }
     }
+
+    /// <summary>The cuckoo that's calling now: how often still, how loud, how high and from where.</summary>
+    readonly record struct CuckooCall(int Left, float Volume, float Pitch, float Pan);
+    CuckooCall _cuckoo;
+
+    /// <summary>How many times one has called (for the bot).</summary>
+    public int CuckoosHeard { get; private set; }
+
+    /// <summary>They come in spring and are gone by autumn; they call by day, and not over bare rock.</summary>
+    static bool CuckooSings(float hour, Season season, Weather weather, Biome biome) =>
+        season is Season.Spring or Season.Summer && hour is > 5 and < 21 && weather != Weather.Rain && biome != Biome.Quarry;
+
+    /// <summary>How long it's quiet after one has finished, in seconds: least in the woods in spring.</summary>
+    float CuckooRest(Season season, bool forest) => Rand(16, 40) * (forest ? 0.8f : 1.4f) * (season == Season.Spring ? 1 : 1.5f);
 
     static float BirdRate(float hour, Season season, Weather weather, Biome biome)
     {

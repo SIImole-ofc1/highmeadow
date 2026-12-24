@@ -87,23 +87,30 @@ public sealed partial class Player
         // (The horse's middle isn't the middle of its picture: there's more of it in front.)
         float ox = Dir == 2 ? Sprites.SteedW - Sprites.SteedMid : Dir == 3 ? Sprites.SteedMid : Sprites.SteedW / 2f;
         void Horse_(int row) => sb.Draw(sheet, hoofs, Sprites.SteedFrame(row, f), tint, 0, new Vector2(ox, Sprites.SteedGround), 1, fx, 0);
-        var src = Sprites.FarmerFrame(Dir, Sprites.PoseSit);
         var seat = new Vector2(feet.X, hoofs.Y - Sprites.SteedSeat - MathF.Round(SeatLift(f)));
-        void Rider(float dy) => sb.Draw(Sprites.FarmerSheet(look), seat + new Vector2(Dir == 2 ? 1 : Dir == 3 ? -1 : 0, 5 + dy), src, tint, Running && Dir >= 2 ? Dir == 3 ? 0.1f : -0.1f : 0, new Vector2(8, 25), 1, fx, 0);
+        // Upright in the saddle, the hips on the seat and a leg down either side. At a gallop the body leans into it, the legs stay where the stirrups are.
+        // (Seen from the front and behind the horse is short, so what's further back stands higher in the picture.)
+        void Rider(float up)
+        {
+            var hips = seat + new Vector2(Dir == 2 ? 1 : Dir == 3 ? -1 : 0, -up);
+            float lean = Running && Dir >= 2 ? Dir == 3 ? 0.12f : -0.12f : 0;
+            sb.Draw(Sprites.FarmerSheet(look), hips, Sprites.FarmerFrame(Dir, Sprites.PoseRideLegs), tint, 0, new Vector2(8, 0), 1, fx, 0);
+            sb.Draw(Sprites.FarmerSheet(look), hips, Sprites.FarmerFrame(Dir, Sprites.PoseRide), tint, lean, new Vector2(8, Sprites.RiderHips), 1, fx, 0);
+        }
         switch (Dir)
         {
             case 0:
                 Horse_(Sprites.SteedFront);
-                Rider(-7);
+                Rider(4);
                 Horse_(Sprites.SteedHead);
                 break;
             case 1:
                 Horse_(Sprites.SteedBack);
-                Rider(2);
+                Rider(1);
                 break;
             default:
                 Horse_(Sprites.SteedSide);
-                Rider(3);
+                Rider(0);
                 break;
         }
         if (_shieldT > 0) DrawShield(sb, feet);

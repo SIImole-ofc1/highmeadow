@@ -301,7 +301,8 @@ public sealed partial class PlayScene
         if (_s.Steeds.Count == 0)
         {
             Steeds.Buy(_s, Steeds.CoatOf(part[0] == "riding" ? At(1, "bay") : "palomino"));
-            foreach (string b in new[] { "dog_collie", "cat_ginger", "dog_beagle" }) Pets.Buy(_s, Pets.Of(b));
+            // (Not when it's the rider that's looked at: they'd stand in the way.)
+            if (part[0] != "riding") foreach (string b in new[] { "dog_collie", "cat_ginger", "dog_beagle" }) Pets.Buy(_s, Pets.Of(b));
         }
         if (part[0] == "stables")
         {
@@ -318,6 +319,7 @@ public sealed partial class PlayScene
         int rx = _s.Outdoors.Layout.CabinDoorFront.X + 9;
         _player.PlaceAt(rx, _s.Outdoors.Layout.RoadAt(rx) + 1, int.Parse(At(3, "3")));
         string how = At(4, "stand");
+        if (int.TryParse(At(5, ""), out int dressed)) _player.Look = _s.Look = Appearance.Random(new Random(dressed));
         if (how == "whistle") { _horse = null; WhistleOrMount(); return; }
         _player.GetOnHorse(steed.Coat, steed.Barding);
         if (how is "run" or "walk") _botMove = _player.Dir switch { 0 => new Vector2(0, 1), 1 => new Vector2(0, -1), 2 => new Vector2(-1, 0), _ => new Vector2(1, 0) };
