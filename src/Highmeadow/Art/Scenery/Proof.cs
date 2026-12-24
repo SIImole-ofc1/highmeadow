@@ -32,7 +32,7 @@ public static class Proof
 
     /// <summary>
     /// The view behind the title, painted to a file:
-    ///   Highmeadow --overlook OUT.png [SEASON] [dawn|day|evening|night] [WxH] [seconds in] [rain]
+    ///   Highmeadow --overlook OUT.png [SEASON] [dawn|day|evening|night] [WxH] [seconds in] [rain] [bough|beam]
     /// </summary>
     public static int Look(string[] args)
     {
@@ -42,7 +42,8 @@ public static class Proof
         var size = (args.Length > 4 ? args[4] : "640x400").Split('x').Select(int.Parse).ToArray();
         float at = args.Length > 5 ? float.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture) : 6;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var o = Overlook.Paint(size[0], size[1], season, light, args.Contains("rain"), new Appearance());
+        var alone = args.Contains("bough") ? Around.Bough : args.Contains("beam") ? Around.Beam : Around.Valley;
+        var o = alone == Around.Valley ? Overlook.Paint(size[0], size[1], season, light, args.Contains("rain"), new Appearance()) : Overlook.Alone(size[0], size[1], alone, season, light, args.Contains("rain"), Color.White);
         long ms = clock.ElapsedMilliseconds;
         var f = new Film(size[0], size[1], 0);
         for (float t = 0; t < at; t += 1 / 30f) foreach (var l in o.Layers) foreach (var s in l.Life) s.Update(1 / 30f);

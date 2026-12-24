@@ -8,7 +8,15 @@ namespace Highmeadow.Art.Scenery;
 /// One of the big pictures of the valley: its name, how it's painted, the seasons it could be, the weather in it (if it's
 /// a picture of the weather), the colour of its light, and what there is to hear in it.
 /// </summary>
-public sealed record Scene(string Name, Action<Easel> Paint, uint Light, Season[] Seasons, Weather? Of = null, params (string Loop, float Volume)[] Sounds);
+public sealed record Scene(string Name, Action<Easel> Paint, uint Light, Season[] Seasons, Weather? Of = null, params (string Loop, float Volume)[] Sounds)
+{
+    /// <summary>What the light is like in it, for things that are put in front of it.</summary>
+    public Daylight Time { get; init; } = Daylight.Day;
+    /// <summary>It's under a roof: no bough reaches into it, but there may be a beam.</summary>
+    public bool Inside { get; init; }
+    /// <summary>What there is to see in it lies on the left, where the title's menu hangs: behind the menu it's put up the other way round.</summary>
+    public bool Turned { get; init; }
+}
 
 /// <summary>
 /// The valley's big pictures, for the loading screen, the morning page and the installer: wide skies, strong
@@ -21,22 +29,30 @@ public static partial class Scenery
 
     public static readonly IReadOnlyList<Scene> All = new Scene[]
     {
-        new("Harvest at the old mill", Harvest, 0xFFF0D8, new[] { Su, Fa }, null, ("leaves", 0.10f)),
-        new("Homeward in the rain", Homeward, 0xB4C4CC, new[] { Sp, Su, Fa }, Weather.Rain, ("rain", 0.42f), ("wind", 0.10f)),
-        new("Tea on the porch", Porch, 0xE4C4CC, new[] { Sp, Su, Fa }, null, ("crickets", 0.16f)),
-        new("Night at Dorran's forge", Forge, 0xF0CCA4, new[] { Sp, Su, Fa, Wi }, null, ("candles", 0.8f)),
-        new("The hall of books", Books, 0xBCD0C0, new[] { Sp, Su, Fa, Wi }, null, ("candles", 0.3f)),
-        new("Market morning", Market, 0xFFFDF4, new[] { Sp, Su, Fa }, null, ("leaves", 0.06f)),
-        new("First snow at the bakery", Bakery, 0xC4CCEC, new[] { Wi }, Weather.Snow, ("wind", 0.12f)),
-        new("The castle over the falls", Castle, 0xE4C0BC, new[] { Sp, Su, Fa }, null, ("water", 0.42f), ("wind", 0.10f)),
-        new("Early bite", Lake, 0xFFECE4, new[] { Sp, Su, Fa }, null, ("water", 0.22f)),
-        new("The witch's marsh", Marsh, 0xA8D8C4, new[] { Su, Fa }, null, ("crickets", 0.18f), ("water", 0.08f)),
-        new("The merchant's fire", Camp, 0xB4BCE0, new[] { Sp, Su, Fa }, null, ("crickets", 0.16f), ("candles", 0.7f)),
+        new("Harvest at the old mill", Harvest, 0xFFF0D8, new[] { Su, Fa }, null, ("leaves", 0.10f)) { Time = Daylight.Evening },
+        new("Homeward in the rain", Homeward, 0xB4C4CC, new[] { Sp, Su, Fa }, Weather.Rain, ("rain", 0.42f), ("wind", 0.10f)) { Time = Daylight.Night },
+        new("Tea on the porch", Porch, 0xE4C4CC, new[] { Sp, Su, Fa }, null, ("crickets", 0.16f)) { Time = Daylight.Evening, Inside = true, Turned = true },
+        new("Night at Dorran's forge", Forge, 0xF0CCA4, new[] { Sp, Su, Fa, Wi }, null, ("candles", 0.8f)) { Time = Daylight.Night, Inside = true },
+        new("The hall of books", Books, 0xBCD0C0, new[] { Sp, Su, Fa, Wi }, null, ("candles", 0.3f)) { Inside = true },
+        new("Market morning", Market, 0xFFFDF4, new[] { Sp, Su, Fa }, null, ("leaves", 0.06f)) { Turned = true },
+        new("First snow at the bakery", Bakery, 0xC4CCEC, new[] { Wi }, Weather.Snow, ("wind", 0.12f)) { Time = Daylight.Night },
+        new("The castle over the falls", Castle, 0xE4C0BC, new[] { Sp, Su, Fa }, null, ("water", 0.42f), ("wind", 0.10f)) { Time = Daylight.Evening },
+        new("Early bite", Lake, 0xFFECE4, new[] { Sp, Su, Fa }, null, ("water", 0.22f)) { Time = Daylight.Dawn },
+        new("The witch's marsh", Marsh, 0xA8D8C4, new[] { Su, Fa }, null, ("crickets", 0.18f), ("water", 0.08f)) { Time = Daylight.Night },
+        new("The merchant's fire", Camp, 0xB4BCE0, new[] { Sp, Su, Fa }, null, ("crickets", 0.16f), ("candles", 0.7f)) { Time = Daylight.Night, Turned = true },
         new("Orchard in blossom", Orchard, 0xFFFFF8, new[] { Sp }, null, ("leaves", 0.12f)),
         new("The door under the roots", Door, 0xB0E0C8, new[] { Sp, Su, Fa }, null, ("leaves", 0.10f), ("cryptair", 0.05f)),
-        new("Above the clouds", Pass, 0xFFE8DC, new[] { Sp, Fa, Wi }, null, ("wind", 0.28f)),
+        new("Above the clouds", Pass, 0xFFE8DC, new[] { Sp, Fa, Wi }, null, ("wind", 0.28f)) { Time = Daylight.Dawn },
         new("Before the storm", Storm, 0xE0D8B8, new[] { Su, Fa }, Weather.Rain, ("wind", 0.24f), ("leaves", 0.10f)),
-        new("Rain on the shop window", SeedShop, 0xF4D8B0, new[] { Sp, Su, Fa }, Weather.Rain, ("roofrain", 0.42f), ("candles", 0.2f)),
+        new("Rain on the shop window", SeedShop, 0xF4D8B0, new[] { Sp, Su, Fa }, Weather.Rain, ("roofrain", 0.42f), ("candles", 0.2f)) { Time = Daylight.Evening, Inside = true },
+        new("Northern lights", Aurora, 0xA8E0CC, new[] { Wi }, null, ("wind", 0.16f)) { Time = Daylight.Night },
+        new("The lighthouse", Lighthouse, 0xE8B8B8, new[] { Sp, Su, Fa, Wi }, null, ("water", 0.40f), ("wind", 0.18f)) { Time = Daylight.Evening },
+        new("Lavender evening", Lavender, 0xFFE4D4, new[] { Su }, null, ("crickets", 0.14f), ("leaves", 0.06f)) { Time = Daylight.Evening },
+        new("The bridge in the gorge", Gorge, 0xFFF0DC, new[] { Fa }, null, ("water", 0.30f), ("leaves", 0.12f)),
+        new("Summer under glass", Glasshouse, 0xF4F8E8, new[] { Wi }, null, ("water", 0.05f), ("candles", 0.2f)) { Inside = true },
+        new("The night of the lanterns", LanternNight, 0xE4BCB0, new[] { Su, Fa }, null, ("water", 0.16f), ("crickets", 0.12f)) { Time = Daylight.Night },
+        new("Where the dragon sleeps", Dragon, 0xC4DCC0, new[] { Sp, Su, Fa, Wi }, null, ("cryptair", 0.10f), ("water", 0.06f)) { Time = Daylight.Night, Inside = true, Turned = true },
+        new("Balloons over the valley", Balloons, 0xFFFAEC, new[] { Sp, Su, Fa }, null, ("leaves", 0.08f)),
     };
 
     /// <summary>

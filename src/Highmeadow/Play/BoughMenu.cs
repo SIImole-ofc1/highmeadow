@@ -46,7 +46,7 @@ sealed class BoughMenu
     BoughBoards.Sizes _z = BoughBoards.Sizes.For(400);
     int _season, _sel;
     Appearance _look = new();
-    (int W, int H) _for;
+    (int W, int H, Art.Scenery.Around On) _for;
     bool _down, _rolling, _away;
     float _roll, _front, _vFront, _t, _hoist, _vHoist;
     Vector2 _tiedLeft, _tiedRight;
@@ -114,8 +114,8 @@ sealed class BoughMenu
     /// <summary>Hangs them up, rolled together, under the bough of this picture (again whenever its size has changed).</summary>
     void Tie(Art.Scenery.Overlook pic)
     {
-        if (_for == (pic.ViewW, pic.ViewH) || _planks.Length == 0) return;
-        _for = (pic.ViewW, pic.ViewH);
+        if (_for == (pic.ViewW, pic.ViewH, pic.What) || _planks.Length == 0) return;
+        _for = (pic.ViewW, pic.ViewH, pic.What);
         var z = _z = BoughBoards.Sizes.For(pic.ViewH);
         _rig.Clear();
         _ropes.Clear();

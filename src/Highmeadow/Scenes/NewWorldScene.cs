@@ -77,6 +77,7 @@ public sealed class NewWorldScene : IScene, IPictureScene
         _g = g;
         _bg = bg;
         _bg.Clear();
+        _bg.OpenWindow();
         _seed = _rng.Next(100000, 999999).ToString();
         if (g.Dev.Menu is "creator" or "creator2") _page = Page.Farmer;
         if (g.Dev.Menu == "creator2")

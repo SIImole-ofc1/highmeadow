@@ -486,6 +486,8 @@ public sealed class Frames : Stir
     public Func<float, int>? Which;
     /// <summary>What it is, for whoever shows the picture and wants to find it.</summary>
     public string Tag = "";
+    /// <summary>Where it has got to by a time, if it doesn't stay in its place: a balloon, say.</summary>
+    public Func<float, System.Numerics.Vector2>? Drift;
 
     public Frames(float x, float y, int w, int h, Color[][] px, float fps, int[]? order = null)
         => (_x, _y, W, H, Px, _fps, _order) = (MathF.Round(x), MathF.Round(y), w, h, px, fps, order);
@@ -493,7 +495,85 @@ public sealed class Frames : Stir
     public override void Draw(IStroke g)
     {
         int n = _order?.Length ?? Px.Length, i = (int)(T * _fps) % n;
-        g.Frame(this, Which?.Invoke(T) ?? (_order != null ? _order[i] : i), _x, _y, 1);
+        var off = Drift?.Invoke(T) ?? default;
+        g.Frame(this, Which?.Invoke(T) ?? (_order != null ? _order[i] : i), _x + MathF.Round(off.X), _y + MathF.Round(off.Y), 1);
+    }
+}
+
+/// <summary>Northern lights: rays that brighten and fade along a curtain, so that it seems to wave.</summary>
+public sealed class Veils : Stir
+{
+    readonly (float X, float Foot, float Tall)[] _at;
+    readonly Color _c;
+    readonly float _w;
+
+    public Veils(Easel e, IEnumerable<(float X, float Foot, float Tall)> at, uint colour) => (_at, _c, _w) = (at.ToArray(), Hex(colour), Math.Max(3, (int)(4 * e.U)));
+
+    public override void Draw(IStroke g)
+    {
+        foreach (var (x, foot, tall) in _at)
+        {
+            float a = Wave(T * 0.5f + x * 0.021f, 5) * Wave(T * 0.23f - x * 0.008f, 11);
+            a = Math.Max(0, a - 0.24f) * 0.42f;
+            if (a < 0.02f) continue;
+            for (int i = 0; i < 4; i++) g.Dab(x, foot - tall * 0.7f * (i + 1) / 4, _w, tall * 0.7f / 4, _c, a * (1 - i * 0.24f));
+        }
+    }
+}
+
+/// <summary>The light of a lighthouse going round: one beam to either side, and a flash when it looks at us.</summary>
+public sealed class Beacon : Stir
+{
+    readonly float _x, _y, _reach, _u;
+    readonly Color _c;
+
+    public Beacon(Easel e, float x, float y, float reach, uint colour) => (_x, _y, _reach, _u, _c) = (x, y, reach, e.U, Hex(colour));
+
+    public override void Draw(IStroke g)
+    {
+        float turn = T * 0.55f, side = MathF.Cos(turn), to = MathF.Sin(turn);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            float far = _reach * MathF.Abs(side), way = MathF.Sign(side) * s, near = 1 + to * s * 0.6f;
+            for (float d = 7 * _u; d < far; d += 5 * _u)
+            {
+                float t = d / _reach;
+                g.Light(_x + way * d, _y + d * 0.035f * to * s, (4.5f + 30 * t * near) * _u, _c, 0.13f * (1 - t) * (0.7f + 0.3f * near));
+            }
+        }
+        g.Light(_x, _y, 26 * _u, _c, 0.45f);
+        g.Light(_x, _y, 90 * _u, _c, 0.5f * MathF.Pow(MathF.Abs(to), 14));
+    }
+}
+
+/// <summary>Paper lanterns going up into the night, one after another, rocking as they rise.</summary>
+public sealed class Lanterns : Stir
+{
+    readonly (float X, float P, float Size, float V)[] _d;
+    readonly float _from, _to, _u;
+    static readonly Color Paper = Hex(0xF08830), Heart = Hex(0xFFE498), Rim = Hex(0xA84018), Glow = Hex(0xFF9030);
+
+    public Lanterns(Easel e, int count, float from, float to, float small, float big, float x0 = -0.02f, float x1 = 1.02f)
+    {
+        (_from, _to, _u) = (from, to, e.U);
+        _d = Enumerable.Range(0, count).Select(i => (e.X(x0 + (x1 - x0) * (float)e.Rng.NextDouble()), (i + 0.7f * (float)e.Rng.NextDouble()) / count, (small + (big - small) * (float)e.Rng.NextDouble()) * e.U, 0.010f + 0.010f * (float)e.Rng.NextDouble())).OrderBy(d => d.Item3).ToArray();
+    }
+
+    public override void Draw(IStroke g)
+    {
+        foreach (var d in _d)
+        {
+            float k = (T * d.V + d.P) % 1, y = _from + (_to - _from) * k, x = d.X + MathF.Sin(T * 0.35f + d.P * 40) * 7 * _u + k * 26 * _u;
+            float a = Math.Min(1, k * 9) * Math.Min(1, (1 - k) * 6), s = d.Size * (1 - 0.35f * k), burn = 0.85f + 0.3f * (Wave(T * 3, (int)(d.P * 999)) - 0.5f);
+            if (a <= 0) continue;
+            g.Light(x, y, s * 3.6f, Glow, 0.34f * a * burn);
+            float w = MathF.Max(1, MathF.Round(s)), h = MathF.Max(2, MathF.Round(s * 1.35f)), l = MathF.Round(x - w / 2), t = MathF.Round(y - h / 2);
+            g.Dab(l, t, w, h, Paper, a);
+            if (w < 3) { g.Dab(l, t + h - 1, w, 1, Heart, a); continue; }
+            g.Dab(l + 1, t + MathF.Round(h * 0.4f), w - 2, h - MathF.Round(h * 0.4f) - 1, Heart, a * burn);
+            g.Dab(l + 1, t - 1, w - 2, 1, Paper, a);
+            g.Dab(l, t + h - 1, w, 1, Rim, a);
+        }
     }
 }
 

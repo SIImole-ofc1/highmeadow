@@ -9,6 +9,9 @@ namespace Highmeadow.Art.Scenery;
 /// <summary>What the light is like over the valley.</summary>
 public enum Daylight { Dawn, Day, Evening, Night }
 
+/// <summary>What there is of the big view: the valley, or only the old tree's bough, or a beam, to hang things from in front of another picture.</summary>
+public enum Around { Valley, Bough, Beam }
+
 /// <summary>
 /// One layer of the big view, cut down to what's painted on it. It lies somewhere in depth: the nearer ones slide
 /// further as the view leans, and come towards you faster when it moves forward.
@@ -60,6 +63,7 @@ public sealed partial class Overlook
     /// <summary>The colour of the light on what's near, for things that are hung up in the picture.</summary>
     public required Color Tint;
     public float U => ViewH / 400f;
+    public Around What = Around.Valley;
 
     /// <summary>The long bough of the oak at a spot across the screen: its middle there, and how thick it is.</summary>
     public (V2 At, float Thick) BoughAt(float x)
@@ -73,11 +77,26 @@ public sealed partial class Overlook
             if (a.X <= x && b.X > x) { at = V2.Lerp(a, b, (x - a.X) / (b.X - a.X)); here = len + l * (x - a.X) / (b.X - a.X); }
             len += l;
         }
-        return (at, BoughThick(here / len) * U);
+        return (at, (What == Around.Beam ? BeamThick : BoughThick(here / len)) * U);
     }
 
     /// <summary>How thick the bough is so far along it (0 at the trunk, 1 at its tip), on a screen 400 high.</summary>
     static float BoughThick(float t) => 32 * MathF.Pow(MathF.Max(0, 1 - t), 0.75f) + 5;
+
+    const float BeamThick = 30;
+
+    /// <summary>
+    /// Only the old tree's bough, or a beam under a roof, with nothing behind it: for hanging the menu in front of another
+    /// picture. tint is the light of that picture.
+    /// </summary>
+    public static Overlook Alone(int viewW, int viewH, Around what, Season season, Daylight light, bool rain, Color tint, int seed = 7)
+    {
+        // (A beam is lit by the lamps of its room, whatever it's like outside.)
+        bool beam = what == Around.Beam;
+        var o = new Hand(new Easel(viewW, viewH, seed, new Appearance(), null, Side, Below), viewW, viewH, season, beam ? Daylight.Evening : light, rain && !beam && season != Season.Winter).Alone(what);
+        (o.Tint, o.Light) = (tint, light);
+        return o;
+    }
 
     /// <summary>The light at an hour of the day: it gets dark sooner in winter.</summary>
     public static Daylight At(float hour, Season season)
@@ -242,6 +261,19 @@ public sealed partial class Overlook
             }
             return Finish();
         }
+
+        /// <summary>Only what the menu hangs from.</summary>
+        public Overlook Alone(Around what)
+        {
+            _what = what;
+            e.Colours = 56;
+            _village = V(X(0.55f), Y(0.45f));
+            if (what == Around.Beam) Beam();
+            else Tree();
+            return Finish();
+        }
+
+        Around _what;
 
         // ───────────────────────── The sky ─────────────────────────
 
@@ -499,8 +531,9 @@ public sealed partial class Overlook
                         seen.Add(Tone.Lab(s.C[y * s.W + x]));
                         got = true;
                     }
-                    if (!got && y + _above < _sky.H) seen.Add(Tone.Lab(_sky.C[(y + _above) * W + x]));
+                    if (!got && _what == Around.Valley && y + _above < _sky.H) seen.Add(Tone.Lab(_sky.C[(y + _above) * W + x]));
                 }
+            if (_what != Around.Valley) _sky = new Sheet(1, 1, 0.02f);
             for (int i = 0; i < _above * W; i += 29) seen.Add(Tone.Lab(_sky.C[i]));
             foreach (var c in _clouds) for (int i = 0; i < c.S.C.Length; i += 23) if (c.S.A[i] > 0.5f) seen.Add(Tone.Lab(c.S.C[i]));
             if (seen.Count == 0) seen.Add(default);
@@ -510,7 +543,7 @@ public sealed partial class Overlook
             var sky = new ViewLayer { Name = "sky", Px = _sky.Px!, W = _sky.W, H = _sky.H, X = -e.Side, Y = -_above, Depth = 0.02f };
             if (_twinkle != null) sky.Life.Add(_twinkle);
             if (night) sky.Life.Add(new Shooting(e, W, Hz * 0.8f, 0xE8F4FF));
-            layers.Add(sky);
+            if (_what == Around.Valley) layers.Add(sky);
             foreach (var c in _clouds) layers.Add(new ViewLayer { Name = "cloud", Px = c.S.Px!, W = c.S.W, H = c.S.H, X = c.X - e.Side, Y = c.Y, Depth = c.Depth, Drift = c.Drift });
             for (int i = 0; i < e.Sheets.Count; i++)
             {
@@ -525,7 +558,7 @@ public sealed partial class Overlook
             V2 Off(V2 p) => p - V(e.Side, 0);
             return new Overlook
             {
-                ViewW = VW, ViewH = VH, Season = season, Light = light, Rain = rain, Layers = layers, Above = _above, Bough = _bough.Select(Off).ToArray(),
+                What = _what, ViewW = VW, ViewH = VH, Season = season, Light = light, Rain = rain, Layers = layers, Above = _above, Bough = _bough.Select(Off).ToArray(),
                 Village = Off(_village), Sun = V(m.Sun.X * VW, m.Sun.Y * VH), Lamp = Off(_lamp), Cat = Off(_cat), Tint = rain ? new Color(206, 216, 226) : tint,
             };
         }

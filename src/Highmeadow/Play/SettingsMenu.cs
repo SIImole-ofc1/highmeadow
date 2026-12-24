@@ -232,6 +232,7 @@ public sealed class SettingsMenu
             Toggle("Always run", () => S.AlwaysRun, v => S.AlwaysRun = v, Misc, "Run without holding Shift (hold it to walk)."),
             Choice("Camera", new[] { "Snappy", "Smooth", "Floaty" }, () => S.Camera, v => S.Camera = v, Saved, "How the camera follows the farmer."),
             Toggle("Pause in background", () => S.PauseUnfocused, v => S.PauseUnfocused = v, Saved, "Stop the clock while another window is in front."),
+            Choice("Behind the main menu", TitlePictures.Names, () => TitlePictures.Index(S.TitlePicture), v => S.TitlePicture = TitlePictures.Key(v), Saved, "The picture on the title screen. There's a page to choose it from there, too: Background."),
             Toggle("Short loading screens", () => S.ShortLoading, v => S.ShortLoading = v, Saved, "Move on as soon as loading is done."),
         };
         var ui = new List<Opt>

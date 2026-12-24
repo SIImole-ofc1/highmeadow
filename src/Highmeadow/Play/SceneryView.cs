@@ -89,7 +89,7 @@ public sealed class SceneryView : IStroke
     public void Start(Appearance look, int? which = null, Season? season = null, Weather? weather = null, bool now = false, Inset cover = default, Appearance? friend = null)
     {
         Drop();
-        (_look, _cover, _friend) = (look, cover, friend);
+        (_look, _cover, _friend, _turned) = (look, cover, friend, false);
         (_t, _in, _lean) = (0, 0, 0);
         if (friend != null)
         {
@@ -110,6 +110,45 @@ public sealed class SceneryView : IStroke
         }
         Settings.Current.SawPicture(_of.Which);
     }
+
+    // ───────────────────────── Behind the title ─────────────────────────
+
+    /// <summary>The last few pictures painted to stand behind the title, so that going back to one is quick.</summary>
+    static readonly List<(Order Of, Task<Picture> Job)> _behind = new();
+
+    static Task<Picture> Behind(int which, Appearance look)
+    {
+        var of = OrderFor(which, look, default);
+        int at = _behind.FindIndex(b => b.Of == of && !b.Job.IsFaulted);
+        var one = at >= 0 ? _behind[at] : (of, Paint(of, look, false));
+        if (at >= 0) _behind.RemoveAt(at);
+        _behind.Add(one);
+        if (_behind.Count > 3) _behind.RemoveAt(0);
+        return one.Item2;
+    }
+
+    /// <summary>Has a picture painted to stand behind the title; what's returned is done when it is.</summary>
+    public static Task GetBehind(int which, Appearance look) => Behind(which, look);
+
+    /// <summary>Puts one of them up behind the title. It doesn't count among the pictures seen while loading. now waits for it.</summary>
+    public void StartBehind(int which, Appearance look, bool now = false)
+    {
+        Drop();
+        (_look, _cover, _friend) = (look, default, null);
+        (_t, _in, _lean, Near) = (0, 0, 0, 0);
+        _turned = Scenery.All[which].Turned;
+        _of = OrderFor(which, look, default);
+        _job = Behind(which, look);
+        if (!now) return;
+        Hang(_job.GetAwaiter().GetResult());
+        (_job, _in) = (null, 1);
+    }
+
+    /// <summary>It's put up the other way round, as in a mirror (see <see cref="Scene.Turned"/>).</summary>
+    bool _turned;
+
+    /// <summary>How far we've gone into it: 0 at rest, 1 twice as near.</summary>
+    public float Near { get; set; }
 
     // ───────────────────────── The start of the game ─────────────────────────
 
@@ -287,13 +326,14 @@ public sealed class SceneryView : IStroke
         // Out of the dark the sheets grow lighter, all of them solid, so that nothing far shines through what's near;
         // only over the picture's own still do they fade in.
         (_lit, _a) = _still != null ? (a, there) : (a * there, 1);
-        float k = Math.Max(dest.Width / (float)(_pic.W - 2 * Easel.Margin), dest.Height / (float)_pic.H);
+        float k = Math.Max(dest.Width / (float)(_pic.W - 2 * Easel.Margin), dest.Height / (float)_pic.H) * (1 + Near);
         // It sways once a minute or so; what's near sways most, the sky hardly at all.
-        float sway = MathF.Sin(_t * 0.13f) * (Easel.Margin * 0.58f) - _lean * (Easel.Margin * 0.38f);
+        float sway = MathF.Sin(_t * 0.13f) * (Easel.Margin * 0.58f) - (_turned ? -_lean : _lean) * (Easel.Margin * 0.38f);
         float Slide(float depth) => MathF.Round((sway * (0.08f + 0.92f * depth) - Easel.Margin) * k) / k;
         _sb = sb;
-        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: Matrix.CreateScale(k) * Matrix.CreateTranslation(
-            dest.X + (dest.Width - (_pic.W - 2 * Easel.Margin) * k) / 2, dest.Y + (dest.Height - _pic.H * k) / 2, 0));
+        var to = Matrix.CreateScale(k) * Matrix.CreateTranslation(dest.X + (dest.Width - (_pic.W - 2 * Easel.Margin) * k) / 2, dest.Y + (dest.Height - _pic.H * k) / 2, 0);
+        if (_turned) to *= Matrix.CreateScale(-1, 1, 1) * Matrix.CreateTranslation(dest.X * 2 + dest.Width, 0, 0);
+        sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: _turned ? RasterizerState.CullNone : null, transformMatrix: to);
         for (int i = 0; i < _sheets.Count; i++)
         {
             _dx = Slide(_pic.Sheets[i].Depth);

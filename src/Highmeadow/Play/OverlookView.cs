@@ -15,23 +15,33 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed class OverlookView : IStroke
 {
-    sealed record Order(int W, int H, Season Season, Daylight Light, bool Rain, string Look);
+    /// <summary>
+    /// What there is to see: whose farmer sits on the hill, the time of year and of day, and the weather; or only the bough
+    /// or the beam the menu hangs from (What), in the light of the picture behind it (Tint).
+    /// </summary>
+    public sealed record Sight(Appearance Farmer, Season Season, Daylight Light, bool Rain, Around What = Around.Valley, uint Tint = 0xFFFFFF);
 
-    static (Order Of, Task<Overlook> Job)? _kept;
+    sealed record Order(int W, int H, Season Season, Daylight Light, bool Rain, string Look, Around What);
 
-    static Order For(Appearance look, Season season, Daylight light, bool rain) => new(HighmeadowGame.ViewW, HighmeadowGame.ViewH, season, light, rain, look.Key);
+    /// <summary>The last valley painted, and the last few boughs and beams (they're small, and many pictures share one).</summary>
+    static readonly List<(Order Of, Task<Overlook> Job)> _kept = new();
+
+    static Order For(Sight s) => new(HighmeadowGame.ViewW, HighmeadowGame.ViewH, s.Season, s.Light, s.Rain, s.What == Around.Valley ? s.Farmer.Key : "", s.What);
 
     static Task<Overlook> Paint(Order o, Appearance look)
     {
-        if (_kept is { } k && k.Of == o && !k.Job.IsFaulted) return k.Job;
+        int at = _kept.FindIndex(k => k.Of == o && !k.Job.IsFaulted);
+        if (at >= 0) return _kept[at].Job;
         var copy = look.Clone();
-        var job = Task.Run(() => Overlook.Paint(o.W, o.H, o.Season, o.Light, o.Rain, copy));
-        _kept = (o, job);
+        var job = Task.Run(() => o.What == Around.Valley ? Overlook.Paint(o.W, o.H, o.Season, o.Light, o.Rain, copy) : Overlook.Alone(o.W, o.H, o.What, o.Season, o.Light, o.Rain, Color.White));
+        if (o.What == Around.Valley) _kept.RemoveAll(k => k.Of.What == Around.Valley);
+        else if (_kept.Count > 8) _kept.RemoveAt(_kept.FindIndex(k => k.Of.What != Around.Valley));
+        _kept.Add((o, job));
         return job;
     }
 
-    /// <summary>Has it painted while there's time. Asking again changes nothing unless something about it has.</summary>
-    public static void GetReady(Appearance look, Season season, Daylight light, bool rain) => Paint(For(look, season, light, rain), look);
+    /// <summary>Has it painted while there's time; what's returned is done when it is. Asking again changes nothing unless something about it has.</summary>
+    public static Task GetReady(Sight of) => Paint(For(of), of.Farmer);
 
     Order? _of;
     Appearance _look = new();
@@ -60,7 +70,8 @@ public sealed class OverlookView : IStroke
     /// <summary>How far it has flown out: 0 at rest.</summary>
     public float Flown => _fly;
     /// <summary>The light that falls on things hung up in it.</summary>
-    public Color Tint => _pic?.Tint ?? Color.White;
+    public Color Tint => _tint ?? _pic?.Tint ?? Color.White;
+    Color? _tint;
     /// <summary>How hard the wind blows at a spot across the view just now: 0 to 1, the same gusts that go through the grass.</summary>
     public float Gust(float x)
     {
@@ -71,12 +82,13 @@ public sealed class OverlookView : IStroke
     const float PanTime = 3.7f;
 
     /// <summary>Starts showing it. now paints it here and at once (for test pictures); high starts up in the sky.</summary>
-    public void Start(Appearance look, Season season, Daylight light, bool rain, bool now = false, bool high = false)
+    public void Start(Sight of, bool now = false, bool high = false)
     {
         Drop();
-        _look = look;
-        _of = For(look, season, light, rain);
-        _job = Paint(_of, look);
+        _look = of.Farmer;
+        _of = For(of);
+        _tint = of.What == Around.Valley ? null : ColorX.Hex(of.Tint);
+        _job = Paint(_of, _look);
         (_t, _in, _fly, _hurry) = (0, 0, 0, false);
         (_pan, _panT) = high ? (1, 0) : (0, -1);
         if (now) { _job.Wait(); Take(); while (_next != null) UploadSome(99); _in = 1; }
@@ -85,6 +97,9 @@ public sealed class OverlookView : IStroke
     /// <summary>No more looking about in the sky: down to the hill as fast as it goes.</summary>
     public void Hurry() => _hurry = true;
     bool _hurry;
+
+    /// <summary>How far the bough (without a valley) has drawn aside, for a look at what's behind it: 0 to 1.</summary>
+    public float Aside { get; set; }
 
     /// <summary>Out over the valley.</summary>
     public void SetFlight(float f) => _fly = f;
@@ -240,6 +255,7 @@ public sealed class OverlookView : IStroke
         // A slow sway of its own, so that it's never quite still, and the lean after the pointer.
         float x = -(_lean.X * 27 + MathF.Sin(_t * 0.17f) * 7) * u, y = -(_lean.Y * 9 + MathF.Sin(_t * 0.23f + 1) * 2) * u;
         var at = new Vector2(Math.Clamp(x * depth, -Overlook.Side + 1, Overlook.Side - 1), MathF.Max(y * depth, -Overlook.Below + 1));
+        if (_pic.What != Around.Valley) at.X -= _pic.ViewW * 0.72f * MathHelper.SmoothStep(0, 1, Aside);
         if (_pan <= 0) return at;
         // On the way down everything rises, the nearer the faster; only the old tree reaches in from the side at the end
         // (its crown goes on above the picture, and nobody has painted that).

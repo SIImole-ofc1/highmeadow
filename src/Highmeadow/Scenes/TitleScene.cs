@@ -15,7 +15,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed class TitleScene : IScene, IPictureScene
 {
-    enum Page { Menu, Worlds, Settings, Friends }
+    enum Page { Menu, Worlds, Settings, Friends, Pictures }
 
     readonly HighmeadowGame _g;
     readonly TitleStage _stage;
@@ -23,6 +23,7 @@ public sealed class TitleScene : IScene, IPictureScene
     readonly SettingsMenu _settings;
     readonly FriendsPanel _friends;
     readonly WorldLine _line;
+    readonly PictureShelf _shelf;
     List<WorldInfo> _worlds = new();
     Page _page;
     bool _confirmDelete;
@@ -43,6 +44,7 @@ public sealed class TitleScene : IScene, IPictureScene
         if (stage != null || g.Dev.IsShot) _fadeIn = 0;
         NoticeBoard.Season = (int)_stage.Season;
         _line = new WorldLine(g);
+        _shelf = new PictureShelf(g, new(_stage.Farmer, _stage.Season));
         RefreshWorlds();
 
         _settings = new SettingsMenu(g, inGame: false);
@@ -66,6 +68,10 @@ public sealed class TitleScene : IScene, IPictureScene
     {
         switch (menu)
         {
+            case { } m when m.StartsWith("pictures"):
+                if (m.Length > 9) Settings.Current.TitlePicture = TitlePictures.Named(m[9..]);
+                OpenPictures();
+                break;
             case "friends":
                 _friends.Open();
                 _page = Page.Friends;
@@ -107,7 +113,8 @@ public sealed class TitleScene : IScene, IPictureScene
     }
 
     static readonly PadPage WorldsPad = new(LB: Microsoft.Xna.Framework.Input.Keys.Left, RB: Microsoft.Xna.Framework.Input.Keys.Right, Y: Microsoft.Xna.Framework.Input.Keys.Delete);
-    public PadPage? Pad => _page switch { Page.Friends => _friends.Pad, Page.Settings => _settings.Pad, Page.Worlds when !_confirmDelete => WorldsPad, _ => PadPage.Menu };
+    public PadPage? Pad => _page switch { Page.Friends => _friends.Pad, Page.Settings => _settings.Pad, Page.Worlds when !_confirmDelete => WorldsPad, Page.Pictures => PicturesPad, Page.Menu => MenuPad, _ => PadPage.Menu };
+    static readonly PadPage PicturesPad = new(LB: Microsoft.Xna.Framework.Input.Keys.PageUp, RB: Microsoft.Xna.Framework.Input.Keys.PageDown), MenuPad = new(Y: Microsoft.Xna.Framework.Input.Keys.B);
 
     /// <summary>What's on the boards: the world played last is on the big one, if there is any.</summary>
     void SetMenu()
@@ -135,6 +142,7 @@ public sealed class TitleScene : IScene, IPictureScene
         _small = Math.Clamp(_small + dt * (_page == Page.Menu && _stage.Open && !_stage.Flying ? 1.6f : -4), 0, 1);
         while (_g.Friends.News.TryDequeue(out var news)) Tell(news.Text);
         if (_note != null && (_noteT += dt) > 9 && _page == Page.Menu) _note = null;
+        _shelfUp = _shelf.Update(dt, _stage.Painting, (name, volume) => _g.Audio.Play(name, volume, 0.06f));
         _line.Update(dt, _page == Page.Worlds && !_confirmDelete, (name, volume) => _g.Audio.Play(name, volume, 0.06f));
 
         if (_devFly > 0 && --_devFly == 0) _stage.SetOff();
@@ -161,12 +169,66 @@ public sealed class TitleScene : IScene, IPictureScene
             case Page.Worlds:
                 UpdateWorlds();
                 return;
+            case Page.Pictures:
+                if (_shelfUp) return;
+                _stage.Bare = false;
+                BackToMenu();
+                return;
         }
         SetMenu();
         // On the way down to the hill, any key gets us there sooner.
         if (_stage.Hurry()) return;
+        if (_stage.Open)
+        {
+            bool over = _g.Input.MouseInView && PicturesButton.Contains(_g.Input.Mouse);
+            if (over && !_overButton) _g.Audio.Play("signtick", 0.35f, 0.06f);
+            _overButton = over;
+            if (_g.Input.Pressed(Keys.B) || over && _g.Input.LeftPressed) { OpenPictures(); return; }
+        }
         int c = _stage.Choose();
         if (c >= 0) Pick(_stage.Menu[c].Name);
+    }
+
+    // ───────────────────────── What's behind the menu ─────────────────────────
+
+    /// <summary>What has been chosen for behind the menu is still being painted.</summary>
+    public bool Painting => _stage.Painting;
+    bool _shelfUp, _overButton;
+    const string ButtonText = "Background";
+    /// <summary>The small board in the corner that opens the shelf of pictures.</summary>
+    static Rectangle PicturesButton
+    {
+        get
+        {
+            int w = 6 + 15 + 4 + Gfx.Font.Measure(ButtonText) + 5 + Gfx.KeyCapWidth("B") + 6;
+            return new Rectangle(HighmeadowGame.ViewW - 8 - w, HighmeadowGame.ViewH - 34, w, 17);
+        }
+    }
+
+    void OpenPictures()
+    {
+        _page = Page.Pictures;
+        _stage.Clear(away: true);
+        _stage.Bare = true;
+        _shelf.Open();
+        _g.Audio.Play("signpick", 0.5f, 0.06f);
+    }
+
+    void DrawButton(SpriteBatch sb, float a)
+    {
+        var r = PicturesButton;
+        Ui.Plank(sb, r, a);
+        if (_overButton) sb.Fill(new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), Hex(0xFFD890) * (0.16f * a));
+        // A small picture in a gilded frame: sky, sun, a hill.
+        int x = r.X + 6, y = r.Y + 3;
+        sb.Fill(new Rectangle(x, y, 15, 11), Hex(0x2A170D) * a);
+        sb.Fill(new Rectangle(x + 1, y + 1, 13, 9), Hex(0xE0A63C) * a);
+        sb.Fill(new Rectangle(x + 2, y + 2, 11, 7), Hex(0x8CC8EC) * a);
+        sb.Fill(new Rectangle(x + 9, y + 3, 2, 2), Hex(0xFFF2B0) * a);
+        sb.Fill(new Rectangle(x + 2, y + 7, 11, 2), Hex(0x5C9A3E) * a);
+        sb.Fill(new Rectangle(x + 3, y + 6, 5, 1), Hex(0x5C9A3E) * a);
+        Gfx.Font.Draw(sb, ButtonText, new Vector2(x + 19, r.Y + 5), Hex(_overButton ? 0xFFFFFFu : 0xFFF3D6) * a);
+        if (a > 0.6f) sb.KeyCap(new Vector2(r.Right - 6 - Gfx.KeyCapWidth("B"), r.Y + 3), "B");
     }
 
     void Tell(string text) => (_note, _noteT) = (text, 0);
@@ -327,15 +389,17 @@ public sealed class TitleScene : IScene, IPictureScene
         var dark = Hex(0x1C1218);
         float small = 0.86f * _small;
         string print = $"v{Updater.VersionText(Updater.CurrentVersion)}   ·   {(Pads.InUse ? "Mute and fullscreen are in the settings" : "M mute   ·   F11 fullscreen")}";
+        if (_small > 0 && !_stage.Flying) DrawButton(sb, _small);
         f.DrawOutlined(sb, print, new Vector2(vw - 8 - f.Measure(print), vh - 13), Hex(0xFFF3D6) * small, dark * small);
         string? line = _error ?? _note ?? (_g.Updater.Stage == UpdateStage.Available ? $"Version {Updater.VersionText(_g.Updater.Latest!.Version)} is out! Open Settings to update." : null);
-        if (line != null && !_stage.Flying)
+        if (line != null && !_stage.Flying && _page != Page.Pictures)
         {
             var color = _error != null ? Hex(0xFFB3A0) : _note != null ? Hex(0xFFF3D6) : Hex(0xFFD86A);
             var ls = f.Wrap(line, 240);
-            for (int i = 0; i < ls.Count; i++) f.DrawOutlined(sb, ls[i], new Vector2(vw - 8 - f.Measure(ls[i]), vh - 28 - (ls.Count - 1 - i) * 11), color, dark);
+            for (int i = 0; i < ls.Count; i++) f.DrawOutlined(sb, ls[i], new Vector2(vw - 8 - f.Measure(ls[i]), vh - (_page == Page.Menu ? 48 : 28) - (ls.Count - 1 - i) * 11), color, dark);
         }
         if (_page == Page.Worlds) _line.DrawWords(sb);
+        _shelf.Draw(sb, _stage.Painting, _stage.Time);
         if (_page == Page.Settings) _settings.Draw(sb, _stage.Time);
         if (_page == Page.Friends) _friends.Draw(sb, _stage.Time);
         NoticeBoard.Finish(sb);

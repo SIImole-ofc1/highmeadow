@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Highmeadow.Core;
+using Highmeadow.Play;
 using Highmeadow.Scenes;
 using Microsoft.Xna.Framework.Input;
 
@@ -72,6 +73,30 @@ public sealed class Walkthrough
         foreach (var x in Until(() => _g.Now is TitleScene, "a key goes on to the title", press: Keys.Space)) yield return x;
         yield return 3.5f;
         Picture("title");
+        yield return 0.3f;
+        // Another picture behind the menu: along the shelf, back with Esc, then again and kept.
+        _g.Input.Script = new[] { Keys.B };
+        yield return 1.5f;
+        for (int i = 0; i < 2; i++) { _g.Input.Script = new[] { Keys.PageDown }; yield return 0.3f; }
+        bool Up() => _g.Now is TitleScene { Painting: false };
+        foreach (var x in Until(Up, "the chosen picture is up behind the shelf", 6)) yield return x;
+        yield return 1.2f;
+        Picture("shelf");
+        yield return 0.3f;
+        Check(Settings.Current.TitlePicture == TitlePictures.Key(10), $"the shelf shows its tenth picture ({Settings.Current.TitlePicture})");
+        _g.Input.Script = new[] { Keys.Escape };
+        yield return 3f;
+        Check(Settings.Current.TitlePicture == "", "Esc puts the valley back");
+        _g.Input.Script = new[] { Keys.B };
+        yield return 1f;
+        _g.Input.Script = new[] { Keys.Left };
+        yield return 0.1f;
+        foreach (var x in Until(Up, "and the next one, too", 6)) yield return x;
+        yield return 0.6f;
+        _g.Input.Script = new[] { Keys.Enter };
+        yield return 4f;
+        Check(Settings.Current.TitlePicture == TitlePictures.Key(TitlePictures.Count - 1), $"Enter keeps the one before the first, the last ({Settings.Current.TitlePicture})");
+        Picture("title_with_a_picture");
         yield return 0.3f;
         foreach (var x in Until(() => _g.Now is LoadingScene, "Continue opens the world", press: Keys.Enter)) yield return x;
         yield return 0.5f;

@@ -603,6 +603,49 @@ public sealed partial class Overlook
             e.Stir(winter ? new Falling(e, 130, shades, 24, 9, 9) : new Falling(e, season switch { Season.Summer => 7, Season.Spring => 40, _ => 30 }, shades, season == Season.Fall ? 17 : 11, 20, 10, 2, turning: true));
         }
 
+        /// <summary>Under a roof: a thick old beam right across, on a post at the left with a brace, hewn by hand and dark with age.</summary>
+        void Beam()
+        {
+            var wood = New("tree", 0.95f);
+            var timber = In(new Ramp(0x140C0A, 0x2E1D14, 0x503522, 0x7A5636, 0xA67E52, 0xD8B480));
+            var iron = In(Build.Iron);
+            float mid = Y(0.043f), thick = BeamThick * U;
+            _bough = new[] { V(X(-0.2f), mid), V(X(1.2f), mid) };
+            float post = X(-0.008f);
+            Brush.Beam(wood, V(post, -4), V(post, H + 4), 40 * U, timber, 0.34f, -1, 5);
+            Brush.Beam(wood, V(post + 6 * U, Y(0.30f)), V(X(0.088f), mid + 4 * U), 17 * U, timber, 0.36f, -1, 9);
+            Brush.Beam(wood, V(-4, mid), V(W + 4, mid), thick, timber, 0.40f, 1, 11);
+            // The marks of the axe along it, and cracks that opened as it dried.
+            for (int i = 0; i < (int)(W / (9 * U)); i++)
+            {
+                float x = R() * W, y = mid + (R() - 0.5f) * thick * 0.8f;
+                int len = (int)((3 + 7 * R()) * U) + 1;
+                bool crack = i % 5 == 0;
+                if (crack) len *= 5;
+                for (int q = 0; q < len; q++)
+                {
+                    int px = (int)x + q, py = (int)(y + (crack ? MathF.Sin(q * 0.13f + i) * 1.2f : q * 0.35f));
+                    wood.Tint(px, py, timber[0.02f], crack ? 0.7f : 0.45f);
+                    wood.Tint(px, py + 1, timber[0.9f], crack ? 0.35f : 0.28f);
+                }
+            }
+            // Iron straps where the beam lies on the post, with their nails.
+            foreach (float at in new[] { X(0.034f), X(0.50f), X(0.965f) })
+            {
+                float w = 9 * U;
+                for (int y = (int)(mid - thick / 2); y <= mid + thick / 2; y++)
+                    for (int x = (int)(at - w / 2); x <= at + w / 2; x++)
+                    {
+                        float v = (y - mid) / thick * 2, u = (x - at) / w * 2;
+                        wood.Set(x, y, iron[0.50f + v * 0.16f - MathF.Abs(u) * 0.12f + (N.H(x, y, 7) - 0.5f) * 0.12f]);
+                    }
+                foreach (int k in new[] { -1, 1 })
+                    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) wood.Set((int)at + x, (int)(mid + k * thick * 0.30f) + y, iron[0.62f - (x + y) * 0.14f]);
+            }
+            // Its shade on itself, just under the ceiling.
+            wood.Over(0, 0, W, (int)mid, (x, y, was) => was * (0.62f + 0.38f * y / mid));
+        }
+
         // ───────────────────────── Right in front ─────────────────────────
 
         void Front()

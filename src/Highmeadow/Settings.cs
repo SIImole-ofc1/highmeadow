@@ -222,11 +222,14 @@ public sealed class Settings
     /// <summary>The big pictures shown lately (see <c>Scenery.All</c>), the latest last, so none comes round again too soon.</summary>
     public List<int> PicturesSeen { get; set; } = new();
 
+    /// <summary>What's behind the main menu (see <c>TitlePictures</c>): "" is the valley, "*" a new picture every time, or a picture's name.</summary>
+    public string TitlePicture { get; set; } = "";
+
     public void SawPicture(int which)
     {
         PicturesSeen.Remove(which);
         PicturesSeen.Add(which);
-        if (PicturesSeen.Count > 24) PicturesSeen.RemoveRange(0, PicturesSeen.Count - 24);
+        if (PicturesSeen.Count > 32) PicturesSeen.RemoveRange(0, PicturesSeen.Count - 32);
         Save();
     }
 
@@ -300,6 +303,7 @@ public sealed class Settings
                     s.VignetteFog = Math.Clamp(s.VignetteFog, 0, MaxLevel);
                     s.VignetteColor = Math.Clamp(s.VignetteColor, 0, Play.Vignette.Colors.Length - 1);
                     s.PicturesSeen ??= new();
+                    s.TitlePicture ??= "";
                     s.PadButtons ??= new();
                     s.PadPictures = Math.Clamp(s.PadPictures, 0, PadPictureNames.Length - 1);
                     s.PadShake = Math.Clamp(s.PadShake, 0, MaxLevel);
