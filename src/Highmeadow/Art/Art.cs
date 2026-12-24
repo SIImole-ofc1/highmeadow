@@ -95,7 +95,7 @@ public static partial class Sprites
     }
 
     /// <summary>How many steps BuildSteps takes, for a progress bar.</summary>
-    public const int BuildStepCount = 19 + 4 * 5;
+    public const int BuildStepCount = 19 + TallSteps + 4 * 5;
 
     /// <summary>
     /// Paints all the art one part at a time, so a loading screen can keep moving in between.
@@ -112,6 +112,7 @@ public static partial class Sprites
         BuildLand(); yield return "cliffs";
         BuildBuildings(); yield return "houses";
         BuildFarmhouses(); BuildHomestead(); BuildGlassRoom(); yield return "barns";
+        foreach (var _ in BuildTallCottages()) yield return "the villages";
         BuildDungeons(); BuildWitch(); yield return "castles";
         BuildCharacters(); yield return "people";
         BuildCreatures(); yield return "animals";
@@ -120,7 +121,7 @@ public static partial class Sprites
         BuildVarietyItems(); BuildBerries(); BuildTreasures(); BuildFineWares(); yield return "sweets";
         BuildHuntItems(); BuildPastimes(); BuildMusic(); yield return "hunt";
         BuildMagicItems(); BuildSpiderIcons(); BuildSummonIcons(); yield return "magic";
-        Canvas.Roomy(3, BuildPlaceables); Canvas.Roomy(3, BuildYard); yield return "furniture";
+        Canvas.Roomy(3, BuildPlaceables); Canvas.Roomy(3, BuildYard); BuildPaving(); yield return "furniture";
         BuildCrops(); yield return "crops";
         BuildSky(); yield return "sky";
         BuildUi(); PortraitFrame(2); PrepareSigns(); PrepareQuests(); yield return "menus";

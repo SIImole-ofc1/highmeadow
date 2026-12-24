@@ -269,6 +269,8 @@ public static class SaveSystem
             {
                 Id = b.Id,
                 Style = b.Style,
+                Grown = b.Grown,
+                ReadyOn = b.ReadyOn,
                 Produce = b.Produce.Select(p => p.Copy()).ToList(),
                 Home = b.Home?.Copy(),
             }).ToList(),
@@ -317,6 +319,8 @@ public static class SaveSystem
             {
                 Id = b.Id,
                 Style = b.Style,
+                Grown = b.Grown,
+                ReadyOn = b.ReadyOn,
                 Produce = b.Produce.Where(p => ItemDb.Exists(p.Id)).ToList(),
                 Home = HomePlans.Checked(b.Home, b.Kind),
             });
@@ -502,6 +506,7 @@ public static class SaveSystem
             Stables.Place(outdoors, keepClear: d.Location == 0 && d.PlayerX >= 0 ? (int)MathF.Floor(d.PlayerX / World.Tile) : null);
             outdoors.Layout.Stables = true;
         }
+        HouseGrowth.Settle(s);
         Irrigation.Refresh(s.Outdoors);
         if (d.Waystones == null) Waystones.PlaceHome(s);
         else foreach (var w in d.Waystones) s.Waystones.Add(new Waystone { X = w.X, Y = w.Y, Name = w.Name ?? "", Starred = w.Starred });

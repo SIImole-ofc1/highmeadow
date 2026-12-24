@@ -11,15 +11,19 @@ public sealed record VillageWork(string Id, string Name, int Cost, string What, 
 {
     public Boost Boost { get; init; }
     public float Amount { get; init; }
+    /// <summary>What has to be brought for it besides gold.</summary>
+    public (string Item, int Count)[] Needs { get; init; } = Array.Empty<(string, int)>();
 }
 
 /// <summary>
-/// What a farmer with more gold than they need can do for the village: five works, each dearer than the last, that
-/// anybody can put any amount towards, in any order. When one is paid for it's there at once, to be seen by everybody,
-/// and does the farm some good for ever after. They're the world's: friends who play together save up for the same ones.
+/// What a farmer can do for the village: works that anybody can put any amount towards, in any order. Some take wood and
+/// stone besides gold: a second floor for one house after another, and stone on the roads. When one has all it needs it's
+/// there at once (only houses take a couple of days), to be seen by everybody, and does the farm some good for ever after.
+/// They're the world's: friends who play together save up for the same ones.
 /// </summary>
 public static class VillageWorks
 {
+    public const string Houses = "houses", Road = "road", Paths = "paths";
     public const string Lamps = "lamps", Garden = "garden", Market = "market", Statue = "statue", Fireworks = "fireworks";
     /// <summary>What the statue is as a thing standing on a tile.</summary>
     public const string StatueItem = "hero_statue";
@@ -29,6 +33,14 @@ public static class VillageWorks
 
     public static readonly IReadOnlyList<VillageWork> All = new VillageWork[]
     {
+        // (What the houses cost depends on whose turn it is: see HouseGrowth.)
+        new(Houses, "Bigger Houses", 0, "A second floor for one house after another, then a balcony, a porch and roses.",
+            "Whoever lives there likes you a whole heart better.", "wood", ""),
+        new(Road, "Stone Tiles down the Road", 4_000, "Cut stone with a kerb on both sides, from one end of the village to the other.",
+            "You're a tenth quicker on your feet on it.", "stone", "No more mud! The road is laid with stone!") { Needs = new[] { ("stone", 150) } },
+        new(Paths, "A Path to Every Door", 8_000, "Stone up to every doorstep, and all over the square.",
+            "You're quicker there, too, and everything you do tires you a twentieth less.", "stone_path", "There's stone right up to every door!")
+            { Needs = new[] { ("stone", 200), ("coal", 20) }, Boost = Boost.EnergySaver, Amount = 0.05f },
         new(Lamps, "Lamps down the Road", 6_000, "A lamp every few steps, from one end of the village to the other.",
             "The small things of the night keep out of their light.", "lamp_post", "The lamps are lit, all the way down the road!"),
         new(Garden, "Flowers on the Square", 15_000, "Flowerbeds and planters all round the fountain.",
@@ -46,9 +58,71 @@ public static class VillageWorks
     /// <summary>There's a home village with a square to do things for.</summary>
     public static bool Open(GameState s) => Square(s.Outdoors) != null;
 
-    public static int Given(GameState s, string id) => Math.Min(s.Works.GetValueOrDefault(id), Get(id).Cost);
-    public static int Missing(GameState s, string id) => Get(id).Cost - Given(s, id);
-    public static bool Done(GameState s, string id) => s.Works.Count > 0 && Missing(s, id) == 0;
+    /// <summary>What it takes in gold; for the houses, what the next one takes.</summary>
+    public static int CostOf(GameState s, string id) => id == Houses ? HouseGrowth.Next(s) is { } b ? HouseGrowth.Costs[b.Grown].Gold : 0 : Get(id).Cost;
+    /// <summary>And what has to be brought for it.</summary>
+    public static (string Item, int Count)[] NeedsOf(GameState s, string id) =>
+        id == Houses ? HouseGrowth.Next(s) is { } b ? HouseGrowth.Costs[b.Grown].Needs : Array.Empty<(string, int)>() : Get(id).Needs;
+
+    static string Key(string id, string item) => $"{id}:{item}";
+
+    public static int Given(GameState s, string id) => Math.Min(s.Works.GetValueOrDefault(id), CostOf(s, id));
+    public static int Missing(GameState s, string id) => CostOf(s, id) - Given(s, id);
+    /// <summary>How many of a thing have been brought for it.</summary>
+    public static int Brought(GameState s, string id, string item) => Math.Min(s.Works.GetValueOrDefault(Key(id, item)), NeedsOf(s, id).FirstOrDefault(n => n.Item == item).Count);
+    public static int Lacks(GameState s, string id, string item) => NeedsOf(s, id).FirstOrDefault(n => n.Item == item).Count - Brought(s, id, item);
+    /// <summary>All the gold and all the things are there: it can be put up (for the houses: the builders can come).</summary>
+    public static bool Ready(GameState s, string id) =>
+        s.Works.Count > 0 && Missing(s, id) == 0 && NeedsOf(s, id).All(n => Lacks(s, id, n.Item) == 0) && (id != Houses || HouseGrowth.Next(s) != null);
+    /// <summary>It's there. (The houses: every one of them is as big as it gets.)</summary>
+    public static bool Done(GameState s, string id) => id == Houses
+        ? s.Works.Count > 0 && HouseGrowth.Ours(s) is { Count: > 0 } ours && ours.All(b => b.Grown >= HouseGrowth.Most)
+        : Ready(s, id);
+    /// <summary>Nothing can be given for it just now: it's there, or the builders are at work.</summary>
+    public static bool Closed(GameState s, string id) => id == Houses ? HouseGrowth.AtWork(s) != null || HouseGrowth.Next(s) == null : Done(s, id);
+
+    /// <summary>How far it is, 0 to 1. The houses: of all of them together.</summary>
+    public static float Part(GameState s, string id)
+    {
+        if (id == Houses)
+        {
+            var ours = HouseGrowth.Ours(s);
+            if (ours.Count == 0) return 0;
+            float steps = ours.Sum(b => b.Grown + (b.ReadyOn > 0 ? 1 : 0)) + (HouseGrowth.AtWork(s) == null && HouseGrowth.Next(s) != null ? Step(s, id) : 0);
+            return Math.Min(1, steps / (ours.Count * HouseGrowth.Most));
+        }
+        return Step(s, id);
+    }
+
+    /// <summary>Gold counts for as much as all the things together.</summary>
+    static float Step(GameState s, string id)
+    {
+        var needs = NeedsOf(s, id);
+        float gold = CostOf(s, id) is var c and > 0 ? Given(s, id) / (float)c : 1;
+        return needs.Length == 0 ? gold : (gold + needs.Average(n => Brought(s, id, n.Item) / (float)n.Count)) / 2;
+    }
+
+    /// <summary>How much of the village is laid with stone: 0 nothing, 1 the road, 2 the paths and the square, too.</summary>
+    public static int Paving(GameState s) => s.Works.Count == 0 ? 0 : (Done(s, Road) ? 1 : 0) + (Done(s, Paths) ? 2 : 0);
+
+    /// <summary>The columns the village goes from and to, for whoever lays the road.</summary>
+    public static (int From, int To)? Stretch(World w)
+    {
+        if (Square(w) is not { } q || w.Layout.Villages.FirstOrDefault(v => v.Home) is not { } site) return null;
+        int from = q.X - 2, to = q.X + q.W + 12;
+        foreach (int id in site.Houses)
+            if (w.BuildingById(id) is { } b) (from, to) = (Math.Min(from, b.X - 3), Math.Max(to, b.X + b.W + 3));
+        return (Math.Max(from, w.MinX), Math.Min(to, w.Width));
+    }
+
+    /// <summary>There's the village's new stone underfoot.</summary>
+    public static bool OnStone(GameState s, int x, int y)
+    {
+        int laid = Paving(s);
+        if (laid == 0 || s.World != s.Outdoors || Stretch(s.Outdoors) is not { } r || x < r.From || x >= r.To || s.Outdoors.GroundAt(x, y) != Ground.Path) return false;
+        bool road = s.Outdoors.Layout.RoadAt(x) is var at && (y == at || y == at + 1);
+        return road ? (laid & 1) != 0 : (laid & 2) != 0 && y > at - 14 && y < at + 8;
+    }
 
     /// <summary>It's a day with fireworks in the evening.</summary>
     public static bool FeteToday(GameState s) => Done(s, Fireworks) && s.Clock.Day % FeteEvery == 0;
@@ -79,13 +153,60 @@ public static class VillageWorks
         return give;
     }
 
-    /// <summary>One of them has just been paid for: it's put up, and the whole village is fond of whoever did it.</summary>
-    public static void Finish(GameState s, string id, Appearance look, string name)
+    /// <summary>Hands over whatever it still needs that's in the farmer's backpack. Returns what that was.</summary>
+    public static List<(string Item, int Count)> Bring(GameState s, string id)
     {
+        var gave = new List<(string, int)>();
+        foreach (var (item, _) in NeedsOf(s, id))
+        {
+            int n = Lacks(s, id, item);
+            if (!s.IsCreative) n = Math.Min(n, s.Inventory.Count(item));
+            if (n <= 0 || !s.IsCreative && !s.Inventory.Remove(item, n)) continue;
+            s.Works[Key(id, item)] = Brought(s, id, item) + n;
+            gave.Add((item, n));
+        }
+        return gave;
+    }
+
+    /// <summary>A friend's share, at the host's: gold (<paramref name="item"/> null) or things. No more than was missing.</summary>
+    public static void Credit(GameState s, string id, string? item, int n)
+    {
+        if (item == null) s.Works[id] = Given(s, id) + Math.Clamp(n, 0, Missing(s, id));
+        else if (Lacks(s, id, item) is var lacks and > 0) s.Works[Key(id, item)] = Brought(s, id, item) + Math.Clamp(n, 0, lacks);
+    }
+
+    /// <summary>For tests and pictures: everything it needs is there.</summary>
+    public static void Fill(GameState s, string id)
+    {
+        s.Works[id] = CostOf(s, id);
+        foreach (var (item, count) in NeedsOf(s, id)) s.Works[Key(id, item)] = count;
+    }
+
+    /// <summary>At a friend's, who has given the last of it: it isn't there until the host says so.</summary>
+    public static void HoldBack(GameState s, string id)
+    {
+        if (!Ready(s, id)) return;
+        if (CostOf(s, id) > 0) s.Works[id] = CostOf(s, id) - 1;
+        else if (NeedsOf(s, id) is [var first, ..]) s.Works[Key(id, first.Item)] = first.Count - 1;
+    }
+
+    /// <summary>One of them has just been paid for: it's put up, and the whole village is fond of whoever did it. Returns what's cried out over the square.</summary>
+    public static string Finish(GameState s, string id, Appearance look, string name)
+    {
+        if (id == Houses)
+        {
+            if (HouseGrowth.Begin(s) is not { } b) return "";
+            foreach (var key in s.Works.Keys.Where(k => k == Houses || k.StartsWith(Houses + ":")).ToList()) s.Works.Remove(key);
+            s.Works[Houses] = 0;
+            return $"The builders are here! {Capital(HouseGrowth.Whose(s, b))} gets {HouseGrowth.What(b)}.";
+        }
         if (id == Statue) (s.StatueOf, s.StatueName) = (look.Clone(), name);
         PutUp(s, id);
         foreach (var v in s.Everybody.Where(v => v.Folk != null)) s.Befriend(v, 5);
+        return Get(id).Thanks;
     }
+
+    static string Capital(string t) => char.ToUpperInvariant(t[0]) + t[1..];
 
     // ───────────────────────── In the world ─────────────────────────
 
@@ -208,10 +329,14 @@ public static class VillageWorks
 
     // ───────────────────────── Playing together ─────────────────────────
 
-    sealed record Word(Dictionary<string, int> Given, Appearance? Of, string? Name);
+    sealed record Word(Dictionary<string, int> Given, Appearance? Of, string? Name, string? Say = null);
 
     /// <summary>How far they all are, for a friend's game.</summary>
-    public static string Tell(GameState s) => JsonSerializer.Serialize(new Word(s.Works, s.StatueOf, s.StatueName), SaveSystem.Options);
+    /// <param name="say">What's cried out over the square just now.</param>
+    public static string Tell(GameState s, string? say = null) => JsonSerializer.Serialize(new Word(s.Works, s.StatueOf, s.StatueName, say), SaveSystem.Options);
+
+    /// <summary>What the host has everybody hear, if anything.</summary>
+    public static string? Said(string json) => JsonSerializer.Deserialize<Word>(json, SaveSystem.Options)?.Say is { Length: > 0 } t ? t : null;
 
     /// <summary>The host's word on how far they all are. Returns those that are done now and weren't before.</summary>
     public static List<VillageWork> Take(GameState s, string json)
@@ -219,7 +344,7 @@ public static class VillageWorks
         var news = new List<VillageWork>();
         if (JsonSerializer.Deserialize<Word>(json, SaveSystem.Options) is not { Given: { } given } word) return news;
         var before = All.Where(w => Done(s, w.Id)).ToList();
-        s.Works = new Dictionary<string, int>(given.Where(g => g.Value > 0 && All.Any(w => w.Id == g.Key)));
+        s.Works = new Dictionary<string, int>(given.Where(g => g.Value > 0 && All.Any(w => w.Id == g.Key.Split(':')[0])));
         (s.StatueOf, s.StatueName) = (word.Of, word.Name ?? "");
         foreach (var w in All)
             if (Done(s, w.Id) && !before.Contains(w)) news.Add(w);

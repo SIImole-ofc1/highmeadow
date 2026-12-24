@@ -369,7 +369,7 @@ public sealed partial class WorldRenderer
                     }
                     case Ground.Path:
                         DrawRoad(sb, w, tx, ty, pos, season);
-                        DrawFringes(sb, w, tx, ty, pos, season);
+                        if (!DrawKerb(sb, w, tx, ty, pos, season)) DrawFringes(sb, w, tx, ty, pos, season);
                         break;
                     case Ground.Sand:
                         sb.Draw(Sprites.Gravel[season][Mod(tx * 5 + ty * 3, 2)], pos, Color.White);
@@ -645,16 +645,38 @@ public sealed partial class WorldRenderer
     /// <summary>Paved places off the road: the home village's square round its fountain and the front of the market stand.</summary>
     readonly List<TileRect> _paved = new();
 
-    enum RoadLook { Track, Dirt, Cobble, Flags, Mud }
+    enum RoadLook { Track, Dirt, Cobble, Flags, Mud, Tiles, Slabs }
+
+    /// <summary>What the farmer has had laid with stone in the home village (see <see cref="VillageWorks.Paving"/>), from which column to which, and what colour the stone is there.</summary>
+    int _laid = -1;
+    (int From, int To) _stretch;
+    Color _stoneTint = Color.White;
+
+    /// <summary>Set by the scene, before the ground is drawn.</summary>
+    public int Paving;
+
+    /// <summary>The stone of the country the village is built like.</summary>
+    static Color StoneOf(int region) => region switch
+    {
+        HouseStyles.German => new Color(255, 236, 224),
+        HouseStyles.Mediterranean => new Color(255, 226, 202),
+        HouseStyles.Ukrainian => new Color(255, 244, 222),
+        HouseStyles.Nordic or HouseStyles.Dutch => new Color(224, 232, 246),
+        HouseStyles.Alpine => new Color(236, 240, 244),
+        _ => Color.White,
+    };
 
     RoadLook LookOf(World w, int tx, int ty)
     {
         if (w.IsInterior || w.IsDungeon) return RoadLook.Track;
         int r = w.Layout.RoadAt(tx);
-        if (_roadWorld != w || _roadVillages != w.Layout.Villages.Count)
+        if (_roadWorld != w || _roadVillages != w.Layout.Villages.Count || _laid != Paving)
         {
             _roadWorld = w;
             _roadVillages = w.Layout.Villages.Count;
+            _laid = Paving;
+            _stretch = VillageWorks.Stretch(w) ?? (0, 0);
+            _stoneTint = StoneOf(w.Layout.Villages.FirstOrDefault(v => v.Home)?.Region ?? -1);
             _paved.Clear();
             foreach (var b in w.Buildings)
             {
@@ -674,6 +696,11 @@ public sealed partial class WorldRenderer
                         for (int x = Math.Max(0, b.X - 3); x < Math.Min(w.Width, b.X + b.W + 3); x++) _cobbled[x] = true;
             }
         }
+        if (_laid > 0 && tx >= _stretch.From && tx < _stretch.To)
+        {
+            if (ty == r || ty == r + 1) { if ((_laid & 1) != 0) return RoadLook.Tiles; }
+            else if ((_laid & 2) != 0 && ty > r - 14 && ty < r + 8) return RoadLook.Slabs;
+        }
         if (ty != r && ty != r + 1) return _paved.Any(p => p.Contains(tx, ty)) ? RoadLook.Cobble : RoadLook.Track;
         if (tx >= 0 && tx < _cobbled.Length && _cobbled[tx]) return RoadLook.Cobble;
         return w.Layout.BiomeAt(tx) switch
@@ -687,14 +714,16 @@ public sealed partial class WorldRenderer
     /// <summary>Surfaces that look alike underfoot: a farm track and the dirt road are the same earth.</summary>
     static int Plain(RoadLook l) => l is RoadLook.Track or RoadLook.Dirt ? 0 : (int)l;
     /// <summary>Which side of a seam draws the blend: the harder surface lets the softer one creep over it.</summary>
-    static int Rank(RoadLook l) => l switch { RoadLook.Cobble => 3, RoadLook.Flags => 2, RoadLook.Mud => 1, _ => 0 };
+    static int Rank(RoadLook l) => l switch { RoadLook.Tiles => 5, RoadLook.Slabs => 4, RoadLook.Cobble => 3, RoadLook.Flags => 2, RoadLook.Mud => 1, _ => 0 };
 
     /// <summary>
     /// A path tile: the trodden dirt of farm tracks, and along the valley road cobbles through the villages,
     /// flagstones over the high ground, churned mud in the marsh and plain trodden earth everywhere else.
     /// </summary>
-    static (Sprite Tex, Color Tint) Surface(RoadLook look, int season, int v) => look switch
+    (Sprite Tex, Color Tint) Surface(RoadLook look, int season, int v) => look switch
     {
+        RoadLook.Tiles => (Sprites.RoadTiles[season][v], _stoneTint),
+        RoadLook.Slabs => (Sprites.RoadSlabs[season][v], _stoneTint),
         RoadLook.Cobble => (Sprites.RoadCobble[season][v], Color.White),
         RoadLook.Flags => (Sprites.RoadFlags[season][v], Color.White),
         RoadLook.Mud when season != 3 => (Sprites.PathTile[season][v], new Color(196, 178, 160)),
@@ -704,9 +733,10 @@ public sealed partial class WorldRenderer
     void DrawRoad(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, int season)
     {
         var look = LookOf(w, tx, ty);
-        int v = Mod(tx * 7 + ty * 3, 2);
+        int v = look is RoadLook.Tiles or RoadLook.Slabs ? (int)(Noise.Hash(tx, ty, 990) * 3) % 3 : Mod(tx * 7 + ty * 3, 2);
         var (tex, tint) = Surface(look, season, v);
         sb.Draw(tex, pos, tint);
+        if (look is RoadLook.Tiles) return; // (laid in straight lines: nothing creeps over it)
         // Where the surface changes, the next one creeps in over this tile's edge in a ragged, uneven line
         // (and a few loose stones or clods stray further), so one road melts into the other.
         for (int side = -1; side <= 1; side += 2)
@@ -714,6 +744,7 @@ public sealed partial class WorldRenderer
             int nx = tx + side;
             if (w.GroundAt(nx, ty) != Ground.Path) continue;
             var other = LookOf(w, nx, ty);
+            if (other == RoadLook.Tiles) continue;
             if (other == look || Plain(other) == Plain(look)) continue;
             var (otex, otint) = Surface(other, season, Mod(nx * 7 + ty * 3, 2));
             if (Rank(look) < Rank(other))
@@ -748,6 +779,7 @@ public sealed partial class WorldRenderer
             int ny = ty + side;
             if (w.GroundAt(tx, ny) != Ground.Path) continue;
             var other = LookOf(w, tx, ny);
+            if (other == RoadLook.Tiles) continue;
             if (other == look || Plain(other) == Plain(look) || Rank(look) < Rank(other)) continue;
             var (otex, otint) = Surface(other, season, Mod(tx * 7 + ny * 3, 2));
             for (int x = 0; x < 16; x += 2)
@@ -757,6 +789,15 @@ public sealed partial class WorldRenderer
                 sb.Draw(otex, new Rectangle((int)pos.X + x, (int)pos.Y + sy, 2, reach), new Rectangle(x, sy, 2, reach), otint);
             }
         }
+    }
+
+    /// <summary>The kerb along the village's stone road, instead of grass growing over its edge.</summary>
+    bool DrawKerb(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, int season)
+    {
+        if (_laid <= 0 || LookOf(w, tx, ty) != RoadLook.Tiles) return false;
+        if (w.GroundAt(tx, ty - 1) != Ground.Path) sb.Draw(Sprites.RoadKerb[season][0], pos, _stoneTint);
+        if (w.GroundAt(tx, ty + 1) != Ground.Path) sb.Draw(Sprites.RoadKerb[season][1], pos + new Vector2(0, 12), _stoneTint);
+        return true;
     }
 
     static void DrawFringes(SpriteBatch sb, World w, int tx, int ty, Vector2 pos, int season)
@@ -782,7 +823,7 @@ public sealed partial class WorldRenderer
         var g = w.GroundAt(tx, ty);
         if (g is not (Ground.Grass or Ground.Path) || w.HasBridge(tx, ty)) return 0;
         if (g == Ground.Grass) return w.ObjectAt(tx, ty) is { Type: ObjType.Placed, Item: { } id } && IsFlatPlaced(id) ? 0.2f : 1;
-        return LookOf(w, tx, ty) is RoadLook.Cobble or RoadLook.Flags ? 0.45f : 0.7f;
+        return LookOf(w, tx, ty) is RoadLook.Cobble or RoadLook.Flags or RoadLook.Tiles or RoadLook.Slabs ? 0.45f : 0.7f;
     }
 
     Vector3 Room(World w, int tx, int ty)
@@ -799,6 +840,7 @@ public sealed partial class WorldRenderer
             RoadLook.Mud => new Vector3(1, 1, 0.62f),
             RoadLook.Cobble => new Vector3(0.9f, 1, 0),
             RoadLook.Flags => new Vector3(0.88f, 1, 0),
+            RoadLook.Tiles or RoadLook.Slabs => new Vector3(0.8f, 1, 0),
             _ => new Vector3(1, 1, 0),
         };
     }
@@ -898,7 +940,7 @@ public sealed partial class WorldRenderer
             if (left < -120 || left > HighmeadowGame.ViewW + 60 || bottom < -90 || bottom > HighmeadowGame.ViewH) continue;
             var tex = b.Kind switch
             {
-                BuildingKind.VillagerHouse => Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)],
+                BuildingKind.VillagerHouse => Sprites.CottageGlowOf(b.Style, b.Grown),
                 _ => Sprites.GlowOf(b),
             };
             if (tex == null) continue;
@@ -1342,14 +1384,15 @@ public sealed partial class WorldRenderer
             case BuildingKind.VillagerHouse:
             {
                 int style = Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1);
-                var tex = Sprites.Cottage[style][season];
+                var tex = Sprites.CottageOf(style, b.Grown, season);
                 sb.Draw(Gfx.Glow, new Rectangle((int)left - 6, (int)bottom - 10, tex.Width + 12, 16), Color.Black * 0.3f);
                 Stand(sb, tex, new Vector2(left, bottom - tex.Height), 10, Color.White, bottom - 2);
                 DrawOpenDoor(sb, b, cam, tex);
                 if (_yardWorld is { IsInterior: false } && _shops.TryGetValue(b.Id, out var keeper)) DrawShopfront(sb, b, keeper, left, bottom, tex.Height, season, time);
+                else if (b.ReadyOn > 0) DrawBuilders(sb, b, left, bottom, time);
                 else DrawYard(sb, b, left, bottom, season, time);
                 var chim = Sprites.CottageChimney[style];
-                if (_smoky && chim.X >= 0 && Noise.Hash(b.Id, (int)(time / 90), 971) < 0.8f)
+                if (_smoky && b.ReadyOn == 0 && chim.X >= 0 && Noise.Hash(b.Id, (int)(time / 90), 971) < 0.8f)
                     DrawSmoke(sb, new Vector2(left, bottom - tex.Height) + chim.ToVector2(), b.Id, time);
                 break;
             }
@@ -1664,6 +1707,23 @@ public sealed partial class WorldRenderer
         }
     }
 
+    /// <summary>The builders' scaffolding, and what they've left lying about; by day there's hammering, and dust comes down.</summary>
+    void DrawBuilders(SpriteBatch sb, Building b, float left, float bottom, float time)
+    {
+        var tex = Sprites.Scaffold;
+        sb.Draw(tex, new Vector2(left - Sprites.ScaffoldLeft, bottom - tex.Height + 2), Color.White);
+        var planks = Sprites.WoodPile;
+        sb.Draw(Gfx.Glow, new Rectangle((int)left + 51, (int)bottom - 1, planks.Width + 2, 5), Color.Black * 0.3f);
+        sb.Draw(planks, new Vector2(left + 52, bottom + 2 - planks.Height), Color.White);
+        if (_minutes is < 7 * 60 or >= 19 * 60) return;
+        for (int i = 0; i < 5; i++)
+        {
+            float t = (time * 0.5f + i * 0.37f) % 1;
+            float x = left + 8 + Noise.Hash(i, (int)(time * 0.5f + i * 0.37f), 977) * 48;
+            sb.Fill(MathF.Round(x), MathF.Round(bottom - 52 + t * 46), 1, 1, new Color(232, 214, 176) * (0.8f * (1 - t)));
+        }
+    }
+
     /// <summary>
     /// The odds and ends a household keeps by its front wall, either side of the door: a woodpile, barrels and
     /// crates, a planter, a water butt and bucket, sacks or a bench; and now and then a washing line beside it.
@@ -1912,6 +1972,11 @@ public sealed partial class WorldRenderer
                 lights.Add(new Vector2(left + 12, bottom - 22), 46, Warm * (0.85f * night), 0.32f * night);
                 lights.Add(new Vector2(left + 53, bottom - 22), 46, Warm * (0.85f * night), 0.32f * night);
                 lights.Add(new Vector2(left + 50, bottom - 16), 26, Warm * (0.8f * night), 0.4f * night);
+                if (b.Grown > 0)
+                {
+                    lights.Add(new Vector2(left + 13, bottom - 46), 38, Warm * (0.75f * night), 0.28f * night);
+                    lights.Add(new Vector2(left + 51, bottom - 46), 38, Warm * (0.75f * night), 0.28f * night);
+                }
                 if (LanternAt(b)) lights.Add(new Vector2(left + 25, bottom - 20), 44, Warm * (0.95f * night), 0.5f * night, 18);
             }
             else
@@ -1936,7 +2001,7 @@ public sealed partial class WorldRenderer
             if (Sprites.GlowOf(b) is { } lit) sb.Draw(lit, new Vector2(left - Sprites.BuildingLeft(b.Kind), bottom - lit.Height), glow);
             else if (b.Kind == BuildingKind.VillagerHouse)
             {
-                var g = Sprites.CottageGlow[Math.Clamp(b.Style, 0, Sprites.CottageStyles - 1)];
+                var g = Sprites.CottageGlowOf(b.Style, b.Grown);
                 sb.Draw(g, new Vector2(left, bottom - g.Height), glow);
             }
             else if (b.Kind == BuildingKind.WitchHut)

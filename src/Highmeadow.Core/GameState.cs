@@ -241,6 +241,7 @@ public sealed partial class GameState
         rules.StartDay = s.Clock.TotalDays;
         s.GiveStarterKit(rules, look);
         s.Villagers.AddRange(VillagerDb.Create(s.Outdoors, seed));
+        HouseGrowth.Settle(s);
         Core.Waystones.PlaceHome(s);
         if (rules.StartSeason != Season.Spring) DayCycle.ApplySeasonDecor(s);
         s.ReseedRng();
@@ -340,6 +341,7 @@ public sealed partial class GameState
         var newcomers = VillagerDb.ForNewVillages(sites, Seed, Villagers);
         Villagers.AddRange(newcomers);
         ShopGrowth.Settle(this, newcomers);
+        HouseGrowth.Settle(this);
     }
 
     public ItemDef? SelectedItem => Inventory.SelectedStack?.Def;
@@ -1240,6 +1242,11 @@ public sealed partial class GameState
                 case BuildingKind.VillagerHouse:
                     // (A shop's door opens; at anybody else's you can only knock.)
                     if (CanGoInto(b)) return InteractResult.Enter;
+                    if (b.ReadyOn > 0)
+                    {
+                        ev.Add(new(Fx.Message, x, y, $"Mind the ladder! {HouseGrowth.Whose(this, b)} is getting {HouseGrowth.What(b)}. They'll be done {HouseGrowth.When(this, b)}."));
+                        return InteractResult.Handled;
+                    }
                     string whose = Villagers.FirstOrDefault(v => v.HomeId == b.Id)?.Name is { } n ? $"{n}'s door" : "the door";
                     string[] knocks =
                     {

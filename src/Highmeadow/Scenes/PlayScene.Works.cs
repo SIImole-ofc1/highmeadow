@@ -35,71 +35,90 @@ public sealed partial class PlayScene
             return;
         }
         var work = _worksMenu.Chosen;
-        if (VillageWorks.Done(_s, work.Id))
+        if (VillageWorks.Closed(_s, work.Id))
         {
             Sfx("fail", 0.4f);
             return;
         }
-        int gave = VillageWorks.Give(_s, work.Id, _worksMenu.Gold);
-        if (gave == 0)
+        // Gold (no item), or whatever is in the backpack that it needs.
+        var gave = new List<(string? Item, int Count)>();
+        if (_worksMenu.Gold > 0)
+        {
+            if (VillageWorks.Missing(_s, work.Id) == 0)
+            {
+                Sfx("fail", 0.4f);
+                _hud.Notice("There's gold enough. It's things that are missing.", 2.5f);
+                return;
+            }
+            if (VillageWorks.Give(_s, work.Id, _worksMenu.Gold) is var gold and > 0) gave.Add((null, gold));
+        }
+        else foreach (var (item, count) in VillageWorks.Bring(_s, work.Id)) gave.Add((item, count));
+        if (gave.Count == 0)
         {
             Sfx("fail", 0.5f);
-            _hud.Notice("Your purse is empty.", 2);
+            _hud.Notice(_worksMenu.Gold > 0 ? "Your purse is empty." : "There's nothing in your backpack that's still needed.", 2.5f);
             return;
         }
-        Sfx("coin", 0.7f, 0.05f);
+        Sfx(gave[0].Item == null ? "coin" : "plop", 0.7f, 0.05f);
         if (IsGuest)
         {
             // The host keeps the count; its word on it comes straight back.
             string look = JsonSerializer.Serialize(_s.Look, SaveSystem.Options);
-            _net!.Send(Wire.Message(Op.Works, w =>
-            {
-                w.Write(work.Id);
-                w.Write(gave);
-                w.Write(MyName);
-                w.Write(look);
-            }));
+            foreach (var (item, count) in gave)
+                _net!.Send(Wire.Message(Op.Works, w =>
+                {
+                    w.Write(work.Id);
+                    w.Write(item ?? "");
+                    w.Write(count);
+                    w.Write(MyName);
+                    w.Write(look);
+                }));
             // (It's told, and put up, when the host says so.)
-            if (VillageWorks.Done(_s, work.Id)) _s.Works[work.Id] = work.Cost - 1;
+            VillageWorks.HoldBack(_s, work.Id);
         }
         else Given(work, _s.Look, MyName);
+        _worksMenu.Gave();
     }
 
-    /// <summary>Gold has come in, here or from a friend: the last of it puts the work up.</summary>
+    /// <summary>Gold or things have come in, here or from a friend: the last of it puts the work up.</summary>
     void Given(VillageWork work, Appearance look, string name)
     {
-        if (VillageWorks.Done(_s, work.Id))
+        string say = "";
+        if (VillageWorks.Ready(_s, work.Id) && !(work.Id == VillageWorks.Houses && HouseGrowth.AtWork(_s) != null))
         {
-            VillageWorks.Finish(_s, work.Id, look, name);
-            Celebrate(work);
+            say = VillageWorks.Finish(_s, work.Id, look, name);
+            Celebrate(work, say);
         }
         if (!IsHosting) return;
-        string json = VillageWorks.Tell(_s);
+        string json = VillageWorks.Tell(_s, work.Id == VillageWorks.Houses ? say : null);
         _net!.Broadcast(Wire.Message(Op.Works, w => w.Write(json)));
     }
 
-    /// <summary>A friend's gold.</summary>
+    /// <summary>A friend's gold, or what they've brought.</summary>
     void HostWorks(BinaryReader r)
     {
-        string id = r.ReadString();
-        int gold = r.ReadInt32();
+        string id = r.ReadString(), item = r.ReadString();
+        int count = r.ReadInt32();
         string name = r.ReadString(), look = r.ReadString();
-        if (VillageWorks.All.FirstOrDefault(w => w.Id == id) is not { } work || gold <= 0 || VillageWorks.Done(_s, id)) return;
-        _s.Works[id] = VillageWorks.Given(_s, id) + Math.Min(gold, VillageWorks.Missing(_s, id));
+        if (VillageWorks.All.FirstOrDefault(w => w.Id == id) is not { } work || count <= 0 || VillageWorks.Closed(_s, id)) return;
+        VillageWorks.Credit(_s, id, item == "" ? null : item, count);
         Given(work, JsonSerializer.Deserialize<Appearance>(look, SaveSystem.Options) ?? new Appearance(), name);
     }
 
     void GuestWorks(BinaryReader r)
     {
-        foreach (var work in VillageWorks.Take(_s, r.ReadString())) Celebrate(work);
+        string json = r.ReadString();
+        foreach (var work in VillageWorks.Take(_s, json))
+            if (work.Id != VillageWorks.Houses) Celebrate(work, work.Thanks);
+        if (VillageWorks.Said(json) is { } say) Celebrate(VillageWorks.Get(VillageWorks.Houses), say);
     }
 
     /// <summary>It's there: everybody who's about cheers.</summary>
-    void Celebrate(VillageWork work)
+    void Celebrate(VillageWork work, string say)
     {
         if (_mode == Mode.Works) _mode = Mode.Playing;
         _useLocked = _interactUsed = true;
-        _hud.Notice(work.Thanks, 5);
+        if (say != "") _hud.Notice(say, 5);
         Sfx("levelup", 0.6f);
         Sfx("cheer", 0.5f);
         if (_s.World != _s.Outdoors || VillageWorks.Square(_s.Outdoors) is not { } q) return;
@@ -113,8 +132,34 @@ public sealed partial class PlayScene
     /// <summary>Seconds left of the few that go up as soon as they're paid for.</summary>
     float _salute;
 
+    /// <summary>How big the houses of the home village were when last looked at: one that has grown is told of in the morning.</summary>
+    readonly Dictionary<int, int> _houseSizes = new();
+    World? _housesOf;
+
+    void WatchHouses()
+    {
+        // (Mornings there's a lot to tell: it waits its turn.)
+        if (_mode != Mode.Playing || _hud.Noticing && _housesOf == _s.Outdoors || _s.Outdoors.Layout.Villages.FirstOrDefault(v => v.Home) is not { } site) return;
+        bool first = _housesOf != _s.Outdoors;
+        _housesOf = _s.Outdoors;
+        foreach (int id in site.Houses)
+        {
+            if (_s.Outdoors.BuildingById(id) is not { } b) continue;
+            if (!first && _houseSizes.TryGetValue(id, out int was) && b.Grown > was)
+            {
+                string whose = HouseGrowth.Whose(_s, b);
+                _hud.Notice($"The builders are done: {whose} has {(b.Grown == 1 ? "a second floor" : "a balcony, a porch and roses")} now!", 6);
+                Sfx("cheer", 0.35f);
+                if (_s.World == _s.Outdoors) Parts.Burst(new Vector2((b.X + 2) * 16, b.Y * 16), Hex(0xFFD66A), 16, 70, 90, 2);
+            }
+            _houseSizes[id] = b.Grown;
+        }
+    }
+
     void WorksTick(float dt)
     {
+        _view.Renderer.Paving = VillageWorks.Paving(_s);
+        WatchHouses();
         _view.Renderer.Statue = _s.StatueOf is { } look && VillageWorks.Done(_s, VillageWorks.Statue) ? look : null;
         _salute = Math.Max(0, _salute - dt);
         bool outside = _s.World == _s.Outdoors;
@@ -130,17 +175,36 @@ public sealed partial class PlayScene
 
     // ───────────────────────── For screenshots ─────────────────────────
 
-    /// <summary>--menu works[:N] is Aldous's list with row N chosen; works:all has all five done, with the farmer on the square; works:sky lets the fireworks off, too.</summary>
+    /// <summary>
+    /// --menu works[:N] is Aldous's list with row N chosen; works:all has all of them done, with the farmer on the square; works:sky lets the
+    /// fireworks off, too. works:stone[:SIZE] has only the roads laid and the houses that big, works:builders has them at the first house, and works:styles[:SIZE] is a sheet of every style (SIZE 0-2, 4-6 by night).
+    /// </summary>
     void DevWorks(string menu)
     {
         string what = menu.Contains(':') ? menu[(menu.IndexOf(':') + 1)..] : "0";
         var q = VillageWorks.Square(_s.Outdoors);
         if (q is { } sq) _player.PlaceAt(sq.X + 3, sq.Y + sq.H + 1, 1);
+        if (what.StartsWith("styles"))
+        {
+            OpenWorks();
+            _worksMenu.DevSheet = (what.Contains(':') ? int.Parse(what[(what.IndexOf(':') + 1)..]) : 1, (int)_s.Clock.Season);
+            return;
+        }
+        if (what.StartsWith("stone") || what == "builders")
+        {
+            int size = what.Contains(':') && int.TryParse(what[(what.IndexOf(':') + 1)..], out int n) ? n : 1;
+            foreach (var b in HouseGrowth.Ours(_s)) b.Grown = what == "builders" ? 0 : Math.Clamp(size, 0, HouseGrowth.Most);
+            if (what == "builders") HouseGrowth.Begin(_s);
+            else foreach (var id in new[] { VillageWorks.Road, VillageWorks.Paths }) VillageWorks.Fill(_s, id);
+            if (HouseGrowth.Ours(_s).FirstOrDefault() is { } first) _player.PlaceAt(first.DoorFront.X, first.DoorFront.Y + 2, 0);
+            return;
+        }
         if (what is "all" or "sky")
         {
+            foreach (var b in HouseGrowth.Ours(_s)) b.Grown = HouseGrowth.Most;
             foreach (var w in VillageWorks.All)
             {
-                _s.Works[w.Id] = w.Cost;
+                VillageWorks.Fill(_s, w.Id);
                 VillageWorks.PutUp(_s, w.Id);
             }
             (_s.StatueOf, _s.StatueName) = (_s.Look.Clone(), MyName);
@@ -148,8 +212,12 @@ public sealed partial class PlayScene
             return;
         }
         _s.Gold = 23_450;
-        (_s.Works[VillageWorks.Lamps], _s.Works[VillageWorks.Garden]) = (6_000, 9_300);
+        (_s.Works[VillageWorks.Lamps], _s.Works[VillageWorks.Garden], _s.Works[VillageWorks.Road]) = (6_000, 9_300, 1_500);
+        _s.Inventory.Add("wood", 40);
+        _s.Inventory.Add("stone", 70);
+        VillageWorks.Bring(_s, VillageWorks.Houses);
+        _s.Inventory.Add("stone", 30);
         OpenWorks();
-        _worksMenu.Pin(int.TryParse(what, out int row) ? row : 0);
+        _worksMenu.Pin(int.TryParse(what, out int row) ? row : 0, gold: false);
     }
 }

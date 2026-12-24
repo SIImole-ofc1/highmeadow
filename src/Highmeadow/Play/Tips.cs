@@ -50,6 +50,7 @@ public static class Tips
         "Bruno and Baba Yaga make good friends, too. They have birthdays, and they like presents.",
         "Gold to spare? Ask Aldous what he'd do for the village. Lamps, flowers, a market... and he has bigger dreams than that.",
         "Everybody who plays together pays into the same list at Aldous's.",
+        "Aldous can have the road laid with stone, and a second floor put on your neighbours' houses. Bring him wood and stone.",
         "When the village has its fireworks, they go up every seventh evening at nine, and all that day people pay a tenth more.",
         "Village elders sell land. Wild land is cheaper than land near a village.",
         "Each village is built in the style of one part of Europe, and next-door villages are never the same.",

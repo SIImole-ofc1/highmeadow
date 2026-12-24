@@ -184,7 +184,9 @@ public static partial class Guide
         new("village", "People", "The village", "lamp_post", "How the village grows with you",
             P("Shops start small. Now and then, when you reach a new level, one of them gets more and better goods."),
             P("The board under a shopkeeper's portrait tells at which level theirs grows next. On the day it opens again everything is a tenth cheaper."),
-            P("Ask Aldous what the village needs: lamps, flowers, a market and more. You pay as much as you like at a time, and everybody has something from it, you most of all."),
+            P("Ask Aldous what the village needs: bigger houses, stone roads, lamps, flowers, a market and more. You give as much as you like at a time, and everybody has something from it, you most of all."),
+            P("Houses and roads take wood, stone and iron besides gold: choose Materials, and he takes what's needed out of your backpack."),
+            P("Houses grow one at a time: first a second floor, then a balcony, a porch and roses. The builders are at each for two days, and whoever lives there likes you a whole heart better."),
             P("Travelling merchants come by every few days with clothes you can't buy anywhere else.")),
 
         // ───────────────────────── Danger ─────────────────────────

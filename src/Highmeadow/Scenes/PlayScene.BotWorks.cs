@@ -81,6 +81,8 @@ public sealed partial class PlayScene
             BotCheck(_mode == Mode.Works, $"Aldous was asked what the village needs ({(asked ? "" : "no such answer, ")}{_mode})");
         }
         if (_mode != Mode.Works) OpenWorks();
+        int Place(string id) => VillageWorks.All.ToList().FindIndex(x => x.Id == id);
+        _worksMenu.Pin(Place(VillageWorks.Lamps));
         yield return 0.4f;
         foreach (var x in BotPress(Keys.E)) yield return x;
         yield return 0.2f;
@@ -93,17 +95,54 @@ public sealed partial class PlayScene
         yield return 0.3f;
         int more = w.Objects.Count(o => o.Type == ObjType.Lantern) - lamps;
         BotCheck(_s.Gold is >= 1_500 and < 6_500 && VillageWorks.Done(_s, VillageWorks.Lamps) && more >= 3 && _mode == Mode.Playing, $"and the rest of it: {more} new lamps down the road");
-        // The others, all at once.
-        foreach (var work in VillageWorks.All.Skip(1))
+        // The others, one after another: what they need out of the backpack, then the gold.
+        foreach (var work in VillageWorks.All)
         {
-            _s.Gold = Math.Max(_s.Gold, work.Cost);
+            if (work.Id == VillageWorks.Lamps) continue;
+            bool houses = work.Id == VillageWorks.Houses;
+            var needs = VillageWorks.NeedsOf(_s, work.Id);
+            _s.Gold = Math.Max(_s.Gold, VillageWorks.CostOf(_s, work.Id));
+            foreach (var (item, count) in needs) _s.Inventory.Add(item, count - _s.Inventory.Count(item) + 3);
             OpenWorks();
+            _worksMenu.Pin(Place(work.Id), gold: false);
             yield return 0.1f;
-            BotCheck(_worksMenu.Chosen == work, $"next on the list: {work.Name}");
+            if (needs.Length > 0)
+            {
+                foreach (var x in BotPress(Keys.E)) yield return x;
+                yield return 0.2f;
+                BotCheck(needs.All(n => VillageWorks.Lacks(_s, work.Id, n.Item) == 0 && _s.Inventory.Count(n.Item) == 3), $"{work.Name}: {string.Join(" and ", needs.Select(n => $"{n.Count} {n.Item}"))} handed over");
+                if (houses) { yield return 0.6f; BotPicture("works-houses"); yield return 0.1f; }
+            }
+            for (int i = 0; i < 2; i++) foreach (var x in BotPress(Keys.D)) yield return x;
             foreach (var x in BotPress(Keys.E)) yield return x;
             yield return 0.2f;
-            BotCheck(VillageWorks.Done(_s, work.Id), $"{work.Name} paid for");
+            BotCheck(houses ? HouseGrowth.AtWork(_s) != null : VillageWorks.Done(_s, work.Id), $"{work.Name} paid for");
             if (_mode == Mode.Works) _mode = Mode.Playing;
+        }
+        // The builders: scaffolding for two days, then a second floor.
+        if (HouseGrowth.AtWork(_s) is { } site)
+        {
+            var was = (_player.Tile.X, _player.Tile.Y);
+            _player.PlaceAt(site.DoorFront.X, site.DoorFront.Y + 2, 1);
+            SnapCamera();
+            yield return 0.6f;
+            BotPicture("works-builders");
+            yield return 0.1f;
+            _ev.Clear();
+            _s.Interact(site.Door.X, site.Door.Y, _ev);
+            BotCheck(_ev.Any(e => e.Text?.Contains("Mind the ladder") == true), "at the door they say how long it takes");
+            _ev.Clear();
+            var c = _s.Clock;
+            c.SetTo(c.Year, c.Season, c.Day + HouseGrowth.BuildDays, c.Minutes, 0);
+            HouseGrowth.Night(_s);
+            BotCheck(site.Grown == 1 && site.ReadyOn == 0, $"two days later {HouseGrowth.Whose(_s, site)} has a second floor");
+            yield return 0.8f;
+            BotPicture("works-second-floor");
+            yield return 0.1f;
+            int road = w.Layout.RoadAt(was.X);
+            BotCheck(VillageWorks.OnStone(_s, was.X, road) && w.GroundAt(site.DoorFront.X, site.DoorFront.Y + 1) == Ground.Path && VillageWorks.OnStone(_s, site.DoorFront.X, site.DoorFront.Y + 1), "there's stone on the road and up to the door");
+            _player.PlaceAt(was.X, was.Y, 1);
+            SnapCamera();
         }
         BotCheck(VillageWorks.StatueAt(w) != null && VillageWorks.Line(_s) != null, "the statue stands, and the flags hang");
         _s.NewHearts.Clear();

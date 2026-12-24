@@ -1446,7 +1446,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     {
         if (!PlayKeys() && PageKeys()) return;
         _s.Facing = _player.Dir;
-        _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + _s.Capped(Boost.MoveSpeed, 0.25f));
+        _player.SpeedBoost = (_s.Has("fleet_foot") ? 1.15f : 1) * (1 + _s.Capped(Boost.MoveSpeed, 0.25f)) * (VillageWorks.OnStone(_s, _player.Tile.X, _player.Tile.Y) ? 1.1f : 1);
         _player.RollRestScale = Math.Max(0.15f, 1 - _s.Capped(Boost.RollRest, 0.6f));
         _player.SwimSpeed = 0.62f + _s.Capped(Boost.SwimSpeed, 0.6f);
         _player.JumpBoost = 1 + _s.Capped(Boost.JumpPower, 0.4f);

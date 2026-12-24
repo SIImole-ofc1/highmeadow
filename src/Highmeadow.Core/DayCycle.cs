@@ -105,6 +105,7 @@ public static class DayCycle
         RacksOvernight(s);
 
         newSeason = s.Clock.NextDay();
+        HouseGrowth.Night(s);
         if (newSeason) WitherOutOfSeasonCrops(s);
         ApplySeasonDecor(s);
 

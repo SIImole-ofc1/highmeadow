@@ -162,6 +162,11 @@ public sealed class Building
     /// <summary>For a house of the farmer's own that something has been changed in: its rooms, their walls and floors and windows. Null until then.</summary>
     public HomePlan? Home { get; set; }
 
+    /// <summary>How big a villager's house has become (see <see cref="HouseGrowth"/>): 0 one floor, 1 two, 2 two with a balcony, a porch and roses.</summary>
+    public int Grown { get; set; }
+    /// <summary>The day the builders will be done with it; 0 when there aren't any at it.</summary>
+    public int ReadyOn { get; set; }
+
     public Building() { }
 
     public Building(BuildingKind kind, int x, int y, int w, int h)

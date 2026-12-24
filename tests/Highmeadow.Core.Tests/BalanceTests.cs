@@ -172,9 +172,10 @@ public class BalanceTests
     static GameState Rich(int seed = 42)
     {
         var s = GameState.NewGame(seed);
+        foreach (var b in HouseGrowth.Ours(s)) b.Grown = HouseGrowth.Most;
         foreach (var w in VillageWorks.All)
         {
-            s.Works[w.Id] = w.Cost;
+            VillageWorks.Fill(s, w.Id);
             VillageWorks.Finish(s, w.Id, new Appearance { HairStyle = 3 }, "Robin");
         }
         return s;
@@ -242,7 +243,7 @@ public class BalanceTests
 
         var friend = GameState.NewGame(42);
         var news = VillageWorks.Take(friend, VillageWorks.Tell(s));
-        Assert.Equal(4, news.Count);
+        Assert.Equal(6, news.Count); // (not the fireworks; and how big the houses are comes with the buildings)
         Assert.NotNull(VillageWorks.StatueAt(friend.Outdoors));
         Assert.Empty(VillageWorks.Take(friend, VillageWorks.Tell(s)));
     }

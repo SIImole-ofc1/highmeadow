@@ -503,7 +503,7 @@ public static partial class Sprites
         Solid(c, 4, 59, 26, 55, 2);
         // A low hipped roof of half-round clay tiles in long rows, their round ends along the eave.
         var rolls = ClayRolls(td, tm, tl);
-        HipRoof(c, 32, 10, 28, 20, 33, p.Snow ? Snowed(rolls, 18) : rolls, td, 0.55f, endDepth: 9);
+        HipRoof(c, 32, 10, 28, 20, 33, p.Snow ? Snowed(rolls, 44) : rolls, td, 0.55f, endDepth: 9);
         for (int x = 0; x < 64; x++)
             if ((x + 64) % 4 is 0 or 1 or 2) c.Set(x, 29, (x + 64) % 4 == 1 ? tm : td);
         for (int x = 0; x < 64; x++) { Shade(c, x, 30, 0.6f); Shade(c, x, 31, 0.75f); Shade(c, x, 32, 0.88f); }
