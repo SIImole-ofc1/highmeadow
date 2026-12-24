@@ -67,23 +67,7 @@ public sealed partial class PlayScene
         {
             if (bar.Slide <= 0) continue;
             var boss = (IBoss)g;
-            float a = bar.Slide;
-            bool two = _bossBars.Count > 1;
-            int w = two ? 170 : 200, x = HighmeadowGame.ViewW / 2 - w / 2, y = 22 + row * 21 - (int)((1 - a) * 12);
-            row++;
-            var f = Gfx.Font;
-            string label = $"{boss.Title}, {boss.Epithet}";
-            f.DrawShadowed(sb, label, new Vector2(HighmeadowGame.ViewW / 2 - f.Measure(label) / 2, y - 12), Hex(0xFFF3D6) * a, Hex(0x1A1214) * a);
-            sb.Fill(new Rectangle(x - 2, y - 2, w + 4, 9), Hex(0x1A1214) * a);
-            sb.Fill(new Rectangle(x - 1, y - 1, w + 2, 7), Hex(0x8A6A3A) * a);
-            sb.Fill(new Rectangle(x, y, w, 5), Hex(0x2A1E22) * a);
-            float real = g.Dead ? 0 : g.Hp / (float)g.MaxHp;
-            // What the last blows took, in pale gold, then the health left.
-            sb.Fill(new Rectangle(x, y, (int)(w * bar.Shown), 5), Hex(0xF2D488) * a);
-            bool angry = boss.Enraged;
-            var fill = angry ? Color.Lerp(Hex(0xE0502E), Hex(0xFF8040), 0.5f + 0.5f * MathF.Sin(t * 8)) : BossBarColor(g);
-            sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 5), fill * a);
-            sb.Fill(new Rectangle(x, y, (int)MathF.Ceiling(w * real), 1), Color.White * (0.35f * a));
+            BossPlate.Draw(sb, boss.Title, boss.Epithet, BossBarColor(g), g.Dead ? 0 : g.Hp / (float)g.MaxHp, bar.Shown, boss.Enraged, bar.Slide, row++, _bossBars.Count > 1, t);
         }
     }
 

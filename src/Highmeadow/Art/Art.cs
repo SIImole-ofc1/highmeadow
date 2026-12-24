@@ -125,7 +125,7 @@ public static partial class Sprites
         BuildSky(); yield return "sky";
         BuildUi(); PortraitFrame(2); PrepareSigns(); PrepareQuests(); yield return "menus";
         PrepareFaces(); yield return "depth";
-        yield return "farmer";
+        Play.DeathTape.GetReady(); Play.OverlookView.GetReady(); yield return "farmer";
         yield return "ready";
         if (!prewarm) yield break;
         for (int s = 0; s < 4; s++)

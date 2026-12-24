@@ -939,7 +939,8 @@ public sealed partial class WorldRenderer
         {
             var bd = w.Buildings[b];
             if (bd.X * 16 > cam.X + HighmeadowGame.ViewW + 40 || (bd.X + bd.W) * 16 < cam.X - 40) continue;
-            _items.Add(new Item { SortY = (bd.Y + bd.H) * 16, Kind = Kind.Building, Index = b });
+            // (A pond lies flat: whoever is out on its jetty stands over all of it.)
+            _items.Add(new Item { SortY = bd.Kind == BuildingKind.FishPond ? bd.Y * 16 + 1 : (bd.Y + bd.H) * 16, Kind = Kind.Building, Index = b });
         }
         for (int a = 0; a < actors.Count; a++)
             _items.Add(new Item { SortY = actors[a].SortY, Kind = Kind.Actor, Index = a });

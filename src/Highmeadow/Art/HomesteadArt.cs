@@ -11,6 +11,9 @@ public static partial class Sprites
     public static Sprite GreenhouseGlow = null!, WorkshopGlow = null!, TreehouseGlow = null!, WindmillGlow = null!, WatchtowerGlow = null!;
     /// <summary>[season][frame]: the water moves.</summary>
     public static Sprite[][] FishPond = null!, HotSpring = null!;
+    /// <summary>[season]: what the pond's fish swim under: the jetty, the lily pads and the reeds. And a pond of the old size, for one that has no room to grow.</summary>
+    public static Sprite[] PondOver = null!, SmallPondOver = null!;
+    public static Sprite[][] SmallPond = null!;
     public const int WaterFrames = 4;
     /// <summary>The mill's four sails, turning through a quarter of a circle.</summary>
     public static Sprite[] MillSails = null!;
@@ -31,6 +34,9 @@ public static partial class Sprites
         Windmill = new Sprite[4];
         Watchtower = new Sprite[4];
         FishPond = new Sprite[4][];
+        SmallPond = new Sprite[4][];
+        PondOver = new Sprite[4];
+        SmallPondOver = new Sprite[4];
         HotSpring = new Sprite[4][];
         for (int i = 0; i < 4; i++)
         {
@@ -42,8 +48,11 @@ public static partial class Sprites
             Treehouse[s] = Bake(Lined(MakeTreehouse(s, false)), $"treehouse{s}");
             Windmill[s] = Bake(Lined(MakeWindmill(s, false)), $"windmill{s}");
             Watchtower[s] = Bake(Lined(MakeWatchtower(s, false)), $"watchtower{s}");
-            FishPond[s] = Enumerable.Range(0, WaterFrames).Select(f => Bake(MakePond(s, f, false), $"pond{s}_{f}")).ToArray();
-            HotSpring[s] = Enumerable.Range(0, WaterFrames).Select(f => Bake(MakePond(s, f, true), $"spring{s}_{f}")).ToArray();
+            FishPond[s] = Enumerable.Range(0, WaterFrames).Select(f => Bake(MakeFishPond(s, f, 6, 5, false), $"pond{s}_{f}")).ToArray();
+            SmallPond[s] = Enumerable.Range(0, WaterFrames).Select(f => Bake(MakeFishPond(s, f, 4, 3, false), $"smallpond{s}_{f}")).ToArray();
+            PondOver[s] = Bake(MakeFishPond(s, 0, 6, 5, true), $"pondover{s}");
+            SmallPondOver[s] = Bake(MakeFishPond(s, 0, 4, 3, true), $"smallpondover{s}");
+            HotSpring[s] = Enumerable.Range(0, WaterFrames).Select(f => Bake(MakeSpring(s, f), $"spring{s}_{f}")).ToArray();
         }
         GreenhouseGlow = Bake(Raised(() => MakeGreenhouse(0, true), glow: true), "greenhouseglow");
         WorkshopGlow = Bake(Raised(() => MakeWorkshop(0, true), glow: true), "workshopglow");
@@ -424,18 +433,126 @@ public static partial class Sprites
 
     // ───────────────────────── Pond and spring ─────────────────────────
 
-    /// <summary>A pool ringed with stones, 4 tiles by 3: a fish pond with a little jetty, or a hot spring among boulders.</summary>
-    static Canvas MakePond(int s, int frame, bool hot)
+    /// <summary>
+    /// A fish pond so many tiles wide and deep: water in a ring of stones, reeds, lily pads, and a jetty out to the middle.
+    /// Painted twice: all of it, and (over) only what the fish swim under.
+    /// </summary>
+    static Canvas MakeFishPond(int s, int frame, int tw, int th, bool over)
+    {
+        int w = tw * 16, h = th * 16 + 2;
+        var c = new Canvas(w, h);
+        bool ice = Pal[s].Snow;
+        float cx = w / 2f, cy = h / 2f, rx = w / 2f - 5, ry = h / 2f - 6;
+        var (abyss, deep, water, shallow, light, glint) = ice
+            ? (Hex(0x8CB4D4), Hex(0x9CC0DC), Hex(0xBCDCEE), Hex(0xCCE6F4), Hex(0xDCF0F8), Hex(0xFFFFFF))
+            : (Hex(0x234E80), Hex(0x2C5F94), Hex(0x3F86BC), Hex(0x5CA6C8), Hex(0x64AEDA), Hex(0xD4F2FF));
+        float Edge(float a) => 1 + 0.04f * MathF.Sin(a * 3) + 0.03f * MathF.Sin(a * 5 + 2);
+        // The jetty's column of tiles, and where it ends out over the water.
+        int jl = tw / 2 * 16, jr = jl + 15, end = th / 2 * 16 - 3;
+        if (!over)
+        {
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry, r = MathF.Sqrt(dx * dx + dy * dy), a = MathF.Atan2(dy, dx), e = Edge(a);
+                    if (r > e) continue;
+                    float depth = 1 - r / e + (Noise.Smooth(x / 9f, y / 7f, 5144) - 0.5f) * 0.12f;
+                    var col = depth > 0.62f ? abyss : depth > 0.4f ? deep : depth > 0.2f ? Color.Lerp(water, deep, 0.35f) : depth > 0.09f ? water : shallow;
+                    if (dy < 0 && 1 - r / e < 0.11f) col = Lit(col, 0.7f);           // the bank's shadow on the far side
+                    if (ice)
+                    {
+                        if (H(x / 6 + y / 5, y / 4, 5140) < 0.12f) col = light;
+                        if ((x * 2 + y * 3) % 47 == 0) col = glint;
+                        float hx = (x + 0.5f - jl - 8) / 9f, hy = (y - (end - 13)) / 5.4f, hole = hx * hx + hy * hy;
+                        if (hole < 1) col = Hex(0x24507E); else if (hole < 1.5f) col = glint;     // a hole kept open off the end of the jetty
+                    }
+                    else
+                    {
+                        float wave = MathF.Sin((y + frame * 0.9f) * 1.35f + MathF.Sin(x * 0.2f + frame * MathF.Tau / WaterFrames) * 1.6f);
+                        if (wave > 0.86f && H(x / 5, y, 5141) < 0.42f) col = light;
+                        else if (depth < 0.2f && H(x / 2, y / 2, 5145) < 0.10f) col = Lit(col, 0.86f);   // pebbles in the shallows
+                        if (H(x, y, 5142 + frame) < 0.005f) col = glint;
+                        // Dark under the planks, and a little beyond them.
+                        if (x >= jl - 2 && x <= jr + 3 && y >= end - 1) col = Lit(col, 0.72f);
+                    }
+                    c.Set(x, y, col);
+                }
+            // Stones all round, the near ones bigger.
+            int n = (int)(MathF.PI * (rx + ry) / 6.2f);
+            for (int i = 0; i < n; i++)
+            {
+                float a = (i + 0.3f * H(i, 1, 5143)) / n * MathF.Tau - MathF.PI / 2, e = Edge(a) * 1.05f;
+                float x = cx + MathF.Cos(a) * rx * e, y = cy + MathF.Sin(a) * ry * e, big = 3 + H(i, 2, 5143) * 1.5f + (MathF.Sin(a) > 0.4f ? 0.5f : 0);
+                if (y > cy && x > jl - 3 && x < jr + 4) continue;                     // (the jetty's there)
+                x = Math.Clamp(x, big * 1.1f, w - 1 - big * 1.1f);
+                y = Math.Clamp(y, big, h - 2 - big * 0.7f);
+                var (sl, sm, sd) = H(i, 3, 5143) < 0.5f ? (StoneHi, StoneLight, Stone) : (StoneLight, Stone, StoneDark);
+                c.Ball(x, y, big * 1.1f, big * 0.82f, sl, sm, sd);
+                if (ice) c.Ball(x, y - big * 0.42f, big * 0.9f, big * 0.4f, Snow, Snow, SnowShade);
+                else if (H(i, 4, 5143) < 0.3f) c.Ball(x - 1, y - big * 0.4f, big * 0.55f, big * 0.3f, Hex(0x9CCB68), Hex(0x5C9A48), Hex(0x3C7038));
+            }
+        }
+        // The planks, each a little different, on posts.
+        for (int y = end; y < h; y++)
+            for (int x = jl; x <= jr; x++)
+            {
+                int plank = (y - end) / 5, at = (y - end) % 5;
+                bool shortOne = H(plank, 1, 5146) < 0.25f && (x == jl || x == jr);
+                if (shortOne) continue;
+                var col = at == 4 ? WoodDark : at == 0 ? WoodHi : H(plank, 2, 5146) < 0.35f ? Wood : WoodLight;
+                if (at is 1 or 2 or 3 && H(x / 3, y, 5147) < 0.13f) col = Lit(col, 0.86f);
+                if (at == 2 && (x == jl + 2 || x == jr - 2)) col = WoodDark;                 // nails
+                if (ice && at < 2 && H(x / 2, plank, 5148) < 0.3f) col = Snow;
+                c.Set(x, y, col);
+            }
+        c.VLine(jl, end, h - 1, WoodDark);
+        c.VLine(jr, end, h - 1, WoodDark);
+        foreach (int y in new[] { end - 3, (end + h) / 2 })
+            foreach (int x in new[] { jl - 1, jr - 1 })
+            {
+                c.Rect(x, y, 3, 8, Wood); c.VLine(x, y, y + 7, WoodLight); c.VLine(x + 2, y, y + 7, WoodDark);
+                c.HLine(x, x + 2, y, WoodHi);
+                if (ice) c.HLine(x, x + 2, y - 1, Snow);
+            }
+        // Reeds at both sides, thickest at the back.
+        var (rl, rd) = s switch { 2 => (Hex(0xD8B45A), Hex(0x9A7434)), 3 => (Hex(0xC8B890), Hex(0x8A7A5A)), _ => (Hex(0x86C25A), Hex(0x3F7E3E)) };
+        foreach (var (u, v, tall) in new[] { (0.07f, 0.44f, 11), (0.10f, 0.36f, 14), (0.14f, 0.30f, 13), (0.18f, 0.25f, 10), (0.84f, 0.29f, 12), (0.88f, 0.35f, 14), (0.92f, 0.43f, 11) })
+        {
+            int x = (int)(u * w), y = (int)(v * h);
+            c.Line(x, y, x + 1, y - tall, rl); c.VLine(x + 1, y - 3, y, rd);
+            if (tall > 11) c.Rect(x + 1, y - tall - 3, 2, 4, Hex(0x6E4426));
+        }
+        if (!ice)
+        {
+            // Lily pads, more of them in a bigger pond, and somebody on one of them.
+            var pads = new List<(float U, float V, bool Bloom)> { (0.22f, 0.66f, true), (0.33f, 0.77f, false), (0.83f, 0.58f, false), (0.33f, 0.27f, true) };
+            if (tw > 4) pads.AddRange(new[] { (0.16f, 0.55f, false), (0.27f, 0.72f, false), (0.77f, 0.68f, true), (0.68f, 0.22f, false) });
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var (u, v, bloom) = pads[i];
+                int x = (int)(u * w), y = (int)(v * h);
+                c.Ball(x, y, 3.6f, 2.1f, Hex(0x9AD468), Hex(0x4FA04A), Hex(0x2E7040));
+                c.Set(x + 2, y, Hex(0x2E7040));
+                if (bloom && s < 2) { c.Set(x - 1, y - 1, Hex(0xFFD0E4)); c.Set(x, y - 2, Color.White); c.Set(x + 1, y - 1, Hex(0xF48AB8)); c.Set(x, y - 1, Hex(0xFFE08A)); }
+                else if (tw > 4 && i == 2)
+                {
+                    c.Rect(x - 2, y - 3, 4, 3, Hex(0x6FBF4E)); c.HLine(x - 1, x, y - 1, Hex(0xE4F0B0));
+                    c.Set(x - 2, y - 4, Hex(0xF6F0C0)); c.Set(x + 1, y - 4, Hex(0xF6F0C0)); c.Set(x + 2, y - 1, Hex(0x3F8A3A)); c.Set(x - 3, y - 1, Hex(0x3F8A3A));
+                }
+            }
+        }
+        if (!over) c.Outline(Outline);
+        return c;
+    }
+
+    /// <summary>A hot spring among boulders, 4 tiles by 3.</summary>
+    static Canvas MakeSpring(int s, int frame)
     {
         var c = new Canvas(64, 50);
-        bool ice = !hot && Pal[s].Snow;
         const float cx = 32, cy = 25;
-        var (deep, water, light, glint) = hot
-            ? (Hex(0x3E9CA8), Hex(0x62C4C8), Hex(0x96E2DC), Hex(0xE8FFFA))
-            : ice ? (Hex(0x9CC0DC), Hex(0xBCDCEE), Hex(0xDCF0F8), Hex(0xFFFFFF))
-            : (Hex(0x2C5F94), Hex(0x3F86BC), Hex(0x64AEDA), Hex(0xD4F2FF));
+        var (deep, water, light, glint) = (Hex(0x3E9CA8), Hex(0x62C4C8), Hex(0x96E2DC), Hex(0xE8FFFA));
         // The rim of a pool is never quite round.
-        float Edge(float a) => 1 + 0.05f * MathF.Sin(a * 3 + (hot ? 1 : 0)) + 0.035f * MathF.Sin(a * 5 + 2);
+        float Edge(float a) => 1 + 0.05f * MathF.Sin(a * 3 + 1) + 0.035f * MathF.Sin(a * 5 + 2);
         for (int y = 0; y < 50; y++)
             for (int x = 0; x < 64; x++)
             {
@@ -444,62 +561,26 @@ public static partial class Sprites
                 float depth = 1 - r / e;
                 var col = depth > 0.42f ? deep : depth > 0.2f ? Color.Lerp(water, deep, 0.35f) : water;
                 if (dy < 0 && depth < 0.13f) col = Lit(col, 0.7f);           // the bank's shadow on the far side
-                if (ice)
-                {
-                    if (H(x / 6 + y / 5, y / 4, 5140) < 0.12f) col = light;
-                    if ((x * 2 + y * 3) % 41 == 0) col = glint;
-                    if (MathF.Abs(dx + 0.1f) < 0.2f && MathF.Abs(dy) < 0.24f && dx * dx * 14 + dy * dy * 12 < 0.62f) col = Hex(0x24507E); // a hole cut in it
-                }
-                else
-                {
-                    float wave = MathF.Sin((y + frame * 0.9f) * 1.35f + MathF.Sin(x * 0.22f + frame * MathF.Tau / WaterFrames) * 1.6f);
-                    if (wave > 0.86f && H(x / 4, y, 5141) < 0.5f) col = light;
-                    if (H(x, y, 5142 + frame) < 0.006f) col = glint;
-                }
+                float wave = MathF.Sin((y + frame * 0.9f) * 1.35f + MathF.Sin(x * 0.22f + frame * MathF.Tau / WaterFrames) * 1.6f);
+                if (wave > 0.86f && H(x / 4, y, 5141) < 0.5f) col = light;
+                if (H(x, y, 5142 + frame) < 0.006f) col = glint;
                 c.Set(x, y, col);
             }
-        // Stones all round, the near ones bigger.
-        int n = hot ? 17 : 24;
-        for (int i = 0; i < n; i++)
+        // Boulders all round.
+        for (int i = 0; i < 17; i++)
         {
-            float a = (i + 0.3f * H(i, 1, 5143)) / n * MathF.Tau - MathF.PI / 2, e = Edge(a) * 1.06f;
-            float x = cx + MathF.Cos(a) * 27 * e, y = cy + MathF.Sin(a) * 19 * e, big = (hot ? 4.4f : 2.9f) + H(i, 2, 5143) * (hot ? 2.2f : 1.1f);
-            if (!hot && a is > 1.2f and < 1.9f) continue;                     // (the jetty's there)
+            float a = (i + 0.3f * H(i, 1, 5143)) / 17 * MathF.Tau - MathF.PI / 2, e = Edge(a) * 1.06f;
+            float x = cx + MathF.Cos(a) * 27 * e, y = cy + MathF.Sin(a) * 19 * e, big = 4.4f + H(i, 2, 5143) * 2.2f;
             x = Math.Clamp(x, big, 63 - big);
             y = Math.Clamp(y, big, 48 - big * 0.7f);
-            var (sl, sm, sd) = hot ? (Hex(0xB8A894), Hex(0x8A7A6C), Hex(0x564A46)) : H(i, 3, 5143) < 0.5f ? (StoneHi, StoneLight, Stone) : (StoneLight, Stone, StoneDark);
-            c.Ball(x, y, big * 1.1f, big * 0.82f, sl, sm, sd);
-            if (Pal[s].Snow && (!hot || MathF.Sin(a) < -0.3f)) c.Ball(x, y - big * 0.42f, big * 0.9f, big * 0.4f, Snow, Snow, SnowShade);
+            c.Ball(x, y, big * 1.1f, big * 0.82f, Hex(0xB8A894), Hex(0x8A7A6C), Hex(0x564A46));
+            if (Pal[s].Snow && MathF.Sin(a) < -0.3f) c.Ball(x, y - big * 0.42f, big * 0.9f, big * 0.4f, Snow, Snow, SnowShade);
             else if (H(i, 4, 5143) < 0.3f) c.Ball(x - 1, y - big * 0.4f, big * 0.55f, big * 0.3f, Hex(0x9CCB68), Hex(0x5C9A48), Hex(0x3C7038));
         }
-        if (hot)
-        {
-            // A bucket, a folded towel and a lantern on the flat stone by the way in.
-            c.Rect(27, 42, 18, 6, Hex(0xA4988A)); c.HLine(27, 44, 42, Hex(0xCFC4B4)); c.HLine(27, 44, 47, Hex(0x5E544E)); c.HLine(29, 42, 45, Hex(0x8A7E72));
-            c.Rect(47, 38, 7, 7, Wood); c.HLine(47, 53, 38, WoodHi); c.HLine(47, 53, 41, MetalDark); c.VLine(53, 39, 44, WoodDark); c.Line(47, 37, 53, 37, MetalDark);
-            c.Rect(18, 42, 8, 4, Hex(0xF4F0E8)); c.HLine(18, 25, 43, Hex(0xD9663E)); c.HLine(18, 25, 45, Hex(0xC8C0B0));
-        }
-        else
-        {
-            // The jetty, reeds, and lily pads when there's no ice.
-            for (int y = 28; y < 50; y++)
-                for (int x = 33; x < 47; x++) c.Set(x, y, y % 5 == 4 ? WoodDark : y % 5 == 0 ? WoodHi : WoodLight);
-            c.VLine(33, 28, 49, WoodDark); c.VLine(46, 28, 49, WoodDark);
-            foreach (int x in new[] { 32, 46 }) { c.Rect(x, 26, 2, 7, Wood); c.Set(x, 26, WoodHi); if (ice) c.HLine(x, x + 1, 25, Snow); }
-            var (rl, rd) = s switch { 2 => (Hex(0xD8B45A), Hex(0x9A7434)), 3 => (Hex(0xC8B890), Hex(0x8A7A5A)), _ => (Hex(0x86C25A), Hex(0x3F7E3E)) };
-            foreach (var (x, y, h) in new[] { (5, 20, 11), (8, 17, 13), (11, 15, 10), (55, 16, 12), (59, 20, 11) })
-            {
-                c.Line(x, y, x + 1, y - h, rl); c.VLine(x + 1, y - 3, y, rd);
-                if (h > 11) c.Rect(x + 1, y - h - 3, 2, 4, Hex(0x6E4426));
-            }
-            if (!ice)
-                foreach (var (x, y, fl) in new[] { (15, 32, true), (22, 37, false), (52, 28, false), (20, 14, true) })
-                {
-                    c.Ball(x, y, 3.4f, 1.9f, Hex(0x9AD468), Hex(0x4FA04A), Hex(0x2E7040));
-                    c.Set(x + 2, y, water);
-                    if (fl && s < 2) { c.Set(x - 1, y - 1, Hex(0xFFD0E4)); c.Set(x, y - 2, Color.White); c.Set(x + 1, y - 1, Hex(0xF48AB8)); c.Set(x, y - 1, Hex(0xFFE08A)); }
-                }
-        }
+        // A bucket, a folded towel and a lantern on the flat stone by the way in.
+        c.Rect(27, 42, 18, 6, Hex(0xA4988A)); c.HLine(27, 44, 42, Hex(0xCFC4B4)); c.HLine(27, 44, 47, Hex(0x5E544E)); c.HLine(29, 42, 45, Hex(0x8A7E72));
+        c.Rect(47, 38, 7, 7, Wood); c.HLine(47, 53, 38, WoodHi); c.HLine(47, 53, 41, MetalDark); c.VLine(53, 39, 44, WoodDark); c.Line(47, 37, 53, 37, MetalDark);
+        c.Rect(18, 42, 8, 4, Hex(0xF4F0E8)); c.HLine(18, 25, 43, Hex(0xD9663E)); c.HLine(18, 25, 45, Hex(0xC8C0B0));
         c.Outline(Outline);
         return c;
     }

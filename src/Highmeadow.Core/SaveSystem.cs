@@ -439,6 +439,7 @@ public static class SaveSystem
         ShopGrowth.Begin(s, d.ShopLevel, d.ShopGoal);
         s.RefreshFriends();
 
+        if (GameState.CanGrow(s.Outdoors)) Homestead.GrowPonds(s.Outdoors);
         spot = null;
         if (d.PlayerX >= 0 && d.PlayerY >= 0)
         {

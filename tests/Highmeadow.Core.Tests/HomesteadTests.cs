@@ -32,7 +32,7 @@ public class HomesteadTests
         foreach (var bp in BlueprintDb.All)
         {
             Assert.All(bp.Needs, n => Assert.True(ItemDb.Exists(n.Item), n.Item));
-            Assert.True(bp.W is >= 2 and <= 5 && bp.H is >= 2 and <= 3);
+            Assert.True(bp.W is >= 2 and <= 6 && bp.H is >= 2 and <= 5);
         }
         Assert.Equal(10, BlueprintDb.All.Count);
     }
@@ -156,16 +156,83 @@ public class HomesteadTests
         Hold(s, other.Id);
         s.Interact(b.Door.X, b.Door.Y, new());
         Assert.Equal(1, s.Inventory.Count(other.Id));
+        // Nobody scoops them out by hand: they're landed one at a time, down to the last.
         Array.Clear(s.Inventory.Slots);
         s.Interact(b.Door.X, b.Door.Y, new());
-        Assert.Equal(6, s.Inventory.Count(fish.Id));
-        Assert.Equal(2, Homestead.Fish(b)!.Count);
-        Array.Clear(s.Inventory.Slots);
-        s.Interact(b.Door.X, b.Door.Y, new());
-        Assert.Equal(2, Homestead.Fish(b)!.Count);
-        Hold(s, "fishing_rod");
-        s.Interact(b.Door.X, b.Door.Y, new());
+        Assert.Equal(Homestead.PondHolds, Homestead.Fish(b)!.Count);
+        Assert.False(Homestead.Land(b, other.Id));
+        for (int i = 0; i < Homestead.PondHolds; i++) Assert.True(Homestead.Land(b, fish.Id));
         Assert.Null(Homestead.Fish(b));
+        Assert.False(Homestead.Land(b, fish.Id));
+    }
+
+    [Fact]
+    public void ThePondsJettyIsForWalkingOn()
+    {
+        var s = New();
+        var w = s.Outdoors;
+        for (int y = w.Horizon + 1; y < w.Horizon + 10; y++)
+            for (int x = w.MinX + 1; x < w.MinX + 11; x++) { w.ObjectAt(x, y) = default; w.SetGround(x, y, Ground.Grass); w.Level[w.Idx(x, y)] = 0; }
+        var b = Put(s, BuildingKind.FishPond);
+        Assert.Equal((6, 5), (b.W, b.H));
+        int planks = 0;
+        for (int y = b.Y; y < b.Y + b.H; y++)
+            for (int x = b.X; x < b.X + b.W; x++)
+            {
+                Assert.Equal(!b.JettyAt(x, y), w.IsSolid(x, y));
+                if (b.JettyAt(x, y)) planks++;
+            }
+        Assert.Equal(3, planks);
+        Assert.True(b.JettyAt(b.Door.X, b.Door.Y));
+        // From the bank in front out to the end of it, and no further; and not off the side.
+        Assert.True(w.CanStand(b.DoorFront.X, b.DoorFront.Y - 3, w.LevelAt(b.X, b.Y)));
+        Assert.False(w.CanStand(b.DoorFront.X, b.DoorFront.Y - 4, w.LevelAt(b.X, b.Y)));
+        Assert.False(w.CanStand(b.DoorFront.X + 1, b.DoorFront.Y - 2, w.LevelAt(b.X, b.Y)));
+        // A line aimed at any of its tiles comes down in open water, in winter in the hole in the ice.
+        for (int y = b.Y; y < b.Y + b.H; y++)
+            for (int x = b.X; x < b.X + b.W; x++)
+            {
+                var (px, py) = Homestead.PondCast(b, x, y, false);
+                Assert.True(Homestead.PondWater(b, px, py), $"{x - b.X},{y - b.Y}");
+                Assert.Equal(Homestead.IceHole(b), Homestead.PondCast(b, x, y, true));
+            }
+        var hole = Homestead.IceHole(b);
+        Assert.True(Homestead.PondWater(b, hole.X, hole.Y));
+    }
+
+    [Fact]
+    public void AnOldPondGrowsWhereThereIsRoom()
+    {
+        var s = New();
+        var w = s.Outdoors;
+        var f = w.Farm;
+        void Clear(int cx, int cy)
+        {
+            for (int y = cy - 4; y < cy + 6; y++)
+                for (int x = cx - 4; x < cx + 9; x++) { w.ObjectAt(x, y) = default; w.Crops[w.Idx(x, y)] = null; w.SetGround(x, y, Ground.Grass); }
+        }
+        int px = f.X + f.W / 2, py = f.Y + f.H / 2;
+        Clear(px, py);
+        w.ObjectAt(px - 1, py) = new WorldObject { Type = ObjType.Weed };
+        var b = new Building(BuildingKind.FishPond, px, py, 4, 3);
+        w.AddBuilding(b);
+        Homestead.Put(b, "trout", 3);
+        var door = b.Door;
+        Assert.Equal(1, Homestead.GrowPonds(w));
+        Assert.Equal((6, 5), (b.W, b.H));
+        Assert.Equal(door, b.Door);
+        Assert.Equal(3, Homestead.Fish(b)!.Count);
+        Assert.Same(b, w.BuildingAt(b.X, b.Y));
+        Assert.Equal(0, Homestead.GrowPonds(w));
+        // Walled in by what the farmer has put there, it stays as it is.
+        w.SetBuildings(w.Buildings.Where(o => o != b).ToList());
+        Clear(px, py);
+        var c = new Building(BuildingKind.FishPond, px, py, 4, 3);
+        w.AddBuilding(c);
+        for (int y = py - 1; y <= py + 3; y++) { w.ObjectAt(px - 1, y) = WorldObject.Placed("chest"); w.ObjectAt(px + 4, y) = WorldObject.Placed("chest"); }
+        Assert.Equal(0, Homestead.GrowPonds(w));
+        Assert.Equal((4, 3), (c.W, c.H));
+        Assert.True(w.CanStand(c.Door.X, c.Door.Y, w.LevelAt(px, py)));
     }
 
     [Fact]

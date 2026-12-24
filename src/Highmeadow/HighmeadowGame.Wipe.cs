@@ -101,7 +101,7 @@ public sealed partial class HighmeadowGame
             if (WipeNote != null)
             {
                 var f = Gfx.Font;
-                f.DrawOutlined(Batch, WipeNote, new Vector2(w / 2 - f.Measure(WipeNote) / 2, h / 2 + 30), Hex(0xFFF3D6), Hex(0x2A1E22));
+                f.DrawOutlined(Batch, WipeNote, new Vector2(w / 2 - f.Measure(WipeNote) / 2, h / 2 + 37), Hex(0xFFF3D6), Hex(0x2A1E22));
             }
             Batch.End();
         }
@@ -110,11 +110,22 @@ public sealed partial class HighmeadowGame
     /// <summary>Where a door leads, in the middle of the dark screen, with three dots running under it.</summary>
     public static void DrawDoorCard(SpriteBatch sb, string label, float a, float t, int w, int h)
     {
-        Gfx.Font.DrawCentered(sb, label, new Vector2(w / 2f, h / 2f - 10), Hex(0xFFF3D6) * a, 2);
+        int px = Lettering.Knows(label) ? Lettering.Fit(label, w - 80, Math.Clamp(h / 13, 20, 30), 13) : 0;
+        if (px > 0) Lettering.Middle(sb, label, w / 2f, h / 2f, px, Lettering.Cream, a);
+        else Gfx.Font.DrawCentered(sb, label, new Vector2(w / 2f, h / 2f - 16), Hex(0xFFF3D6) * a, 2);
+        // A gold line opens out under it from a small diamond, thinning towards its ends.
+        int half = (int)((Math.Max(60, (px > 0 ? Lettering.Measure(label, px) : Gfx.Font.Measure(label) * 2) / 2 + 14)) * a), y = h / 2 + 19;
+        for (int i = 6; i < half; i++)
+        {
+            float on = a * (1 - i / (float)Math.Max(half, 1));
+            sb.Fill(w / 2 + i, y, 1, 1, Hex(0xE8B83E) * on);
+            sb.Fill(w / 2 - i, y, 1, 1, Hex(0xE8B83E) * on);
+        }
+        for (int i = -3; i <= 3; i++) sb.Fill(w / 2 - (3 - Math.Abs(i)), y + i, 7 - 2 * Math.Abs(i), 1, (i < 0 ? Hex(0xFFE08A) : Hex(0xC8862A)) * a);
         for (int i = 0; i < 3; i++)
         {
             float on = 0.3f + 0.7f * Math.Max(0, MathF.Sin(t * 7 - i * 0.9f));
-            sb.Fill(w / 2 - 8 + i * 7, h / 2 + 12, 3, 3, Hex(0xE8B83E) * (a * on));
+            sb.Fill(w / 2 - 8 + i * 7, y + 9, 2, 2, Hex(0xE8B83E) * (a * on));
         }
     }
 

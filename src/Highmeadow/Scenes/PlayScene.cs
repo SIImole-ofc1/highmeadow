@@ -2063,6 +2063,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             // The tips step aside while a banner or a conversation needs the room.
             bool tips = _hud.ShowTips;
             if (_mode is Mode.Building or Mode.Land or Mode.Villager or Mode.Cutscene or Mode.Shop or Mode.Gift or Mode.Wheel || _close > 0 || MakingMusic) _hud.ShowTips = false;
+            _hud.TipsAside = _placeTitle.Busy || _bossBar > 0;
             _hud.SongMovesDown = _achToast.Busy && AchievementBannerShows;
             Hud.MinimapShown = _g.Settings.Minimap && !_s.World.IsInterior;
             Minimap.Corner = (Minimap.Place)Math.Clamp(_g.Settings.MinimapCorner, 0, 3);
@@ -2166,8 +2167,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (_mode != Mode.Pause && _sign.Closing) _sign.Draw(sb, t);
         if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _levelUp.Draw(sb, t);
         if (_mode is not (Mode.FadeOut or Mode.Dead) && !HudHidden) _shopNews.Draw(sb, t);
+        Prof.Mark("pages");
         _dead?.Draw(sb, In, vw, vh, t);
+        Prof.Mark("dead");
         DrawOnGlass(sb, vw, vh);
+        Prof.Mark("glass");
         DrawBossIntro(sb, vw, vh, t);
         DrawFallOver(sb, vw, vh);
         DrawOutcry(sb, vw, vh);
@@ -2176,6 +2180,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         DrawSongScene(sb, vw, vh);
         DrawTeleportFlash(sb);
         DrawHeartToast(sb, vh, t);
+        Prof.Mark("shows");
         float fade = Math.Max(Math.Max(_fade, _enterFade), Smooth(_veil));
         if (_mode == Mode.Heart && _chapter is { Step: ChapterStep.Dark } dim) fade = Math.Max(fade, Smooth(Math.Clamp(dim.T / (ChapterDark - 0.05f), 0, 1)));
         if (fade > 0) sb.Fill(new Rectangle(0, 0, vw, vh), Color.Black * fade);

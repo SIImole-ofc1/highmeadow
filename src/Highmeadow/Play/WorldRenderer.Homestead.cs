@@ -13,6 +13,9 @@ public sealed partial class WorldRenderer
     /// <summary>What the wooden archers are up to: which way each looks, and for how much longer its bow is drawn. By building.</summary>
     public readonly Dictionary<int, (bool Left, float Drawn)> Archers = new();
 
+    /// <summary>Where a line is out in a pond just now (in pixels of the world), so that the fish come and look at it.</summary>
+    public Vector2? PondFloat;
+
     float _sails;
 
     /// <summary>The mill's sails go round with the wind, and never quite stop.</summary>
@@ -58,7 +61,8 @@ public sealed partial class WorldRenderer
     void DrawPool(SpriteBatch sb, Building b, float left, float bottom, int season, float time)
     {
         bool hot = b.Kind == BuildingKind.HotSpring;
-        var frames = (hot ? Sprites.HotSpring : Sprites.FishPond)[season];
+        bool small = b.W < 6;
+        var frames = (hot ? Sprites.HotSpring : small ? Sprites.SmallPond : Sprites.FishPond)[season];
         var tex = frames[(int)(time * (hot ? 3.2f : 2.2f)) % frames.Length];
         var at = new Vector2(left, bottom - tex.Height + 1);
         sb.Draw(tex, at, Color.White);
@@ -88,11 +92,16 @@ public sealed partial class WorldRenderer
         }
         // (Under the ice there's nobody to be seen.)
         if (Homestead.Fish(b) is not { } fish || season == 3) return;
+        mid = at + new Vector2(tex.Width / 2, tex.Height / 2);
+        float wide = tex.Width / 2 - 13, deep = tex.Height / 2 - 13;
+        // Somebody's fishing here: two of them can't leave the bait alone.
+        Vector2? float_ = PondFloat is { } f && new Rectangle(b.X * 16, b.Y * 16, b.W * 16, b.H * 16).Contains(f) ? f - new Vector2(b.X * 16 - left, (b.Y + b.H) * 16 - bottom) : null;
         for (int i = 0; i < Math.Min(fish.Count, Homestead.PondHolds); i++)
         {
-            float speed = 0.35f + Noise.Hash(i, b.Id, 815) * 0.3f, way = i % 3 == 0 ? -1 : 1, far = 0.4f + 0.45f * Noise.Hash(i, b.Id, 816);
+            float speed = 0.35f + Noise.Hash(i, b.Id, 815) * 0.3f, way = i % 3 == 0 ? -1 : 1, far = 0.3f + 0.6f * Noise.Hash(i, b.Id, 816);
             float a = way * time * speed + i * 2.4f + MathF.Sin(time * 0.5f + i) * 0.5f;
-            var p = mid + new Vector2(MathF.Cos(a) * 21 * far, MathF.Sin(a) * 13 * far - 2);
+            var p = mid + new Vector2(MathF.Cos(a) * wide * far, MathF.Sin(a) * deep * far);
+            if (i < 2 && float_ is { } bait) p = bait + new Vector2(MathF.Cos(a * 2.2f) * (9 + i * 4), MathF.Sin(a * 2.2f) * (5 + i * 2) + 2);
             var to = new Vector2(-MathF.Sin(a) * way, MathF.Cos(a) * way * 0.6f);
             float wag = MathF.Sin(time * 9 + i * 2);
             for (int k = -4; k <= 3; k++)
@@ -103,6 +112,8 @@ public sealed partial class WorldRenderer
                 if (k == 0) sb.Fill((int)q.X, (int)q.Y, 1, 1, new Color(240, 170, 90) * 0.75f);
             }
         }
+        // The planks, the lily pads and the reeds are above them.
+        sb.Draw((small ? Sprites.SmallPondOver : Sprites.PondOver)[season], at, Color.White);
     }
 
     /// <summary>The lit windows of a building of the farmer's own, or null if it has none.</summary>

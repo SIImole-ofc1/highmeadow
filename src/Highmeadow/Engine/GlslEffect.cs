@@ -25,7 +25,39 @@ public static class GlslEffect
     public static Effect Build(GraphicsDevice gd, string body, string[] vectors, string[] textures)
     {
         var bytes = Write(Source(body, vectors, textures), vectors, textures);
-        return new Effect(gd, bytes);
+        var fx = new Effect(gd, bytes);
+        WarmUp(gd, fx);
+        return fx;
+    }
+
+    static SpriteBatch? _dab;
+    static RenderTarget2D? _dish;
+
+    /// <summary>
+    /// A Mac only finishes a shader at its first draw, and that can take half a second: so each one draws a few pixels that
+    /// nobody sees as soon as it's built, and not first in the middle of the game.
+    /// </summary>
+    static void WarmUp(GraphicsDevice gd, Effect fx)
+    {
+        var before = gd.GetRenderTargets();
+        try
+        {
+            _dab ??= new SpriteBatch(gd);
+            _dish ??= new RenderTarget2D(gd, 4, 4, false, SurfaceFormat.Color, DepthFormat.None);
+            gd.SetRenderTarget(_dish);
+            _dab.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.PointClamp, effect: fx);
+            _dab.Draw(Gfx.Pixel, new Rectangle(0, 0, 4, 4), Color.White);
+            _dab.End();
+        }
+        catch (Exception)
+        {
+            // (Then it's finished when it's first needed, as it used to be.)
+        }
+        finally
+        {
+            if (before.Length > 0) gd.SetRenderTargets(before);
+            else gd.SetRenderTarget(null);
+        }
     }
 
     /// <summary>The whole GLSL program: declarations, then names for the parameters, then the body.</summary>

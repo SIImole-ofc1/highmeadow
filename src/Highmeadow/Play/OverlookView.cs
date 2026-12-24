@@ -332,6 +332,11 @@ public sealed class OverlookView : IStroke
     float _dx;
 
     /// <summary>
+    /// Has its wind ready before the first picture is drawn.
+    /// </summary>
+    public static void GetReady() => _wind ??= GlslEffect.Build(Gfx.Device, Wind, new[] { "Size", "Origin", "Blow", "Poke" }, new[] { "Map" });
+
+    /// <summary>
     /// Draws it on the window, a (0 to 1) out of the dark; view is where the game's view lies on it. It begins and ends
     /// the batch itself. After each layer with a name, after is told, so that other things can be drawn between them.
     /// upTo leaves out what's nearer than that.
@@ -344,7 +349,7 @@ public sealed class OverlookView : IStroke
         _sb = sb;
         // (While the window's size has just changed, the old painting fills it as well as it can.)
         float k = view.Width / (float)HighmeadowGame.ViewW, fit = Math.Max(HighmeadowGame.ViewW / (float)_pic.ViewW, HighmeadowGame.ViewH / (float)_pic.ViewH);
-        _wind ??= GlslEffect.Build(Gfx.Device, Wind, new[] { "Size", "Origin", "Blow", "Poke" }, new[] { "Map" });
+        GetReady();
         for (int i = 0; i < _pic.Layers.Count; i++)
         {
             var l = _pic.Layers[i];

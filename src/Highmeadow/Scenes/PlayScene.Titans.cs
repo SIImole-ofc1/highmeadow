@@ -236,6 +236,9 @@ public sealed partial class PlayScene
     /// <summary>A boss's glow in the dark: an iron golem's furnace, a wraith's cold light, an archmage's crystal.</summary>
     void AddBossLights(Lights lights, Monster m, Vector2 cam, float t)
     {
+        // Whatever it is, once it's up it stands in a light of its own, so that nobody has to fight a shape in the dark.
+        if (m is IBoss && !m.Dead && AwakeBosses().Contains(m))
+            lights.Add(m.Center - cam, 74, Color.Lerp(BossBarColor(m), new Color(255, 240, 222), 0.6f) * (0.95f * m.Shown));
         if (m is Golem { Iron: true } iron && !iron.Dead)
         {
             float pulse = iron.Furious ? 0.6f + 0.4f * MathF.Sin(t * 16) : 1;

@@ -424,6 +424,11 @@ public sealed partial class PlayScene
     void StartFishing(ItemDef rod)
     {
         var w = _s.World;
+        if (PondAhead() is { } own)
+        {
+            CastInPond(rod, own);
+            return;
+        }
         Point? water = null;
         if (w.GroundAt(_target.X, _target.Y) == Ground.Water && _target != _player.Tile) water = _target;
         else
@@ -454,7 +459,48 @@ public sealed partial class PlayScene
             }
             water = at;
         }
-        // Every cast takes a bait from the bag.
+        _fishedPond = 0;
+        CastLine(rod, water.Value, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9), null);
+    }
+
+    /// <summary>The pond of the farmer's own that the line would fall into: the one aimed at, or the first straight ahead.</summary>
+    (Building Pond, Point At)? PondAhead()
+    {
+        var w = _s.World;
+        if (w.IsInterior) return null;
+        if (_target != _player.Tile && w.BuildingAt(_target.X, _target.Y) is { Kind: BuildingKind.FishPond } aimed) return (aimed, _target);
+        var d = Player.DirOffset(_player.Dir);
+        for (int i = 1; i <= GameState.Reach; i++)
+        {
+            var p = _player.Tile + new Point(d.X * i, d.Y * i);
+            if (w.BuildingAt(p.X, p.Y) is { Kind: BuildingKind.FishPond } ahead) return (ahead, p);
+        }
+        return null;
+    }
+
+    /// <summary>The pond the line is out in (its id), or 0.</summary>
+    int _fishedPond;
+
+    /// <summary>A line out into the farmer's own pond: whoever lives there bites, and if nobody does, something wild.</summary>
+    void CastInPond(ItemDef rod, (Building Pond, Point At) own)
+    {
+        bool ice = _s.Clock.Season == Season.Winter;
+        var (x, y) = Homestead.PondCast(own.Pond, own.At.X, own.At.Y, ice);
+        if (Vector2.Distance(new Vector2(x, y), _player.Pos) > 76)
+        {
+            _hud.Notice(ice ? "It's frozen over. There's a hole in the ice off the end of the jetty: walk out there." : "Too far from the water. Walk out on the jetty!", 2.4f);
+            Sfx("fail", 0.4f);
+            _useCooldown = 0.4f;
+            return;
+        }
+        int id = own.Pond.Id;
+        _fishedPond = id;
+        CastLine(rod, own.At, new Vector2(x, y), () => _s.Outdoors.BuildingById(id) is { } pond && Homestead.Fish(pond) is { } fish ? FishDb.All.FirstOrDefault(f => f.Id == fish.Id) : null);
+    }
+
+    /// <summary>Out goes the line. Every cast takes a bait from the bag.</summary>
+    void CastLine(ItemDef rod, Point toward, Vector2 water, Func<FishDef?>? kept)
+    {
         var bait = _s.TakeBait(_ev);
         if (bait == null)
         {
@@ -462,10 +508,10 @@ public sealed partial class PlayScene
             _useCooldown = 0.5f;
             return;
         }
-        _player.FaceTile(water.Value);
+        _player.FaceTile(toward);
         _player.StartSwing(rod.Id, ToolType.FishingRod);
         _player.Holding = rod.Id;
-        _fishing.Cast(_player.RodTip, new Vector2(water.Value.X * 16 + 8, water.Value.Y * 16 + 9), bait, rod.Id == ShopGrowth.SilverRod ? 1 : rod.Tier);
+        _fishing.Cast(_player.RodTip, water, bait, rod.Id == ShopGrowth.SilverRod ? 1 : rod.Tier, kept);
         Sfx("swing", 0.4f, 0.1f);
         int left = _s.Inventory.Count(bait);
         _hud.Notice($"Baited with {ItemDb.Get(bait).Name.ToLowerInvariant()}{(left > 0 ? $" ({left} left)" : ", the last of it")}.", 1.6f);
@@ -481,11 +527,18 @@ public sealed partial class PlayScene
         var fish = _fishing.Update(dt, held, pressed, _s, (n, v) => Sfx(n, v), text => _hud.Notice(text, 2.5f));
         _player.RodBend = _fishing.Bend;
         if (_fishing.Splash > 0) Parts.Splash(_fishing.Bobber, _fishing.Splash);
-        if (_fishing.State == FishingGame.Stage.Hooked && _fishing.Splash >= 10) _shake = Math.Max(_shake, 0.12f);
+        _view.Renderer.PondFloat = _fishedPond != 0 && _fishing.State is FishingGame.Stage.Waiting or FishingGame.Stage.Bite ? _fishing.Bobber : null;
+        if (_fishing.State == FishingGame.Stage.Hooked && _fishing.Splash >= 10)
+        {
+            _shake = Math.Max(_shake, 0.12f);
+            _hud.Hush();   // (what bait it was doesn't matter any more, and the reel's hint stands there)
+        }
         if (fish != null)
         {
             _eventOrigin = _fishing.Bobber;
             int had = _s.Inventory.Count(fish.Id);
+            // (Out of the farmer's own pond it's one fewer in there, unless a friend was quicker with the last one.)
+            if (_fishedPond != 0 && _s.Outdoors.BuildingById(_fishedPond) is { } pond) Homestead.Land(pond, fish.Id);
             _s.Catch(fish, _ev);
             if (_s.Inventory.Count(fish.Id) > had) _trophy = fish.Id;
         }
@@ -508,6 +561,7 @@ public sealed partial class PlayScene
     {
         if (!_fishing.Active && _player.Holding == null) return;
         _fishing.Cancel();
+        _view.Renderer.PondFloat = null;
         _player.Holding = null;
         _player.RodBend = 0;
         _trophy = null;
@@ -639,6 +693,12 @@ public sealed partial class PlayScene
             }
         }
 
+        // E at a pond with a rod in hand does what C does.
+        if (_s.SelectedItem is { Tool: ToolType.FishingRod } line && !_player.InAir && !w.IsInterior && w.BuildingAt(_target.X, _target.Y) is { Kind: BuildingKind.FishPond })
+        {
+            StartFishing(line);
+            return true;
+        }
         var result = _s.Interact(_target.X, _target.Y, _ev);
         if (result != InteractResult.None) _player.FaceTile(_target);
         switch (result)

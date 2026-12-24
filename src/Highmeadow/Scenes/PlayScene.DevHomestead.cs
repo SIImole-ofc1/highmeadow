@@ -31,7 +31,7 @@ public sealed partial class PlayScene
 
     /// <summary>
     /// For screenshots, --menu homestead[:WHAT]: every building of a farm in a row; or things (all that can be set
-    /// down outside), fences, walls, soak and archer; or from inside: glass, workshop, treehouse and rooms (what's for indoors).
+    /// down outside), fences, walls, soak, pond and archer; or from inside: glass, workshop, treehouse and rooms (what's for indoors).
     /// </summary>
     void DevHomestead(string what)
     {
@@ -127,6 +127,17 @@ public sealed partial class PlayScene
                 var b = Raise(BuildingKind.HotSpring, x0 + 6, y0 + 3);
                 Stand(b.Door.X, b.Y + b.H);
                 Homestead.Use(_s, b, b.Door.X, b.Y + b.H - 1, _ev);
+                break;
+            }
+            case "pond":
+            {
+                var b = Raise(BuildingKind.FishPond, x0 + 6, y0 + 3);
+                Homestead.Put(b, "trout", 7);
+                Stand(b.Door.X, b.Door.Y - 1);
+                _s.Inventory.Add("bread", 4);
+                _s.Inventory.Slots[_s.Inventory.Selected] = new ItemStack("fishing_rod", 1);
+                _player.FaceTile(new Point(b.Door.X, b.Door.Y - 2));
+                CastInPond(ItemDb.Get("fishing_rod"), (b, new Point(b.Door.X, b.Door.Y - 2)));
                 break;
             }
             case "archer":

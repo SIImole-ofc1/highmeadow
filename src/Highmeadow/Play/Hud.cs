@@ -47,6 +47,10 @@ public sealed partial class Hud
     float _goldShown;
 
     public bool ShowTips { get; set; }
+    /// <summary>In a narrow window the tips slip out to the left while the name of a place or a boss needs the room.</summary>
+    public bool TipsAside { get; set; }
+    float _tipsOut;
+    static int _tipsX;
 
     // ───────────────────────── The dock ─────────────────────────
     // Like the dock on a Mac: hotbar slots swell as the mouse passes over them, nudging their
@@ -234,6 +238,9 @@ public sealed partial class Hud
         static float Ease(float t) => 1 - (1 - t) * (1 - t) * (1 - t);
     }
 
+    /// <summary>Takes down what it says over the toolbar.</summary>
+    public void Hush() => _noticeTime = 0;
+
     public void Notice(string text, float seconds = 3.2f)
     {
         _notice = PadMap.Words(text);
@@ -314,6 +321,8 @@ public sealed partial class Hud
     public void Update(float dt, GameState s)
     {
         UpdateXp(dt, s);
+        _tipsOut = Math.Clamp(_tipsOut + (TipsAside && ViewW < 560 ? dt : -dt) * 4, 0, 1);
+        _tipsX = -(int)(_tipsOut * _tipsOut * (3 - 2 * _tipsOut) * 146);
         _energyBump = Math.Max(0, _energyBump - dt);
         _manaBump = Math.Max(0, _manaBump - dt);
         foreach (var t in _toasts) t.Time -= dt;
@@ -468,8 +477,8 @@ public sealed partial class Hud
         DrawPowerKeys(sb, time);
         DrawFlyers(sb, s);
         DrawOrbs(sb, time);
-        if (ShowTips) DrawTips(sb);
-        DrawToasts(sb, ShowTips ? TipsBox.Bottom + 4 : LeftTop);
+        if (ShowTips && _tipsOut < 1) DrawTips(sb);
+        DrawToasts(sb, ShowTips && _tipsOut < 1 ? TipsBox.Bottom + 4 : LeftTop);
 
         if (_noticeTime > 0 && _notice != null)
         {
@@ -822,7 +831,7 @@ public sealed partial class Hud
     static int TipRowH => ViewH < 300 ? 11 : 12;
 
     /// <summary>The tips, down the left side under the minimap.</summary>
-    static Rectangle TipsBox => new(6, LeftTop, 134, 10 + TipLines.Length * TipRowH);
+    static Rectangle TipsBox => new(6 + _tipsX, LeftTop, 134, 10 + TipLines.Length * TipRowH);
 
     /// <summary>
     /// The panels that things drawn along the screen's edges keep clear of: the clock, gold and
@@ -834,7 +843,7 @@ public sealed partial class Hud
         yield return new Rectangle(ClockBox.X, ClockBox.Y, ClockBox.Width, HeartsBottom - ClockBox.Y);
         yield return new Rectangle(ViewW - 38, ViewH - 92, 34, 62);
         yield return new Rectangle(TorchBox.X, XpBar.Y - 1, Math.Max(Hotbar.Right, PowerBox.Right) - TorchBox.X, ViewH - XpBar.Y + 1);
-        if (ShowTips) yield return TipsBox;
+        if (ShowTips && _tipsOut < 1) yield return TipsBox;
     }
 
     void DrawTips(SpriteBatch sb)

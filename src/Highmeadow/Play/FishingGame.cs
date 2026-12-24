@@ -59,8 +59,12 @@ public sealed class FishingGame
     public bool Fine => Rod > 0;
     float Better => Rod >= 2 ? 0.4f : Rod == 1 ? 0.25f : 0;
 
-    public void Cast(Vector2 rodTip, Vector2 water, string bait, int rod = 0)
+    /// <summary>What lives where the line is (a pond of the farmer's own): asked when the wait begins and when something bites. None: whatever the season sends.</summary>
+    Func<FishDef?>? _kept;
+
+    public void Cast(Vector2 rodTip, Vector2 water, string bait, int rod = 0, Func<FishDef?>? kept = null)
     {
+        _kept = kept;
         Rod = rod;
         State = Stage.Casting;
         _from = rodTip;
@@ -73,6 +77,9 @@ public sealed class FishingGame
     }
 
     public void Cancel() => State = Stage.Off;
+
+    /// <summary>For self-play: whatever's on the hook comes in without a struggle.</summary>
+    public bool DevSure;
 
     /// <summary>For a screenshot: holds the catch still where it is.</summary>
     public bool DevFrozen;
@@ -114,6 +121,7 @@ public sealed class FishingGame
                     _wait *= 1 - Math.Min(0.6f, s.Bonus(Boost.FishBite));
                     _wait *= 1 - Bait.Lure(BaitId);
                     _wait *= 1 - Better;
+                    if (_kept?.Invoke() != null) _wait *= 0.55f;              // (fed every day, and not at all shy)
                     // A nibble or two first, to catch out the hasty.
                     int n = _rng.Next(3);
                     for (int i = 0; i < n && _wait > 1.6f; i++) _nibbles.Add(0.6f + (float)_rng.NextDouble() * (_wait - 1.2f));
@@ -143,7 +151,7 @@ public sealed class FishingGame
                 {
                     State = Stage.Bite;
                     _t = 0;
-                    _fish = FishDb.Pick(_rng, s.Clock.Season, s.Clock.Minutes / 60f, s.Weather, Bait.Luck(BaitId));
+                    _fish = _kept?.Invoke() ?? FishDb.Pick(_rng, s.Clock.Season, s.Clock.Minutes / 60f, s.Weather, Bait.Luck(BaitId));
                     sound("bite", 0.9f);
                     Splash = 4;
                 }
@@ -224,7 +232,7 @@ public sealed class FishingGame
         if (_zonePos > 1 - _zoneSize) { _zonePos = 1 - _zoneSize; _zoneVel = Math.Min(0, _zoneVel) * -0.3f; }
 
         bool inside = _fishPos >= _zonePos && _fishPos <= _zonePos + _zoneSize;
-        _progress += (inside ? 0.27f : -0.26f - fish.Difficulty * 0.14f) * dt;
+        _progress += (DevSure ? 0.6f : inside ? 0.27f : -0.26f - fish.Difficulty * 0.14f) * dt;
         if (_progress >= 1)
         {
             sound("catch", 1);

@@ -159,6 +159,9 @@ public sealed class Building
     public bool IsHome => Kind is BuildingKind.Cabin or BuildingKind.House or BuildingKind.VillagerHouse;
     public bool HoldsAnimals => Kind is BuildingKind.Coop or BuildingKind.Barn;
 
+    /// <summary>The planks of a fish pond's jetty: from the bank in front out to the middle of the water. They can be walked on.</summary>
+    public bool JettyAt(int x, int y) => Kind == BuildingKind.FishPond && x == X + W / 2 && y >= Y + H / 2 && y < Y + H;
+
     /// <summary>The tile in the bottom row with the door in it.</summary>
     public (int X, int Y) Door => (X + W / 2, Y + H - 1);
 
@@ -448,8 +451,11 @@ public sealed class World
         bool Dry(int nx, int ny) => InBounds(nx, ny) && GroundAt(nx, ny) is not (Core.Ground.Water or Core.Ground.Backdrop or Core.Ground.Cliff or Core.Ground.Wall);
     }
 
-    /// <summary>A bridge laid over the water here.</summary>
-    public bool HasBridge(int x, int y) => InBounds(x, y) && Objects[Idx(x, y)] is { Type: ObjType.Placed, Item: Bridge };
+    /// <summary>Planks to walk on here: a bridge laid over the water, or a pond's jetty.</summary>
+    public bool HasBridge(int x, int y) => InBounds(x, y) && (Objects[Idx(x, y)] is { Type: ObjType.Placed, Item: Bridge } || OnJetty(x, y));
+
+    /// <summary>The jetty of a fish pond.</summary>
+    public bool OnJetty(int x, int y) => BuildingAt(x, y) is { Kind: BuildingKind.FishPond } b && b.JettyAt(x, y);
 
     public const string Bridge = "bridge";
 
@@ -463,7 +469,7 @@ public sealed class World
         int i = Idx(x, y);
         if (IsBlocking(Ground[i]) && !(Ground[i] == Core.Ground.Water && Walkable(x, y))) return true;
         if (IsSolidObject(Objects[i])) return true;
-        return _buildingAt[i] >= 0;
+        return _buildingAt[i] >= 0 && !OnJetty(x, y);
     }
 
     /// <summary>

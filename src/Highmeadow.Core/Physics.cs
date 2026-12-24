@@ -158,7 +158,7 @@ public static class Physics
         if (!w.InBounds(tx, ty)) return true;
         var g = w.GroundAt(tx, ty);
         if (g is Ground.Wall or Ground.Backdrop) return true;
-        if (w.BuildingAt(tx, ty) != null) return true;
+        if (w.BuildingAt(tx, ty) is { } b && b.Kind != BuildingKind.FishPond) return true;
         if (lobbed) return false;
         if (g == Ground.Cliff) return true;
         var o = w.ObjectAt(tx, ty);
@@ -171,7 +171,7 @@ public static class Physics
     /// </summary>
     public static bool StopsFlight(World w, int tx, int ty) =>
         !w.InBounds(tx, ty) || w.GroundAt(tx, ty) != Ground.Cliff && StopsMissile(w, tx, ty)
-        || w.BuildingAt(tx, ty) != null || World.IsSolidObject(w.ObjectAt(tx, ty)) && !World.IsLowObject(w.ObjectAt(tx, ty));
+        || w.BuildingAt(tx, ty) != null && !w.OnJetty(tx, ty) || World.IsSolidObject(w.ObjectAt(tx, ty)) && !World.IsLowObject(w.ObjectAt(tx, ty));
 
     /// <summary>Whether a monster at one spot can see (and so shoot or throw at) another: nothing stops a missile between them.</summary>
     public static bool ClearShot(World w, float ax, float ay, float bx, float by, bool lobbed = false)
@@ -200,7 +200,7 @@ public static class Physics
                 if (!w.InBounds(tx, ty)) return false;
                 var g = w.GroundAt(tx, ty);
                 if (g is Ground.Backdrop or Ground.Wall) return false;
-                if (w.BuildingAt(tx, ty) != null) return false;
+                if (w.BuildingAt(tx, ty) != null && !w.OnJetty(tx, ty)) return false;
                 ref var o = ref w.ObjectAt(tx, ty);
                 if (World.IsSolidObject(o) && !World.IsLowObject(o) && !(high && o.Type != ObjType.Placed)) return false;
             }

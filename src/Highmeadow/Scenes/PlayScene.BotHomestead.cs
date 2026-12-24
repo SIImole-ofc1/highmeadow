@@ -116,8 +116,44 @@ public sealed partial class PlayScene
         BotSelect("trout");
         for (int i = 0; i < 2; i++) { BotInteract(new Point(pond.Door.X, pond.Door.Y)); yield return 0.3f; }
         BotCheck(Homestead.Fish(pond) is { Id: "trout", Count: 2 }, "two trout in the pond");
-        yield return 0.4f;
-        BotPicture("pond");
+        Homestead.Put(pond, "trout", 4);
+        // Out onto the jetty on foot, as far as it goes.
+        _player.PlaceAt(pond.DoorFront.X, pond.DoorFront.Y, 1);
+        var shore = _player.Pos;
+        _botMove = new Vector2(0, -1);
+        yield return 1.8f;
+        _botMove = null;
+        yield return 0.2f;
+        BotCheck(_s.World.OnJetty(_player.Tile.X, _player.Tile.Y) && shore.Y - _player.Pos.Y > 36, $"walked out on the jetty ({shore.Y - _player.Pos.Y:0} pixels), and stopped at its end");
+        // And fish there: cast with the key, wait for a bite, strike, and reel it in.
+        if (_s.Inventory.Count("fishing_rod") == 0) Give("fishing_rod", 1);
+        Give("bread", 6);
+        BotSelect("fishing_rod");
+        bool landed = false;
+        int inside = Homestead.Fish(pond)!.Count, had = _s.Inventory.Count("trout");
+        for (int go = 0; go < 5 && !landed; go++)
+        {
+            yield return 0.5f;
+            foreach (var x in BotPress(Keys.C)) yield return x;
+            yield return 0.3f;
+            if (go == 0)
+            {
+                BotCheck(_fishing.Active && Homestead.PondWater(pond, _fishing.Bobber.X, _fishing.Bobber.Y), "the line's out in the farmer's own pond");
+                yield return 0.8f;
+                BotCheck(_view.Renderer.PondFloat != null, "and the fish have come to look at it");
+                BotPicture("pond");
+            }
+            for (float t = 0; t < 14 && _fishing.State is FishingGame.Stage.Casting or FishingGame.Stage.Waiting; t += 0.05f) yield return 0.05f;
+            if (_fishing.State != FishingGame.Stage.Bite) continue;
+            foreach (var x in BotPress(Keys.C)) yield return x;
+            BotCheck(_fishing.Fish?.Id == "trout", "what bites is what lives there");
+            _fishing.DevSure = true;
+            for (float t = 0; t < 6 && _fishing.Active; t += 0.05f) yield return 0.05f;
+            landed = _s.Inventory.Count("trout") > had;
+        }
+        BotCheck(landed && Homestead.Fish(pond)!.Count == inside - 1, $"landed a trout, and there's one fewer in the pond ({inside} -> {Homestead.Fish(pond)?.Count})");
+        _fishing.DevSure = false;
+        StopFishing();
 
         // Into the hot spring, tired, and out again as good as new.
         var spring = Raise(BuildingKind.HotSpring, x0 + 8, y0 + 8);

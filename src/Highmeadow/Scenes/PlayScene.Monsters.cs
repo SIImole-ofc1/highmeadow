@@ -673,6 +673,8 @@ public sealed partial class PlayScene
             if (!m.Showing || m.ShowAt <= 0)
                 lights.Add(m.Eyes - cam, (m.Champion ? 12 : 7) * m.Shown, (m.Champion ? new Color(255, 70, 50) : m.EyeColor) * m.Shown, (m.Champion ? 0.5f : 0.35f) * dark * m.Shown);
             AddBossLights(lights, m, cam, t);
+            // Spiders are as dark as the walls they come along: enough light to see all of their legs by.
+            if (m is Spider or Weaver) lights.Add(m.Center - cam, m is Weaver ? 34 : 22, Color.Lerp(m.EyeColor, new Color(255, 236, 214), 0.7f) * (0.62f * m.Shown));
             // A golem's chest glows green (orange once it's roused), lighting it up in the dark of its chamber.
             if (m is Golem { Up: true, Iron: false } golem)
                 lights.Add(golem.Center - cam, 56, golem.Enraged ? new Color(255, 180, 120) : new Color(205, 240, 175), 0.15f * m.Shown);

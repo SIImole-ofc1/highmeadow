@@ -56,6 +56,8 @@ public sealed partial class PlayScene
     const float ArcherSees = 168, ArcherRests = 1.6f, ArcherSpeed = 300;
     const int ArcherHurts = 4;
     readonly Dictionary<int, float> _archerRest = new();
+    /// <summary>What each archer has its eye on, where that was a moment ago, and how fast it's going.</summary>
+    readonly Dictionary<int, (Monster Prey, Vector2 At, Vector2 Going)> _archerEye = new();
 
     void UpdateHomestead(float dt)
     {
@@ -81,14 +83,23 @@ public sealed partial class PlayScene
             {
                 _archerRest[b.Id] = Math.Max(rest, 0.4f);
                 archers.Remove(b.Id);
+                _archerEye.Remove(b.Id);
                 continue;
             }
+            var going = Vector2.Zero;
+            if (dt > 0 && _archerEye.TryGetValue(b.Id, out var was) && was.Prey == prey)
+            {
+                var step = (prey.Center - was.At) / dt;
+                if (step.Length() > 160) step *= 160 / step.Length();   // (knocked back or jumped: not a pace it'll keep up)
+                going = Vector2.Lerp(was.Going, step, Math.Min(1, dt * 10));
+            }
+            _archerEye[b.Id] = (prey, prey.Center, going);
             bool left = prey.Center.X < eye.X;
             if (rest <= 0)
             {
                 rest = ArcherRests;
-                // Aimed a little ahead of it, over the roofs and the treetops.
-                var to = prey.Center + (prey.Center - prey.Pos) * 0 - eye;
+                // Aimed at where it's going to be, over the roofs and the treetops.
+                var to = prey.Center + going * (Vector2.Distance(prey.Center, eye) / ArcherSpeed) - eye;
                 float far = Math.Max(1, to.Length());
                 _bolts.Add(new Bolt
                 {

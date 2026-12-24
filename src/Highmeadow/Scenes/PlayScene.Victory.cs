@@ -466,7 +466,7 @@ public sealed partial class PlayScene
             if (f.Last is { } words && show.T < show.BurstAt) BossSays(sb, f.Boss, words, vw, vh, barH, show.T - show.Freeze + 0.35f, show.BurstAt - show.Freeze + 0.35f, slow: true);
         }
         // Under another boss's bar, if there's one up.
-        show.DrawOver(sb, vw, vh, _bossBar > 0.05f && AwakeBoss() != null ? 14 + 21 * _bossBars.Count : 8, f.Leaving);
+        show.DrawOver(sb, vw, vh, _bossBar > 0.05f && AwakeBoss() != null ? BossPlate.Bottom(_bossBars.Count) : 8, f.Leaving);
         if (f.PageT >= 0) VsCard.DrawLast(sb, vw, vh, f.PageT, Math.Min(1, f.Shut), _g.ViewTarget);
     }
 
