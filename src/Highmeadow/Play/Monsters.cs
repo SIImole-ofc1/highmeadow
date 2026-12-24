@@ -110,6 +110,48 @@ public abstract partial class Monster : IActor
         Shove = Vector2.Zero;
     }
 
+    /// <summary>Seconds left in a block of ice, with its head spinning, and in the still hour.</summary>
+    public float Frozen, Dazed, Slowed;
+    /// <summary>It can neither come nor bite just now.</summary>
+    public bool Helpless => Dancing > 0 || Frozen > 0 || Dazed > 0;
+
+    public void Freeze(float seconds) { if (!Dead && !Leaving) { Frozen = Math.Max(Frozen, seconds); Shove = Vector2.Zero; } }
+    public void Stun(float seconds) { if (!Dead && !Leaving) Dazed = Math.Max(Dazed, seconds); }
+    public void Slow(float seconds) { if (!Dead && !Leaving) Slowed = Math.Max(Slowed, seconds); }
+
+    /// <summary>The ice it's in, or the stars it sees.</summary>
+    public void DrawSpell(SpriteBatch sb, Vector2 cam)
+    {
+        if (Fade <= 0) return;
+        int h = (int)(Height * Size) + 5, w = (int)(Math.Max(Radius * 2, Height * 0.7f) * Size) + 6;
+        int x = (int)MathF.Round(Pos.X - cam.X), y = (int)MathF.Round(Pos.Y - cam.Y) + 2;
+        if (Frozen > 0)
+        {
+            float a = Math.Min(1, Frozen * 2.5f) * Fade;
+            int shake = Frozen < 0.7f ? (int)MathF.Round(MathF.Sin(Frozen * 60)) : 0;
+            for (int i = 0; i < h; i++)
+            {
+                // A rough block, narrower at the top, with a slanting shine in it.
+                int half = w / 2 - Math.Max(0, 4 - i) - (i % 7 == 3 ? 1 : 0), row = y - h + i;
+                sb.Fill(new Rectangle(x - half + shake, row, half * 2, 1), new Color(150, 210, 250) * (0.42f * a));
+                sb.Fill(new Rectangle(x - half + shake, row, 1, 1), new Color(235, 250, 255) * (0.9f * a));
+                sb.Fill(new Rectangle(x + half - 1 + shake, row, 1, 1), new Color(80, 140, 200) * (0.8f * a));
+                int glint = x - half + 3 + (h - i) / 3;
+                if (glint < x + half - 3) sb.Fill(new Rectangle(glint + shake, row, 2, 1), Color.White * (0.5f * a));
+            }
+            sb.Fill(new Rectangle(x - w / 2 + 4 + shake, y - h, w - 8, 1), Color.White * (0.9f * a));
+            for (int i = 0; i < 4; i++) sb.Fill(new Rectangle(x - w / 2 + i * w / 4 + shake, y - 3 - i % 2, 3, 4 + i % 2), new Color(215, 242, 255) * (0.85f * a));
+        }
+        if (Dazed > 0)
+            for (int i = 0; i < 4; i++)
+            {
+                float a = Dazed * 6 + i * MathF.Tau / 4;
+                int sx = x + (int)MathF.Round(MathF.Cos(a) * 9), sy = y - h - 3 + (int)MathF.Round(MathF.Sin(a) * 3);
+                sb.Fill(new Rectangle(sx - 1, sy, 3, 1), new Color(255, 226, 110) * Fade);
+                sb.Fill(new Rectangle(sx, sy - 1, 1, 3), new Color(255, 246, 200) * Fade);
+            }
+    }
+
     /// <summary>The notes that go up over a dancing one.</summary>
     public void DrawNotes(SpriteBatch sb, Vector2 cam)
     {
@@ -219,7 +261,7 @@ public abstract partial class Monster : IActor
         }
         if (_trailHold > 0) _trailHold -= dt;
         else _trail = Math.Max(Hp, _trail - MaxHp * 0.55f * dt);
-        Anim += dt;
+        if (Frozen <= 0) Anim += dt * (Slowed > 0 ? 0.35f : 1);
         if (Dead)
         {
             Dying(dt);
@@ -239,6 +281,12 @@ public abstract partial class Monster : IActor
             _danceT += dt;
             return;
         }
+        Slowed = Math.Max(0, Slowed - dt);
+        if (Frozen > 0)
+        {
+            Frozen = Math.Max(0, Frozen - dt);
+            return;
+        }
 
         // Caught in the light (a lamp just put down, or a torch come close): back out of it.
         if (avoid(Pos))
@@ -254,7 +302,12 @@ public abstract partial class Monster : IActor
             if (!avoid(Pos + step)) (Pos.X, Pos.Y) = Physics.Move(w, Pos.X, Pos.Y, step.X, step.Y);
             Shove *= MathF.Pow(0.002f, dt);
         }
-        Think(dt * Pace * (Chill > 0 ? 0.5f : 1), w, farmer, avoid);
+        if (Dazed > 0)
+        {
+            Dazed = Math.Max(0, Dazed - dt);
+            return;
+        }
+        Think(dt * Pace * (Chill > 0 ? 0.5f : 1) * (Slowed > 0 ? Powers.HushPace : 1), w, farmer, avoid);
     }
 
     /// <summary>Hurries off in whichever direction gets out of the light soonest.</summary>
@@ -413,7 +466,8 @@ public abstract partial class Monster : IActor
         bool warnOn = Warn && (int)(Anim * 8) % 2 == 0;
         var tint = warnOn ? WarnTint
             : HurtTimer > 0 && (int)(HurtTimer * 20) % 2 == 0 ? new Color(255, 170, 170)
-            : Chill > 0 ? new Color(165, 215, 255)
+            : Chill > 0 || Frozen > 0 ? new Color(165, 215, 255)
+            : Slowed > 0 ? new Color(180, 235, 220)
             : Champion ? new Color(255, 185, 170) : Color.White;
         sb.Draw(sheet, at, src, tint * (Fade * Opacity), 0, origin, scale, effects, 0);
         // Added on top with no alpha, the same picture brightens to white for a moment.

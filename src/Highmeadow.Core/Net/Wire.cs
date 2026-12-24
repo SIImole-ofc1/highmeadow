@@ -87,6 +87,8 @@ public enum Op : byte
     Works,
     /// <summary>Both ways: somebody shook the eleven bells, where, and in which place (0 is the valley): whatever's near has to dance.</summary>
     Bells,
+    /// <summary>Either way: a farmer has used a superpower. Who, where, which, how strong, and what it struck.</summary>
+    Power,
 }
 
 /// <summary>What the owner can do from the Admin tab of the cheat window.</summary>
@@ -104,7 +106,7 @@ public enum BlobKind : byte { World = 1, Room = 2 }
 public static class Wire
 {
     /// <summary>Changes whenever the messages change: only games speaking the same version play together.</summary>
-    public const int Protocol = 13;
+    public const int Protocol = 14;
 
     /// <summary>The most farmers in one world: the host and seven friends.</summary>
     public const int MaxPlayers = 8;

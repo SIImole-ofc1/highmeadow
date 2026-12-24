@@ -51,7 +51,7 @@ public static class PadMap
         (PadAct.Use, "Use tool or item", Keys.C),
         (PadAct.Jump, "Jump", Keys.Space),
         (PadAct.Roll, "Dodge roll", Keys.LeftControl),
-        (PadAct.Spin, "Super swing", Keys.F),
+        (PadAct.Spin, "Superpower (tilt: which)", Keys.F),
         (PadAct.Run, "Run (hold)", Keys.LeftShift),
         (PadAct.RunOn, "Run on and off", RunKey),
         (PadAct.PrevItem, "Item to the left", Keys.Q),
@@ -106,7 +106,7 @@ public static class PadMap
     public static bool Typing { get; set; }
 
     /// <summary>What has no button of its own is on the wheel of pages.</summary>
-    static readonly Keys[] OnTheWheel = { Keys.L, Keys.K, Keys.J, Keys.O, Keys.G, Keys.Z, Keys.H, Keys.N };
+    static readonly Keys[] OnTheWheel = { Keys.L, Keys.K, Keys.P, Keys.J, Keys.O, Keys.G, Keys.Z, Keys.H, Keys.N };
 
     // ───────────────────────── From a key to its button ─────────────────────────
 

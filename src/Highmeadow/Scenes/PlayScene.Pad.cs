@@ -14,7 +14,7 @@ public sealed partial class PlayScene
 {
     // One of each: a page that's asked for every frame shouldn't be made anew every frame.
     static readonly PadPage ShopPad = new(LT: Keys.LeftShift), WheelPad = new() { NoPointer = true },
-        PlacePad = new(LT: Keys.LeftShift, X: Keys.C, Y: Keys.H), InvitePad = new(X: Keys.C),
+        PlacePad = new(LT: Keys.LeftShift, X: Keys.C, Y: Keys.H), InvitePad = new(X: Keys.C), TreePad = new(X: Keys.P),
         ChatPad = new() { OnlyTyping = true, BoardLift = 42 },
         CheatPad = new(LB: Keys.PageUp, RB: Keys.Tab, LT: Keys.LeftShift) { BoardOn = Pb.Y };
 
@@ -32,6 +32,7 @@ public sealed partial class PlayScene
         Mode.Invite => InvitePad,
         Mode.Friends => _friendsMade?.Pad ?? PadPage.Menu,
         Mode.Songs => MusicPanel.Pad,
+        Mode.Skills => _onPowers ? PowersPage.Pad : TreePad,
         Mode.Settings => _settings.Pad,
         _ => PadPage.Menu,
     };
@@ -106,6 +107,7 @@ public sealed partial class PlayScene
         {
             case ActionWheel.Act.Quests: OpenBackpack(Backpack.Tab.Quests, near); break;
             case ActionWheel.Act.LevelUps: OpenTree(fromPause: false); break;
+            case ActionWheel.Act.Powers: OpenPowers(fromPause: false); break;
             case ActionWheel.Act.Journey: OpenBackpack(Backpack.Tab.Journey, near); break;
             case ActionWheel.Act.People: OpenBackpack(Backpack.Tab.People, near); break;
             case ActionWheel.Act.Craft: OpenBackpack(Backpack.Tab.Craft, near); break;

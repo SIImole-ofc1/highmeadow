@@ -30,6 +30,7 @@ public static class Farmhands
         nameof(SaveData.SlimesDefeated), nameof(SaveData.TotalEarned), nameof(SaveData.Counters), nameof(SaveData.Cheats),
         nameof(SaveData.Brews), nameof(SaveData.Achieved), nameof(SaveData.Visited), nameof(SaveData.Level),
         nameof(SaveData.Xp), nameof(SaveData.SkillPoints), nameof(SaveData.Perks), nameof(SaveData.Bonds),
+        nameof(SaveData.Powers), nameof(SaveData.PowerSlots),
         nameof(SaveData.Location), nameof(SaveData.PlayerX), nameof(SaveData.PlayerY),
     };
 

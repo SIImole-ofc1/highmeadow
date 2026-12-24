@@ -208,6 +208,16 @@ public sealed partial class PlayScene
         yield return 0.3f;
         foreach (var x in BotPad(Pb.B)) yield return x;
         BotCheck(_mode == Mode.Playing, "B closes a wheel, too, and nothing's done");
+        foreach (var x in BotPad(Pb.Down)) yield return x;
+        yield return 0.4f;
+        foreach (var x in BotStick(default, new(0.4f, -0.9f), 0.1f)) yield return x;
+        BotPicture("pad-pages-outer");
+        foreach (var x in BotPad(Pb.A)) yield return x;
+        BotCheck(_mode == Mode.Skills && _onPowers, $"up with the right stick, and A: the page of superpowers ({_mode})");
+        yield return 0.6f;
+        BotPicture("pad-powers");
+        foreach (var x in BotPad(Pb.B)) yield return x;
+        BotCheck(_mode == Mode.Playing, "B goes back again");
         yield return 0.3f;
 
         // ── The shop ──

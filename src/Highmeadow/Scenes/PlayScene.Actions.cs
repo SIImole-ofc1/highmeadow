@@ -113,6 +113,7 @@ public sealed partial class PlayScene
         if (still) move = Vector2.Zero;
         bool jump = (In.JumpPressed || _botJump) && !still;
         _botJump = false;
+        _player.CanDouble = _s.Has("light_feet");
         if (jump && !_fishing.Active && !Spinning && _player.Jump())
         {
             _s.Signal("jumped");
@@ -141,10 +142,8 @@ public sealed partial class PlayScene
             _slash = -1;
             _cast = -1;
         }
-        bool spin = (In.SpinPressed || _botSpin) && !_fishing.Active && !still;
-        _botSpin = false;
-        if (spin && TrySpin()) _s.Signal("spun");
-        if (Spinning) move = Vector2.Zero;
+        PowerKeys(still);
+        if (Spinning || _dash != null) move = Vector2.Zero;
         _player.JumpHeld = _bot != null || _devHoldJump || In.JumpHeld;
         _player.Update(dt, move, In.RunHeld || _devRun != null, w, OnStep, OnLand);
         if (_player.Skidded)
@@ -158,6 +157,7 @@ public sealed partial class PlayScene
         UpdateWater(dt);
         UpdateHurt(dt);
         UpdateSpin(dt);
+        UpdatePowers(dt);
         if (_player.HopStarted) Sfx("jump", 0.3f, 0.15f);
         if (_knock.LengthSquared() > 1)
         {

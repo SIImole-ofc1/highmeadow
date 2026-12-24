@@ -40,8 +40,8 @@ public static partial class Quests
 
         // ───────────────────────── Round the villages ─────────────────────────
         new Quest("nine_yards", "All the Way Out",
-            "{happy}Nine yards of skirt! And do you know what nine yards is good for? {laugh}NOTHING! Until you turn round!|{wink}You've got something that turns, too. I've seen you. With the sword, and the whole of you going after it. {happy}Do it for me. Ten times. But do it as if you'd got a skirt on.",
-            "{happy}The super swing! It's on a key. {thinking}Not indoors. {laugh}Hanne had a lamp, and then Hanne had half a lamp, and I wasn't even there. That was YSOLDE.",
+            "{happy}Nine yards of skirt! And do you know what nine yards is good for? {laugh}NOTHING! Until you turn round!|{wink}You've got something that turns, too. I've seen you. All fire and sparks, and the whole of you going after it. {happy}Do it for me, or whatever else you've got up your sleeve. Ten times. But do it as if you'd got a skirt on.",
+            "{happy}A superpower! Any of them! It's on a key. {thinking}Not indoors. {laugh}Hanne had a lamp, and then Hanne had half a lamp, and I wasn't even there. That was YSOLDE.",
             "{laugh}You've gone green! {happy}Fix on something that's standing still. I always use Aldous.|{shy}...I fixed on you, just now, when I was turning. {surprised}I don't know why. {happy}You were moving!",
             Do("spun", 10)).Gives("strawberry_cake", 2),
         new Quest("arriving", "The Best Bit of Any Village",

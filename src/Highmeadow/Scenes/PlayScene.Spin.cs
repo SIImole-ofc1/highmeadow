@@ -9,52 +9,41 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// The super swing (F, or pressing the right stick): the farmer whirls round in a vortex of fire,
-/// dust, the sword flashing out of it, and every monster it reaches takes a heavy blow. It can be used once every
-/// thirty seconds; the button beside the hotbar fills back up meanwhile.
+/// The fire whirl, one of the superpowers (see <see cref="Core.Powers"/>): the farmer whirls round in a vortex of fire,
+/// dust, the sword flashing out of it, and every monster it reaches takes a heavy blow.
 /// </summary>
 public sealed partial class PlayScene
 {
-    public const float SpinCooldown = 30, SpinTime = 0.55f, SpinRadius = 46;
+    public const float SpinTime = 0.55f, SpinRadius = 46;
     static readonly int[] SpinFacing = { 0, 3, 1, 2 };   // down, right, up, left: once round
 
-    float _spinWait;        // seconds until it can be used again
     float _spinT = -1;      // seconds into a spin; below zero when there isn't one
     float _spinFrom;        // the angle the flames start from
     bool _spinHit;
-    bool _botSpin;
 
     bool Spinning => _spinT >= 0;
 
-    /// <summary>How hard the flames hit: twice the best sword carried (at least 6), with the sword perks on top.</summary>
-    int SpinDamage()
+    /// <summary>What the superpowers hit with: twice the best sword carried (at least 6), with the sword perks on top.</summary>
+    int SwordPower()
     {
         int best = _s.Inventory.Slots.Where(st => st?.Def.Tool == ToolType.Sword).Select(st => st!.Def.Damage).DefaultIfEmpty(0).Max();
-        int dmg = Math.Max(6, best * 2) + (_s.Has("swordplay") ? 1 : 0) + (int)_s.Bonus(Boost.MeleeDamage);
-        return (int)MathF.Round(dmg * (1 + _s.Gear(Boost.SpinPower)));   // the Ember Robe
+        return Math.Max(6, best * 2) + (_s.Has("swordplay") ? 1 : 0) + (int)_s.Bonus(Boost.MeleeDamage);
     }
 
-    /// <summary>Starts the spin if it's ready. Returns false (with a little shake of the button) if not.</summary>
-    bool TrySpin()
+    /// <summary>How hard the flames hit.</summary>
+    int SpinDamage() => (int)MathF.Round(PowerDamage(Power.Fire) * (1 + _s.Gear(Boost.SpinPower)));   // the Ember Robe
+
+    /// <summary>Off they go.</summary>
+    void StartSpin()
     {
-        if (Spinning || _player.Rolling || _fishing.Active) return false;
-        if (_spinWait > 0)
-        {
-            _hud.SpinFlash = 0.5f;
-            Sfx("fail", 0.25f);
-            return false;
-        }
-        if (_player.Sitting) _player.StandUp();
         _spinT = 0;
         _spinHit = false;
-        _spinWait = SpinCooldown;
         _spinFrom = _player.Dir switch { 0 => MathF.PI / 2, 1 => -MathF.PI / 2, 2 => MathF.PI, _ => 0 };
         _slash = -1;
         _cast = -1;
         Sfx("superswing", 0.95f, 0.04f);
         _shake = Math.Max(_shake, 0.25f);
         _fire.Blast(_player.Pos - new Vector2(0, 4), 160); // a burst of flame as it starts
-        return true;
     }
 
     /// <summary>The flames' leading edge, as an angle round the farmer, at a point through the spin.</summary>
@@ -62,16 +51,10 @@ public sealed partial class PlayScene
 
     static Vector2 SpinOffset(float angle, float radius) => new(MathF.Cos(angle) * radius, MathF.Sin(angle) * radius * 0.6f);
 
-    float SpinReach(float k) => SpinRadius * (1 + 0.25f * _s.Gear(Boost.SpinPower)) * (0.55f + 0.45f * Math.Min(1, k * 2.2f));
+    float SpinReach(float k) => Powers.Reach(Power.Fire, _s.Strength(Power.Fire)) * (1 + 0.25f * _s.Gear(Boost.SpinPower)) * (0.55f + 0.45f * Math.Min(1, k * 2.2f));
 
     void UpdateSpin(float dt)
     {
-        if (_spinWait > 0)
-        {
-            _spinWait = Math.Max(0, _spinWait - dt * (1 + _s.Gear(Boost.SpinRecharge)));
-            if (_spinWait == 0) Sfx("spinready", 0.45f);
-        }
-        _hud.SpinCharge = 1 - _spinWait / SpinCooldown;
         _fire.Update(dt);
         if (!Spinning) return;
         _spinT += dt;

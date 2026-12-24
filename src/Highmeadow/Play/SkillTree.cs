@@ -325,7 +325,7 @@ public sealed class SkillTree
             sb.Fill(new Rectangle(x, y, across, p.Size), c);
             sb.Fill(new Rectangle(x + across, y - 1, 1, 1), c);
         }
-        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Q R", "branch"), ("E", "learn"), ("Esc", "back"));
+        Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Q R", "branch"), ("E", "learn"), ("P", "superpowers"), ("Esc", "back"));
     }
 
     /// <summary>The slice with the level, the vine that grows towards the next one, and what there is to spend.</summary>

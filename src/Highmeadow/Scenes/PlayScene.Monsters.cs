@@ -204,7 +204,7 @@ public sealed partial class PlayScene
                 if (Monsters.IsBoss(m.Kind)) BossTurn(m);
                 CheckBossIntro(m);
                 if (m.Throw is { } launch) Launch(m, launch);
-                if (!m.Active || m.Dancing > 0 || _mode is not (Mode.Playing or Mode.Chat)) continue;
+                if (!m.Active || m.Helpless || _mode is not (Mode.Playing or Mode.Chat)) continue;
                 if (!mine)
                 {
                     m.Strike(feet);
@@ -354,7 +354,7 @@ public sealed partial class PlayScene
     void HurtFrom(Vector2 from, int damage, float knock = 150, float shake = 0.15f, bool burnt = false, Boost ward = Boost.None)
     {
         if (Frozen || _spared > 0 || _fall is { Gone: false }) return;   // nobody is hurt during a cutscene, nor by a boss that's beaten
-        if (Unhurt) return;
+        if (Unhurt || OfStone(from)) return;
         if (_s.Bonus(Boost.Dodge) > 0 && _rng.NextDouble() < _s.Capped(Boost.Dodge, 0.35f))
         {
             // The Evasion path: a step aside at the last moment, and a breath before the next blow can land.
@@ -657,6 +657,7 @@ public sealed partial class PlayScene
         foreach (var m in _monsters)
         {
             m.DrawNotes(sb, cam);
+            m.DrawSpell(sb, cam);
             m.DrawBar(sb, cam);
         }
     }

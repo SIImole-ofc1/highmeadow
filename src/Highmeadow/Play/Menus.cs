@@ -684,14 +684,14 @@ public static class ControlsPanel
     static readonly (string Keys, string What)[] Rows =
     {
         ("WASD / Arrows", "Walk (Shift: run)"),
-        ("Space", "Jump (again: higher)"),
+        ("Space", "Jump"),
         ("Ctrl / Cmd", "Dodge roll"),
         ("Mouse", "Aim, up to 4 tiles away"),
         ("C / Left click", "Use tool or item"),
         ("E / Right click", "Talk, harvest, open, ship"),
         ("Hold C or E", "Water each dry patch"),
         ("Hold right click", "Action wheel: sit, wave"),
-        ("F", "Super swing"),
+        ("F, R, B, Y / P", "Superpowers / their page"),
         ("T / G", "Torch up or down / set one"),
         ("Z", "Drop one (Shift: the stack)"),
         ("K", "Level-up tree and perks"),

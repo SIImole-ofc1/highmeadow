@@ -210,6 +210,7 @@ public sealed partial class PlayScene
         AddMagicLights(lights, cam);
         AddHostileLights(lights, cam, t);
         AddSpinLights(lights, cam);
+        AddPowerLights(lights, cam);
         AddHeirloomLights(lights, cam, dark);
         var p = _player.Pos - cam - new Vector2(0, 14 + _player.Z);
         if (_player.TorchShown || _s.SelectedItem?.Id == "torch")
@@ -515,6 +516,7 @@ public sealed partial class PlayScene
                     break;
                 case Fx.LevelUp:
                     _levelUp.Start(e.Amount, _s.SkillPoints);
+                    if (_s.PowersKnown.Count == 0) _sparkHint = 5;   // (once the show is over)
                     _hud.SnapGold(_s.Gold);
                     break;
             }

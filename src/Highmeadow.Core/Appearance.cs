@@ -152,7 +152,7 @@ public static class ClothingDb
         new("owl_hood", "Owl-Eye Hood", ClothingSlot.Hat, Hood, 0x5A4632, 0xF2C14E, 1800, false, "Owl feathers round a pair of golden eyes.")
             { Powers = new[] { (Boost.NightSight, 1.5f), (Boost.Dodge, 0.15f) }, Gift = "See in the dark: a soft light goes with you at night. Dodge more blows." },
         new("ember_robe", "Ember Robe", ClothingSlot.Top, Robe, 0x6A1E22, 0xF2A23A, 3200, false, "Warm to the touch. Sparks fall from the hem.")
-            { Powers = new[] { (Boost.FireWard, 1f), (Boost.SpinPower, 1f), (Boost.SpinRecharge, 1f) }, Gift = "Fire can't burn you. The fire whirl (F) burns twice as hot and comes back twice as fast." },
+            { Powers = new[] { (Boost.FireWard, 1f), (Boost.SpinPower, 1f), (Boost.SpinRecharge, 1f) }, Gift = "Fire can't burn you. The Fire Whirl, if you know it, burns twice as hot and comes back twice as fast." },
         new("hen_vest", "Golden Hen Vest", ClothingSlot.Top, Vest, 0xE8B83A, 0x8A3A22, 2600, false, "Stitched from the feathers of the hut's own hen.")
             { Powers = new[] { (Boost.GoldFind, 0.5f), (Boost.LootLuck, 0.3f), (Boost.SellPrice, 0.15f) }, Gift = "Gold finds you: richer purses, luckier loot and better prices." },
         new("frog_breeches", "Frogskin Breeches", ClothingSlot.Bottom, Trousers, 0x4A7A3A, 0xC9E07A, 2000, false, "Slippery, green and faintly croaking.")

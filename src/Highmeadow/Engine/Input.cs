@@ -178,10 +178,27 @@ public sealed class Input
         for (int i = 0; i < All; i++)
         {
             bool down = Way(now, i), was = Way(_padWas, i);
+            if (_held[i] == PowerHold)
+            {
+                // The superpowers: which one it is, is only settled when the stick is let go.
+                if (down)
+                {
+                    if (now.Right.Length() > 0.5f) PowerTilt = MathF.Abs(now.Right.X) > MathF.Abs(now.Right.Y) ? now.Right.X > 0 ? 1 : 3 : now.Right.Y > 0 ? 2 : 0;
+                    continue;
+                }
+                if (page == null) _keys.Add(PowerKeys[Math.Max(0, PowerTilt)]);
+                PowerTilt = -2;
+            }
             if (!down) { _held[i] = Keys.None; continue; }
             if (!was)
             {
                 _held[i] = PressedNow(i, page);
+                if (page == null && !Board.Open && _held[i] == Keys.F)
+                {
+                    _held[i] = PowerHold;
+                    PowerTilt = -1;
+                    continue;
+                }
                 _again[i] = 0.36f;
             }
             else if (i >= (int)Pb.Up && (page != null || Board.Open) && (_again[i] -= dt) <= 0)
@@ -214,7 +231,7 @@ public sealed class Input
     }
 
     // Two keys nothing else uses stand for the mouse's buttons.
-    const Keys LeftButton = Keys.F23, RightButton = Keys.F24;
+    const Keys LeftButton = Keys.F23, RightButton = Keys.F24, PowerHold = Keys.F22;
 
     void AddTyped(char c) => _typed.Add(c);
 
@@ -302,8 +319,12 @@ public sealed class Input
     /// <summary>The dodge roll: Ctrl, or Command on a Mac.</summary>
     public bool RollPressed => Pressed(Keys.LeftControl) || Pressed(Keys.RightControl) || Pressed(Keys.LeftWindows)
         || Pressed(Keys.RightWindows);
-    /// <summary>The super swing: F.</summary>
-    public bool SpinPressed => Pressed(Keys.F);
+    /// <summary>The keys of the four superpowers, and what's written on them.</summary>
+    static readonly Keys[] PowerKeys = { Keys.F, Keys.R, Keys.B, Keys.Y };
+    public static readonly string[] PowerNames = { "F", "R", "B", "Y" };
+    public bool PowerPressed(int slot) => Pressed(PowerKeys[slot]);
+    /// <summary>With a controller the stick is pressed in, and tilted for another than the first: -2 it isn't pressed, -1 it's upright, or else which (up, right, down, left).</summary>
+    public int PowerTilt { get; private set; } = -2;
     /// <summary>Run unless Shift is held (from Settings).</summary>
     public static bool AlwaysRun { get; set; }
     public bool RunHeld => (Shift || _runOn) != AlwaysRun;

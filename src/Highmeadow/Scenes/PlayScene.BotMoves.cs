@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework;
 
 namespace Highmeadow.Scenes;
 
-/// <summary>The bot's checks of the farmer's magic moves (double jump, super swing) and of monsters shrieking.</summary>
+/// <summary>The bot's checks of the farmer's magic moves (the double jump) and of monsters shrieking.</summary>
 public sealed partial class PlayScene
 {
     /// <summary>A tree near the cabin with open ground either side of it, east to west.</summary>
@@ -33,7 +33,9 @@ public sealed partial class PlayScene
         ClearHostile();
         var w = _s.Outdoors;
 
-        // A tree stops a plain jump, but a double jump sails over it.
+        // A tree stops a plain jump, but a double jump sails over it, once it's learned.
+        bool could = _s.Perks.Contains("light_feet");
+        _s.Perks.Add("light_feet");
         var tree = TreeToJump();
         BotCheck(tree != null, "found a tree to jump over");
         if (tree is { } t)
@@ -58,36 +60,13 @@ public sealed partial class PlayScene
             _botMove = null;
             BotCheck(_player.Tile.X > t.X && !_player.InAir, $"a double jump cleared the tree (rose {top:0} px, landed at {_player.Tile.X - t.X} tiles past it)");
         }
+        if (!could) _s.Perks.Remove("light_feet");
 
-        // The super swing: a ring of fire round the farmer hits everything near, then rests for thirty seconds.
         _s.Clock.Minutes = 22 * 60;
         StandAtFightSpot();
         SnapCamera();
         _s.Health = _s.MaxHealth;
         yield return 0.2f;
-        var ring = new List<Monster>();
-        foreach (var off in new[] { new Vector2(30, 0), new Vector2(-26, 10), new Vector2(4, -26) })
-        {
-            var m = MakeMonster(MonsterKind.Slime, _player.Pos + off, forceChampion: false);
-            m.ShowNow();
-            _monsters.Add(m);
-            ring.Add(m);
-        }
-        var hp = ring.Select(m => m.Hp).ToList();
-        _spinWait = 0;
-        _botSpin = true;
-        yield return 0.05f;
-        BotCheck(Spinning, "F started the super swing");
-        for (float s = 0; s < 1 && Spinning; s += 0.05f) yield return 0.05f;
-        int burnt = ring.Where((m, i) => m.Hp < hp[i]).Count();
-        BotCheck(burnt == ring.Count, $"the ring of fire hit {burnt} of {ring.Count} slimes round the farmer (for {SpinDamage()})");
-        BotCheck(_spinWait > SpinCooldown - 2 && _hud.SpinCharge < 0.1f, $"then it rests ({_spinWait:0} s to go)");
-        _botSpin = true;
-        yield return 0.05f;
-        BotCheck(!Spinning, "and can't be used again straight away");
-        _spinWait = 0;
-        _monsters.Clear();
-        yield return 0.3f;
 
         // A monster coming into sight sometimes shrieks (made certain here).
         _screamChance = 1;

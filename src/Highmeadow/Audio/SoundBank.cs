@@ -186,6 +186,7 @@ public static class SoundBank
         GrowthSounds.Add(d);
         QuestSounds.Add(d);
         HeartSounds.Add(d);
+        PowerSounds.Add(d);
         return d;
     }
 

@@ -204,7 +204,7 @@ public static partial class Quests
         ["brewed"] = "In a witch's cauldron. Baba Yaga sells you one.", ["drank"] = "Take the bottle in your hand and drink.",
         ["swim_seconds"] = "Walk into a lake until you float.", ["dives"] = "While you're swimming.",
         ["roasted"] = "Meat on a roasting stick, by a campfire. Take it off when it's golden, and before it's black.",
-        ["song"] = "With a guitar in your hand.", ["spun"] = "The super swing, with a sword or an axe in your hand. It wants half a minute's rest.",
+        ["song"] = "With a guitar in your hand.", ["spun"] = "Any superpower will do. You learn one with a spark, on the page of superpowers (P); your second level brings the first.",
         ["smelted"] = "In a furnace, from ore and coal.", ["woods"] = "Pines, birches, oaks or maples: any of them will do.",
         [Achievements.Kings] = "He sits on his throne in a castle. Every castle has one of its own, and one that has fallen stays down.",
         [Achievements.CastleChests] = "It stands in the last room, behind whatever sleeps there.", [Achievements.CryptChests] = "It stands in the last room, behind whatever sleeps there.",

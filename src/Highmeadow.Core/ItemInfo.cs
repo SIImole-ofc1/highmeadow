@@ -54,7 +54,7 @@ public static class ItemInfo
                 int bonus = s == null ? 0 : (s.Has("swordplay") ? 1 : 0) + (int)s.Bonus(Boost.MeleeDamage);
                 int dmg = Math.Max(1, d.Damage);
                 lines.Add(bonus > 0 ? $"Damage {dmg} a hit, +{bonus} from your level-ups = {dmg + bonus}" : $"Damage {dmg} a hit");
-                lines.Add($"Super swing (F): {Math.Max(6, dmg * 2) + bonus} to everything close by");
+                if (s?.Knows(Power.Fire) == true) lines.Add($"Fire Whirl: {(int)MathF.Round((Math.Max(6, dmg * 2) + bonus) * Powers.Might(Power.Fire, s.Strength(Power.Fire)))} to everything close by");
                 if (d.Id == Heirlooms.Dawn) lines.Add($"First light: {s?.SpellDamage(Spells.Dawn) ?? Spells.Dawn.Damage} to everything in a row, with every swing");
                 if (bonus == 0) lines.Add("Swordplay and the Warrior path add to every hit");
                 break;

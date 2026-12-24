@@ -16,7 +16,7 @@ namespace Highmeadow.Play;
 public sealed class ActionWheel
 {
     public enum Act { None, Interact, Bag, Craft, Build, Clothes, Sit, Wave, Menu, Item, Emotes, Emote,
-        Quests, LevelUps, Journey, People, Friends, Chat, Songs, SetTorch, DropOne, DropAll, Tips, Mic, Cheats }
+        Quests, LevelUps, Journey, People, Friends, Chat, Songs, SetTorch, DropOne, DropAll, Tips, Mic, Cheats, Powers }
 
     static readonly (Act Act, string Name)[] Ring =
     {
@@ -73,6 +73,7 @@ public sealed class ActionWheel
         Open(at, Array.Empty<string>(), sitting: false, stays: true);
         OnPages = true;
         _more.Clear();
+        _more.Add((Act.Powers, "Superpowers"));
         _more.Add((Act.SetTorch, "Set a torch down"));
         _more.Add((Act.DropOne, "Drop one"));
         _more.Add((Act.DropAll, "Drop them all"));

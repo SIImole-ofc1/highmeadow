@@ -83,6 +83,9 @@ public sealed class SaveData
     public int Level { get; set; }
     public int Xp { get; set; }
     public int SkillPoints { get; set; }
+    /// <summary>The superpowers learned ("fire:2:1": twice quicker, once stronger), and what's on the four keys.</summary>
+    public List<string>? Powers { get; set; }
+    public List<string>? PowerSlots { get; set; }
     public List<string> Perks { get; set; } = new();
 
     /// <summary>Null in worlds saved before the new world choices: they play by the usual rules.</summary>
@@ -220,6 +223,8 @@ public static class SaveSystem
             Xp = s.Xp,
             SkillPoints = s.SkillPoints,
             Perks = s.Perks.ToList(),
+            Powers = s.PowersKnown.Count > 0 ? s.PowersAsText() : null,
+            PowerSlots = s.PowersKnown.Count > 0 ? s.SlotsAsText() : null,
             Waystones = s.Waystones.Select(w => new Waystone { X = w.X, Y = w.Y, Name = w.Name, Starred = w.Starred }).ToList(),
             Villagers = s.Villagers.ToList(),
             Standings = s.Loners.ToDictionary(v => v.BondKey, v => v.Standing),
@@ -394,6 +399,7 @@ public static class SaveSystem
         s.Xp = Math.Max(0, d.Xp);
         s.SkillPoints = Math.Max(0, d.SkillPoints);
         foreach (var p in d.Perks ?? new()) if (Skills.Get(p) != null) s.Perks.Add(p);
+        s.TakePowers(d.Powers, d.PowerSlots);
         s.SyncBag();
         s.Mana = d.Mana < 0 ? s.MaxMana : Math.Min(d.Mana, s.MaxMana); // after the perks: Deep Well holds more
         if (d.Rules is { } rules)

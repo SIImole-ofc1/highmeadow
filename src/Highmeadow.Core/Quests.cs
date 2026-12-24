@@ -480,7 +480,7 @@ public static partial class Quests
         ["fished"] = "Catch fish", ["tilled"] = "Till soil", ["petted"] = "Pet your animals", ["ate"] = "Eat something", ["bought"] = "Buy things", ["boss"] = "Beat a boss",
         ["vault"] = "Beat the boss of a vault", ["summoned"] = "Summon a boss and beat it", ["earned"] = "Earn gold by selling", ["land"] = "Buy a piece of land",
         ["nights"] = "Sleep", ["in:castle"] = "Go into a castle", ["in:crypt"] = "Go down into a crypt", ["walked"] = "Walk", ["rolled"] = "Roll", ["jumped"] = "Jump",
-        ["spun"] = "Super swings", ["village"] = "Visit other villages", ["land:seen"] = "See kinds of land", ["teleports"] = "Travel by waystone",
+        ["spun"] = "Use a superpower", ["village"] = "Visit other villages", ["land:seen"] = "See kinds of land", ["teleports"] = "Travel by waystone",
         ["swim_seconds"] = "Swim (seconds)", ["dives"] = "Dive", ["mimics_opened"] = "Find a mimic", ["sewn"] = "Sew clothes", ["cut"] = "Cut weeds",
         ["drank"] = "Drink potions", ["brewed"] = "Brew potions", ["smelted"] = "Smelt bars", ["song"] = "Play the guitar", ["treasure"] = "Open treasure chests",
         ["bloomed"] = "Make crops shoot up", ["bought_land"] = "Buy land (tiles)", ["lands"] = "See kinds of land", ["roasted"] = "Roast something just right",

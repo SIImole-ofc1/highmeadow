@@ -480,7 +480,7 @@ public static class Skills
             new[]
             {
                 S("spring_step", "Spring Step", "boots_green", Boost.JumpPower, 0.05f),
-                S("light_feet", "Light Feet", "feather_cap", Boost.JumpPower, 0.05f),
+                Old("light_feet", "Double Jump", "feather_cap", "Press Space again in the air and jump once more, off nothing at all, over the treetops."),
                 S("high_jumper", "High Jumper", "boots_red", Boost.JumpPower, 0.06f),
                 S("grasshopper", "Grasshopper", "boots_black", Boost.JumpPower, 0.06f),
                 S("sky_leaper", "Sky Leaper", "felt_boots", Boost.JumpPower, 0.10f),

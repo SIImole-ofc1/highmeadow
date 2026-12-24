@@ -99,46 +99,64 @@ public sealed partial class Hud
         }
         SlotKey(sb, r, "T");
     }
-    /// <summary>How far the super swing has charged back up (1 is ready), and a shake when it was tried too soon.</summary>
-    public float SpinCharge = 1, SpinFlash;
+    /// <summary>What's on the four keys: which power, how long it has still to rest, and out of how much.</summary>
+    public readonly (Power Kind, float Wait, float Full)?[] PowerKeys = new (Power, float, float)?[Powers.Slots];
+    /// <summary>With a controller, which one the stick points at (see <see cref="Input.PowerTilt"/>).</summary>
+    public int PowerTilt = -2;
+    readonly float[] _powerShake = new float[Powers.All.Length], _powerBump = new float[Powers.All.Length];
 
-    /// <summary>The super swing's button, just right of the hotbar: a ring of fire that fills back up.</summary>
-    public static Rectangle SpinBox => new(Hotbar.Right + 2, Hotbar.Y, 27, 28);
+    public void ShakePower(Power p) => _powerShake[(int)p] = 0.5f;
+    public void PowerUsed(Power p) => _powerBump[(int)p] = 0.4f;
 
-    void DrawSpinButton(SpriteBatch sb, float time)
+    int PowerCount => PowerKeys.Count(p => p != null);
+    /// <summary>The superpowers' keys, just right of the hotbar. Nobody has any to begin with, and then there's nothing here.</summary>
+    Rectangle PowerBox => new(Hotbar.Right + 2, Hotbar.Y, PowerCount == 0 ? 0 : 7 + 20 * PowerCount, 28);
+
+    void DrawPowerKeys(SpriteBatch sb, float time)
     {
-        var box = SpinBox;
+        if (PowerCount == 0) return;
+        var box = PowerBox;
         box.X += (int)MathF.Round(DockGrowth().Right);
-        if (SpinFlash > 0) box.X += (int)MathF.Round(MathF.Sin(SpinFlash * 50) * 2);
         sb.Panel(box, parchment: false);
-        var r = new Rectangle(box.X + 5, box.Y + 5, 18, 18);
-        bool ready = SpinCharge >= 1;
-        if (ready)
+        int x = box.X + 5;
+        for (int i = 0; i < PowerKeys.Length; i++)
         {
-            float g = 0.55f + 0.25f * MathF.Sin(time * 4);
-            sb.Draw(Gfx.Glow, new Rectangle(r.X - 9, r.Y - 9, r.Width + 18, r.Height + 18), new Color(255, 140, 60) * (0.45f * g));
+            if (PowerKeys[i] is not { } key) continue;
+            var r = new Rectangle(x, box.Y + 5, 18, 18);
+            x += 20;
+            var def = Powers.Def(key.Kind);
+            bool ready = key.Wait <= 0;
+            float shake = _powerShake[(int)key.Kind], bump = _powerBump[(int)key.Kind];
+            if (shake > 0) r.X += (int)MathF.Round(MathF.Sin(shake * 50) * 2);
+            if (bump > 0) r.Y -= (int)MathF.Round(MathF.Sin(bump / 0.4f * MathF.PI) * 3);
+            if (ready) sb.Draw(Gfx.Glow, new Rectangle(r.X - 7, r.Y - 7, 32, 32), Hex(def.Colour) * (0.30f + 0.10f * MathF.Sin(time * 3 + i)));
+            sb.Draw(Sprites.PowerIcon(key.Kind), new Vector2(r.X, r.Y), ready ? Color.White : new Color(185, 180, 190));
+            if (!ready)
+            {
+                // Still resting: dark from the top down to how far it has come back.
+                int dark = (int)MathF.Ceiling(r.Height * Math.Clamp(key.Wait / key.Full, 0, 1));
+                sb.Fill(new Rectangle(r.X, r.Y, r.Width, dark), Hex(0x0E0A12) * 0.45f);
+                sb.Fill(new Rectangle(r.X, r.Y + dark - 1, r.Width, 1), Hex(def.Colour) * 0.9f);
+                string left = $"{MathF.Ceiling(key.Wait):0}";
+                Font.DrawOutlined(sb, left, new Vector2(r.Center.X - Font.Measure(left) / 2, r.Y + 7), Color.White, Hex(0x2B1D14));
+            }
+            sb.Border(r, PowerTilt == i || PowerTilt == -1 && i == 0 ? Hex(0xFFE27A) : ready ? Hex(def.Colour).Mul(0.8f) : Hex(0x4A3A30));
+            if (!Pads.InUse) SlotKey(sb, r, Input.PowerNames[i]);
+            else if (PowerTilt > -2) Arrow(sb, new Vector2(r.Center.X, r.Y - 5), i, PowerTilt == i ? Hex(0xFFE27A) : Color.White);
+            else if (i == 0) SlotKey(sb, r, "F");
         }
-        sb.Slot(r, false);
-        // A little ring of flames round a sword's point.
-        var c = r.Center.ToVector2() + new Vector2(0, 1);
-        for (int i = 0; i < 12; i++)
+    }
+
+    /// <summary>A small arrow: up, right, down or left.</summary>
+    public static void Arrow(SpriteBatch sb, Vector2 at, int way, Color c)
+    {
+        int x = (int)at.X, y = (int)at.Y;
+        for (int i = 0; i < 4; i++)
         {
-            float a = i / 12f * MathF.Tau + (ready ? time * 3 : 0);
-            var p = c + new Vector2(MathF.Cos(a) * 6, MathF.Sin(a) * 5);
-            var col = Color.Lerp(Hex(0xFFD24A), Hex(0xD8401E), i / 12f);
-            sb.Fill(new Rectangle((int)MathF.Round(p.X), (int)MathF.Round(p.Y), i % 3 == 0 ? 2 : 1, i % 3 == 0 ? 2 : 1), col * (ready ? 1 : 0.5f));
+            int wide = i * 2 + 1;
+            var r = way switch { 0 => new Rectangle(x - i, y - 2 + i, wide, 1), 2 => new Rectangle(x - i, y + 2 - i, wide, 1), 1 => new Rectangle(x + 2 - i, y - i, 1, wide), _ => new Rectangle(x - 2 + i, y - i, 1, wide) };
+            sb.Fill(r, c);
         }
-        sb.Fill(new Rectangle((int)c.X, (int)c.Y - 5, 1, 8), ready ? Hex(0xE8EEF4) : Hex(0x8C9096));
-        sb.Fill(new Rectangle((int)c.X - 2, (int)c.Y + 1, 5, 1), ready ? Hex(0xC8A040) : Hex(0x7A6A4A));
-        if (!ready)
-        {
-            // Still charging: dark from the top down to how far it has come back.
-            int dark = (int)MathF.Round(r.Height * (1 - SpinCharge));
-            sb.Fill(new Rectangle(r.X, r.Y, r.Width, dark), Hex(0x1A1216) * 0.55f);
-            string left = $"{MathF.Ceiling((1 - SpinCharge) * Scenes.PlayScene.SpinCooldown):0}";
-            Font.DrawOutlined(sb, left, new Vector2(r.Center.X - Font.Measure(left) / 2, r.Y + 6), Color.White, Hex(0x2B1D14));
-        }
-        SlotKey(sb, r, "F");
     }
 
     /// <summary>The key a slot answers to, in its corner; for a controller the button hangs over its edge.</summary>
@@ -300,7 +318,7 @@ public sealed partial class Hud
         _manaBump = Math.Max(0, _manaBump - dt);
         foreach (var t in _toasts) t.Time -= dt;
         _torchBump = Math.Max(0, _torchBump - dt);
-        SpinFlash = Math.Max(0, SpinFlash - dt);
+        for (int i = 0; i < _powerShake.Length; i++) (_powerShake[i], _powerBump[i]) = (Math.Max(0, _powerShake[i] - dt), Math.Max(0, _powerBump[i] - dt));
         for (int i = 0; i < _bump.Length; i++) _bump[i] = Math.Max(0, _bump[i] - dt);
         _clock += dt;
         for (int i = 0; i < _fresh.Length; i++)
@@ -446,7 +464,7 @@ public sealed partial class Hud
         DrawXp(sb, s, time);
         DrawHotbar(sb, s);
         DrawTorchSlot(sb, s, time);
-        DrawSpinButton(sb, time);
+        DrawPowerKeys(sb, time);
         DrawFlyers(sb, s);
         DrawOrbs(sb, time);
         if (ShowTips) DrawTips(sb);
@@ -778,7 +796,7 @@ public sealed partial class Hud
     static readonly (string Key, string Text)[] PadLines =
     {
         ("WASD", "walk"), ("Aim", "aim"), ("Shift", "run"), ("Space", "jump"), ("Ctrl", "dodge roll"), ("C", "use tool / item"),
-        ("E", "interact, harvest"), ("F", "super swing"), ("1-0", "choose an item"), ("Tab", "backpack"),
+        ("E", "interact, harvest"), ("F", "superpower"), ("1-0", "choose an item"), ("Tab", "backpack"),
         ("RMB", "actions, emotes"), ("Pages", "all the pages"), ("T", "torch"), ("Esc", "menu"),
     };
 
@@ -789,7 +807,7 @@ public sealed partial class Hud
     {
         ("WASD", "walk"), ("Shift", "run"), ("Space", "jump"), ("C", "use tool / item"),
         ("E", "interact, harvest"), ("Hold", "C or E to water all"), ("Tab", "backpack"), ("1-0", "item (Q: previous)"),
-        ("RMB", "hold for actions"), ("T G", "torch / set it down"), ("Z", "drop item (Shift: all)"), ("K", "level-up tree"), ("L", "quests"), ("Esc", "menu"), ("H", "hide tips"),
+        ("RMB", "hold for actions"), ("T G", "torch / set it down"), ("Z", "drop item (Shift: all)"), ("K P", "levels / powers"), ("L", "quests"), ("Esc", "menu"), ("H", "hide tips"),
     };
 
     /// <summary>In a low window the rows stand closer, so that the board ends above the hotbar.</summary>
@@ -807,7 +825,7 @@ public sealed partial class Hud
     {
         yield return new Rectangle(ClockBox.X, ClockBox.Y, ClockBox.Width, HeartsBottom - ClockBox.Y);
         yield return new Rectangle(ViewW - 38, ViewH - 92, 34, 62);
-        yield return new Rectangle(TorchBox.X, XpBar.Y - 1, SpinBox.Right - TorchBox.X, ViewH - XpBar.Y + 1);
+        yield return new Rectangle(TorchBox.X, XpBar.Y - 1, Math.Max(Hotbar.Right, PowerBox.Right) - TorchBox.X, ViewH - XpBar.Y + 1);
         if (ShowTips) yield return TipsBox;
     }
 

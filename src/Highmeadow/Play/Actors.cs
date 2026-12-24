@@ -24,6 +24,8 @@ public sealed class Player : IActor
 
     /// <summary>True for the frame a jump was the double one.</summary>
     public bool DoubleJumped { get; private set; }
+    /// <summary>They've learned to jump once more off nothing (from the level-up tree).</summary>
+    public bool CanDouble;
 
     /// <summary>The last landing came down from a double jump (for a bigger thump).</summary>
     public bool HighLanding { get; private set; }
@@ -470,7 +472,7 @@ public sealed class Player : IActor
         if (InAir)
         {
             // Once in the air, a second press: a magic jump off nothing, high enough to clear the trees.
-            if (_doubleUsed || _hopping || Rolling) return false;
+            if (!CanDouble || _doubleUsed || _hopping || Rolling) return false;
             _doubleUsed = true;
             Soaring = true;
             DoubleJumped = true;

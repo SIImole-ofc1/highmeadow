@@ -24,6 +24,22 @@ public sealed class GroundItems
         public bool Flying;
         /// <summary>Put down by the farmer, who hasn't stepped away from it yet.</summary>
         public bool Mine;
+        /// <summary>The harvest wind has called it: it comes from wherever it lies.</summary>
+        public bool Called;
+    }
+
+    /// <summary>The harvest wind: everything lying so near comes by itself. Returns how much there was.</summary>
+    public int Call(World w, Vector2 to, float range)
+    {
+        int n = 0;
+        foreach (var d in w.Drops)
+        {
+            if (Vector2.Distance(new Vector2(d.X, d.Y), to) > range) continue;
+            var b = BodyOf(d);
+            (b.Called, b.Mine, b.Wait) = (true, false, 0);
+            n++;
+        }
+        return n;
     }
 
     const float Gravity = 330f, PullRange = 22f, TakeRange = 5f;
@@ -107,7 +123,7 @@ public sealed class GroundItems
             var to = farmer - at;
             float dist = to.Length();
             if (dist >= PullRange && !b.Flying) b.Mine = false;
-            if (canPick && !b.Mine && b.Wait <= 0 && dist < PullRange)
+            if (canPick && !b.Mine && b.Wait <= 0 && (dist < PullRange || b.Called))
             {
                 b.Pull = Math.Min(1, b.Pull + dt * 2.5f);
                 float step = (50 + 190 * b.Pull) * dt;

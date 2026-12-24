@@ -379,7 +379,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                     slime.ShowNow();
                     scene._monsters.Add(slime);
                 }
-                scene.TrySpin();
+                scene._s.Level = 9;
+                scene._s.LearnPower(Power.Fire);
+                scene.UsePower(Power.Fire);
                 scene._spinT = SpinTime * 0.5f;
                 scene._spinHit = true;
                 break;
@@ -389,11 +391,13 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 {
                     scene._player.PlaceAt(tree.X - 1, tree.Y, 3);
                     scene.SnapCamera();
+                    scene._player.CanDouble = true;
                     scene._player.Jump();
                     scene._player.Jump();
                     scene._botMove = new Vector2(1, 0);
                 }
                 break;
+            case string pw when pw.Split(':')[0] is "power" or "powers": scene.DevPowers(pw); break;
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
             case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
             case "castlevault": scene.DevDungeon(BuildingKind.Castle, "vault"); break;
@@ -1217,6 +1221,19 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 if (!_achPanel.Update(dt, In, Sfx)) OpenPause(4);
                 break;
             case Mode.Skills:
+                if (_onPowers)
+                {
+                    var did = _powersPage.Update(dt, In, _s, Sfx);
+                    if (did == PowersPage.Did.Tree) OpenTree(_treeFromPause);
+                    else if (did == PowersPage.Did.Close && _treeFromPause) OpenPause(5);
+                    else if (did == PowersPage.Did.Close) _mode = Mode.Playing;
+                    break;
+                }
+                if (In.Pressed(Keys.P))
+                {
+                    OpenPowers(_treeFromPause);
+                    break;
+                }
                 if (!_tree.Update(dt, In, _s, Sfx))
                 {
                     if (_treeFromPause) OpenPause(5);
@@ -1317,6 +1334,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (In.Pressed(Keys.K) && !_player.Busy)
         {
             OpenTree(fromPause: false);
+            return;
+        }
+        if (In.Pressed(Keys.P) && !_player.Busy)
+        {
+            OpenPowers(fromPause: false);
             return;
         }
         if (CheatKey)
@@ -1506,7 +1528,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 
     static readonly Action[] PageBoards =
     {
-        SettingsMenu.GetReady, SkillTree.GetReady, AchievementsPanel.GetReady, ControlsPanel.GetReady, FriendsPanel.GetReady, DeathScreen.GetReady,
+        SettingsMenu.GetReady, SkillTree.GetReady, PowersPage.GetReady, AchievementsPanel.GetReady, ControlsPanel.GetReady, FriendsPanel.GetReady, DeathScreen.GetReady,
         () => NoticeBoard.GetReady("Play together", InviteBox),
     };
 
@@ -1602,6 +1624,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     {
         StopFishing();
         _tree.Open(_s);
+        _onPowers = false;
         _treeFromPause = fromPause;
         _mode = Mode.Skills;
     }
@@ -2080,7 +2103,8 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 _achPanel.Draw(sb, _s, t);
                 break;
             case Mode.Skills:
-                _tree.Draw(sb, _s, t);
+                if (_onPowers) _powersPage.Draw(sb, _s, t);
+                else _tree.Draw(sb, _s, t);
                 break;
             case Mode.Settings:
                 _settings.Draw(sb, t);
@@ -2143,6 +2167,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 DrawDropsGround(b, cam);
                 DrawRaceGround(b, cam, t);
                 DrawStepLamp(b, cam, t);
+                DrawPowerGround(b, cam);
                 DrawSpinBack(b, cam);
                 DrawGrowthGround(b, cam);
                 if (!_s.World.IsInterior || _s.World.IsDungeon) DrawFires(b, cam, t);
@@ -2169,6 +2194,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         else if (_mode == Mode.Land) DrawLandPlot(sb, cam, t);
         else if (_mode == Mode.Playing && !_fishing.Active && !_player.Riding) DrawTarget(sb, cam, t);
         DrawSpin(sb, cam, t);
+        DrawPowers(sb, cam);
         DrawGrowthAir(sb, cam);
         DrawAnims(sb, cam);
         DrawShreds(sb, cam);

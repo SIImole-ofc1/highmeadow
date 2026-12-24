@@ -864,6 +864,9 @@ public sealed partial class PlayScene
             case Op.Wake when IsHosting:
                 HostWake(from, r);
                 break;
+            case Op.Power:
+                TakePower(from, r);
+                break;
             case Op.Bells:
                 TakeBells(from, r);
                 break;

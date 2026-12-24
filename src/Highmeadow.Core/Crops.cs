@@ -94,6 +94,9 @@ public sealed class Crop
 
     public Crop(string cropId) => CropId = cropId;
 
+    /// <summary>One that can be picked at once.</summary>
+    public static Crop Ripe(CropDef def) => new(def.Id) { Stage = def.Stages };
+
     /// <summary>One night of growth after a watered day.</summary>
     public void Grow()
     {

@@ -235,6 +235,7 @@ public sealed partial class PlayScene
         "bosses" => new[] { BotBosses() },
         "victories" => new[] { BotVictories() },
         "growth" => new[] { BotGrowth() },
+        "powers" => new[] { BotPowers() },
         "pad" => new[] { BotPad() },
         "ranks" => new[] { BotRanks() },
         "works" => new[] { BotWorks() },
