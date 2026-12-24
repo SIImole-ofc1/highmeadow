@@ -108,6 +108,7 @@ public static partial class Sprites
         Fog = Bake(MakeFog(), "fog");
         SunBeam = Bake(MakeSunBeam(), "sunbeam");
         BuildHeavens();
+        BuildBalloons();
     }
 
     static Canvas MakePeaks(int s, int layer)

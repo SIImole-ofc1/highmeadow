@@ -122,6 +122,9 @@ public sealed class Backdrop
     float _smokeTimer;
     float _fires; // 0 by day, 1 when the hill fires are burning
 
+    /// <summary>Balloons that go by between the mountains now and then.</summary>
+    public readonly AirBalloons Balloons = new();
+
     // The dragon flies along the mountains in "layer space": its x moves with the far mountains.
     bool _dragon;
     Vector2 _dragonPos;
@@ -311,6 +314,7 @@ public sealed class Backdrop
             float vis = LayerShown(layer);
             if (vis <= 0)
             {
+                if (layer < 3) Balloons.Draw(sb, cam, 2 - layer, light, horizonScreen, Squash(horizonScreen));
                 if (layer == 1 && _dragon) DrawDragon(sb, cam, light, horizonScreen, time);
                 continue;
             }
@@ -332,6 +336,7 @@ public sealed class Backdrop
                 sb.Draw(tex, new Vector2(x, MathF.Round(y)), null, tint * vis, 0, Vector2.Zero, scale, fx, 0);
             }
 
+            if (layer < 3) Balloons.Draw(sb, cam, 2 - layer, light, horizonScreen, Squash(horizonScreen));
             if (layer == 1 && _dragon) DrawDragon(sb, cam, light, horizonScreen, time);
             if (layer == 2) DrawFiresAndSmoke(sb, cam, light, horizonScreen, time);
         }
@@ -561,6 +566,7 @@ public sealed class Backdrop
     public void AddLights(Lights lights, Vector2 cam, float horizonY, float time)
     {
         float horizonScreen = horizonY - cam.Y;
+        Balloons.AddLights(lights, cam, horizonScreen, Squash(horizonScreen));
         if (horizonScreen <= -10) return;
         if (_fires > 0.01f && LayerShown(2) >= 0.5f)
         {
@@ -575,8 +581,12 @@ public sealed class Backdrop
         if (_moonShown > 0.01f && _moonTex != null)
         {
             var col = new Color(150, 148, 150) * _moonShown;
+            // (A balloon in front of it stays as dark as it is.)
+            int top = (int)_moonAt.Y;
+            float squash = Squash(horizonScreen);
             for (int x = 0; x < _moonRows.Length; x++)
-                if (_moonRows[x] > 0) lights.AddShape(_moonAt + new Vector2(x, 0), _moonTex, new Rectangle(x, 0, 1, _moonRows[x]), col);
+                for (int y = top, end = top + _moonRows[x]; Balloons.Clear((int)_moonAt.X + x, y, end, cam, horizonScreen, squash) is { } open; y = open.To)
+                    lights.AddShape(new Vector2(_moonAt.X + x, open.From), _moonTex, new Rectangle(x, open.From - top, 1, open.To - open.From), col);
         }
         if (_dragon && _breath > 0)
         {

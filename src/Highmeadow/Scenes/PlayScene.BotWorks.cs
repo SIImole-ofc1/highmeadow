@@ -17,6 +17,23 @@ public sealed partial class PlayScene
         _monsters.Clear();
         ClearHostile();
         foreach (var x in WaitForMode(Mode.Playing)) yield return x;
+
+        // Balloons in the background: they're there by day, shine by night, and go when it rains.
+        var air = _view.Backdrop.Balloons;
+        var sky = _s.Weather;
+        _s.Weather = Weather.Sunny;
+        _s.Clock.Minutes = 13 * 60;
+        air.Show(BaseCam);
+        yield return 0.3f;
+        int flying = air.Count;
+        _s.Clock.Minutes = 21 * 60;
+        yield return 2.5f;
+        BotCheck(flying >= 5 && air.Count >= 5 && air.Brightest > 0.55f, $"balloons go by in the background, and shine by night ({flying}, {air.Brightest:0.00})");
+        _s.Weather = Weather.Rain;
+        yield return 3.5f;
+        BotCheck(air.Count == 0, $"they don't fly in the rain ({air.Count})");
+        _s.Weather = sky;
+        ClearHostile();
         var w = _s.Outdoors;
         _s.Clock.Minutes = 11 * 60;
         var tobiah = _s.Somebody("tobiah")!;

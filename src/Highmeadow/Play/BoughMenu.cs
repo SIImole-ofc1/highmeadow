@@ -46,7 +46,7 @@ sealed class BoughMenu
     BoughBoards.Sizes _z = BoughBoards.Sizes.For(400);
     int _season, _sel;
     Appearance _look = new();
-    (int W, int H, Art.Scenery.Around On) _for;
+    (int W, int H, Art.Scenery.Around On, int Season) _for;
     bool _down, _rolling, _away;
     float _roll, _front, _vFront, _t, _hoist, _vHoist;
     Vector2 _tiedLeft, _tiedRight;
@@ -96,10 +96,13 @@ sealed class BoughMenu
 
     // ───────────────────────── Tying them up ─────────────────────────
 
-    /// <summary>What there is to choose. The boards stay as they are if it's still the same.</summary>
+    /// <summary>
+    /// What there is to choose. The boards stay as they are if it's still the same; what grows on them changes when they're
+    /// tied up again for a picture of another season. New ones have no place yet until then, and can't be chosen.
+    /// </summary>
     public void Set(int season, Appearance look, params Entry[] entries)
     {
-        bool same = _season == season && _planks.Length == entries.Length && _planks.Select(p => p.E.Name).SequenceEqual(entries.Select(e => e.Name));
+        bool same = _planks.Length == entries.Length && _planks.Select(p => p.E.Name).SequenceEqual(entries.Select(e => e.Name));
         (_season, _look) = (season, look);
         if (same)
         {
@@ -114,8 +117,8 @@ sealed class BoughMenu
     /// <summary>Hangs them up, rolled together, under the bough of this picture (again whenever its size has changed).</summary>
     void Tie(Art.Scenery.Overlook pic)
     {
-        if (_for == (pic.ViewW, pic.ViewH, pic.What) || _planks.Length == 0) return;
-        _for = (pic.ViewW, pic.ViewH, pic.What);
+        if (_for == (pic.ViewW, pic.ViewH, pic.What, _season) || _planks.Length == 0) return;
+        _for = (pic.ViewW, pic.ViewH, pic.What, _season);
         var z = _z = BoughBoards.Sizes.For(pic.ViewH);
         _rig.Clear();
         _ropes.Clear();
@@ -227,7 +230,7 @@ sealed class BoughMenu
     void Hoist(float up, bool put = false)
     {
         _hoist = up;
-        if (_ropes.Count == 0) return;
+        if (_for == default || _ropes.Count == 0) return;
         var by = new Vector2(0, -up * (_planks[0].Rest.Y + _planks[0].Body.H / 2 + Peek * _planks.Length + 14));
         (_ropes[0].Left.A, _ropes[0].Right.A) = (_tiedLeft + by, _tiedRight + by);
         if (put) _planks[0].Body.Put(_planks[0].Rest + by);
@@ -329,7 +332,7 @@ sealed class BoughMenu
     public int Choose(Input input, OverlookView view, Action<string, float> sound)
     {
         int n = _planks.Length, was = _sel;
-        if (n == 0 || !_down) return -1;
+        if (n == 0 || !_down || _for == default) return -1;
         if (input.MenuUp) _sel = (_sel + n - 1) % n;
         if (input.MenuDown) _sel = (_sel + 1) % n;
         int picked = -1;

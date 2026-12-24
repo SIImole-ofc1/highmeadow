@@ -398,6 +398,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 }
                 break;
             case string pw when pw.Split(':')[0] is "power" or "powers": scene.DevPowers(pw); break;
+            case string air when air.StartsWith("balloon"): scene._devBalloon = air.Length > 8 ? int.Parse(air[8..]) : 0; break;
             case "castle": scene.DevDungeon(BuildingKind.Castle, ""); break;
             case "castlein": scene.DevDungeon(BuildingKind.Castle, "in"); break;
             case "castlevault": scene.DevDungeon(BuildingKind.Castle, "vault"); break;
@@ -1095,6 +1096,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             _view.Backdrop.Look = SkyLook.From(_g.Settings);
             GatherWalkers(_view.Renderer.Walkers, dt);
             Prof.Mark("walkers");
+            if (_devBalloon is { } air) { _view.Backdrop.Balloons.Show(BaseCam, air); _devBalloon = null; }
             _view.Update(dt, _s, BaseCam, _player.Pos - new Vector2(0, 12));
             if (_view.Renderer.Rustle > 0) Sfx("bushrustle", 0.25f + 0.3f * _view.Renderer.Rustle * _view.Renderer.Jelly);
             Prof.Mark("view");

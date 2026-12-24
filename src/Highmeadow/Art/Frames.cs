@@ -146,14 +146,24 @@ public static class Frames
         else for (int k = 0; k < 2; k++) sb.Fill(new Rectangle(inner.X, inner.Y + k, inner.Width, 1), Color.Black * (0.30f / (1 + k)));
         var o = new Rectangle(r.X - grow, r.Y - grow, r.Width + 2 * grow, r.Height + 2 * grow);
         int row = big ? RailY : RailY + 16, step = big ? 8 : 5, col = big ? SideX : SideX + 16;
-        // The upper and the lower rail without their last pixel, so the corners are a little round.
+        // The rails at the sides reach right into the corners, and the other two lie over them there, without their last
+        // pixel, so that the corners are closed and a little round (in a big window brass lies over all that).
+        Upright(sb, tex, o.X, o.Y + 1, o.Height - 2, t, col, bit + 29, big ? t - 1 : 1);
+        Upright(sb, tex, o.Right - t, o.Y + 1, o.Height - 2, t, col + step, bit + 53, big ? t - 1 : 1);
         Along(sb, tex, o.X + 1, o.Y, o.Width - 2, t, row, bit);
         Along(sb, tex, o.X + 1, o.Bottom - t, o.Width - 2, t, row + step, bit + 71);
-        Upright(sb, tex, o.X, o.Y + 1, o.Height - 2, t, col, bit + 29, big ? t - 1 : t);
-        Upright(sb, tex, o.Right - t, o.Y + 1, o.Height - 2, t, col + step, bit + 53, big ? t - 1 : t);
         if (big)
             for (int i = 0; i < 4; i++)
                 sb.Draw(tex, new Vector2(i % 2 == 0 ? o.X - 1 : o.Right + 1 - CapSize, i < 2 ? o.Y - 1 : o.Bottom + 1 - CapSize), new Rectangle(CapX, i * (CapSize + 1), CapSize, CapSize), Color.White);
+        return true;
+    }
+
+    /// <summary>A piece of the old paper, bit says which. False if the sheet isn't painted yet.</summary>
+    public static bool Paper(SpriteBatch sb, Rectangle r, int bit)
+    {
+        GetReady();
+        if (_sheet!.Tex is not { } tex) return false;
+        Lay(sb, tex, r, new Rectangle(0, 0, PaperW, PaperH), 40 + bit * 29);
         return true;
     }
 

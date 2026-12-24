@@ -41,6 +41,7 @@ public sealed class MeadowView
         Backdrop.Update(dt, hour >= 6 && hour < 19.5f && s.Weather == Weather.Sunny, hour, cam.X);
         if (!s.World.IsInterior)
         {
+            Backdrop.Balloons.Update(dt, s.Weather == Weather.Sunny && !(Skies.Foggy(s) && Skies.MistAt(hour) > 0.25f), DayLight.At(hour, s.Weather).Night, s.World.Horizon * World.Tile > cam.Y + 24, cam);
             Ambient.Land = s.World.Layout.BiomeAt((int)(farmer.X / World.Tile));
             Ambient.Stormy = Skies.Stormy(s);
             Ambient.Foggy = Skies.Foggy(s);

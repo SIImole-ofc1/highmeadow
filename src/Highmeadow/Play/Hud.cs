@@ -76,18 +76,17 @@ public sealed partial class Hud
     {
         var box = TorchBox;
         box.X -= (int)MathF.Round(DockGrowth().Left);
-        sb.Panel(box, parchment: false);
         var r = new Rectangle(box.X + 5, box.Y + 5, 18, 18);
         if (TorchLit)
         {
             float g = 0.55f + 0.12f * MathF.Sin(time * 9) + 0.06f * MathF.Sin(time * 23);
             sb.Draw(Gfx.Glow, new Rectangle(r.X - 9, r.Y - 9, r.Width + 18, r.Height + 18), new Color(255, 170, 80) * (0.5f * g));
         }
-        sb.Slot(r, false);
+        Toolbelt.Pocket(sb, r, false, 13);
         if (TorchLit)
         {
             float g = 0.75f + 0.25f * MathF.Sin(time * 11);
-            sb.Border(new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Color.Lerp(Hex(0xE8642A), Hex(0xFFC24A), g));
+            Toolbelt.Ring(sb, new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Color.Lerp(Hex(0xE8642A), Hex(0xFFC24A), g));
         }
         var st = s.Inventory.Torch;
         int hop = _torchBump > 0 ? (int)MathF.Round(MathF.Sin(_torchBump / BumpTime * MathF.PI) * 3) : 0;
@@ -117,7 +116,6 @@ public sealed partial class Hud
         if (PowerCount == 0) return;
         var box = PowerBox;
         box.X += (int)MathF.Round(DockGrowth().Right);
-        sb.Panel(box, parchment: false);
         int x = box.X + 5;
         for (int i = 0; i < PowerKeys.Length; i++)
         {
@@ -130,6 +128,7 @@ public sealed partial class Hud
             if (shake > 0) r.X += (int)MathF.Round(MathF.Sin(shake * 50) * 2);
             if (bump > 0) r.Y -= (int)MathF.Round(MathF.Sin(bump / 0.4f * MathF.PI) * 3);
             if (ready) sb.Draw(Gfx.Glow, new Rectangle(r.X - 7, r.Y - 7, 32, 32), Hex(def.Colour) * (0.30f + 0.10f * MathF.Sin(time * 3 + i)));
+            Toolbelt.Rim(sb, r);
             sb.Draw(Sprites.PowerIcon(key.Kind), new Vector2(r.X, r.Y), ready ? Color.White : new Color(185, 180, 190));
             if (!ready)
             {
@@ -141,6 +140,7 @@ public sealed partial class Hud
                 Font.DrawOutlined(sb, left, new Vector2(r.Center.X - Font.Measure(left) / 2, r.Y + 7), Color.White, Hex(0x2B1D14));
             }
             sb.Border(r, PowerTilt == i || PowerTilt == -1 && i == 0 ? Hex(0xFFE27A) : ready ? Hex(def.Colour).Mul(0.8f) : Hex(0x4A3A30));
+            Toolbelt.Corners(sb, r, Hex(0x1E1009));
             if (!Pads.InUse) SlotKey(sb, r, Input.PowerNames[i]);
             else if (PowerTilt > -2) Arrow(sb, new Vector2(r.Center.X, r.Y - 5), i, PowerTilt == i ? Hex(0xFFE27A) : Color.White);
             else if (i == 0) SlotKey(sb, r, "F");
@@ -461,6 +461,7 @@ public sealed partial class Hud
         DrawSong(sb);
         DrawEnergy(sb, s);
         if (s.KnowsMagic) DrawMana(sb, s, time);
+        DrawBelt(sb);
         DrawXp(sb, s, time);
         DrawHotbar(sb, s);
         DrawTorchSlot(sb, s, time);
@@ -719,13 +720,21 @@ public sealed partial class Hud
         }
     }
 
-    void DrawHotbar(SpriteBatch sb, GameState s)
+    /// <summary>The board that carries all of them: the torch, the tools, the superpowers and the bar of experience.</summary>
+    void DrawBelt(SpriteBatch sb)
     {
         var (left, right) = DockGrowth();
         var bar = Hotbar;
-        int l = (int)MathF.Round(left), w = bar.Width + l + (int)MathF.Round(right);
-        sb.Panel(new Rectangle(bar.X - l, bar.Y, w, bar.Height), parchment: false);
+        int l = (int)MathF.Round(left), r = (int)MathF.Round(right), a = TorchBox.X - l;
+        bool powers = PowerCount > 0;
+        int b = (powers ? PowerBox.Right : bar.Right) + r;
+        ReadOnlySpan<int> posts = powers ? stackalloc int[] { bar.X - 3 - l, bar.Right - 1 + r } : stackalloc int[] { bar.X - 3 - l };
+        if (Toolbelt.Draw(sb, a, b, bar.Y, bar.X - 1 - l, powers ? bar.Right + 2 + r : b, bar.Center.X, posts)) return;
+        sb.Panel(new Rectangle(a, bar.Y, b - a, bar.Height), parchment: false);
+    }
 
+    void DrawHotbar(SpriteBatch sb, GameState s)
+    {
         // Smallest first, so a swollen slot sits over its neighbours.
         for (int i = 0; i < _dockOrder.Length; i++)
         {
@@ -739,9 +748,7 @@ public sealed partial class Hud
             float m = _dock[i];
             if (m > 1.02f) sb.Draw(Gfx.Glow, new Rectangle(r.X - 3, r.Bottom - 3, r.Width + 6, 7), Color.Black * Math.Min(0.4f, 0.6f * (m - 1)));
             bool sel = i == s.Inventory.Selected;
-            sb.Fill(r, sel ? Hex(0xFFE7A8) : Hex(0xE9D3A6));
-            sb.Fill(new Rectangle(r.X, r.Y, r.Width, 1), Hex(0xC9AE7C));
-            sb.Fill(new Rectangle(r.X, r.Y, 1, r.Height), Hex(0xC9AE7C));
+            Toolbelt.Pocket(sb, r, sel, i);
             var st = s.Inventory.Slots[i];
             if (st == null) continue;
             int hop = _bump[i] > 0 ? (int)MathF.Round(MathF.Sin(_bump[i] / BumpTime * MathF.PI) * 3) : 0;
@@ -767,8 +774,9 @@ public sealed partial class Hud
         Rectangle a = DockRect(i0), b = DockRect(i1);
         var fr = new Rectangle((int)MathF.Round(MathHelper.Lerp(a.X, b.X, f)), (int)MathF.Round(MathHelper.Lerp(a.Y, b.Y, f)),
             (int)MathF.Round(MathHelper.Lerp(a.Width, b.Width, f)), (int)MathF.Round(MathHelper.Lerp(a.Height, b.Height, f)));
-        sb.Border(new Rectangle(fr.X - 1, fr.Y - 1, fr.Width + 2, fr.Height + 2), Hex(0xD9502F), 1);
-        sb.Border(new Rectangle(fr.X - 2, fr.Y - 2, fr.Width + 4, fr.Height + 4), Hex(0xF2C14E), 1);
+        Toolbelt.Ring(sb, new Rectangle(fr.X - 1, fr.Y - 1, fr.Width + 2, fr.Height + 2), Hex(0xD9502F));
+        Toolbelt.Ring(sb, new Rectangle(fr.X - 2, fr.Y - 2, fr.Width + 4, fr.Height + 4), Hex(0xF2C14E));
+        Toolbelt.Corners(sb, new Rectangle(fr.X - 1, fr.Y - 1, fr.Width + 2, fr.Height + 2), Hex(0xF2C14E));
     }
 
     void DrawToasts(SpriteBatch sb, int y)

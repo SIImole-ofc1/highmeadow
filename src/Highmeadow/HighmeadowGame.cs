@@ -134,6 +134,7 @@ public sealed partial class HighmeadowGame : Game
         PadSigns.Load(GraphicsDevice);
         if (_dev.Pad != null) Pads.Pretend(Enum.Parse<PadKind>(_dev.Pad, ignoreCase: true));
         Art.Frames.GetReady();
+        Art.Toolbelt.GetReady();
         WorldShader.Init(GraphicsDevice);
         Puddles.Init(GraphicsDevice);
         WorldShader.Enabled = (Settings.Shaders || _dev.Pack > 0) && !_dev.Flat;
@@ -452,6 +453,7 @@ public sealed partial class HighmeadowGame : Game
             return (v, inside);
         }, IsActive && !_dev.IsShot && !_dev.Bot && _dev.ShopTest == null && _dev.Walk == null); // screenshots and the bot ignore the real keyboard and mouse
         if (_dev.MousePos is { } fake) Input.FakeMouse(new Point(fake.X, fake.Y));
+        if (_walk?.PointAt is { } at) Input.FakeMouse(new Point((int)at.X, (int)at.Y));
         Pointer.Update(dt);
         // Keep the game's pointer: put it back after a scene change, on getting focus back, and now and then.
         if (!_dev.IsShot && Settings.CustomCursor)

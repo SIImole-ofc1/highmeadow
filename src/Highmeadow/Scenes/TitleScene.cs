@@ -193,6 +193,8 @@ public sealed class TitleScene : IScene, IPictureScene
 
     /// <summary>What has been chosen for behind the menu is still being painted.</summary>
     public bool Painting => _stage.Painting;
+    /// <summary>The time of year on the title just now.</summary>
+    public Season Season => _stage.Season;
     bool _shelfUp, _overButton;
     const string ButtonText = "Background";
     /// <summary>The small board in the corner that opens the shelf of pictures.</summary>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Highmeadow.Art.Scenery;
 using Highmeadow.Core;
 using Highmeadow.Play;
 using Highmeadow.Scenes;
@@ -10,7 +11,8 @@ namespace Highmeadow;
 /// The way a player goes, by itself and with nothing left out, unlike the other test runs, which skip the loading and
 /// never save: the start of the game, the title, Continue, the loading screen, a morning on the farm, bed, the morning
 /// page, the next day and out again. It presses the keys itself and leaves a picture of every stop in a folder.
-///   HIGHMEADOW_DIR=TEST_FOLDER Highmeadow --walk PICTURES_FOLDER
+///   HIGHMEADOW_DIR=TEST_FOLDER Highmeadow --walk PICTURES_FOLDER[:menu|:days]
+/// (menu: only the title and the pictures behind it; days: all the rest; the two can run at the same time.)
 /// It wants a game folder of its own (HIGHMEADOW_DIR), so nobody's real worlds and settings are touched.
 /// </summary>
 public sealed class Walkthrough
@@ -21,9 +23,12 @@ public sealed class Walkthrough
     readonly Stopwatch _clock = Stopwatch.StartNew();
     float _wait;
     int _shots, _fails;
+    readonly bool _menu = true, _days = true;
 
     public Walkthrough(HighmeadowGame g, string to)
     {
+        if (to.EndsWith(":menu")) (to, _days) = (to[..^5], false);
+        else if (to.EndsWith(":days")) (to, _menu) = (to[..^5], false);
         (_g, _to) = (g, to);
         if (Environment.GetEnvironmentVariable("HIGHMEADOW_DIR") is not { Length: > 0 }) throw new InvalidOperationException("--walk needs HIGHMEADOW_DIR set to a test folder.");
         Directory.CreateDirectory(to);
@@ -44,6 +49,9 @@ public sealed class Walkthrough
         _g.Exit();
     }
 
+    /// <summary>Where the pointer is, if it's in the window at all.</summary>
+    public System.Numerics.Vector2? PointAt { get; private set; }
+
     void Check(bool ok, string what)
     {
         Console.WriteLine($"walk: {(ok ? "ok  " : "FAIL")} {_clock.Elapsed.TotalSeconds,5:0.0} s  {what}");
@@ -63,17 +71,9 @@ public sealed class Walkthrough
         Check(there(), what);
     }
 
-    IEnumerable<float> Steps()
+    /// <summary>What's behind the menu: along the shelf and back, one kept, and then others that change the season on the title.</summary>
+    IEnumerable<float> Behind()
     {
-        PlayScene? Farm() => _g.Now as PlayScene;
-        foreach (var x in Until(() => _g.Now is LoadingScene { Waiting: true }, "the game starts and loads")) yield return x;
-        yield return 0.8f;
-        Picture("start");
-        yield return 0.3f;
-        foreach (var x in Until(() => _g.Now is TitleScene, "a key goes on to the title", press: Keys.Space)) yield return x;
-        yield return 3.5f;
-        Picture("title");
-        yield return 0.3f;
         // Another picture behind the menu: along the shelf, back with Esc, then again and kept.
         _g.Input.Script = new[] { Keys.B };
         yield return 1.5f;
@@ -98,6 +98,46 @@ public sealed class Walkthrough
         Check(Settings.Current.TitlePicture == TitlePictures.Key(TitlePictures.Count - 1), $"Enter keeps the one before the first, the last ({Settings.Current.TitlePicture})");
         Picture("title_with_a_picture");
         yield return 0.3f;
+        // Pictures of other seasons, kept with the space bar before they're painted, with the pointer over the boards all
+        // the while: the menu comes down first, and then what's behind it changes, and what grows on the boards with it.
+        for (int round = 0; round < 3; round++)
+        {
+            _g.Input.Script = new[] { Keys.B };
+            yield return 0.6f;
+            var season = ((TitleScene)_g.Now!).Season;
+            for (int i = 0; i < TitlePictures.Count; i++)
+            {
+                _g.Input.Script = new[] { round == 1 ? Keys.Left : Keys.Right };
+                yield return 0.08f;
+                if (TitlePictures.Which(Settings.Current.TitlePicture) is >= 0 and var w && !Scenery.All[w].Seasons.Contains(season)) break;
+            }
+            string kept = Settings.Current.TitlePicture;
+            _g.Input.Script = new[] { Keys.Space };
+            for (float t = 0; t < 5; t += 0.02f)
+            {
+                PointAt = new(HighmeadowGame.ViewW * 0.218f + 60 * MathF.Sin(t * 3), HighmeadowGame.ViewH * (0.45f + 0.35f * MathF.Sin(t * 1.7f)));
+                yield return 0.02f;
+            }
+            PointAt = null;
+            Check(_g.Now is TitleScene { Painting: false } now && now.Season != season && Settings.Current.TitlePicture == kept, $"Space keeps {kept}, and the menu hangs in front of it");
+        }
+        Picture("title_other_season");
+        yield return 0.3f;
+    }
+
+    IEnumerable<float> Steps()
+    {
+        PlayScene? Farm() => _g.Now as PlayScene;
+        foreach (var x in Until(() => _g.Now is LoadingScene { Waiting: true }, "the game starts and loads")) yield return x;
+        yield return 0.8f;
+        Picture("start");
+        yield return 0.3f;
+        foreach (var x in Until(() => _g.Now is TitleScene, "a key goes on to the title", press: Keys.Space)) yield return x;
+        yield return 3.5f;
+        Picture("title");
+        yield return 0.3f;
+        if (_menu) foreach (var x in Behind()) yield return x;
+        if (!_days) yield break;
         foreach (var x in Until(() => _g.Now is LoadingScene, "Continue opens the world", press: Keys.Enter)) yield return x;
         yield return 0.5f;
         Picture("way_in");

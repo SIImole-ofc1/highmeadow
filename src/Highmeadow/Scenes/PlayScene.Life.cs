@@ -629,6 +629,9 @@ public sealed partial class PlayScene
         if (_view.Backdrop.DragonArrived && !inside) Sfx("dragon", 0.5f);
     }
 
+    /// <summary>For screenshots, --menu balloon[:KIND]: some of them in the background.</summary>
+    int? _devBalloon;
+
     void UpdateAudio(float dt, float hour)
     {
         var season = _s.Clock.Season;
