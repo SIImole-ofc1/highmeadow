@@ -53,7 +53,7 @@ public sealed partial class Backpack
         });
     }
 
-    static readonly string[] PageNames = { "Backpack", "Crafting", "Decorations", "Building", "Clothes", "Journey", "People", "Quests" };
+    static readonly string[] PageNames = { "Backpack", "Crafting", "Decorations", "Building", "Clothes", "Journey", "People", "Quests", "Album" };
 
     static Look? _painted;
 

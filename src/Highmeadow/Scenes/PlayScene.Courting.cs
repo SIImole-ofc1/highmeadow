@@ -69,6 +69,7 @@ public sealed partial class PlayScene
         }
         if (Courting.CanAsk(_s, v)) all.Insert(at++, ("Ask her out", TalkChoice.AskHer));
         if (Courting.Together(v)) all.Insert(at++, ("Us", TalkChoice.Us));
+        if (Journeys.Can(_s, v)) all.Insert(at++, ("Go travelling", TalkChoice.Travel));
         if (home && Courting.NextEvening(_s, v) != null) all.Insert(at++, ("Stay a while", TalkChoice.Evening));
         if (Courting.Pastime(_s, v) is { } what && (v.Folk != "vesna" || CanRace(v))) all.Insert(at, (what, TalkChoice.Pastime));
     }
@@ -80,6 +81,7 @@ public sealed partial class PlayScene
             case TalkChoice.AskHer: Carefully(p, () => AskOut(p)); break;
             case TalkChoice.Evening: Carefully(p, () => StayTheEvening(p)); break;
             case TalkChoice.Us: StartTender(p); PutUs(p); break;
+            case TalkChoice.Travel: Carefully(p, () => AskToTravel(p)); break;
             case TalkChoice.Sorry: SaySorry(p); break;
             case TalkChoice.Pastime: PassTheTime(p); break;
         }
@@ -267,6 +269,8 @@ public sealed partial class PlayScene
         };
         if (walking) lines.Add((Says("That's far enough for today.", Mood.Calm, Subject.Place), () => WalkNoFurther(p)));
         else if (CanWalk(v)) lines.Add((Says("Come for a walk with me!", Mood.Happy, Subject.Place), () => AskForAWalk(p)));
+        // (When they can go, it has a place of its own beside "Us"; when they can't, she says why.)
+        if (!Journeys.Can(_s, v)) lines.Add((Says("Shall we go away for a day?", Mood.Happy, Subject.Place), () => AskToTravel(p)));
         lines.Add((Says("I think we should part.", Mood.Sad, Subject.Talk), () => AskToPart(p)));
         lines.Add((Says("That's all for now.", Mood.Happy, Subject.Talk, leaves: true), () => EndTender(p)));
         int days = Courting.DaysTogether(_s, v);

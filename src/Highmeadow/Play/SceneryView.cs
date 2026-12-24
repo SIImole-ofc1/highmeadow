@@ -38,13 +38,13 @@ public sealed class SceneryView : IStroke
     public bool Ready => _pic != null;
     /// <summary>There's something to see, if only the still picture from the file.</summary>
     public bool Up => _pic != null || _still != null;
-    public string Name => _of == null ? "" : Scenery.All[_of.Which].Name;
+    public string Name => _of == null ? "" : Scenery.Every[_of.Which].Name;
     /// <summary>What it's a picture of, or -1 before it was started.</summary>
     public int Which => _of?.Which ?? -1;
     /// <summary>How far it has come up out of the dark: 0 to 1.</summary>
     public float Shown => _in;
     /// <summary>The light in the picture, for what stands in front of it.</summary>
-    public Color Light => _of == null ? Color.White : ColorX.Hex(Scenery.All[_of.Which].Light);
+    public Color Light => _of == null ? Color.White : ColorX.Hex(Scenery.Every[_of.Which].Light);
 
     Inset _cover;
 
@@ -73,7 +73,7 @@ public sealed class SceneryView : IStroke
     /// <summary>Whether a picture could be of this season and weather (null: anything).</summary>
     public static bool Suits(int which, Season? season, Weather? weather)
     {
-        var s = Scenery.All[which];
+        var s = Scenery.Every[which];
         return (season == null || s.Seasons.Contains(season.Value)) && (weather == null || s.Of == null || s.Of == weather);
     }
 
@@ -105,7 +105,7 @@ public sealed class SceneryView : IStroke
         }
         else
         {
-            _of = OrderFor(which is { } w ? (w % Scenery.All.Count + Scenery.All.Count) % Scenery.All.Count : Choose(season, weather), look, cover);
+            _of = OrderFor(which is { } w ? (w % Scenery.Every.Count + Scenery.Every.Count) % Scenery.Every.Count : Choose(season, weather), look, cover);
             _job = Paint(_of, look, now);
         }
         Settings.Current.SawPicture(_of.Which);
@@ -136,7 +136,7 @@ public sealed class SceneryView : IStroke
         Drop();
         (_look, _cover, _friend) = (look, default, null);
         (_t, _in, _lean, Near) = (0, 0, 0, 0);
-        _turned = Scenery.All[which].Turned;
+        _turned = Scenery.Every[which].Turned;
         _of = OrderFor(which, look, default);
         _job = Behind(which, look);
         if (!now) return;

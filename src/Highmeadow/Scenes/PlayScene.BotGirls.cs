@@ -1,3 +1,4 @@
+using Highmeadow.Art.Scenery;
 using Highmeadow.Core;
 using Highmeadow.Play;
 using Microsoft.Xna.Framework;
@@ -6,7 +7,7 @@ using Microsoft.Xna.Framework.Input;
 namespace Highmeadow.Scenes;
 
 /// <summary>
-/// The play bot falls in love: asks Vesna out, holds her, goes for a walk and a race with her and spends an evening at hers,
+/// The play bot falls in love: asks Vesna out, holds her, goes for a walk and a race with her, travels to the sea with her, spends an evening at hers,
 /// finds a letter on the step, asks Hanne out as well without a word about Vesna, has two people to say sorry to and pays
 /// more in the bakery for it, and starts to make it good again. Then it tries what Ilse and Vesna give for their quests.
 /// </summary>
@@ -18,6 +19,13 @@ public sealed partial class PlayScene
         {
             var wide = c.Asking.Replies.Concat(c.Evenings.SelectMany(e => e.Replies)).Concat(c.Sorry).Where(r => !TalkBox.Fits(r.Label, star: false)).Select(r => r.Label).ToList();
             BotCheck(wide.Count == 0, $"{c.Key}: whatever there is to say to her fits its plaque {string.Join(" / ", wide)}");
+        }
+        foreach (var c in Journeys.All)
+        {
+            var wide = c.Trips.SelectMany(t => t.Replies.Select(r => r.Label).Append(t.Title + ", again!")).Where(l => !TalkBox.Fits(l, star: false)).ToList();
+            BotCheck(wide.Count == 0, $"{c.Key}: so does all there is to say on a journey {string.Join(" / ", wide)}");
+            var none = c.Trips.Where(t => Scenery.Travels.FirstOrDefault(p => p.Name == t.Title) is not { } p || !p.Seasons.Order().SequenceEqual(t.Seasons.Order())).Select(t => t.Title).ToList();
+            BotCheck(none.Count == 0, $"{c.Key}: each of her {c.Trips.Length} places has its picture, in the same seasons {string.Join(" / ", none)}");
         }
         SyncVillagers();
         int clock = _s.Clock.Minutes;
@@ -124,6 +132,95 @@ public sealed partial class PlayScene
             _botMove = null;
             BotCheck(_race == null, "somebody won, and it's over");
         }
+
+        // Away for a day, with a photograph to show for it.
+        yield return 0.5f;
+        DevFriend("vesna", 8);
+        _s.Clock.Minutes = 16 * 60;   // (DevFriend makes it morning)
+        Meet(a);
+        BotCheck(!OptionsFor(_with!).Any(o => o.Item2 == TalkChoice.Travel) && Journeys.WhyNot(_s, v) != null, "in the afternoon it's too late to go travelling");
+        EndTalk();
+        _s.Clock.Minutes = 10 * 60;
+        yield return 0.3f;
+        Meet(a);
+        BotCheck(OptionsFor(_with!).Any(o => o.Item2 == TalkChoice.Travel), "in the morning it isn't");
+        foreach (var x in BotSay(TalkChoice.Travel)) yield return x;
+        foreach (var x in Listen(() => _box.Sayable.Count == Journeys.AtATime + 1, 15)) yield return x;
+        yield return 0.4f;
+        var offers = Journeys.Offers(_s, v);
+        BotCheck(_box.Sayable.Count == offers.Count + 1 && offers.Count == Journeys.AtATime, $"she has {_box.Sayable.Count - 1} places to choose from");
+        BotPicture("whereto");
+        var trip = offers[1];
+        int had = _s.Inventory.Count(trip.Gift), left = _s.Clock.Minutes;
+        foreach (var x in Choose(1)) yield return x;
+        foreach (var x in Listen(() => _chapter != null, 20)) yield return x;
+        BotCheck(_chapter?.Trip == trip, $"and off they go: {trip.Title}");
+        bool told = false, snapped = false, given = false;
+        for (float t = 0; t < 60 && _chapter is { } c; t += 0.2f)
+        {
+            if (_box.Asking && !told)
+            {
+                told = true;
+                BotCheck(_chapterPic.Ready && Scenery.Every[_chapterPic.Which].Name == trip.Title, "they're in the right picture");
+                BotPicture("away");
+            }
+            if (c.Step == ChapterStep.Photo && !snapped)
+            {
+                yield return 2.6f;
+                snapped = c.Snapped;
+                BotPicture("snapshot");
+            }
+            given |= c.Step == ChapterStep.Gift;
+            foreach (var x in BotPress(_box.Asking ? Keys.Enter : Keys.E)) yield return x;
+            yield return 0.1f;
+        }
+        BotCheck(told && snapped && given && _chapter == null, $"talked ({told}), had their picture taken ({snapped}), were given something ({given}) and came home");
+        BotCheck(Journeys.Seen(v, trip) > 0 && _s.Inventory.Count(trip.Gift) == had + trip.Count, $"with {trip.Count} x {trip.Gift} in the bag");
+        BotCheck(_s.Clock.Minutes >= left + Journeys.Away && _s.Clock.Minutes < left + Journeys.Away + 30, $"five hours later ({GameClock.FormatTime(left)} to {GameClock.FormatTime(_s.Clock.Minutes)})");
+        yield return 1;
+        if (Conversing) EndTalk();
+        _s.Clock.Minutes = 10 * 60;
+        BotCheck(!Journeys.Can(_s, v) && Journeys.WhyNot(_s, v) != null, $"not again on the same day: \"{Journeys.WhyNot(_s, v)}\"");
+
+        // It's in the album, and can be opened there.
+        yield return 0.5f;
+        foreach (var x in BotPress(Keys.Tab)) yield return x;
+        foreach (var x in WaitForMode(Mode.Backpack, 4)) yield return x;
+        yield return 0.6f;
+        foreach (var x in BotPress(Keys.D9)) yield return x;
+        _backpack.ShowPhoto(trip);
+        yield return 2.5f;
+        BotPicture("album");
+        foreach (var x in BotPress(Keys.Enter)) yield return x;
+        foreach (var x in WaitForMode(Mode.Photo, 4)) yield return x;
+        yield return 2;
+        BotCheck(_mode == Mode.Photo && _photo == trip && _photoPic.Ready, $"the photograph is in the album, and opens ({_mode})");
+        BotPicture("photograph");
+        foreach (var x in BotPress(Keys.Escape)) yield return x;
+        yield return 0.5f;
+        BotCheck(_mode == Mode.Backpack, $"and goes back in ({_mode})");
+        foreach (var x in BotPress(Keys.Tab)) yield return x;
+        foreach (var x in WaitForMode(Mode.Playing, 4)) yield return x;
+        BotCheck(_mode == Mode.Playing, $"the pack is shut ({_mode})");
+
+        // A word with her from the grass, without getting up.
+        yield return 0.5f;
+        DevFriend("vesna", 8);
+        _player.SitDown();
+        yield return 0.3f;
+        a.Pos = _player.Pos + new Vector2(30, 2);
+        foreach (var x in BotPress(Keys.E)) yield return x;
+        for (float t = 0; t < 3 && !_box.Asking; t += 0.2f) yield return 0.2f;
+        BotCheck(Conversing && _player.Sitting && _player.Dir == 3, $"she can be talked to sitting down (talking {Conversing}, sitting {_player.Sitting})");
+        BotPicture("seated");
+        EndTalk();
+        yield return 0.8f;
+        BotCheck(_player.Sitting && _mode == Mode.Playing && _player.Dir == 0, "and the farmer is still sitting there afterwards");
+        a.Pos = _player.Pos + new Vector2(120, 0);
+        yield return 0.2f;
+        foreach (var x in BotPress(Keys.E)) yield return x;
+        yield return 0.3f;
+        BotCheck(!_player.Sitting, "and gets up when there's nobody to talk to");
 
         // An evening at hers.
         yield return 0.5f;

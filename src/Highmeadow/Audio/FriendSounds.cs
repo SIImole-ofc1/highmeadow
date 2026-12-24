@@ -47,6 +47,17 @@ public static class FriendSounds
             Pluck(b, At(t + 0.05f), Midi(48), 1.6f, 0.17f, 0.35f);
             Reverb(b, 0.24f);
         });
+        // An old camera: the shutter goes over and back, and a puff of the flash pan with it.
+        d["shutter"] = Make(0.9f, b =>
+        {
+            foreach (var (t, a) in new[] { (0f, 0.30f), (0.085f, 0.24f) })
+            {
+                Noise(b, t, 0.03f, a, 3800, 1400, decay: 70, seed: 1750 + (int)(t * 100));
+                Tone(b, t, 0.03f, 420, 210, a * 0.9f, decay: 60);
+            }
+            Band(b, 0.02f, 0.5f, 0.12f, 500, 3600, attack: 0.02f, decay: 7, seed: 1761);
+            Tone(b, 0.30f, 0.4f, 2400, 3300, 0.018f, Wave.Triangle, attack: 0.1f, decay: 5);
+        });
         // Paper pulled open, and the ribbon off.
         d["unwrap"] = Make(0.7f, b =>
         {

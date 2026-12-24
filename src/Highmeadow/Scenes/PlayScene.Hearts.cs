@@ -82,7 +82,7 @@ public sealed partial class PlayScene
 
     // ───────────────────────── The chapters ─────────────────────────
 
-    enum ChapterStep { Dark, Title, Tell, Answer, Gift, Over }
+    enum ChapterStep { Dark, Title, Tell, Answer, Photo, Gift, Over }
 
     /// <summary>A chapter of a friendship, while it's being played.</summary>
     sealed class Chapter
@@ -93,6 +93,9 @@ public sealed partial class PlayScene
         /// <summary>Seconds into the step, and since the picture came up.</summary>
         public float T, Lit;
         public int Reply = -1;
+        /// <summary>It isn't a chapter of her story, but one of the places the two have gone to for a day.</summary>
+        public Trip? Trip;
+        public bool Snapped;
         /// <summary>One, two, three.</summary>
         public int Number;
     }
@@ -140,7 +143,7 @@ public sealed partial class PlayScene
             {
                 c.Lit += dt;
                 float loud = c.Step == ChapterStep.Over ? Math.Max(0, 1 - c.T / OverTime) : Math.Min(1, c.Lit);
-                foreach (var (loop, volume) in Scenery.All[_chapterPic.Which].Sounds) _g.Audio.Loop(loop, volume * loud);
+                foreach (var (loop, volume) in Scenery.Every[_chapterPic.Which].Sounds) _g.Audio.Loop(loop, volume * loud);
             }
         }
         bool press = In.Confirm || In.InteractPressed || In.LeftPressed;
@@ -187,8 +190,16 @@ public sealed partial class PlayScene
                     break;
                 }
                 if (c.Step == ChapterStep.Tell) break;
-                (c.Step, c.T) = (c.Scene.Gift != null ? ChapterStep.Gift : ChapterStep.Over, 0);
-                if (c.Scene.Gift != null) Sfx("trophy", 0.5f);
+                if (c.Trip != null) (c.Step, c.T) = (ChapterStep.Photo, 0);
+                else AfterChapter(c);
+                break;
+            case ChapterStep.Photo:
+                if (!c.Snapped && c.T >= FlashAt)
+                {
+                    c.Snapped = true;
+                    Sfx("shutter", 0.7f);
+                }
+                if (c.T > FlashAt + 0.7f && (press || In.Cancel) || c.T > PhotoTime) AfterChapter(c);
                 break;
             case ChapterStep.Gift:
                 if (c.T > 0.8f && (press || In.Cancel)) (c.Step, c.T) = (ChapterStep.Over, 0);
@@ -199,11 +210,18 @@ public sealed partial class PlayScene
         }
     }
 
+    /// <summary>All said: what there is to take home, or straight back.</summary>
+    void AfterChapter(Chapter c)
+    {
+        (c.Step, c.T) = (c.Scene.Gift != null ? ChapterStep.Gift : ChapterStep.Over, 0);
+        if (c.Scene.Gift != null) Sfx("trophy", 0.5f);
+    }
+
     /// <summary>Back in the valley, where the two of them stood.</summary>
     void EndChapter(Chapter c)
     {
         var a = c.With;
-        bool handed = Bonds.Finish(_s, a.Data, c.Scene, c.Reply, _ev);
+        bool handed = c.Trip is { } trip ? HomeFrom(trip, c) : Bonds.Finish(_s, a.Data, c.Scene, c.Reply, _ev);
         if (IsAsking(c.Scene)) NowTogether(a.Data);
         if (!handed && c.Scene.Gift != null) _hud.Notice($"Your bag is full. {a.Data.Name} keeps it for you until there's room.", 5);
         _chapterPic.Drop();
@@ -244,6 +262,7 @@ public sealed partial class PlayScene
         sb.Fill(new Rectangle(0, foot + 2, vw, 1), Hex(0x6E4418) * up);
         sb.Fill(new Rectangle(0, foot + 5, vw, 1), Hex(0x6E4418) * (0.6f * up));
         if (c.Step == ChapterStep.Title) DrawChapterTitle(sb, c, vw, foot);
+        if (c.Step == ChapterStep.Photo) DrawSnapshot(sb, c, vw, foot);
         DrawTalk(sb, vw, vh);
         if (c.Step == ChapterStep.Gift && c.Scene.Gift is { } gift) DrawChapterGift(sb, c, gift, vw, vh, time);
     }

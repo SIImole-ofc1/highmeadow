@@ -59,7 +59,8 @@ public sealed partial class PlayScene
         _box.Open(p.Who, OptionsFor(p));
         PrepaintMe();
         var at = p.Face();
-        _player.FaceTile(new Point((int)MathF.Floor(at.X / 16), (int)MathF.Floor((at.Y + 14) / 16)));
+        if (_player.Sitting) _player.TurnInSeat(at);
+        else _player.FaceTile(new Point((int)MathF.Floor(at.X / 16), (int)MathF.Floor((at.Y + 14) / 16)));
         _eventOrigin = at - new Vector2(0, 8);
         string counter = "met:" + key;
         if (hello != null && Settings.Current.Cutscenes && _s.Counter(counter) == 0)
@@ -158,7 +159,7 @@ public sealed partial class PlayScene
                 if (what == TalkChoice.Along) Carefully(p, () => StartChapter(friend, chapter));
                 else StartChapter(friend, chapter);
                 break;
-            case TalkChoice.AskHer or TalkChoice.Us or TalkChoice.Evening or TalkChoice.Sorry or TalkChoice.Pastime:
+            case TalkChoice.AskHer or TalkChoice.Us or TalkChoice.Evening or TalkChoice.Sorry or TalkChoice.Pastime or TalkChoice.Travel:
                 StartCourting(p, what);
                 break;
             case TalkChoice.Quest or TalkChoice.Asked or TalkChoice.Done or TalkChoice.Errand:
@@ -182,6 +183,7 @@ public sealed partial class PlayScene
         _tender = null;
         DropAsk();
         _box.Apart();
+        _player.TurnInSeat(null);
     }
 
     // ───────────────────────── Talking about things ─────────────────────────

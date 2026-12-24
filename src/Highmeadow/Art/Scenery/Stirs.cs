@@ -640,7 +640,7 @@ public sealed class Shooting : Stir
     float _wait = 2.5f, _t = -1;
     float _x, _y, _dx, _dy;
 
-    public Shooting(Easel e, float w, float h, uint colour) => (_w, _h, _u, _c, _rng) = (w, h, e.U, Hex(colour), new Random(e.Seed + 17));
+    public Shooting(Easel e, float w, float h, uint colour, int which = 0) => (_w, _h, _u, _c, _rng) = (w, h, e.U, Hex(colour), new Random(e.Seed + 17 + which));
 
     public override void Update(float dt)
     {
@@ -779,5 +779,105 @@ public sealed class Drops : Stir
             g.Dab(x, y + d.Size, d.Size, 1, Hex(0x2C4454), 0.35f);
             if (d.Hold <= 0) for (int q = 1; q < 9; q++) if (_pane(x, y - q)) g.Dab(x, y - q, 1, 1, _c, 0.3f * (1 - q / 9f));
         }
+    }
+}
+
+/// <summary>Fireworks: one after another climbs, opens and rains down, and the water below has them too.</summary>
+public sealed class Fireworks : Stir
+{
+    const float Life = 4.4f, Climb = 0.9f;
+    readonly float _x0, _x1, _y0, _y1, _from, _size, _sea, _u;
+    readonly int _n, _seed;
+    readonly Color[] _c;
+
+    /// <param name="sea">Where the water begins (they're mirrored below it); 0: there's none.</param>
+    public Fireworks(Easel e, int atOnce, float x0, float x1, float y0, float y1, float from, float size, float sea, params uint[] colours)
+        => (_n, _x0, _x1, _y0, _y1, _from, _size, _sea, _u, _seed, _c) = (atOnce, x0, x1, y0, y1, from, size, sea, e.U, e.Seed + 31, colours.Select(Hex).ToArray());
+
+    public override void Draw(IStroke g)
+    {
+        float px = MathF.Max(1, MathF.Round(_u * 0.8f));
+        for (int i = 0; i < _n; i++)
+        {
+            float at = T / Life + i / (float)_n;
+            int turn = (int)at, id = turn * 31 + i, kind = (int)(N.H(id, 5, _seed) * 3);
+            float t = (at - turn) * Life, x = _x0 + (_x1 - _x0) * N.H(id, 1, _seed), y = _y0 + (_y1 - _y0) * N.H(id, 2, _seed), r = _size * (0.62f + 0.6f * N.H(id, 3, _seed));
+            Color c = _c[(int)(N.H(id, 4, _seed) * _c.Length) % _c.Length], tip = c.Mix(Color.White, 0.6f);
+            if (t < Climb)
+            {
+                float up = 1 - (1 - t / Climb) * (1 - t / Climb), h = _from + (y - _from) * up;
+                for (int k = 0; k < 12; k++) g.Dab(MathF.Round(x + MathF.Sin(k * 0.9f + t * 9) * 0.6f), MathF.Round(h + k * 2 * px), px, 2 * px, Hex(0xFFE0A0), (1 - k / 12f) * (1 - t / Climb * 0.5f));
+                continue;
+            }
+            float s = (t - Climb) / (Life - Climb), open = 1 - MathF.Exp(-s * 7), fade = s < 0.4f ? 1 : MathF.Max(0, 1 - (s - 0.4f) / 0.6f);
+            g.Light(x, y, r * (0.9f + open), c, 0.22f * fade + 0.6f * MathF.Max(0, 1 - s * 12));
+            int rays = kind == 1 ? 40 : 84;
+            for (int k = 0; k < rays; k++)
+            {
+                // A ball of sparks, a ring with a heart of another colour, or a willow that hangs down.
+                float a = k * 2.39996f, reach = kind == 1 ? 1 : MathF.Sqrt((k + 0.5f) / rays), ca = MathF.Cos(a) * reach, sa = MathF.Sin(a) * reach;
+                float drop = kind == 2 ? 0.95f : 0.34f;
+                for (int j = 0; j < (kind == 2 ? 7 : 4); j++)
+                {
+                    float q = s - j * (kind == 2 ? 0.035f : 0.018f);
+                    if (q <= 0) break;
+                    float o = 1 - MathF.Exp(-q * 7), bx = x + ca * o * r, by = y + (sa * o + q * q * drop) * r, al = fade * (1 - j * (kind == 2 ? 0.13f : 0.24f)) * (s > 0.5f && N.H(id * 90 + k, (int)(T * 14), 4) < 0.45f ? 0.25f : 1);
+                    g.Dab(MathF.Round(bx), MathF.Round(by), px, px, j == 0 ? tip : c, al);
+                    if (_sea > 0 && j == 0 && k % 2 == 0)
+                    {
+                        float my = _sea + (_sea - by) * 0.62f;
+                        if (my > _sea) g.Dab(MathF.Round(bx + 3 * _u * MathF.Sin(my * 0.6f / _u + T * 2)), MathF.Round(my), 4 * px, px, c, al * 0.42f);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// <summary>A big wheel at a fair: it turns, its cabins hang straight, and lamps run round its rim.</summary>
+public sealed class BigWheel : Stir
+{
+    readonly float _x, _y, _r, _u, _speed;
+    readonly int _n;
+    readonly Color[] _lamps, _cabins;
+
+    public BigWheel(Easel e, float x, float y, float r, int cabins, float speed, uint[] lamps, uint[] colours)
+        => (_x, _y, _r, _n, _speed, _u, _lamps, _cabins) = (x, y, r, cabins, speed, e.U, lamps.Select(Hex).ToArray(), colours.Select(Hex).ToArray());
+
+    public override void Draw(IStroke g)
+    {
+        float px = MathF.Max(1, MathF.Round(_u)), turn = T * _speed;
+        Color steel = Hex(0x54486C), pale = Hex(0x9C88A8);
+        for (int i = 0; i < _n; i++)
+        {
+            float a = turn + i * MathF.Tau / _n, c = MathF.Cos(a), s = MathF.Sin(a);
+            for (float d = 6 * _u; d < _r; d += px) g.Dab(MathF.Round(_x + c * d), MathF.Round(_y + s * d), px, px, steel, 1);
+            // Lamps along every spoke, that go from the middle outwards.
+            for (int k = 1; k < 7; k++) { float d = _r * k / 7, on = ((int)(T * 5) - k) % 6 == 0 ? 1 : 0.35f; g.Dab(MathF.Round(_x + c * d), MathF.Round(_y + s * d), px, px, _lamps[(i + k) % _lamps.Length], on); }
+        }
+        foreach (float r in new[] { _r, _r * 0.93f, _r * 0.50f })
+            for (float a = 0; a < MathF.Tau; a += px / r) g.Dab(MathF.Round(_x + MathF.Cos(a) * r), MathF.Round(_y + MathF.Sin(a) * r), px, px, r == _r ? pale : steel, 1);
+        int bulbs = _n * 5;
+        for (int i = 0; i < bulbs; i++)
+        {
+            float a = turn + i * MathF.Tau / bulbs, bx = _x + MathF.Cos(a) * _r * 0.965f, by = _y + MathF.Sin(a) * _r * 0.965f;
+            bool on = (i + (int)(T * 4)) % 3 != 0;
+            var c = _lamps[i % _lamps.Length];
+            g.Dab(MathF.Round(bx - px / 2), MathF.Round(by - px / 2), 2 * px, 2 * px, on ? c.Mix(Color.White, 0.4f) : c, on ? 1 : 0.5f);
+            if (on && i % 2 == 0) g.Light(bx, by, 7 * _u, c, 0.35f);
+        }
+        for (int i = 0; i < _n; i++)
+        {
+            float a = turn + i * MathF.Tau / _n, cx = MathF.Round(_x + MathF.Cos(a) * _r + MathF.Sin(T * 1.6f + i) * 0.8f * _u), cy = MathF.Round(_y + MathF.Sin(a) * _r), w = MathF.Round(8 * _u), h = MathF.Round(6 * _u);
+            var c = _cabins[i % _cabins.Length];
+            g.Dab(cx, cy, px, 4 * _u, pale, 1);
+            for (int k = 0; k < 4; k++) g.Dab(cx - MathF.Round((2 + k * 2) * _u), cy + MathF.Round((2 + k) * _u), MathF.Round((4 + k * 4) * _u), MathF.Ceiling(_u), k % 2 == 0 ? c.Mix(Color.White, 0.3f) : c, 1);
+            g.Dab(cx - w + 2 * px, cy + 6 * _u, 2 * w - 4 * px, h * 0.8f, Hex(0xFFD88C), 1);
+            foreach (int q in new[] { -1, 0, 1 }) g.Dab(cx + q * (w - 2 * px), cy + 6 * _u, px, h, c, 1);
+            g.Dab(cx - w + px, cy + 6 * _u + h * 0.8f, 2 * w - 2 * px, 5 * _u, c, 1);
+            g.Dab(cx - w + px, cy + 6 * _u + h * 0.8f + 4 * _u, 2 * w - 2 * px, px, c.Mix(Color.Black, 0.4f), 1);
+            g.Light(cx, cy + 9 * _u, 13 * _u, Hex(0xFFC878), 0.22f);
+        }
+        for (float y = -6 * _u; y <= 6 * _u; y += px) { float half = MathF.Round(MathF.Sqrt(36 * _u * _u - y * y)); g.Dab(_x - half, MathF.Round(_y + y), 2 * half + px, px, y < 0 ? Hex(0xF0C060) : Hex(0xB07830), 1); }
     }
 }

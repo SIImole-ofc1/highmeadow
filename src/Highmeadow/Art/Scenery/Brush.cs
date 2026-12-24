@@ -540,6 +540,7 @@ public static class Brush
     /// <summary>A spruce, its branches in tiers that droop, with snow on them if there's any.</summary>
     public static void Spruce(Sheet s, float cx, float foot, float h, Ramp r, V2 light, int seed, float snow = 0, Ramp? white = null, float fat = 0.21f)
     {
+        if (h > s.H * 0.36f) { BigSpruce(s, cx, foot, h, r, light, seed, snow, white, fat); return; }
         int tiers = Math.Max(4, (int)(h / 8.5f));
         var bark = r[0.05f];
         for (int y = (int)(foot - h * 0.1f); y < foot; y++) for (int k = -(int)(h * 0.012f); k <= h * 0.012f; k++) s.Set((int)cx + k, y, bark);
@@ -566,6 +567,38 @@ public static class Brush
                 }
             }
         }
+    }
+
+    /// <summary>One that's close by: bough over bough, each with its needles hanging from it and snow lying along it.</summary>
+    static void BigSpruce(Sheet s, float cx, float foot, float h, Ramp r, V2 light, int seed, float snow, Ramp? white, float fat)
+    {
+        const int tiers = 15;
+        float thick = h / tiers;
+        for (int y = (int)(foot - h * 0.97f); y < foot; y++) { float w = h * (0.004f + 0.016f * (y - foot + h) / h); for (int k = (int)-w; k <= w; k++) s.Set((int)cx + k, y, r[0.10f - k / (w + 1) * 0.08f]); }
+        for (int tier = tiers; tier >= 0; tier--)
+        {
+            float t = (tier + 0.35f) / (tiers + 1f), y0 = foot - h + t * h * 0.97f, half = MathF.Pow(t, 0.88f) * h * fat * 1.12f;
+            int boughs = 3 + tier / 2;
+            // Those at the sides first, those that come towards us last.
+            foreach (int b in Enumerable.Range(0, boughs).OrderByDescending(i => MathF.Abs(i - (boughs - 1) / 2f)))
+            {
+                float u = boughs == 1 ? 0 : (b / (boughs - 1f) * 2 - 1) * (0.92f + 0.16f * N.H(tier, b, seed)), near = 1 - MathF.Abs(u), lift = thick * (0.9f - 0.5f * near);
+                float x1 = cx + u * half, y1 = y0 + thick * (0.35f + 0.95f * near) + (N.H(tier, b, seed + 1) - 0.5f) * thick * 0.5f, wide = MathF.Max(2, MathF.Min(thick * (0.60f + 0.35f * near), half * 0.55f));
+                float from = MathF.Min(cx, x1) - wide, to = MathF.Max(cx, x1) + wide, way = x1 < cx ? -1 : 1;
+                for (int x = (int)from; x <= to; x++)
+                {
+                    float q = MathF.Abs(x1 - cx) < 1 ? 0.5f : Math.Clamp((x - cx) / (x1 - cx), 0, 1), past = MathF.Max(0, MathF.Max((x - MathF.Max(cx, x1)) / wide, (MathF.Min(cx, x1) - x) / wide));
+                    if (past >= 1) continue;
+                    // Down from the trunk, and up again a little at its tip.
+                    float top = MathHelperLerpF(y0 - lift, y1, MathF.Pow(q, 0.8f)) - MathF.Pow(q, 5) * thick * 0.22f + past * past * thick * 0.6f;
+                    float deep = thick * (1.05f - 0.45f * q) * MathF.Sqrt(1 - past * past) * (0.62f + 0.75f * N.H(x, tier * 9 + b, seed + 2));
+                    float lit = 0.40f + way * MathF.Abs(u) * light.X * 0.30f + near * 0.05f + (N.V(x / (thick * 0.4f), tier, seed + 6) - 0.5f) * 0.16f;
+                    float cap = white == null || snow <= 0 ? 0 : thick * MathF.Min(0.62f, snow * 1.5f) * MathF.Max(0, N.V(x / (thick * 0.55f), tier * 3 + b, seed + 8) * 1.5f - 0.34f) * MathF.Sqrt(1 - past * past);
+                    for (int y = 0; y < deep; y++) s.Set(x, (int)top + y, y < cap ? white![0.74f - y / (cap + 1) * 0.30f + way * MathF.Abs(u) * light.X * 0.24f] : r[lit - y / deep * 0.30f + (N.H(x, y / 3, seed + 4) - 0.5f) * 0.20f]);
+                }
+            }
+        }
+        static float MathHelperLerpF(float a, float b, float t) => a + (b - a) * t;
     }
 
     /// <summary>

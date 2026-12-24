@@ -15,15 +15,15 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed partial class Backpack
 {
-    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey, People, Quests }
+    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey, People, Quests, Album }
 
     const int Pitch = 20, SlotSize = 18, Cols = Inventory.HotbarSize;
     const int W = Cols * Pitch + 40, H = 262;
     const int ListRows = 8;
 
-    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey", "People", "Quests" };
-    const int TabCount = 8;
-    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book", "", "quest_letter" };
+    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey", "People", "Quests", "Album" };
+    const int TabCount = 9;
+    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book", "", "quest_letter", "painting" };
     static readonly Color Leather = Hex(0x7A4A2A), LeatherDark = Hex(0x5A341C), LeatherLight = Hex(0x9A6238), LeatherDeep = Hex(0x3E2414);
     static readonly Color Stitch = Hex(0xD9B47A), Lining = Hex(0xE8D6B0), LiningDark = Hex(0xCDB68A), Buckle = Hex(0xD9B04E);
 
@@ -142,6 +142,7 @@ public sealed partial class Backpack
         _closeT = Math.Max(0, _closeT - dt);
         _pack.Update(dt);
         _journal.Settle(dt);
+        _album.Settle(dt);
         UpdateSparkles(dt);
     }
 
@@ -150,6 +151,7 @@ public sealed partial class Backpack
     {
         _pack.Leave(OutOfSight);
         _journal.TakeAway();
+        _album.TakeAway();
         _closeT = PackPhysics.Gone - _pack.T;
         foreach (int i in AllSlots())
         {
@@ -174,6 +176,8 @@ public sealed partial class Backpack
         GetReady();
         _journal = new Journal(g);
         Journal.GetReady(JournalTop);
+        _album = new Album(g);
+        Album.GetReady(JournalTop);
     }
 
     public bool ChestOpen => _chest != null;
@@ -280,7 +284,7 @@ public sealed partial class Backpack
         CraftPad = new(RB: Keys.E, LT: Keys.LeftShift, Y: Keys.F, Back: Keys.Tab), FindPad = new() { OnlyTyping = true, BoardLift = 6 }, BookPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.Home, Back: Keys.Tab), QuestPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.F, Back: Keys.Tab);
 
     /// <summary>What a controller's buttons do on the open page.</summary>
-    public PadPage Pad => _tab switch { Tab.Bag => BagPad, Tab.Quests => QuestPad, Tab.Journey or Tab.People => BookPad, Tab.Craft or Tab.Decor when _find.Typing => FindPad, _ => CraftPad };
+    public PadPage Pad => _tab switch { Tab.Bag => BagPad, Tab.Quests => QuestPad, Tab.Journey or Tab.People or Tab.Album => BookPad, Tab.Craft or Tab.Decor when _find.Typing => FindPad, _ => CraftPad };
 
     /// <summary>A controller goes from slot to slot, and what's lifted goes with it.</summary>
     static bool ByPad => Pads.InUse && !Pads.Pointing;
@@ -296,11 +300,11 @@ public sealed partial class Backpack
     Rectangle TabRect(int t)
     {
         int x = Box.X + 18;
-        for (int i = 0; i < t; i++) x += TabWidth(i) + 3;
+        for (int i = 0; i < t; i++) x += TabWidth(i) + 2;
         return new(x, Box.Y + Rucksack.Band + 1, TabWidth(t), Rucksack.Cloth - Rucksack.Band - 1);
     }
 
-    int TabWidth(int t) => (int)_tab == t ? 27 + Ui.Font.Measure(TabNames[t]) : 22;
+    int TabWidth(int t) => (int)_tab == t ? 27 + Ui.Font.Measure(TabNames[t]) : 20;
 
     // ───────────────────────── Update ─────────────────────────
 
@@ -390,6 +394,7 @@ public sealed partial class Backpack
             if (In.Pressed(Keys.D6) || In.Pressed(Keys.F6)) SwitchTab(Tab.Journey);
             if (In.Pressed(Keys.D7) || In.Pressed(Keys.F7)) SwitchTab(Tab.People);
             if (In.Pressed(Keys.D8) || In.Pressed(Keys.F8)) SwitchTab(Tab.Quests);
+            if (In.Pressed(Keys.D9) || In.Pressed(Keys.F9)) SwitchTab(Tab.Album);
             if (In.Pressed(Keys.Q)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
             if (In.Pressed(Keys.E)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
             for (int t = 0; t < TabCount; t++)
@@ -1114,6 +1119,7 @@ public sealed partial class Backpack
         DrawShut(sb);
         DrawDust(sb);
         _journal.Draw(sb, s);
+        _album.Draw(sb, s);
         if (!_pack.Showing || _pack.Leaving) return;
         DrawLetter(sb, s, time);
         DrawOver(sb, s);
@@ -1199,6 +1205,7 @@ public sealed partial class Backpack
             Tab.Decor => new[] { ("Enter", "craft"), ("Shift", "x5"), ("F", "find"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Build => new[] { ("Enter", "choose spot"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Journey => new[] { ("Arrows", "turn pages"), ("Enter", "open"), ("Home", "what's in it"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Album => new[] { ("Arrows", "look"), ("Enter", "open"), ("PgUp PgDn", "turn pages"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Quests when _reading != null => new[] { ("Up Down", "read on"), ("F", "follow"), ("Left", "back"), ("Q E", "tabs"), ("L", "close") },
             Tab.Quests when _questRow >= 0 => new[] { ("Up Down", "which"), ("Enter", "read it"), ("F", "follow"), ("Left", "back"), ("Q E", "tabs"), ("L", "close") },
@@ -1206,6 +1213,7 @@ public sealed partial class Backpack
             _ => new[] { ("Click", "wear"), ("Q E", "tabs"), ("Tab", "close") },
         };
         if (_openT >= 1 && _journal.Lying) Ui.Hints(sb, _journal.HintsAt.X, _journal.HintsAt.Y, hints);
+        else if (_openT >= 1 && _album.Lying) Ui.Hints(sb, _album.HintsAt.X, _album.HintsAt.Y, hints);
         else if (_openT >= 1) Ui.Hints(sb, box.Right - 2, Math.Min(box.Bottom + 13, HighmeadowGame.ViewH - 13), hints);
 
         if (_tipDef != null && _tab == Tab.Bag && _closeT <= 0 && _tipT > 0.25f) DrawTip(sb, s, _tipDef, SlotRect(_tipSlot), Math.Min(1, (_tipT - 0.25f) * 8), ByPad && _tipSlot < TorchIndex ? Inside : null);

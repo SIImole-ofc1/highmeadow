@@ -134,11 +134,13 @@ public sealed class Bond
     public List<string> Evenings { get; set; } = new();
     public List<string> Letters { get; set; } = new();
     public string? Post { get; set; }
+    /// <summary>The places the two have been to (see <see cref="Journeys"/>), and the day it was, counted from 1: they stay in the album even if the two part.</summary>
+    public Dictionary<string, int> Trips { get; set; } = new();
 
     /// <summary>Whether there's anything in it worth keeping.</summary>
     public bool Any => Friendship != 0 || TalkedToday || GivenToday || GiftWeek >= 0 || Known.Count > 0 || Scenes.Count > 0 || Holding.Count > 0 || Told.Count > 0
         || Quest != null || QuestsDone.Count > 0 || QuestsDropped.Count > 0
-        || Court.Count > 0 || Since > 0 || Parted > 0 || Hurt > 0 || Days.Count > 0 || Letters.Count > 0 || Post != null;
+        || Court.Count > 0 || Since > 0 || Parted > 0 || Hurt > 0 || Days.Count > 0 || Letters.Count > 0 || Post != null || Trips.Count > 0;
 }
 
 /// <summary>How a present went.</summary>

@@ -9,20 +9,32 @@ namespace Highmeadow.Play;
 public sealed partial class Backpack
 {
     readonly Journal _journal;
+    /// <summary>The Album tab: the photographs from the farmer's travels, lying on it the same way.</summary>
+    readonly Album _album;
 
     /// <summary>How far down the book's upper edge is: right under the tabs.</summary>
     static int JournalTop => Box.Y + Highmeadow.Art.Rucksack.Cloth + 1;
 
     /// <summary>Whether something at this place belongs to the open pack (or the book on it).</summary>
-    bool OnPack(Point at) => Box.Contains(at) || _journal.Lying && _journal.Bounds.Contains(at) || LetterLies && LetterBox.Contains(at);
+    bool OnPack(Point at) => Box.Contains(at) || _journal.Lying && _journal.Bounds.Contains(at) || _album.Lying && _album.Bounds.Contains(at) || LetterLies && LetterBox.Contains(at);
 
     void UpdateJournal(GameState s, float dt)
     {
         _journal.Update(dt, s, In, _tab == Tab.Journey && _openT >= 1 && _closeT <= 0, JournalTop);
-        if (!_journal.Thumped) return;
+        _album.Update(dt, s, In, _tab == Tab.Album && _openT >= 1 && _closeT <= 0, JournalTop);
+        if (!(_journal.Thumped | _album.Thumped)) return;
         _pack.PuffUp();
         _pack.Nudge(70);
     }
+
+    /// <summary>A photograph was picked in the album, to be looked at as large as the screen.</summary>
+    public Trip? WantsPhoto { get { var t = _album.Wants; _album.Wants = null; return t; } }
+
+    /// <summary>The album is opened at this photograph.</summary>
+    public void ShowPhoto(Trip t) => _album.Show(t);
+
+    /// <summary>For a picture: the album open at one of its eight pairs of pages.</summary>
+    public void DevAlbum(int spread) => _album.Show(spread);
 
     /// <summary>For a screenshot: the book open at one beast's page, or at the page that says what's in it.</summary>
     public void DevPage(string id) => _journal.Show(id);

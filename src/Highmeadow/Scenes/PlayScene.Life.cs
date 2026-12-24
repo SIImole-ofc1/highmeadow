@@ -652,7 +652,7 @@ public sealed partial class PlayScene
         };
         if (_dead != null) duck *= _dead.MusicDuck;
         // In a chapter's picture there's only what's heard in the picture.
-        bool away = asleep || InChapterPicture;
+        bool away = asleep || InChapterPicture || InPhoto;
         bool rain = !away && !inside && _s.Weather == Weather.Rain;
         bool wind = !away && !inside && (_s.Weather == Weather.Snow || season == Season.Winter);
         bool crickets = !away && !inside && _s.Weather == Weather.Sunny && season is Season.Summer or Season.Spring && (hour >= 20 || hour < 5);

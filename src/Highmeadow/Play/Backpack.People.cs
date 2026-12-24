@@ -312,6 +312,9 @@ public sealed partial class Backpack
                 int days = Courting.DaysTogether(s, v);
                 Body(days == 0 ? "Since today!" : days == 1 ? "Since yesterday." : $"For {days} days.", Ink);
                 Body("Hold her, or go for a walk: it's under \"Us\" when you talk to her. In the evening she'll have you to supper.", InkFaint);
+                int been = Journeys.Of(v)!.Trips.Count(t => Journeys.Seen(v, t) > 0);
+                Body(Journeys.Can(s, v) ? "She'd go travelling with you today: ask her before three in the afternoon." : "Every few days she'll go travelling with you, if you ask her before three in the afternoon.", InkFaint);
+                Body(been == 0 ? "There are eleven places she'd like to show you." : $"In the album: {been} of the {Journeys.Of(v)!.Trips.Length} places she'd like to show you.", InkFaint);
             }
             Head("What wins her over");
             Body(court.Manner, Ink);

@@ -200,14 +200,16 @@ public sealed partial class PlayScene
     VillagerActor? VillagerInReach()
     {
         var aim = TileCenter(_target);
+        // (Sitting down, one calls over to whoever's near: nobody gets up for a word.)
+        bool seated = _player.Sitting;
         VillagerActor? best = null;
         float bestD = float.MaxValue;
         foreach (var a in PeopleHere)
         {
-            if (!(a.Near(aim, 14) || a.Near(_player.Pos, 22))) continue;
+            if (!(a.Near(aim, 14) || a.Near(_player.Pos, seated ? 40 : 22))) continue;
             float d = Vector2.Distance(a.Pos, _player.Pos);
             // In a shop, whoever the farmer is facing: the keeper over the counter before the customer next to them.
-            if (_s.World.IsShop) d = Vector2.Distance(a.Pos + new Vector2(0, a is ShopPerson { Keeper: true } ? 14 : -4), aim);
+            if (_s.World.IsShop && !seated) d = Vector2.Distance(a.Pos + new Vector2(0, a is ShopPerson { Keeper: true } ? 14 : -4), aim);
             if (d < bestD) { bestD = d; best = a; }
         }
         return best;

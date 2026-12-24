@@ -368,7 +368,7 @@ public sealed class Player : IActor
         if (!Sitting) _sitFrom = Pos;
         Pos = seat;
         _seatSort = front;
-        Dir = dir;
+        Dir = _seatDir = dir;
         Posing = Pose.Sit;
         Moving = false;
         IdleTime = 0;
@@ -380,7 +380,18 @@ public sealed class Player : IActor
         if (InAir || Busy) return;
         Posing = Pose.SitGround;
         if (Dir == 1) Dir = 0; // sitting with your back to the view looks lonely
+        _seatDir = 0;
         Moving = false;
+    }
+
+    int _seatDir;
+
+    /// <summary>Turns to somebody without getting up; with nobody there any more, back the way the seat faces. (A chair at a table only faces one way.)</summary>
+    public void TurnInSeat(Vector2? to)
+    {
+        if (!Sitting || _seatDir != 0) return;
+        float dx = to is { } p ? p.X - Pos.X : 0;
+        Dir = Math.Abs(dx) < 6 ? 0 : dx < 0 ? 2 : 3;
     }
 
     public void StandUp()

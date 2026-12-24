@@ -212,7 +212,7 @@ public sealed class Figure
     }
 
     /// <summary>Standing with their back to us, looking at the view.</summary>
-    public V2 Stand(bool cloak = false, bool staff = false, bool lantern = false, float wind = 0.6f)
+    public V2 Stand(bool cloak = false, bool staff = false, bool lantern = false, float wind = 0.6f, bool pack = true)
     {
         Shape(_bottom, 0.36f, 0.22f, 0.2f, (-5, -21), (-0.6f, -21), (-1, -3), (-5, -3));
         Shape(_bottom, 0.4f, 0.22f, 0.2f, (0.6f, -21), (5, -21), (5, -3), (1, -3));
@@ -225,7 +225,7 @@ public sealed class Figure
         Shape(_top, 0.42f, 0.22f, 0.2f, (-7, -38), (-9.6f, -32), (-10, -23), (-7.6f, -22), (-6, -32));
         if (cloak)
             Shape(_cloak, 0.42f, 0.32f, 0.6f, (-7, -39), (0, -41), (7, -39), (9, -26), (11 + 6 * wind, -7), (4 + 4 * wind, -5), (-2, -7), (-9, -5), (-10, -22));
-        if (_a.Back != "" || !cloak)
+        if (pack && (_a.Back != "" || !cloak))
         {
             Shape(_pack, 0.48f, 0.3f, 0.12f, (-6, -36.6f), (6, -36.6f), (7, -24), (5, -21.6f), (-5, -21.6f), (-7, -24));
             Shape(_pack, 0.6f, 0.2f, 0, (-5, -36.4f), (5, -36.4f), (5.6f, -31), (-5.6f, -31));

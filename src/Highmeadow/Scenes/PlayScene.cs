@@ -17,7 +17,7 @@ namespace Highmeadow.Scenes;
 /// </summary>
 public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
 {
-    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter }
+    enum Mode { Playing, Dialogue, Shop, Backpack, Building, Pause, Controls, Settings, SleepConfirm, Door, FadeOut, Summary, FadeIn, Villager, Land, Wheel, Achievements, Waystones, Teleport, Skills, Dead, BossIntro, BossFall, Cutscene, Cheats, SleepWait, Chat, Invite, Friends, Songs, Gift, Heart, Works, Letter, Photo }
 
     const float ImpactDelay = 0.13f;
 
@@ -953,6 +953,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case string fm when fm.Split(':')[0] is "gift" or "given" or "heart" or "chapter" or "toast" or "people" or "friendmorning" or "keepsakes": scene.DevFriends(fm); break;
             case string tk when tk.Split(':')[0] == "talk": scene.DevTopics(tk); break;
+            case string tm when tm.Split(':')[0] is "travel" or "album" or "photo": scene.DevTravel(tm); break;
             case string qm when qm.Split(':')[0] is "quest" or "quests" or "questlist" or "questsigns": scene.DevQuest(qm); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
             case "lowhp": // badly hurt: blood at the screen's edges
@@ -1185,6 +1186,9 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case Mode.Letter:
                 UpdateLetter(dt);
                 break;
+            case Mode.Photo:
+                UpdatePhoto(dt);
+                break;
             case Mode.Teleport:
                 UpdateTeleport(dt);
                 break;
@@ -1207,6 +1211,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                     _backpack.WantsLetter = null;
                     if (_mode == Mode.Backpack) OpenLetter(again.From, again.Id, sealedYet: false);
                 }
+                if (_mode == Mode.Backpack && _backpack.WantsPhoto is { } wanted) OpenPhoto(wanted);
                 break;
             case Mode.Building:
                 Idle(dt);
@@ -1710,6 +1715,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     {
         if (_mode == Mode.Summary) _summary.DrawUnder(sb, view);
         if (InChapterPicture) DrawChapterUnder(sb, view);
+        if (InPhoto) _photoPic.Draw(sb, view, 1);
     }
 
     /// <summary>The bed the farmer last asked to sleep in, to climb into when they say yes.</summary>
@@ -1971,6 +1977,16 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             sb.End();
             return;
         }
+        if (InPhoto)
+        {
+            // And a photograph out of the album.
+            sb.Begin(samplerState: SamplerState.PointClamp);
+            DrawPhoto(sb, vw, vh, t);
+            DrawChat(sb, vw, vh);
+            DrawMic(sb, vh, t);
+            sb.End();
+            return;
+        }
         Vignette.Apply(_g.Settings);
         var cam = DrawCam;
         SetCloseUp(cam);
@@ -2157,7 +2173,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
     float _hudShow = 1;
 
     /// <summary>Modes with a big panel or a scene of their own, where the HUD steps out of the way.</summary>
-    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter;
+    bool HudHidden => _mode is Mode.Summary or Mode.Backpack or Mode.Pause or Mode.Settings or Mode.Controls or Mode.Achievements or Mode.Skills or Mode.Friends or Mode.Songs or Mode.Invite or Mode.Dead or Mode.BossIntro or Mode.BossFall or Mode.Cutscene or Mode.Villager or Mode.Gift or Mode.Heart or Mode.Letter or Mode.Photo;
 
     void DrawWorld(SpriteBatch sb, Vector2 cam, float t) =>
         _view.Draw(sb, _s, cam, t, _actors, _player, _s.StallOpen && !_s.World.IsInterior,

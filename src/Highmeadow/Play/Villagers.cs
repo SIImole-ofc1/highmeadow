@@ -515,8 +515,12 @@ public class VillagerActor : IActor
     /// <summary>Says a word or two in a bubble over their head.</summary>
     public void Say(string words, float seconds = 2.2f) => Emote(words, seconds);
 
-    /// <summary>Whatever they were saying to themselves, they stop.</summary>
-    public void Hush() => _emoteT = Math.Min(_emoteT, 0.1f);
+    /// <summary>Whatever they were saying, to themselves or over their head to the farmer, they stop.</summary>
+    public void Hush()
+    {
+        _emoteT = Math.Min(_emoteT, 0.1f);
+        _tellFor = Math.Min(_tellFor, _tellT + 0.2f);
+    }
 
     /// <summary>Whether there's a bubble over their head just now.</summary>
     public bool Saying => _emote != null;

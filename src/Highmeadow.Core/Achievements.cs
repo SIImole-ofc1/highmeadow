@@ -42,7 +42,7 @@ public static class Achievements
     static readonly HashSet<string> Epic = new()
     {
         "every_crop", "gem_hoard", "true_silver", "master_angler", "giantfeller", "kingslayer", "golem_gardener", "legend",
-        "grandmaster", "five_years", "millionaire", "night_terror", "legendary_blade", "best_friends", "champion_hunter",
+        "grandmaster", "five_years", "the_whole_album", "millionaire", "night_terror", "legendary_blade", "best_friends", "champion_hunter",
     };
 
     static readonly HashSet<string> Large = new()
@@ -51,7 +51,7 @@ public static class Achievements
         "pebbles_pal", "fortune", "nest_egg", "big_shipper", "estate", "crypt_delver", "castle_lord", "champion_bane",
         "monster_hunter", "thousand_spells", "big_game", "dungeon_crawler", "seasoned", "old_hand", "fashion_plate", "timber_baron",
         "mountain_mover", "fisher_king", "full_barn", "trade_empire", "jeweller", "diamond_edge", "slime_sweeper", "ruin_raider",
-        "globetrotter", "social_butterfly", "master_tailor", "a_year", "all_ears",
+        "globetrotter", "well_travelled", "social_butterfly", "master_tailor", "a_year", "all_ears",
     };
 
     static readonly HashSet<string> Small = new()
@@ -93,7 +93,7 @@ public static class Achievements
     public const string Built = "built", Snowmen = "snowmen", Shipped = "shipped", Talks = "talks", Sold = "sold";
     public const string Sat = "sat", Waved = "waved", Sprays = "sprays";
     /// <summary>Presents given, presents somebody loved, and heart scenes had with the home village's people.</summary>
-    public const string Lights = "lights", Tunes = "tunes", Sweetheart = "sweetheart", TwoAtOnce = "two_at_once";
+    public const string Lights = "lights", Tunes = "tunes", Sweetheart = "sweetheart", TwoAtOnce = "two_at_once", Travels = "travels";
     public const string Given = "given", LovedGifts = "loved_gifts", HeartScenes = "heart_scenes";
     /// <summary>Stories and answers heard: things talked about with somebody for the first time.</summary>
     public const string Heard = "heard";
@@ -153,6 +153,9 @@ public static class Achievements
         new("just_the_thing", "Just the Thing", "Give 5 presents that somebody loves.", "honey_cake", s => (s.Counter(LovedGifts), 5)),
         new("heart_to_heart", "Heart to Heart", "Say yes when a friend asks you.", "rocking_chair", s => (s.Counter(HeartScenes), 1)),
         new("whole_story", "The Whole Story", "Hear every friend's story to the end.", "old_bertha", s => (s.Counter(HeartScenes), Bonds.All.Sum(n => n.Scenes.Length))),
+        new("wish_you_were_here", "Wish You Were Here", "Go away for a day with your sweetheart.", "potted_plant", s => (s.Counter(Travels), 1)),
+        new("well_travelled", "Well Travelled", "See all 11 places that one of the four dreams of.", "painting", s => (Journeys.SeenWithOne(s), Journeys.All[0].Trips.Length)),
+        new("the_whole_album", "The Whole Album", "Fill the album: all 44 places.", "moon_jar", s => (Journeys.SeenInAll(s), Journeys.Places)),
         new("small_favour", "A Small Favour", "Do a quest for somebody in your village.", "wheel:0", s => (s.Counter(QuestsDone), 1)),
         new("thirty_good_turns", "Thirty Good Turns", "Do 30 quests.", "bread", s => (s.Counter(QuestsDone), 30)),
         new("talk_of_village", "The Talk of the Village", "Do 100 quests.", "strawberry_cake", s => (s.Counter(QuestsDone), 100)),

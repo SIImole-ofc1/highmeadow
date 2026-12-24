@@ -206,6 +206,12 @@ public sealed partial class PlayScene
         if (still) return;   // (and the hands are busy)
         // Something to eat, to drink or to smoke is best sitting down: no need to get up for it.
         bool comfy = _player.Sitting && !interact && _s.SelectedItem is { } treat && (treat.Kind == ItemKind.Food || treat.Id == "cigarette");
+        // Nor for a word with somebody.
+        if (_player.Sitting && interact && !_useLocked && TalkToSomebody())
+        {
+            _interactUsed = true;
+            return;
+        }
         if (_player.Sitting && !comfy && (interact || In.UsePressed || (In.LeftPressed && !clickedHud)))
         {
             // Any button gets the farmer back on their feet first.
@@ -550,8 +556,8 @@ public sealed partial class PlayScene
 
     // ───────────────────────── Interacting ─────────────────────────
 
-    /// <summary>Talks to, opens, picks or pets whatever is at the target. Returns false if there was nothing.</summary>
-    bool Interact()
+    /// <summary>Talks to whoever is in reach, on their feet or sitting down. Returns false if there's nobody.</summary>
+    bool TalkToSomebody()
     {
         var w = _s.World;
         var aim = TileCenter(_target);
@@ -573,6 +579,20 @@ public sealed partial class PlayScene
             TalkTo(va);
             return true;
         }
+        // (On their feet, the farmer gets to Bruno by way of his counter.)
+        if (_player.Sitting && !w.IsInterior && w.BuildingAt(_target.X, _target.Y) is { Kind: BuildingKind.Stall } && _s.StallOpen)
+        {
+            TalkToBruno();
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Talks to, opens, picks or pets whatever is at the target. Returns false if there was nothing.</summary>
+    bool Interact()
+    {
+        var w = _s.World;
+        if (TalkToSomebody()) return true;
         if (SearchMark()) return true;
         if (!w.IsInterior)
         {

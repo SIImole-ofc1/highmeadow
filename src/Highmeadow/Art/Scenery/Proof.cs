@@ -6,7 +6,7 @@ namespace Highmeadow.Art.Scenery;
 
 /// <summary>
 /// Paints the big pictures to files without opening the game, to look at them while working on them:
-///   Highmeadow --scenery OUT.png [NAME or number, or all] [WxH] [seconds in] [FRIEND]
+///   Highmeadow --scenery OUT.png [NAME or number, several with commas, all, or travels] [WxH] [seconds in] [FRIEND]
 /// With a friend's name from the home village (tobiah, hanne ...) they stand in the picture beside the farmer.
 /// </summary>
 public static class Proof
@@ -17,7 +17,7 @@ public static class Proof
         var size = (args.Length > 3 ? args[3] : "640x400").Split('x').Select(int.Parse).ToArray();
         float at = args.Length > 4 ? float.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 4;
         var friend = args.Length > 5 ? VillagerDb.FolkByKey(args[5])?.Look : null;
-        var list = which == "all" ? Enumerable.Range(0, Scenery.All.Count).ToArray() : which.Split(',').Select(n => int.TryParse(n, out int i) ? i : Scenery.Find(n)).ToArray();
+        var list = which == "all" ? Enumerable.Range(0, Scenery.All.Count).ToArray() : which == "travels" ? Enumerable.Range(Scenery.All.Count, Scenery.Travels.Count).ToArray() : which.Split(',').Select(n => int.TryParse(n, out int i) ? i : Scenery.Find(n)).ToArray();
         foreach (int i in list)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();

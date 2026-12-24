@@ -80,12 +80,18 @@ public static partial class Scenery
         return best;
     }
 
-    public static int Find(string name) => Math.Max(0, All.ToList().FindIndex(s => s.Name.Contains(name, StringComparison.OrdinalIgnoreCase)));
+    /// <summary>The number of a picture among <see cref="Every"/>, by its name or a part of it.</summary>
+    public static int Find(string name)
+    {
+        var every = Every.ToList();
+        int i = every.FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return Math.Max(0, i >= 0 ? i : every.FindIndex(s => s.Name.Contains(name, StringComparison.OrdinalIgnoreCase)));
+    }
 
     /// <summary>Paints a scene for a screen this big (in the game's own pixels). Safe on any thread.</summary>
     public static Picture Paint(int which, int viewW, int viewH, Appearance look, int seed = 7, Appearance? friend = null)
     {
-        var scene = All[(which % All.Count + All.Count) % All.Count];
+        var scene = Every[(which % Every.Count + Every.Count) % Every.Count];
         var e = new Easel(viewW, viewH, seed, look, friend);
         scene.Paint(e);
         return Picture.Finish(scene.Name, e);

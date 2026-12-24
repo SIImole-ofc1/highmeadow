@@ -8,7 +8,7 @@ using static Highmeadow.Engine.ColorX;
 namespace Highmeadow.Play;
 
 /// <summary>What there is to do with somebody you're talking to.</summary>
-public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson, Quest, Asked, Done, Errand, Works, AskHer, Us, Evening, Sorry, Pastime }
+public enum TalkChoice { None, Chat, Buy, Sell, Land, Close, Give, Along, Visit, Lesson, Quest, Asked, Done, Errand, Works, AskHer, Us, Evening, Sorry, Pastime, Travel }
 
 /// <summary>Somebody talking: their name and what they are, their voice, their face, and (for a villager) how good a friend they are.</summary>
 public sealed class Speaker
@@ -518,6 +518,11 @@ public sealed partial class TalkBox
                 P(1, 0, 3, 1, 0x6A1412); P(5, 0, 3, 1, 0x6A1412); P(0, 1, 9, 4, 0x6A1412); P(1, 5, 7, 1, 0x6A1412); P(2, 6, 5, 1, 0x6A1412); P(3, 7, 3, 1, 0x6A1412); P(4, 8, 1, 1, 0x6A1412);
                 P(1, 1, 3, 3, 0xB8686A); P(5, 1, 3, 3, 0xB8686A); P(4, 2, 1, 4, 0xA85658); P(2, 4, 5, 1, 0xA85658); P(3, 5, 3, 1, 0x984A4C);
                 P(1, 3, 7, 2, 0xF2DDB4); P(3, 3, 3, 2, 0xFFF3DC); P(4, 3, 1, 1, 0xC9A878);
+                break;
+            case TalkChoice.Travel:
+                // A suitcase with a heart on it.
+                P(3, 0, 3, 1, 0x4A2A16); P(3, 1, 1, 1, 0x4A2A16); P(5, 1, 1, 1, 0x4A2A16); P(0, 2, 9, 7, 0x4A2A16); P(1, 3, 7, 5, 0xB07840); P(1, 3, 7, 1, 0xD8A468);
+                P(3, 4, 1, 1, 0xE0503C); P(5, 4, 1, 1, 0xE0503C); P(3, 5, 3, 1, 0xE0503C); P(4, 6, 1, 1, 0xE0503C); P(1, 5, 1, 1, 0xFFE08A); P(7, 5, 1, 1, 0xFFE08A);
                 break;
             case TalkChoice.Pastime:
                 // An hourglass.
