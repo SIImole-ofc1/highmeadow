@@ -41,7 +41,7 @@ public static class Summons
             "A little straw man bound with twine. " + Up + " and the Scarecrow Baron climbs down off his pole.", "a tall ragged scarecrow with a sickle and a flock of crows"),
         new("heartwood_seed", "Heartwood Seed", MonsterKind.ElderTreant, "Oakenmoor", "the Elder Treant", "elder treant", 150, 15,
             Station.Workbench, new[] { ("hazelnut", 5), ("pine_cone", 5), ("wood", 40), ("emerald", 1) },
-            "A seed of green-veined wood that beats like a heart. " + Up + " and the Elder Treant tears itself out of the ground.", "a walking oak with a mossy face"),
+            "A green seed that beats like a heart. " + Up + " and the Elder Treant tears itself out of the ground.", "a walking oak with a mossy face"),
         new("royal_jelly", "Royal Jelly", MonsterKind.HiveEmpress, "Queen Melliflua", "the Hive Empress", "hive empress", 100, 11,
             Station.Cauldron, new[] { ("honey", 5), ("sugar", 3), ("gold_bar", 1) },
             "A golden jar humming softly. " + Up + " and the Hive Empress comes down out of the sky.", "a giant crowned bee"),

@@ -159,7 +159,7 @@ public static class ShopRooms
     public static void AddItems(Action<ItemDef> add)
     {
         foreach (var f in All)
-            add(new ItemDef(f.Id, f.Name, ItemKind.Placeable, 0, 0, ToolType.None, null, 0, "Part of a village shop.")
+            add(new ItemDef(f.Id, f.Name, ItemKind.Placeable, 0, 0, ToolType.None, null, 0, f.Id.StartsWith("home_") ? "Part of somebody's home." : "Part of a village shop.")
                 { Place = new PlaceInfo(f.Solid, f.Light, PlaceWhere.Indoors) { Fixture = true } });
     }
 

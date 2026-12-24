@@ -113,6 +113,9 @@ public sealed class SettingsMenu
         Step = d => { set(Wrap(get() + (d == 0 ? 1 : d), names.Length)); after(); },
     };
 
+    /// <summary>Rows with more to explain than there's room for under the list.</summary>
+    internal IEnumerable<string> TooLong() => _tabs.SelectMany((rows, t) => rows.Where(o => Gfx.Font.Wrap(o.Help, Box.Width - 28).Count > 2).Select(o => $"settings, {TabNames[t]}, {o.Label}: {o.Help}"));
+
     List<Opt>[] Build()
     {
         var sound = new List<Opt>
@@ -604,7 +607,7 @@ public sealed class SettingsMenu
         y += 5;
         int x = box.X + 14, width = box.Width - 28;
         var help = f.Wrap(rows[Math.Clamp(_sel, 0, rows.Count - 1)].Help, width);
-        for (int i = 0; i < help.Count && i < 2; i++) f.Draw(sb, help[i], new Vector2(x, y + i * 10), Gfx.TextMid);
+        for (int i = 0; i < help.Count; i++) f.Draw(sb, help[i], new Vector2(x, y + (help.Count > 2 ? i * 9 - 1 : i * 10)), Gfx.TextMid);
 
         if (_tab == UpdatesTab) DrawUpdates(sb, u, x, ListTop + 2 * RowH + 2, width);
         Ui.Hints(sb, box.Right - 10, box.Bottom - 6, ("Q/R", "tab"), ("◄►", "change"), ("Esc", "back"));

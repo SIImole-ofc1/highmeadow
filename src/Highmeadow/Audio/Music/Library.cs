@@ -17,6 +17,8 @@ public enum Moods
     Rain = 256, Snow = 512, Indoors = 1024, Title = 2048,
     /// <summary>Only for the halls under old stone; and if it says so, only for castles, or only for crypts.</summary>
     Dungeon = 4096, Castle = 8192, Crypt = 16384,
+    /// <summary>Only for being out with somebody (see <see cref="Outings"/>).</summary>
+    Company = 32768,
 }
 
 /// <summary>
@@ -65,6 +67,18 @@ public sealed record MusicContext(bool Title, float Hour, Season Season, bool Ra
 {
     /// <summary>A castle's gate or a crypt's steps close by: its music is made ready, so that it's there when the farmer goes in.</summary>
     public MusicContext? Ahead { get; init; }
+
+    /// <summary>Where the farmer is: "home", "shop", "village", "farm", "woods", "water", "high", "flowers" or "meadow".</summary>
+    public string Place { get; init; } = "meadow";
+    /// <summary>Who they're out with, if it's one of the four; and the outing the two are on.</summary>
+    public string? With { get; init; }
+    public string? Trip { get; init; }
+
+    /// <summary>What's going on, in a word: when that changes, so does the music. Company comes before the weather, and the weather before the place.</summary>
+    public string Setting => Title ? "title" : Trip != null ? "trip:" + Trip : With != null ? $"with:{With}:{(Indoors ? "in" : Slot is Moods.Night or Moods.Evening ? "dark" : "day")}"
+        : Rain ? "rain" : Snow ? "snow" : $"{Slot}:{Place}";
+    /// <summary>It's something the music follows at once: company, or rain. (A walk from a wood into a meadow can wait a little.)</summary>
+    public bool Pressing => Trip != null || With != null || Rain;
 
     public Moods Slot => Title ? Moods.Title
         : Hour >= 5 && Hour < 10 ? Moods.Morning
@@ -296,6 +310,8 @@ public static class Library
         // Ruin music only in the ruins, and only ruin music there.
         if (m.HasFlag(Moods.Dungeon) != ctx.Dungeon) return 0;
         if (ctx.Dungeon) return (m & (Moods.Castle | Moods.Crypt)) == 0 ? 3 : m.HasFlag(ctx.Crypt ? Moods.Crypt : Moods.Castle) ? 4 : 0;
+        if (Outings.For(ctx) is { } own) return t == own ? 10 : 0;
+        if (m.HasFlag(Moods.Company)) return 0;
         if (ctx.Title) return m.HasFlag(Moods.Title) ? 8 : 1;
         float s = 1;
         var slot = ctx.Slot;
@@ -312,16 +328,46 @@ public static class Library
         const Moods seasons = Moods.Spring | Moods.Summer | Moods.Fall | Moods.Winter;
         if (m.HasFlag(ctx.SeasonMood)) s += 2;
         else if ((m & seasons) != 0) s *= 0.55f;
-        if (ctx.Rain && m.HasFlag(Moods.Rain)) s += 4;
+        // In the rain it's calm: the pieces about rain, the quiet piano, and whatever else goes slowly and means no harm.
+        if (ctx.Rain) s = m.HasFlag(Moods.Rain) && t.Style != Style.Dark ? s + 6 : t.Style == Style.Calm ? s + 3 : t.Style == Style.Dark || t.Bpm > 84 ? s * 0.12f : s * 0.6f;
+        else if (m.HasFlag(Moods.Rain) && (m & ~(Moods.Rain | Moods.Indoors)) == 0) s *= 0.3f;
         if (ctx.Snow && (m & (Moods.Snow | Moods.Winter)) != 0) s += 3;
         if (ctx.Indoors && m.HasFlag(Moods.Indoors)) s += 2;
-        return s;
+        return s * Fits(t, ctx);
+    }
+
+    // What a piece is about, by the words in its name.
+    static readonly Dictionary<string, string[]> About = new()
+    {
+        ["woods"] = new[] { "Wood", "Oak", "Fern", "Moss", "Thistle", "Fox", "Hollow", "Pines", "Leaves", "Toadstool", "Bramble", "Hedgerow", "Trees", "Thorn", "Elder", "Grove", "Wolves", "Wren" },
+        ["water"] = new[] { "Pond", "River", "Brook", "Footbridge", "Fishing", "Boats", "Ferryman", "Marsh", "Willow", "Mist", "Drowned", "Puddles" },
+        ["high"] = new[] { "Ridge", "Hills", "Pasture", "Clouds", "Shepherd", "Pilgrim", "Moors", "Tower", "Giant", "Stone", "Mine Cart", "Weathervane" },
+        ["flowers"] = new[] { "flower", "Blossom", "Bees", "Garden", "Dandelion", "Clover", "Orchard", "Moonmoth", "Sprouts" },
+        ["farm"] = new[] { "Highmeadow", "Turnip", "Barn", "Harvest", "Fields", "Apple", "Hayloft", "Dew", "Farm", "Wheat", "Sundial", "Tea" },
+        ["home"] = new[] { "Kettle", "Hearth", "Quilt", "Window", "Candle", "Study", "Tea", "Nap", "Chimney", "Tales", "Woodsmoke" },
+        ["shop"] = new[] { "Kettle", "Mill", "Market", "Tycoon", "Wizard", "Kindly", "Notes" },
+        ["village"] = new[] { "Market", "Festival", "Mill", "Lanterns", "Gathering", "Waltz", "Hearth", "Road", "Lane", "Vespers" },
+    };
+
+    /// <summary>How much better, or worse, a piece fits because of the place the farmer's in.</summary>
+    static float Fits(TrackSpec t, MusicContext ctx)
+    {
+        if (ctx.Rain) return 1;
+        if (About.TryGetValue(ctx.Place, out var words) && words.Any(w => t.Name.Contains(w))) return 2.6f;
+        return ctx.Place switch
+        {
+            // In a village there's always something going on; indoors it's quieter.
+            "village" when ctx.Slot != Moods.Night => t.Groove is "strum" or "tamb" or "waltz" or "march" or "folk" ? 1.6f : t.Style is Style.Dark ? 0.4f : 1,
+            "home" or "shop" => t.Style is Style.Calm or Style.Lofi || t.Moods.HasFlag(Moods.Indoors) ? 1.5f : t.Bpm > 104 ? 0.4f : 1,
+            _ => 1,
+        };
     }
 
     /// <summary>Picks the next track: one that suits the moment, in the styles allowed, and not heard lately.</summary>
     public static TrackSpec Pick(MusicContext ctx, StylePick style, IReadOnlyList<string> recent, Random rng)
     {
-        // The ruins have their own music, whatever style is chosen.
+        // Being out with somebody has a tune of its own, and the ruins have their music, whatever style is chosen.
+        if (!ctx.Dungeon && Outings.For(ctx) is { } own) return own;
         var allowed = Tracks.Where(t => (ctx.Dungeon || Allowed(t, style)) && Score(t, ctx) > 0).ToList();
         if (allowed.Count == 0) allowed = Tracks.ToList();
         int avoid = Math.Min(recent.Count, Math.Max(0, allowed.Count - 3));
@@ -340,5 +386,5 @@ public static class Library
     }
 
     public static bool Suits(TrackSpec t, MusicContext ctx, StylePick style) =>
-        (Allowed(t, style) || ctx.Dungeon) && Score(t, ctx) >= 1;
+        (Allowed(t, style) || ctx.Dungeon || t.Moods.HasFlag(Moods.Company)) && Score(t, ctx) >= 1;
 }

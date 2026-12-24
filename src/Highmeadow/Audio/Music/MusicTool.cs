@@ -77,8 +77,9 @@ public static class MusicTool
 
     static List<(int Index, TrackSpec Track)> Select(string? filter)
     {
-        var all = Library.Tracks.Select((t, i) => (i, t)).ToList();
+        var all = Library.Tracks.Concat(Outings.All).Select((t, i) => (i, t)).ToList();
         if (string.IsNullOrEmpty(filter)) return all;
+        if (filter == "outings") return all.Where(x => x.t.Moods.HasFlag(Moods.Company)).ToList();
         if (int.TryParse(filter, out int n)) return all.Where(x => x.i == n).ToList();
         return all.Where(x => x.t.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || x.t.StyleName == filter).ToList();
     }

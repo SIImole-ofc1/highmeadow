@@ -15,15 +15,15 @@ namespace Highmeadow.Play;
 /// </summary>
 public sealed partial class Backpack
 {
-    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey, People, Quests, Album }
+    public enum Tab { Bag, Craft, Decor, Build, Clothes, Journey, People, Quests, Album, Guide }
 
     const int Pitch = 20, SlotSize = 18, Cols = Inventory.HotbarSize;
     const int W = Cols * Pitch + 40, H = 262;
     const int ListRows = 8;
 
-    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey", "People", "Quests", "Album" };
-    const int TabCount = 9;
-    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book", "", "quest_letter", "painting" };
+    static readonly string[] TabNames = { "Bag", "Craft", "Decor", "Build", "Clothes", "Journey", "People", "Quests", "Album", "Guide" };
+    const int TabCount = 10;
+    static readonly string[] TabIcons = { "chest", "workbench", "planter", "fence", "tunic_green", "journey_book", "", "quest_letter", "painting", "guide_book" };
     static readonly Color Leather = Hex(0x7A4A2A), LeatherDark = Hex(0x5A341C), LeatherLight = Hex(0x9A6238), LeatherDeep = Hex(0x3E2414);
     static readonly Color Stitch = Hex(0xD9B47A), Lining = Hex(0xE8D6B0), LiningDark = Hex(0xCDB68A), Buckle = Hex(0xD9B04E);
 
@@ -207,6 +207,7 @@ public sealed partial class Backpack
         StopFinding(clear: true);
         _pickGiver = true;
         (_letterT, _letterOf) = (0, -1);
+        (_guideT, _guideShow) = (0, true);
         ChosenBlueprint = null;
         _openT = 0;
         _sinceOpen = 0;
@@ -290,7 +291,7 @@ public sealed partial class Backpack
         CraftPad = new(RB: Keys.E, LT: Keys.LeftShift, Y: Keys.F, Back: Keys.Tab), FindPad = new() { OnlyTyping = true, BoardLift = 6 }, BookPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.Home, Back: Keys.Tab), QuestPad = new(RB: Keys.E, LT: Keys.PageUp, RT: Keys.PageDown, Y: Keys.F, Back: Keys.Tab);
 
     /// <summary>What a controller's buttons do on the open page.</summary>
-    public PadPage Pad => _tab switch { Tab.Bag => BagPad, Tab.Quests => QuestPad, Tab.Journey or Tab.People or Tab.Album => BookPad, Tab.Craft or Tab.Decor when _find.Typing => FindPad, _ => CraftPad };
+    public PadPage Pad => _tab switch { Tab.Bag => BagPad, Tab.Quests => QuestPad, Tab.Journey or Tab.People or Tab.Album or Tab.Guide => BookPad, Tab.Craft or Tab.Decor when _find.Typing => FindPad, _ => CraftPad };
 
     /// <summary>A controller goes from slot to slot, and what's lifted goes with it.</summary>
     static bool ByPad => Pads.InUse && !Pads.Pointing;
@@ -305,12 +306,12 @@ public sealed partial class Backpack
     /// <summary>The open tab shows its name; the others just their pictures, so they all fit across the top.</summary>
     Rectangle TabRect(int t)
     {
-        int x = Box.X + 18;
-        for (int i = 0; i < t; i++) x += TabWidth(i) + 2;
+        int x = Box.X + 17;
+        for (int i = 0; i < t; i++) x += TabWidth(i) + 1;
         return new(x, Box.Y + Rucksack.Band + 1, TabWidth(t), Rucksack.Cloth - Rucksack.Band - 1);
     }
 
-    int TabWidth(int t) => (int)_tab == t ? 27 + Ui.Font.Measure(TabNames[t]) : 20;
+    int TabWidth(int t) => (int)_tab == t ? 26 + Ui.Font.Measure(TabNames[t]) : 19;
 
     // ───────────────────────── Update ─────────────────────────
 
@@ -387,7 +388,7 @@ public sealed partial class Backpack
         }
         if (StepBack()) return true;
         if (_tab is Tab.Craft or Tab.Decor && Find(s, ev, dt)) return true;
-        if (In.Cancel || In.BackpackPressed || _tab == Tab.Quests && _sinceOpen > 0.1f && In.Pressed(Keys.L) || (In.RightPressed && !OnPack(In.Mouse)))
+        if (In.Cancel || In.BackpackPressed || _sinceOpen > 0.1f && (_tab == Tab.Quests && In.Pressed(Keys.L) || _tab == Tab.Guide && In.Pressed(Keys.U)) || (In.RightPressed && !OnPack(In.Mouse)))
         {
             Close(s);
             return false;
@@ -403,6 +404,7 @@ public sealed partial class Backpack
             if (In.Pressed(Keys.D7) || In.Pressed(Keys.F7)) SwitchTab(Tab.People);
             if (In.Pressed(Keys.D8) || In.Pressed(Keys.F8)) SwitchTab(Tab.Quests);
             if (In.Pressed(Keys.D9) || In.Pressed(Keys.F9)) SwitchTab(Tab.Album);
+            if (In.Pressed(Keys.D0) || In.Pressed(Keys.F10)) SwitchTab(Tab.Guide);
             if (In.Pressed(Keys.Q)) SwitchTab((Tab)(((int)_tab + TabCount - 1) % TabCount));
             if (In.Pressed(Keys.E)) SwitchTab((Tab)(((int)_tab + 1) % TabCount));
             for (int t = 0; t < TabCount; t++)
@@ -425,6 +427,7 @@ public sealed partial class Backpack
             case Tab.Clothes: UpdateClothes(s, ev); break;
             case Tab.People: UpdatePeople(s, dt); break;
             case Tab.Quests: UpdateQuests(s, dt); break;
+            case Tab.Guide: UpdateGuide(s, dt); break;
         }
         return true;
     }
@@ -441,6 +444,7 @@ public sealed partial class Backpack
         _pageScroll = 0; _pageScrollF = 0;
         _pickGiver = true;
         (_letterT, _letterOf) = (0, -1);
+        (_guideT, _guideShow) = (0, true);
         _pack.Nudge(-_tabDir * 150);
         Sfx("select", 0.6f);
     }
@@ -1183,6 +1187,9 @@ public sealed partial class Backpack
         _album.Draw(sb, s);
         if (!_pack.Showing || _pack.Leaving) return;
         DrawLetter(sb, s, time);
+        if (_tab == Tab.Guide) _prizeTip = null;
+        DrawGuideSheet(sb, s, time);
+        if (_tab == Tab.Guide && _prizeTip is { } tip) DrawPrizeTip(sb, tip.Name, tip.Text, tip.X, tip.Y);
         DrawOver(sb, s);
     }
 
@@ -1222,6 +1229,7 @@ public sealed partial class Backpack
             case Tab.Clothes: DrawClothes(sb, s, time); break;
             case Tab.People: DrawPeople(sb, s, time); break;
             case Tab.Quests: DrawQuests(sb, s, time); break;
+            case Tab.Guide: DrawGuide(sb); break;
         }
 
         // Info line at the bottom of the lining (the tooltip card tells more about the item under the mouse).
@@ -1268,6 +1276,7 @@ public sealed partial class Backpack
             Tab.Journey => new[] { ("Arrows", "turn pages"), ("Enter", "open"), ("Home", "what's in it"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.Album => new[] { ("Arrows", "look"), ("Enter", "open"), ("PgUp PgDn", "turn pages"), ("Q E", "tabs"), ("Tab", "close") },
             Tab.People => new[] { ("Up Down", "turn pages"), ("PgUp PgDn", "read on"), ("Q E", "tabs"), ("Tab", "close") },
+            Tab.Guide => new[] { ("Up Down", "chapters"), ("Left Right", "read on"), ("Q E", "tabs"), ("U", "close") },
             Tab.Quests when _reading != null => new[] { ("Up Down", "read on"), ("F", "follow"), ("Left", "back"), ("Q E", "tabs"), ("L", "close") },
             Tab.Quests when _questRow >= 0 => new[] { ("Up Down", "which"), ("Enter", "read it"), ("F", "follow"), ("Left", "back"), ("Q E", "tabs"), ("L", "close") },
             Tab.Quests => new[] { ("Up Down", "whose"), ("Right", "their quests"), ("F", "follow"), ("Q E", "tabs"), ("L", "close") },
@@ -1465,7 +1474,44 @@ public sealed partial class Backpack
         }
     }
 
-    void DrawNeeds(SpriteBatch sb, GameState s, IEnumerable<Need> needs, int x, int y)
+    /// <summary>
+    /// How the words about a thing and the list of what it takes share the room under its picture: how high a line of writing is,
+    /// where the list begins and how far apart its rows are. With little to say it's airy, with much it moves together, so
+    /// that nothing is ever cut off. (Fits: whether it all has room, which the self-play checks for everything there is.)
+    /// </summary>
+    static (int Line, int NeedsAt, int Pitch, bool Fits) SharePane(int lines, int needs, int from, int to, int airy = 0)
+    {
+        if (airy > 0 && from + lines * 10 <= airy - 8 && airy + needs * 16 - 6 <= to) return (10, airy, 16, true);
+        foreach (var (line, gap, pitch) in new[] { (10, 9, 16), (10, 7, 15), (9, 6, 14), (9, 5, 13), (9, 4, 12) })
+            if (from + lines * line + gap + needs * pitch - 5 <= to) return (line, from + lines * line + gap, pitch, true);
+        return (9, from + lines * 9 + 4, 12, false);
+    }
+
+    /// <summary>How wide the pane beside a list is, for writing.</summary>
+    const int PaneW = W - 28 - 132 - 8;
+    static int PaneFoot => Inside.Bottom - 24;
+
+    /// <summary>Whatever has more to say on the crafting and building pages than there's room for.</summary>
+    internal static IEnumerable<string> TooLong()
+    {
+        var f = Ui.Font;
+        foreach (var r in RecipeDb.All)
+            if (!SharePane(f.Wrap(r.Def.Description, PaneW).Count, r.Needs.Count(), Inside.Y + 46, PaneFoot).Fits) yield return $"craft page, {r.Output}: {r.Def.Description}";
+        foreach (var bp in BlueprintDb.All)
+            if (!SharePane(f.Wrap(bp.Description, PaneW).Count, bp.Needs.Length, Inside.Y + 6 + BuildPicture + 5, PaneFoot).Fits) yield return $"build page, {bp.Name}: {bp.Description}";
+        foreach (var c in ClothingDb.All)
+            if (f.Wrap($"{c.Name}: {c.Description}", Inside.Width - 12).Count > 3) yield return $"clothes, {c.Id}: {c.Description}";
+        foreach (var p in Guide.All)
+        {
+            if (f.Measure(p.Name) > GuideListW - 6 - 21) yield return $"guide, the list: {p.Name}";
+            if (f.Measure(p.About) > GuideW - 45) yield return $"guide, {p.Id}: {p.About}";
+        }
+    }
+
+    /// <summary>How high a building's picture may be on its page.</summary>
+    const int BuildPicture = 54;
+
+    void DrawNeeds(SpriteBatch sb, GameState s, IEnumerable<Need> needs, int x, int y, int pitch = 16)
     {
         var f = Ui.Font;
         foreach (var n in needs)
@@ -1477,7 +1523,7 @@ public sealed partial class Backpack
             string c = $"{Math.Min(have, 999)}/{n.Count}";
             f.Draw(sb, Short(n.Name, Inside.Right - 13 - f.Measure(c) - (x + 18)), new Vector2(x + 18, y), Gfx.TextDark);
             f.Draw(sb, c, new Vector2(Inside.Right - 10 - f.Measure(c), y), ok ? Hex(0x3F8236) : Hex(0xB5452F));
-            y += 16;
+            y += pitch;
         }
     }
 
@@ -1549,9 +1595,10 @@ public sealed partial class Backpack
         int ty = y + Math.Max(-2, (34 - (name.Count + made.Count) * 10) / 2);
         foreach (string line in name) { f.Draw(sb, line, new Vector2(x + 38, ty), Gfx.TextDark); ty += 10; }
         foreach (string line in made) { f.Draw(sb, line, new Vector2(x + 38, ty), near ? Gfx.TextMid : Hex(0xB5452F)); ty += 10; }
-        var lines = f.Wrap(cur.Def.Description, inside.Right - x - 8);
-        for (int i = 0; i < lines.Count && i < 3; i++) f.Draw(sb, lines[i], new Vector2(x, y + 40 + i * 10), Gfx.TextMid);
-        DrawNeeds(sb, s, cur.Needs, x, y + 80);
+        var lines = f.Wrap(PadMap.Words(cur.Def.Description), PaneW);
+        var share = SharePane(lines.Count, cur.Needs.Count(), y + 40, PaneFoot, airy: y + 80);
+        for (int i = 0; i < lines.Count; i++) f.Draw(sb, lines[i], new Vector2(x, y + 40 + i * share.Line), Gfx.TextMid);
+        DrawNeeds(sb, s, cur.Needs, x, share.NeedsAt, share.Pitch);
         bool ready = near && s.HasIngredients(cur);
         if (cur.Station == Station.Furnace)
         {
@@ -1596,7 +1643,7 @@ public sealed partial class Backpack
         int x = inside.X + 132, y = inside.Y + 6;
         sb.Fill(new Rectangle(x - 6, inside.Y + 4, 1, inside.Height - 8), LiningDark);
         var (tex, height) = Sprites.BuildingSprite(bp.Kind, (int)s.Clock.Season);
-        float scale = Math.Min(1f, Math.Min(54f / tex.Width, 64f / height));
+        float scale = Math.Min(1f, Math.Min(54f / tex.Width, (float)BuildPicture / height));
         int pw = (int)(tex.Width * scale), ph = (int)(tex.Height * scale);
         sb.Draw(tex, new Rectangle(x, y, pw, ph), Color.White);
         if (bp.Kind == BuildingKind.Windmill)
@@ -1609,16 +1656,20 @@ public sealed partial class Backpack
         string size = $"{bp.W} x {bp.H} tiles";
         f.Draw(sb, size, new Vector2(tx, y + 14), Ui.Muted);
         // The description gets the whole width of the pane, under the picture.
-        int dy = y + Math.Max(ph, 26) + 4;
-        var lines = f.Wrap(PadMap.Words(bp.Description), inside.Right - x - 8);
-        for (int i = 0; i < lines.Count && i < 4; i++) f.Draw(sb, lines[i], new Vector2(x, dy + i * 10), Gfx.TextMid);
-        int ny = dy + Math.Min(lines.Count, 4) * 10 + 6;
+        int dy = y + Math.Max(ph, 42) + 5;
+        var lines = f.Wrap(PadMap.Words(bp.Description), PaneW);
+        var share = SharePane(lines.Count, bp.Needs.Length, dy, PaneFoot);
+        for (int i = 0; i < lines.Count; i++) f.Draw(sb, lines[i], new Vector2(x, dy + i * share.Line), Gfx.TextMid);
         // The price beside the picture; what else it takes, under the words.
         sb.Draw(Sprites.Coin, new Vector2(tx, y + 32), Color.White);
         f.Draw(sb, $"{bp.Gold}g", new Vector2(tx + 14, y + 32), s.Gold >= bp.Gold ? Hex(0x3F8236) : Hex(0xB5452F));
-        DrawNeeds(sb, s, bp.Needs, x, ny);
+        DrawNeeds(sb, s, bp.Needs, x, share.NeedsAt, share.Pitch);
         bool indoors = InOwnHouse(s);
-        if (!_canBuild) f.Draw(sb, indoors ? "In here: rooms, wallpaper..." : "Build outside, on the farm.", new Vector2(x, inside.Bottom - 34), indoors ? Hex(0x3F8236) : Hex(0xB5452F));
+        if (!_canBuild)
+        {
+            var why = f.Wrap(indoors ? "In here: rooms, wallpaper..." : "Build outside, on the farm.", 114);
+            for (int i = 0; i < why.Count; i++) f.Draw(sb, why[i], new Vector2(inside.X + 6, inside.Bottom - 5 - (why.Count - i) * 10), indoors ? Hex(0x3F8236) : Hex(0xB5452F));
+        }
         DrawButton(sb, indoors ? "Do up" : "Place", indoors || _canBuild && s.CanAfford(bp), time);
     }
 
@@ -1659,8 +1710,8 @@ public sealed partial class Backpack
         if (rows <= 4)
         {
             var more = f.Wrap("Merchants on the road sell more clothes and trinkets, the loom sews some, and old chests in castles and crypts hide the rest.", inside.Right - (inside.X + 78) - 8);
-            for (int i = 0; i < more.Count && i < 5; i++)
-                f.Draw(sb, more[i], new Vector2(inside.X + 78, inside.Y + 104 + i * 10), Ui.Muted);
+            for (int i = 0; i < more.Count; i++)
+                f.Draw(sb, more[i], new Vector2(inside.X + 78, inside.Y + 104 + i * 9), Ui.Muted);
         }
     }
 }

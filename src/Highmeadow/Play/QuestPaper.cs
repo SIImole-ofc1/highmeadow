@@ -118,7 +118,7 @@ public static class QuestPaper
     }
 
     /// <summary>A sheet of their paper: a bit uneven at the edges, with a shadow under it.</summary>
-    public static void Sheet(SpriteBatch sb, Rectangle r, float a = 1)
+    public static void Sheet(SpriteBatch sb, Rectangle r, float a = 1, bool folded = true)
     {
         sb.Fill(new Rectangle(r.X + 2, r.Y + 3, r.Width, r.Height), Color.Black * (0.26f * a));
         Color edge = Hex(0x7A5A38) * a, paper = Hex(0xF8EDD0) * a;
@@ -132,7 +132,7 @@ public static class QuestPaper
         for (int k = 1; k < 3; k++)
         {
             int fy = r.Y + r.Height * k / 3;
-            if (r.Height < 120) break;
+            if (r.Height < 120 || !folded) break;
             sb.Fill(new Rectangle(r.X + 2, fy, r.Width - 4, 1), Hex(0xE4D2A6) * a);
             sb.Fill(new Rectangle(r.X + 2, fy + 1, r.Width - 4, 1), Hex(0xFFF8E4) * a);
         }

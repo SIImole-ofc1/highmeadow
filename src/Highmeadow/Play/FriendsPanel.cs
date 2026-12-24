@@ -451,7 +451,11 @@ public sealed class FriendsPanel
 
         string? note = _pending != null ? "Asking the meadow post" + new string('.', (int)(time * 3) % 4) : _note ?? F.Problem;
         if (note != null)
-            f.DrawCentered(sb, f.Wrap(note, box.Width - 30)[0], new Vector2(box.Center.X, box.Bottom - 16), _noteBad || (_note == null && F.Problem != null) ? Hex(0xB0402A) : Hex(0x2E6B2A));
+        {
+            var told = f.Wrap(note, box.Width - 30);
+            for (int i = 0; i < told.Count; i++)
+                f.DrawCentered(sb, told[i], new Vector2(box.Center.X, box.Bottom - 16 - (told.Count - 1 - i) * 10), _noteBad || (_note == null && F.Problem != null) ? Hex(0xB0402A) : Hex(0x2E6B2A));
+        }
         Ui.Hints(sb, box.Right - 10, box.Bottom - 6, _typing || _adding
             ? new[] { ("Enter", "send"), ("Esc", "stop") }
             : new[] { ("Q R", "requests"), ("A", "add"), ("S", "star"), ("J", "join"), ("Del", "remove"), ("Esc", "close") });

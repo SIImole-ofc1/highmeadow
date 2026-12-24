@@ -511,7 +511,7 @@ public sealed class CheatWindow
         }
         var lines = f.Wrap(note, W - 48);
         int y = RowRect(rows.Length - 1).Bottom + 10 + dy;
-        for (int i = 0; i < lines.Count && i < 3; i++) f.DrawCentered(sb, lines[i], new Vector2(Box.Center.X, y + i * 11), Ui.Muted);
+        for (int i = 0; i < lines.Count; i++) f.DrawCentered(sb, lines[i], new Vector2(Box.Center.X, y + i * 11), Ui.Muted);
     }
 
     static string OnOff(bool b) => b ? "On" : "Off";
@@ -589,7 +589,7 @@ public sealed class CheatWindow
                 ? "Nobody else is here yet: open your world to friends, or join theirs. With friends, everything you do here is told to all."
                 : "Everything you do here is told to everyone in the chat.";
             var lines = f.Wrap(note, W - 40);
-            for (int i = 0; i < lines.Count && i < 2; i++)
+            for (int i = 0; i < lines.Count; i++)
                 f.DrawCentered(sb, lines[i], new Vector2(Box.Center.X, Box.Y + 218 + i * 10 + dy), Ui.Muted);
         }
     }

@@ -162,14 +162,14 @@ public sealed partial class PlayScene
         float fade = Math.Min(1, (k - 0.5f) / 0.25f) * Math.Min(1, (until - k) / 0.2f + 0.2f);
         var f = Gfx.Font;
         string name = ((IBoss)m).Title.ToUpperInvariant();
-        int w = Math.Min(vw - 24, 420), h = 40;
+        int w = Math.Min(vw - 24, 420), h = 20 + Math.Max(2, f.Wrap(line, Math.Min(vw - 24, 420) - 20).Count) * 10;
         var box = new Rectangle(vw / 2 - w / 2, vh - barH - h - 6, w, h);
         sb.Fill(box, Hex(0x1A0A0E) * (0.9f * fade));
         sb.Border(box, new Color(200, 40, 30) * fade);
         f.DrawShadowed(sb, name, new Vector2(box.X + 10, box.Y + 6), Hex(0xFF8A6A) * fade, Color.Black * fade);
         float jit = (_rng.Next(3) - 1) * 0.6f;
         var lines = f.Wrap(line[..n], w - 20);
-        for (int i = 0; i < lines.Count && i < 2; i++)
+        for (int i = 0; i < lines.Count; i++)
             f.DrawShadowed(sb, lines[i], new Vector2(box.X + 10 + jit, box.Y + 19 + i * 10), Hex(0xF2D488) * fade, Color.Black * fade);
     }
 

@@ -44,14 +44,19 @@ public sealed partial class PlayScene
                 var trip = places[i];
                 // (It's painted while she's still talking about it.)
                 PaintChapter(p.Villager, Journeys.Scene(v, trip));
+                _tripAhead = trip;
                 _box.Say(Told(Journeys.Off(_s, v, trip), v));
                 t.Then = () => SetOff(p.Villager, trip);
             };
         });
     }
 
+    /// <summary>Where the two are about to go: its music can be written by then.</summary>
+    Trip? _tripAhead;
+
     void SetOff(VillagerActor a, Trip trip)
     {
+        _tripAhead = null;
         _tender = null;
         _box.Apart();
         StartChapter(a, Journeys.Scene(a.Data, trip));

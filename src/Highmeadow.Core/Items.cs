@@ -179,13 +179,13 @@ public static class ItemDb
         Resource("stone", "Stone", 2, "Grey granite from the slopes.");
         Resource("fiber", "Fiber", 1, "Tough meadow grass.");
         Resource("coal", "Coal", 15, "Burns hot. Smelt ore with it.");
-        Resource("copper_ore", "Copper Ore", 10, "Smelt 5 in a furnace for a bar.");
-        Resource("iron_ore", "Iron Ore", 20, "Smelt 5 in a furnace for a bar.");
-        Resource("gold_ore", "Gold Ore", 40, "Smelt 5 in a furnace for a bar.");
+        Resource("copper_ore", "Copper Ore", 10, "Smelt 5 and a coal in a furnace for a bar.");
+        Resource("iron_ore", "Iron Ore", 20, "Smelt 5 and a coal in a furnace for a bar.");
+        Resource("gold_ore", "Gold Ore", 40, "Smelt 5 and a coal in a furnace for a bar.");
         Resource("crystal", "Crystal", 120, "A cold blue shard from the high quarry.");
-        Resource("tin_ore", "Tin Ore", 8, "Soft and grey. Smelt with copper ore for bronze.");
-        Resource("silver_ore", "Silver Ore", 30, "Smelt 5 in a furnace for a bar.");
-        Resource("mithril_ore", "Mithril Ore", 160, "A pale, shimmering ore from the deepest seams. Smelt 5 for a bar.");
+        Resource("tin_ore", "Tin Ore", 8, "Soft and grey. Smelt 2 with 3 copper ore and a coal for a bronze bar.");
+        Resource("silver_ore", "Silver Ore", 30, "Smelt 5 and a coal in a furnace for a bar.");
+        Resource("mithril_ore", "Mithril Ore", 160, "A pale, shimmering ore from the deepest seams. Smelt 5 and 3 coal for a bar.");
         Resource("quartz", "Quartz", 40, "A clear, milky shard. Pretty, and common enough.");
         Resource("amethyst", "Amethyst", 90, "A deep violet gem.");
         Resource("topaz", "Topaz", 100, "A honey-gold gem that catches the sun.");
@@ -332,7 +332,7 @@ public static class ItemDb
         Placeable(Dungeons.Throne, "Throne", 300, new PlaceInfo(true), "Carved oak and faded velvet, fit for a forgotten king. Press E to sit.");
         Placeable(Dungeons.WeaponRack, "Weapon Rack", 60, new PlaceInfo(true), "Old spears and a shield, long past use.");
         Placeable("workbench", "Workbench", 40, new PlaceInfo(true), "Craft tools, swords and furniture next to it.");
-        Placeable("furnace", "Furnace", 50, new PlaceInfo(true, 30), "Smelts ore into bars.");
+        Placeable("furnace", "Furnace", 50, new PlaceInfo(true, 30), "Smelts ore into bars. Press E at it, put in ore and coal, and come back when they're done.");
         Placeable("fence", "Fence", 2, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Low = true }, "Keeps animals in. Joins up with its neighbours.");
         Placeable("gate", "Gate", 6, new PlaceInfo(true, 0, PlaceWhere.Outdoors) { Opens = true, Low = true }, "A fence you can open.");
         Placeable("lamp_post", "Lamp Post", 40, new PlaceInfo(true, 100, PlaceWhere.Outdoors), "A tall lamp for paths.");
@@ -462,7 +462,7 @@ public static class ItemDb
         Potion("luck_brew", "Lucky Brew", 320, "Golden, with a clover leaf floating in it.");
         Potion("giant_brew", "Giant's Brew", 300, "Thick, brown and frankly awful.");
         Potion("growth_elixir", "Growth Elixir", 400, "Green as a spring shoot.");
-        Potion("rain_bottle", "Rain in a Bottle", 280, "A small grey cloud, corked.");
+        Potion("rain_bottle", "Rain in a Bottle", 280, "Small, grey and grumbling, with a cork in it.");
         Potion("heal_draught", "Healing Draught", 250, "Warm and red, like a hearth.");
 
         Add(new ItemDef(Witchcraft.Cauldron, "Witch's Cauldron", ItemKind.Placeable, 120, 600, ToolType.None, null, 0,

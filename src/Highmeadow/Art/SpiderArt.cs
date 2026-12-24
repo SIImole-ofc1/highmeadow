@@ -69,6 +69,19 @@ public static partial class Sprites
         for (int i = 0; i < 3; i++) book.Line(5 + i * 2, 4, 7 + i * 2, 11, Hex(0xE8C878));   // claw marks
         book.Outline(Outline);
         Icons["journey_book"] = Bake(book, "icon_journey_book");
+
+        // The guide: a slim blue book with a gold question mark on it and a red ribbon.
+        var guide = new Canvas(16, 16);
+        guide.Rect(3, 2, 11, 13, Hex(0xEADDBA));
+        for (int y = 4; y < 14; y += 2) guide.HLine(12, 13, y, Hex(0xC8B488));
+        guide.Rect(2, 1, 11, 13, Hex(0x2F5C94));
+        guide.Rect(2, 1, 2, 13, Hex(0x1F3F6E));
+        guide.HLine(4, 12, 1, Hex(0x5C8CC4));
+        guide.HLine(4, 12, 13, Hex(0x234A7C));
+        foreach (var (qx, qy) in new[] { (7, 3), (8, 3), (9, 3), (6, 4), (10, 4), (10, 5), (9, 6), (8, 7), (8, 8), (8, 10) }) guide.Set(qx, qy, Hex(0xFFD970));
+        guide.Rect(5, 13, 2, 3, Hex(0xC8402E));
+        guide.Outline(Outline);
+        Icons["guide_book"] = Bake(guide, "icon_guide_book");
     }
 
     /// <summary>One leg: from the hip up to a high knee, then down to the foot.</summary>

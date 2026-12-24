@@ -490,26 +490,13 @@ public sealed class ShopMenu
         Ui.Rule(sb, Box.X + 8, dy, Box.Width - 16);
         var cur = stock[Math.Clamp(_sel, 0, stock.Count - 1)];
         if (cur.Kind == ItemKind.Clothing) DrawTryOn(sb, s, cur);
-        string info = ClothingDb.Get(cur.Id) is { Magic: true } magic ? "Magic: " + magic.Gift : cur.Description;
-        if (cur.Kind == ItemKind.Crop)
-        {
-            var dishes = RecipeDb.All.Where(r => r.Needs.Any(n => n.Matches(cur))).Select(r => r.Def.Name.ToLowerInvariant()).Distinct().Take(3).ToList();
-            if (dishes.Count > 0) info += $" Good for {string.Join(", ", dishes)}.";
-        }
-        else if (cur.CropId != null)
-        {
-            var crop = CropDb.Get(cur.CropId);
-            info = $"{crop.SeasonText}. Ready in {crop.DaysToMature} days" +
-                   (crop.Regrows ? $", then every {crop.RegrowDays}." : ".") +
-                   $" Sells for {crop.SellPrice}g" + (crop.Yield > 1 ? $" (x{crop.Yield})." : ".");
-        }
-        // (What a fine dish does for you comes first: there's only room for two lines.)
-        if (ShopGrowth.Treat(cur.Id) is { } treat) info = $"{treat.Effect} Restores {cur.Energy} energy and {ItemDef.HeartsFor(cur.Energy)} hearts.";
+        string info = TellOf(cur);
         if (_selling && _villager != null && s.MarketRate(_villager, cur) is < 0.995f and var rate)
             info = $"That's a good many for one day: {rate * 100:0}% of the usual price now. In the morning it's back to {s.FullOfferFor(_villager, cur)}g.";
-        var il = f.Wrap(info, Box.Width - 24);
-        for (int i = 0; i < il.Count && i < 2; i++)
-            f.Draw(sb, il[i], new Vector2(Box.X + 12, dy + 5 + i * 10), Gfx.TextMid);
+        // (Two lines, or three a little closer together.)
+        var il = f.Wrap(PadMap.Words(info), Box.Width - 24);
+        for (int i = 0; i < il.Count && i < 3; i++)
+            f.Draw(sb, il[i], new Vector2(Box.X + 12, dy + (il.Count > 2 ? 4 + i * 9 : 5 + i * 10)), Gfx.TextMid);
 
         // Footer.
         int fy = Box.Bottom - 20;
@@ -524,6 +511,31 @@ public sealed class ShopMenu
         sb.Draw(Sprites.PortraitFrame(2), new Vector2(frame.X, frame.Y), Color.White);
         if (owner != null && ShopGrowth.Has(owner)) RankPlaque.Hang(sb, owner, s, new Rectangle(frame.X + 2, frame.Bottom - 1, frame.Width - 8, Box.Bottom - frame.Bottom - 4), time);
     }
+
+    /// <summary>What a shop tells about a thing, in the two or three lines under its list.</summary>
+    static string TellOf(ItemDef cur)
+    {
+        // (What a fine dish does for you comes first.)
+        if (ShopGrowth.Treat(cur.Id) is { } treat) return $"{treat.Effect} Restores {cur.Energy} energy and {ItemDef.HeartsFor(cur.Energy)} hearts.";
+        if (cur.Kind != ItemKind.Crop && cur.CropId != null)
+        {
+            var crop = CropDb.Get(cur.CropId);
+            return $"{crop.SeasonText}. Ready in {crop.DaysToMature} days" +
+                   (crop.Regrows ? $", then every {crop.RegrowDays}." : ".") +
+                   $" Sells for {crop.SellPrice}g" + (crop.Yield > 1 ? $" (x{crop.Yield})." : ".");
+        }
+        string info = ClothingDb.Get(cur.Id) is { Magic: true } magic ? "Magic: " + magic.Gift : cur.Description;
+        if (cur.Kind == ItemKind.Crop)
+        {
+            var dishes = RecipeDb.All.Where(r => r.Needs.Any(n => n.Matches(cur))).Select(r => r.Def.Name.ToLowerInvariant()).Distinct().Take(3).ToList();
+            if (dishes.Count > 0) info += $" Good for {string.Join(", ", dishes)}.";
+        }
+        return info;
+    }
+
+    /// <summary>Whatever has more to tell than a shop has room for.</summary>
+    internal static IEnumerable<string> TooLong() =>
+        ItemDb.All.Where(d => !d.Bound && Ui.Font.Wrap(TellOf(d), BoxW - 24).Count > 3).Select(d => $"shop, {d.Id}: {TellOf(d)}");
 
     /// <summary>Shows the farmer wearing the selected piece of clothing, next to the shop.</summary>
     static void DrawTryOn(SpriteBatch sb, GameState s, ItemDef cur)
@@ -622,6 +634,7 @@ public sealed class ChoiceBox
 /// <summary>Text in a box at the bottom of the screen, typed out a letter at a time.</summary>
 public sealed class DialogueBox
 {
+    const int Rows = 4;
     static Rectangle Box => new(HighmeadowGame.ViewW / 2 - 190, HighmeadowGame.ViewH - 110, 380, 70);
     readonly Queue<string> _pages = new();
     string _speaker = "";
@@ -634,7 +647,12 @@ public sealed class DialogueBox
     {
         _speaker = speaker;
         _pages.Clear();
-        foreach (var p in pages) _pages.Enqueue(p);
+        // (A page with more to say than the box holds goes on on the next.)
+        foreach (var p in pages)
+        {
+            var rows = Ui.Font.Wrap(PadMap.Words(p), Box.Width - 24);
+            for (int i = 0; i < rows.Count; i += Rows) _pages.Enqueue(string.Join(" ", rows.Skip(i).Take(Rows)));
+        }
         Next();
     }
 
@@ -677,7 +695,7 @@ public sealed class DialogueBox
         sb.Panel(Box);
         var lines = f.Wrap(_text, Box.Width - 24);
         int left = (int)_shown;
-        for (int i = 0; i < lines.Count && i < 4; i++)
+        for (int i = 0; i < lines.Count && i < Rows; i++)
         {
             string l = lines[i];
             string part = left >= l.Length ? l : l[..Math.Max(0, left)];
@@ -715,6 +733,7 @@ public static class ControlsPanel
         ("Z", "Drop one (Shift: the stack)"),
         ("K", "Level-up tree and perks"),
         ("L", "Your quests"),
+        ("U", "The guide: how to play"),
         ("Tab / I", "Backpack, crafting, building"),
         ("1-0, -, =", "Choose a hotbar slot"),
         ("Q / Wheel", "Previous / next slot"),

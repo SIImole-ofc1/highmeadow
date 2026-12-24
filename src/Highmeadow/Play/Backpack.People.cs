@@ -299,7 +299,10 @@ public sealed partial class Backpack
 
         if (Courting.Of(v) is { } court)
         {
-            // One of the four: how things stand between the two of them, what she's like to win, and what she has written.
+            // One of the four: what to do next, first of all; how things stand between the two of them, what she's like to win,
+            // and what she has written.
+            Head("What to do next");
+            Body(Courting.Next(s, v), Ink);
             if (Courting.IsHurt(v))
             {
                 Head($"{v.Name} is hurt");
@@ -323,8 +326,10 @@ public sealed partial class Backpack
                 int have = Courting.Count(v, step);
                 bool done = have >= step.Count;
                 Body(step.Text + (done || step.Count == 1 ? "" : $" ({have} of {step.Count})"), done ? InkFaint : Ink, tick: done);
+                if (!done && !Courting.Together(v))
+                    foreach (var row in f.Wrap(PadMap.Words(Courting.How(v.Folk!, step.Id)), width - 11)) page.Add(new(row, InkFaint, Indent: 11));
             }
-            if (Courting.Missing(v) is { } missing) Body(missing, Courting.CanAsk(s, v) ? BossRed : InkFaint);
+            if (!Courting.Together(v) && Courting.Missing(v) is { } missing) Body(missing, Courting.CanAsk(s, v) ? BossRed : InkFaint);
             if (v.Bond.Letters.Count > 0)
             {
                 Head("Her letters");

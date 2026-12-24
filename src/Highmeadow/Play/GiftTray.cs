@@ -166,8 +166,8 @@ public sealed class GiftTray
             };
             if (_who.Bond.LastGift == cur.Id) says += " It was your last present, too.";
             var lines = f.Wrap(says, box.Width - 62);
-            for (int i = 0; i < lines.Count && i < 2; i++)
-                f.Draw(sb, lines[i], new Vector2(box.X + 50, y + 13 + i * 10), know is Taste.Loves or Taste.Likes ? Hex(0xB23A28) : Gfx.TextMid);
+            for (int i = 0; i < lines.Count; i++)
+                f.Draw(sb, lines[i], new Vector2(box.X + 50, y + 13 + i * (lines.Count > 2 ? 9 : 10)), know is Taste.Loves or Taste.Likes ? Hex(0xB23A28) : Gfx.TextMid);
         }
         Ui.Hints(sb, box.Right - 10, box.Bottom - 21, ("E", "give"), ("Esc", "not now"));
 

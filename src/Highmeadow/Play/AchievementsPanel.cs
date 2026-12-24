@@ -10,7 +10,7 @@ namespace Highmeadow.Play;
 /// <summary>The achievements page from the pause menu: this world's list, eight to a page.</summary>
 public sealed class AchievementsPanel
 {
-    const int PerPage = 8, Cols = 2, RowH = 45, W = 304, H = 236;
+    const int PerPage = 8, Cols = 2, RowH = 45, W = 404, H = 236;
     static readonly Color Gold = Hex(0xE8B83E), GoldDark = Hex(0xB5822A), Ink = Hex(0x2A1E22);
 
     int _page;
@@ -18,8 +18,14 @@ public sealed class AchievementsPanel
 
     static int Pages => (Achievements.All.Count + PerPage - 1) / PerPage;
     static Rectangle Box => Ui.Center(W, H);
+    /// <summary>How wide the words in a cell are (as DrawCell lays them out), and whatever has more to say than its two lines.</summary>
+    const int WordsW = (W - 24) / Cols - 35;
+    internal static IEnumerable<string> TooLong() =>
+        Achievements.All.Where(a => Gfx.Font.Wrap(a.Description, WordsW).Count > 2).Select(a => $"achievements, {a.Id}: {a.Description}")
+            .Concat(Achievements.All.Where(a => Gfx.Font.Measure(a.Name) > WordsW).Select(a => $"achievements, the name of {a.Id}: {a.Name}"));
+
     static Rectangle LeftArrow => new(Box.X + 10, Box.Bottom - 25, 14, 12);
-    static Rectangle RightArrow => new(Box.X + 74, Box.Bottom - 25, 14, 12);
+    static Rectangle RightArrow => new(LeftArrow.Right + 8 + Pages * 7, Box.Bottom - 25, 14, 12);
 
     /// <summary>Opens on a page (the first, unless a screenshot wants another).</summary>
     public void Open(int page = 0)

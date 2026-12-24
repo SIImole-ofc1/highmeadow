@@ -50,6 +50,10 @@ public sealed class WorksMenu
 
     static string G(int n) => n.ToString("N0", CultureInfo.InvariantCulture) + "g";
 
+    /// <summary>Whatever has more to tell than the four lines there's room for.</summary>
+    internal static IEnumerable<string> TooLong() =>
+        VillageWorks.All.Where(w => Gfx.Font.Wrap(w.What, W - 28).Count + Gfx.Font.Wrap(w.Does, W - 28).Count > 4).Select(w => $"village works, {w.Id}: {w.What} {w.Does}");
+
     Rectangle Box
     {
         get
@@ -132,12 +136,12 @@ public sealed class WorksMenu
         Ui.Rule(sb, box.X + 8, y, W - 16);
         var it = Chosen;
         y += 5;
-        foreach (var line in f.Wrap(it.What, W - 28).Take(2))
+        foreach (var line in f.Wrap(it.What, W - 28))
         {
             f.Draw(sb, line, new Vector2(box.X + 14, y), Gfx.TextDark);
             y += 10;
         }
-        foreach (var line in f.Wrap(it.Does, W - 28).Take(2))
+        foreach (var line in f.Wrap(it.Does, W - 28))
         {
             f.Draw(sb, line, new Vector2(box.X + 14, y), Hex(0x3F8236));
             y += 10;

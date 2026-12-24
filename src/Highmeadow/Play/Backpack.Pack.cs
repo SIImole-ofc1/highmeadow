@@ -53,7 +53,7 @@ public sealed partial class Backpack
         });
     }
 
-    static readonly string[] PageNames = { "Backpack", "Crafting", "Decorations", "Building", "Clothes", "Journey", "People", "Quests", "Album" };
+    static readonly string[] PageNames = { "Backpack", "Crafting", "Decorations", "Building", "Clothes", "Journey", "People", "Quests", "Album", "Guide" };
 
     static Look? _painted;
 
@@ -433,9 +433,9 @@ public sealed partial class Backpack
                 sb.Fill(new Rectangle(r.X + 1, r.Bottom - 4, r.Width - 2, 4), Color.Black * 0.22f);
             }
             var tint = on || over ? Color.White : new Color(0.86f, 0.82f, 0.78f);
-            if (TabIcons[t] != "") sb.Draw(Sprites.Icon(TabIcons[t]), new Vector2(r.X + 3, r.Y + 2), tint);
-            else HeartToast.DrawMark(sb, love: false, r.X + 11, r.Y + 10);
-            if (on) f.Draw(sb, TabNames[t], new Vector2(r.X + 21, r.Y + 7), Gfx.TextDark);
+            if (TabIcons[t] != "") sb.Draw(Sprites.Icon(TabIcons[t]), new Vector2(r.X + 2, r.Y + 2), tint);
+            else HeartToast.DrawMark(sb, love: false, r.X + 10, r.Y + 10);
+            if (on) f.Draw(sb, TabNames[t], new Vector2(r.X + 20, r.Y + 7), Gfx.TextDark);
         }
         // The name of the one under the mouse, on a little tag above it.
         for (int t = 0; t < TabCount; t++)

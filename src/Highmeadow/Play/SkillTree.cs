@@ -35,6 +35,11 @@ public sealed class SkillTree
     readonly Random _rng = new();
 
     static Rectangle Box => Ui.Center(W, H);
+
+    /// <summary>How many lines the paper holds; and the steps with more to tell than would go on it.</summary>
+    const int Lines = 5;
+    internal static IEnumerable<string> TooLong() =>
+        Skills.All.Where(p => Gfx.Font.Wrap(p.Description, PaperW - 16).Count > Lines).Select(p => $"level-up tree, {p.Id}: {p.Description}");
     static int Branches => Skills.Branches.Length;
 
     static Rectangle TagRect(int b) => new(Box.X + TagsX + b * Pitch, Box.Y + TagsY, GrowthArt.TagW, GrowthArt.TagH);
@@ -594,10 +599,11 @@ public sealed class SkillTree
         sb.Fill(new Rectangle(r.X + 12, y, r.Width - 24, 1), Hex(0xD6BE8C));
         sb.Fill(new Rectangle(cx - 9, y - 1, 19, 1), Hex(0xB99A62));
         y += 6;
-        foreach (var line in f.Wrap(sel.Description, w).Take(5))
+        var about = f.Wrap(PadMap.Words(sel.Description), w);
+        foreach (var line in about)
         {
             f.Draw(sb, line, new Vector2(cx - f.Measure(line) / 2, y), Ink);
-            y += 10;
+            y += about.Count > Lines ? 9 : 10;
         }
         y += 2;
         if (sel.Capstone)
@@ -641,8 +647,11 @@ public sealed class SkillTree
 
     static string Total(Boost b, float a) => b switch
     {
-        Boost.WaterCan or Boost.MaxHealth or Boost.MaxEnergy or Boost.MaxMana or Boost.SpellPower or Boost.MendPower
-            or Boost.MeleeDamage or Boost.Lifesteal or Boost.Friendship or Boost.HealthRegen => $"So far: +{a:0} in all",
+        // (Health is told in hearts, as it's shown.)
+        Boost.MaxHealth or Boost.MendPower or Boost.Lifesteal => $"So far: +{a / GameState.HeartHp:0.#} heart{(a == GameState.HeartHp ? "" : "s")} in all",
+        Boost.HealthRegen => $"So far: a heart every {GameState.HeartHp / a:0.#} minutes",
+        Boost.WaterCan or Boost.MaxEnergy or Boost.MaxMana or Boost.SpellPower
+            or Boost.MeleeDamage or Boost.Friendship => $"So far: +{a:0} in all",
         _ => $"So far: {MathF.Round(a * 100):0}% in all",
     };
 }

@@ -16,7 +16,7 @@ public sealed partial class Backpack
     static int JournalTop => Box.Y + Highmeadow.Art.Rucksack.Cloth + 1;
 
     /// <summary>Whether something at this place belongs to the open pack (or the book on it).</summary>
-    bool OnPack(Point at) => Box.Contains(at) || _journal.Lying && _journal.Bounds.Contains(at) || _album.Lying && _album.Bounds.Contains(at) || LetterLies && LetterBox.Contains(at);
+    bool OnPack(Point at) => Box.Contains(at) || _journal.Lying && _journal.Bounds.Contains(at) || _album.Lying && _album.Bounds.Contains(at) || LetterLies && LetterBox.Contains(at) || GuideLies && GuideBox.Contains(at);
 
     void UpdateJournal(GameState s, float dt)
     {

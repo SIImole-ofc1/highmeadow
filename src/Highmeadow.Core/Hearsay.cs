@@ -143,11 +143,19 @@ public static class Hearsay
         // ("two berries, never mind which")
         if (new Need(n.Item, n.Count) is { IsTag: true } tag) return $"{(n.Count < Numbers.Length ? Numbers[n.Count] : n.Count.ToString())} {(n.Item == Berries.Any ? "berries of any kind" : tag.Name.ToLowerInvariant())}";
         string name = Low(ItemDb.Get(n.Item));
-        bool plain = n.Count == 1 || name.EndsWith('s') || n.Item is "wood" or "stone" or "fiber" or "mint" or "honey" or "sugar" or "coal" or "wheat" or "silk" or "shadow_essence" or "game_meat";
-        if (name.EndsWith("berry") && n.Count > 1) name = name[..^1] + "ies";
-        else if (!plain) name += "s";
+        if (n.Count > 1) name = Plural(name, n.Item);
         return $"{(n.Count < Numbers.Length ? Numbers[n.Count] : n.Count.ToString())} {name}";
     }));
+
+    /// <summary>More than one of something: torches, berries, leaves. What nobody counts stays as it is.</summary>
+    public static string Plural(string name, string id = "") =>
+        id == "game_meat" ? "pieces of " + name
+        : name.EndsWith('s') || id is "wood" or "stone" or "fiber" or "mint" or "honey" or "sugar" or "coal" or "wheat" or "silk" or "shadow_essence" or "obsidian" or "wool" or "milk" or "flour" or "cheese" or "bread"
+            || name.EndsWith(" ore") || name.EndsWith("dust") || name.EndsWith("meat") || name.EndsWith("ice") || name.EndsWith("quartz") || name.EndsWith("fish") || name.EndsWith("koi") || name.EndsWith("trout") || name.EndsWith("perch") || name.EndsWith("pike") ? name
+        : name.EndsWith("ch") || name.EndsWith("sh") || name.EndsWith('x') || name.EndsWith('z') || name.EndsWith("tomato") || name.EndsWith("potato") ? name + "es"
+        : name.EndsWith('y') && !"aeiou".Contains(name[^2]) ? name[..^1] + "ies"
+        : name.EndsWith("leaf") || name.EndsWith("loaf") || name.EndsWith("calf") || name.EndsWith("shelf") ? name[..^1] + "ves"
+        : name + "s";
 
     static bool Has(GameState s, Need n) => s.Inventory.Slots.Where(x => x != null && n.Matches(x.Def)).Sum(x => x!.Count) >= n.Count;
 

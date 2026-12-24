@@ -397,7 +397,7 @@ public sealed class AudioManager
             _summoning = null;
         }
         if (ctx == null) return;
-        var below = ctx.Dungeon ? ctx : ctx.Ahead;
+        var below = ctx.Dungeon ? ctx : ctx.Ahead is { Dungeon: true } near ? near : null;
         if (_dread is { } kept && below != null && Library.Score(kept.Spec, below) <= 0) _dread = null;
         if (below != null && _dread == null && _summoning == null)
         {
@@ -436,9 +436,80 @@ public sealed class AudioManager
                 : _trackSpec.Moods.HasFlag(Moods.Dungeon) && !_trackChosen)) _skipping = true;
     }
 
+    // What was going on when the music was last chosen; what's going on now instead, and for how long; and the piece for it.
+    string? _setting, _turning;
+    float _turningT;
+    (string Setting, TrackSpec Spec, byte[] Pcm)? _cue;
+    Task<(string, TrackSpec, byte[])>? _cueing;
+
+    /// <summary>What the music has been chosen for (for the self-play).</summary>
+    public string? Setting => _setting;
+
+    /// <summary>
+    /// The music goes with what's going on. When that changes (it begins to rain, somebody comes along for a walk, a village is
+    /// in sight, night falls), a piece for it is made, and once that's there, the one that's playing fades out for it. Company
+    /// and the weather are followed at once; places only when the farmer stays a while, and not before a piece has had its time.
+    /// A song the player has picked is left alone.
+    /// </summary>
+    void UpdateSetting(float dt, MusicContext? ctx)
+    {
+        const float Patience = 9, Hearing = 45;
+        if (_cueing is { IsCompleted: true } done)
+        {
+            if (done.IsCompletedSuccessfully) _cue = done.Result;
+            else Log("Couldn't compose a track: " + done.Exception?.GetBaseException());
+            _cueing = null;
+        }
+        if (ctx == null || ctx.Dungeon || Below)
+        {
+            (_setting, _turning) = (null, null);
+            return;
+        }
+        string now = ctx.Setting;
+        _setting ??= now;
+        // (An outing that's about to begin: its tune can be made while they're still talking about it.)
+        var soon = ctx.Ahead is { Dungeon: false } next ? next : null;
+        if (now == _setting)
+        {
+            _turning = null;
+            if (soon != null && soon.Setting != _setting) MakeCue(soon);
+            return;
+        }
+        if (_turning != now) (_turning, _turningT) = (now, 0);
+        _turningT += dt;
+        bool quick = ctx.Pressing || _setting.StartsWith("trip") || _setting.StartsWith("with");
+        if (_turningT < (quick ? 1 : Patience) || !quick && _trackInst != null && TrackTime < Hearing) return;
+        if (_trackInst != null && _trackChosen || _readyChosen)
+        {
+            _setting = now;
+            return;
+        }
+        if (_cue is not { } cue || cue.Setting != now)
+        {
+            MakeCue(ctx);
+            return;
+        }
+        (_setting, _turning, _cue) = (now, null, null);
+        (_readySpec, _ready) = (cue.Spec, cue.Pcm);
+        if (_trackInst != null) (_skipping, _cued) = (true, true);
+        else _silence = Math.Min(_silence, 0.4f);
+    }
+
+    /// <summary>The piece that's playing makes way for one that fits what's going on now.</summary>
+    bool _cued;
+
+    void MakeCue(MusicContext ctx)
+    {
+        if (_cueing != null || _cue?.Setting == ctx.Setting) return;
+        string setting = ctx.Setting;
+        var spec = Library.Pick(ctx, Style, _recent, _rng);
+        _cueing = Task.Run(() => (setting, spec, Composer.Compose(spec).Render()));
+    }
+
     void UpdateMusic(float dt, MusicContext? ctx, float duck)
     {
         UpdateDread(ctx);
+        UpdateSetting(dt, ctx);
         // A song picked from the list takes the place of whatever was going to play next, and the one playing now fades out for it.
         if (_wanted is { IsCompleted: true } want)
         {
@@ -458,7 +529,7 @@ public sealed class AudioManager
         if (_composing is { IsCompleted: true } done)
         {
             if (!done.IsCompletedSuccessfully) Log("Couldn't compose a track: " + done.Exception?.GetBaseException());
-            else if (!_readyChosen && !Below) (_readySpec, _ready) = done.Result;
+            else if (_ready == null && !_readyChosen && !Below) (_readySpec, _ready) = done.Result;
             _composing = null;
         }
         // A track composed for the morning is thrown away if night has fallen (or the style changed) before it played.
@@ -467,7 +538,7 @@ public sealed class AudioManager
             _ready = null;
             _readySpec = null;
         }
-        if (_composing == null && _ready == null && ctx != null && !Below) StartComposing(ctx);
+        if (_composing == null && _cueing == null && _ready == null && ctx != null && !Below && _turning == null) StartComposing(ctx);
 
         if (_trackInst != null)
         {
@@ -484,8 +555,8 @@ public sealed class AudioManager
                 _trackInst = null;
                 _track = null;
                 Paused = false;
-                _silence = _readyChosen || Below && _skipping ? 0.25f : _skipping ? 1f : Below ? DungeonGap : GapSeconds;
-                _skipping = false;
+                _silence = _readyChosen || Below && _skipping || _cued ? 0.25f : _skipping ? 1f : Below ? DungeonGap : GapSeconds;
+                _skipping = _cued = false;
                 // On repeat, the song comes round again after a breath.
                 if (ended && Repeat && _trackPcm != null && !_readyChosen)
                 {

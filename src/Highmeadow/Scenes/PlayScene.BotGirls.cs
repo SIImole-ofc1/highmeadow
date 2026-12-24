@@ -156,6 +156,7 @@ public sealed partial class PlayScene
         foreach (var x in Listen(() => _chapter != null, 20)) yield return x;
         BotCheck(_chapter?.Trip == trip, $"and off they go: {trip.Title}");
         bool told = false, snapped = false, given = false;
+        string? tune = null;
         for (float t = 0; t < 60 && _chapter is { } c; t += 0.2f)
         {
             if (_box.Asking && !told)
@@ -171,10 +172,12 @@ public sealed partial class PlayScene
                 BotPicture("snapshot");
             }
             given |= c.Step == ChapterStep.Gift;
+            if (_g.Audio.Setting == "trip:" + trip.Id && _g.Audio.NowPlaying is { } on) tune = on.Name;
             foreach (var x in BotPress(_box.Asking ? Keys.Enter : Keys.E)) yield return x;
             yield return 0.1f;
         }
         BotCheck(told && snapped && given && _chapter == null, $"talked ({told}), had their picture taken ({snapped}), were given something ({given}) and came home");
+        if (_g.Audio.Works) BotCheck(tune != null && Highmeadow.Audio.Music.Outings.All.Any(o => o.Name == tune), $"with a tune of its own to it ({tune ?? "none"})");
         BotCheck(Journeys.Seen(v, trip) > 0 && _s.Inventory.Count(trip.Gift) == had + trip.Count, $"with {trip.Count} x {trip.Gift} in the bag");
         BotCheck(_s.Clock.Minutes >= left + Journeys.Away && _s.Clock.Minutes < left + Journeys.Away + 30, $"five hours later ({GameClock.FormatTime(left)} to {GameClock.FormatTime(_s.Clock.Minutes)})");
         yield return 1;

@@ -129,6 +129,7 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             "Bruno sells seeds at his stand by the fountain, right across from your door, from 8 am to 6 pm. Merchants with wagons stop by the fountain too.",
             "The road runs the whole length of the valley, past villages and lone cottages. Say hello to the folk there: they trade, and each village elder sells land if you need more room to farm.",
             "Press Tab for your backpack: craft torches, furniture and fences, plan new buildings, and change your clothes.",
+            "And whenever you wonder how something is done, press U. That's the guide: it tells you what to do first, how to beat each boss, how to win somebody's heart, and a good deal more.",
             "Fires burn on the mountains at night and the dark gets deep. Lamps and fires keep the night monsters away.",
             "And say hello to Pebble the goat. She loves a scratch behind the ears. Enjoy the mountain air!");
         scene._mode = Mode.Dialogue;
@@ -960,6 +961,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
             case string tk when tk.Split(':')[0] == "talk": scene.DevTopics(tk); break;
             case string hs when hs.Split(':')[0] == "homestead": scene.DevHomestead(hs.Contains(':') ? hs.Split(':')[1] : ""); break;
             case string fp when fp.Split(':')[0] == "fit": scene.DevFit(fp); break;
+            case string gd when gd.Split(':')[0] == "guide": // guide[:CHAPTER[:ROWS]]: the guide, read this far down
+                scene.OpenBackpack(Backpack.Tab.Guide, s.StationsNear(scene._player.Tile.X, scene._player.Tile.Y));
+                if (gd.Split(':') is [_, var chapter, ..]) scene._backpack.ShowGuide(chapter);
+                scene._devGuide = gd.Split(':') is [_, _, var rows] ? int.Parse(rows) : 0;
+                break;
             case string tm when tm.Split(':')[0] is "travel" or "album" or "photo": scene.DevTravel(tm); break;
             case string qm when qm.Split(':')[0] is "quest" or "quests" or "questlist" or "questsigns": scene.DevQuest(qm); break;
             case "dialogue": scene._dialogue.Show("A letter on the door", "Welcome to Highmeadow! The little cabin under the peaks is yours now, along with the meadow around it."); scene._mode = Mode.Dialogue; break;
@@ -1211,6 +1217,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
                 break;
             case Mode.Backpack:
                 Idle(dt);
+                if (_devGuide > 0 && _backpack.GuideAt.High > 0)
+                {
+                    _backpack.DevGuideDown(_devGuide);
+                    _devGuide = 0;
+                }
                 if (!_backpack.Update(dt, _s, _ev))
                 {
                     _s.TidySatchels();
@@ -1357,6 +1368,11 @@ public sealed partial class PlayScene : IScene, IHiResScene, IPictureScene
         if (In.Pressed(Keys.L) && !_player.Busy)
         {
             OpenBackpack(Backpack.Tab.Quests, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
+            return true;
+        }
+        if (In.Pressed(Keys.U) && !_player.Busy)
+        {
+            OpenBackpack(Backpack.Tab.Guide, _s.StationsNear(_player.Tile.X, _player.Tile.Y));
             return true;
         }
         if (In.Pressed(Keys.H)) ToggleTips();

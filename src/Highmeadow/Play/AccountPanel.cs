@@ -381,7 +381,7 @@ public sealed class AccountPanel
         {
             int y = _page == Page.Account ? ButtonRect(_buttons.Count - 1).Bottom + lift + 6 : FieldRect(_fields.Count - 1).Bottom + lift + 6;
             var col = _pending != null ? Gfx.TextMid : _note == null ? Ui.Muted : _noteBad ? Hex(0xB0402A) : Hex(0x2E6B2A);
-            foreach (var line in f.Wrap(note, box.Width - 40).Take(2))
+            foreach (var line in f.Wrap(note, box.Width - 40).Take(3))
             {
                 f.DrawCentered(sb, line, new Vector2(box.Center.X, y), col);
                 y += 10;

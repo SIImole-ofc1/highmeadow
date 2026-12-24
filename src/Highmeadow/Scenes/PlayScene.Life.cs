@@ -664,15 +664,19 @@ public sealed partial class PlayScene
         bool asleep = _mode is Mode.Summary || _mode == Mode.FadeOut && _fade > 0.9f;
         bool ruins = _s.World.IsDungeon;
         _g.Audio.Echo = ruins;
+        if (!Conversing) _tripAhead = null;
         var music = asleep ? null : new MusicContext(false, hour, season, _s.Weather == Weather.Rain, _s.Weather == Weather.Snow, inside, ruins, ruins && _s.World.Theme is Dungeons.CryptTheme)
         {
-            Ahead = ruins || inside ? null : RuinAhead(hour, season),
+            Ahead = _tripAhead is { } off ? new MusicContext(false, hour, season, false, false, false) { Trip = off.Id } : ruins || inside ? null : RuinAhead(hour, season),
+            Place = MusicPlace(), With = Company(), Trip = _mode == Mode.Heart ? _chapter?.Trip?.Id : InPhoto ? _photo?.Id : null,
         };
         float duck = _mode switch
         {
             Mode.FadeOut => 1 - _fade,
             Mode.FadeIn => 1 - _fade,
             Mode.Pause or Mode.Controls or Mode.Settings or Mode.Achievements or Mode.Skills => 0.5f,
+            // (Softly under what's being said.)
+            Mode.Heart => 0.6f,
             _ => 1,
         };
         if (_dead != null) duck *= _dead.MusicDuck;
@@ -694,6 +698,33 @@ public sealed partial class PlayScene
     }
 
     int _tracksSeen;
+
+    /// <summary>Who the farmer's out with: for a walk, in one of her chapters, or at her table.</summary>
+    string? Company()
+    {
+        var v = _mode == Mode.Heart ? _chapter?.With.Data : (_walk is { Waiting: false } along ? along.With.Data : null) ?? (_s.World.IsHome ? _homeLife.Her?.Data : null);
+        return Courting.IsOne(v) && v!.Bond.Hurt == 0 ? v.Folk : null;
+    }
+
+    /// <summary>What sort of place it is, for the music.</summary>
+    string MusicPlace()
+    {
+        if (_s.World.IsShop) return "shop";
+        if (_s.World.IsInterior) return "home";
+        var l = _s.Outdoors.Layout;
+        var (x, y) = (_player.Tile.X, _player.Tile.Y);
+        foreach (var v in l.Villages)
+            if (v.Houses.Count > 1 && Math.Abs(x - v.X) < 22) return "village";
+        if (l.Owns(x, y)) return "farm";
+        return l.BiomeAt(x) switch
+        {
+            Biome.PineForest or Biome.BirchGrove or Biome.OakWood or Biome.MapleWood => "woods",
+            Biome.Lakeland or Biome.Marsh => "water",
+            Biome.Highlands or Biome.Quarry => "high",
+            Biome.Flowerfield or Biome.BlossomGrove => "flowers",
+            _ => "meadow",
+        };
+    }
 
     /// <summary>What music will be wanted if the farmer goes into the castle or crypt they're close to (within half a minute's walk), if there is one.</summary>
     MusicContext? RuinAhead(float hour, Season season)

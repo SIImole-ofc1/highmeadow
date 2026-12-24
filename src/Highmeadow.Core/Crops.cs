@@ -25,7 +25,7 @@ public sealed record CropDef(
     public bool Regrows => RegrowDays > 0;
     public string SeedId => Id + "_seeds";
     public bool GrowsIn(Season s) => Array.IndexOf(Seasons, s) >= 0;
-    public string SeasonText => string.Join(" & ", Seasons);
+    public string SeasonText => Seasons.Count() > 2 ? $"{string.Join(", ", Seasons.SkipLast(1))} & {Seasons.Last()}" : string.Join(" & ", Seasons);
 }
 
 public static class CropDb

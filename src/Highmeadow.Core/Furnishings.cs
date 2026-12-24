@@ -118,7 +118,7 @@ public static class Furnishings
         new("mossy_wall", "Mossy Wall", 5, Wall, "It looks as though it had always stood there. Joins up into walls monsters can't get past.", 2, Station.Workbench, ("stone", 2), ("fiber", 1)),
         new("marble_wall", "Marble Wall", 12, Wall, "White, with grey veins, and cool even in summer. Joins up into walls monsters can't get past.", 4, Station.Workbench, ("stone", 8), ("quartz", 1)),
         new("glass_wall", "Glass Blocks", 14, Wall, "Thick greenish glass with the light caught in it. Joins up into walls monsters can't get past.", 4, Station.Furnace, ("quartz", 1), ("coal", 1)),
-        new("ice_wall", "Ice Blocks", 6, Glow(24), "Sawn out of the lake, and it won't melt; nobody has found out why. Glimmers a little at night.", 2, Station.Workbench, ("snowball", 2)),
+        new("ice_wall", "Ice Blocks", 6, Glow(24), "Sawn out of the lake, and it won't melt; nobody has found out why. Glimmers at night. Joins up into walls monsters can't get past.", 2, Station.Workbench, ("snowball", 2)),
         new("obsidian_wall", "Obsidian Wall", 30, Glow(34), "Black glass with a red glow deep inside. Joins up into walls monsters can't get past.", 6, Station.Furnace, ("obsidian", 1), ("stone", 6), ("coal", 1)),
         // Paving.
         new("flagstone_floor", "Flagstones", 2, Floor, "Big, flat, uneven slabs with grass in the joints. Joins up; walk right over it.", 4, Station.Workbench, ("stone", 3)),
